@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { getErrorMessage } from '@/core/utils/errorHandler'
 import { useAuthStore } from '@/modules/auth/stores/auth'
@@ -64,8 +64,8 @@ onBeforeUnmount(() => {
         class="collectible-card flex flex-col items-center rounded border border-theme-primary/25 bg-surface-sunken p-3 text-center"
       >
         <img
-          v-if="getStaticImageUrl(item.image)"
-          :src="getStaticImageUrl(item.image)!"
+          v-if="item.image"
+          :src="getStaticImageUrl(`static/${item.image}`)!"
           :alt="item.name"
           class="h-20 w-20 object-contain"
           loading="lazy"

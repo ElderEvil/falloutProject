@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { createIconifyMock } from '../../helpers/mocks'
 import { mount } from '@vue/test-utils'
+import { useChatAudio } from '@/modules/chat/composables/useChatAudio'
 import ChatMessageList from '@/modules/chat/components/ChatMessageList.vue'
 import type { ChatMessageDisplay } from '@/modules/chat/models/chat'
 
 // iconify's Icon ships with no component name, so VTU stubs can't match it — mock the module instead.
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<span class="icon-stub" :data-icon="icon"></span>' })
 )
 
@@ -20,7 +21,7 @@ const mountList = (messages: ChatMessageDisplay[], overrides: Partial<ListProps>
       dwellerAvatarUrl: null,
       userAvatarUrl: null,
       isTyping: false,
-      currentlyPlayingUrl: null,
+      player: useChatAudio(),
       latestActionSuggestionIndex: -1,
       isPerformingAction: false,
       getHappinessColor: () => '',

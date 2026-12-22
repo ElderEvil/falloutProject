@@ -18,7 +18,6 @@ from sqlmodel import SQLModel
 from app.core.config import settings
 from app.core.enums import SPECIALEnum
 from app.schemas.training import TrainingRead
-from app.tests.test_alembic._support import BASELINE_VERSIONS, bind_op, column_names, load_migration, sqlite_db
 from app.utils.types import UTCDateTime
 
 INSTANTS = (
@@ -83,17 +82,23 @@ async def test_timestamp_inventory_matches_migrated_schema(utc_connection: Async
         for column in table.c
         if isinstance(column.type, UTCDateTime)
     }
-    # Pinned totals: the world-event, pvpduel, collectible and caravan migrations add their columns
-    # here; the magazine migration adds only the JSONB boon, which is not a UTC producer.
+    # Pinned totals: the world-event, collectible and caravan migrations add their columns here;
+    # the magazine migration adds only the JSONB boon, which is not a UTC producer.
     # ``worldevent.finished_at`` is the newest UTC column before the Combat Zone tables, which add
     # their own travel, strike and journal timestamps. The diplomacy migration adds two tables
     # (vaultrelation, diplomaticfiling) with four UTC columns each; the treaty migration adds four
-    # more to vaultrelation (settled_at, status_since, ceasefire_until, war_started_at). The stake
-    # migration adds pvpduel.stake_settled_at; stake_caps is an integer and never a UTC producer.
+    # more to vaultrelation (settled_at, status_since, ceasefire_until, war_started_at). The retired
+    # exhibition-duel table dropped four UTC columns and one producing table with it.
     # The raid migration adds the raid table's created_at, resolves_at and resolved_at: three UTC
     # columns and one more producing table. The petition migration adds relationship.last_ruled_at.
-    assert len(expected) == 174
-    assert len({table for table, _ in expected}) == 51
+    # The spread-clock migration adds incident.last_spread_time: one UTC column, no new table. The
+    # caravan-visit migration adds the caravanvisit table: three UTC columns (window bounds and
+    # created_at) and one more producing table. The raid-shield migration adds
+    # vault.shielded_until: one UTC column, no new table. The social-event migration adds the
+    # social_event table: two UTC columns (created_at, updated_at) and one more producing table.
+    # The fallen-encounter migration adds dweller.fallen_met_at: one UTC column, no new table.
+    assert len(expected) == 178
+    assert len({table for table, _ in expected}) == 52
     rows = await utc_connection.execute(
         text(
             "SELECT table_name, column_name, data_type FROM information_schema.columns "
@@ -255,17 +260,3 @@ async def test_utc_datetime_type_round_trips_on_postgres(utc_connection: AsyncCo
     assert row.ts.utcoffset() == timedelta(0)
     result = await utc_connection.execute(table.select().where(table.c.ts <= instant + timedelta(minutes=15)))
     assert result.one().id == 1
-
-
-def test_quest_rotation_migration_adds_nullable_unadopted_periods():
-    migration = load_migration("b3f7a2c9d4e8", "quest_rotation_periods", BASELINE_VERSIONS)
-    with sqlite_db("CREATE TABLE gamestate (id INTEGER PRIMARY KEY)", "INSERT INTO gamestate VALUES (1)") as db:
-        bind_op(migration, db)
-        migration.upgrade()
-        assert {"daily_quests_period", "weekly_quests_period"} <= set(column_names(db, "gamestate"))
-        assert db.exec_driver_sql("SELECT daily_quests_period, weekly_quests_period FROM gamestate").one() == (
-            None,
-            None,
-        )
-        migration.downgrade()
-        assert column_names(db, "gamestate") == ["id"]

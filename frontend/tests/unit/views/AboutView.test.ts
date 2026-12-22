@@ -59,7 +59,7 @@ describe('AboutView', () => {
     const wrapper = mount(AboutView)
     await flushPromises()
 
-    expect(wrapper.text()).toContain('About Fallout Shelter')
+    expect(wrapper.text()).toContain('About Fallout Project')
   })
 
   it('displays frontend version info', async () => {
@@ -87,7 +87,7 @@ describe('AboutView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Project')
-    expect(wrapper.text()).toContain('Fallout Shelter')
+    expect(wrapper.text()).toContain('Fallout Project')
 
     const githubLink = wrapper.find('a[href="https://github.com/ElderEvil/falloutProject"]')
     expect(githubLink.exists()).toBe(true)

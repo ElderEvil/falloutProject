@@ -148,6 +148,95 @@ async def test_generate_photo_maps_provider_failures_to_a_safe_error() -> None:
     assert exc_info.value.detail == "Portrait generation failed. Please try again."
 
 
+@pytest.mark.parametrize(
+    ("allowed", "remaining"),
+    [(False, 0), (True, settings.AI_IMAGE_TOKEN_COST - 1)],
+    ids=["exhausted", "cannot-afford-one-image"],
+)
+async def test_generate_photo_requires_affordable_quota(allowed: bool, remaining: int) -> None:
+    storage = MagicMock()
+    ai = MagicMock(generate_image=AsyncMock(return_value=b"png-bytes"))
+    dweller = make_dweller(image_url=None)
+    with ai_env(storage=storage, ai=ai) as d:
+        d.quota.check_quota = AsyncMock(
+            return_value=QuotaCheckResult(
+                allowed=allowed,
+                remaining=remaining,
+                limit=500_000,
+                percentage=100.0,
+                warning=True,
+                used=500_000 - remaining,
+            )
+        )
+        with pytest.raises(QuotaExceededException):
+            await dweller_ai.generate_photo(user=make_user(), db_session=fake_db(), dweller_info=dweller)
+    ai.generate_image.assert_not_awaited()
+
+
+async def test_generate_photo_force_does_not_bypass_quota() -> None:
+    dweller = make_dweller(image_url="http://example.com/photo.png")
+    storage = MagicMock()
+    ai = MagicMock(generate_image=AsyncMock(return_value=b"png-bytes"))
+    with ai_env(storage=storage, ai=ai) as d:
+        d.quota.check_quota = AsyncMock(
+            return_value=QuotaCheckResult(
+                allowed=False, remaining=0, limit=500_000, percentage=100.0, warning=True, used=500_000
+            )
+        )
+        with pytest.raises(QuotaExceededException):
+            await dweller_ai.generate_photo(user=make_user(), db_session=fake_db(), dweller_info=dweller, force=True)
+    d.quota.check_quota.assert_awaited_once()
+    ai.generate_image.assert_not_awaited()
+
+
+async def test_generate_photo_bills_image_cost_to_the_quota() -> None:
+    storage = MagicMock()
+    storage.upload_file.return_value = "http://cdn.example.com/photo.png"
+    storage.upload_thumbnail.return_value = "http://cdn.example.com/photo_thumb.png"
+    ai = MagicMock(generate_image=AsyncMock(return_value=b"png-bytes"))
+    dweller = make_dweller(image_url=None)
+    with ai_env(storage=storage, ai=ai) as d:
+        d.quota.check_quota = AsyncMock(
+            return_value=QuotaCheckResult(
+                allowed=True,
+                remaining=settings.AI_IMAGE_TOKEN_COST,
+                limit=500_000,
+                percentage=95.0,
+                warning=True,
+                used=500_000 - settings.AI_IMAGE_TOKEN_COST,
+            )
+        )
+        await dweller_ai.generate_photo(user=make_user(), db_session=fake_db(), dweller_info=dweller)
+    llm_kwargs = d.llm.create.call_args[1]["obj_in"]
+    assert llm_kwargs.usage == "generate_photo"
+    assert llm_kwargs.total_tokens == settings.AI_IMAGE_TOKEN_COST
+    assert llm_kwargs.completion_tokens == settings.AI_IMAGE_TOKEN_COST
+
+
+async def test_generate_dweller_avatar_inherits_the_image_quota_gate() -> None:
+    dweller = make_dweller(image_url=None)
+    storage = MagicMock()
+    ai = MagicMock(generate_image=AsyncMock(return_value=b"png-bytes"))
+    with ai_env(storage=storage, ai=ai) as d, patch(f"{SVC}.dweller_service") as dweller_service:
+        d.crud.get_full_info = AsyncMock(return_value=dweller)
+        dweller_service.update_player_dweller = AsyncMock(return_value=dweller)
+        d.quota.check_quota = AsyncMock(
+            return_value=QuotaCheckResult(
+                allowed=False, remaining=0, limit=500_000, percentage=100.0, warning=True, used=500_000
+            )
+        )
+        with pytest.raises(QuotaExceededException):
+            await dweller_ai.generate_dweller_avatar(
+                dweller_id=dweller.id,
+                dweller_first_name=dweller.first_name,
+                dweller_last_name=dweller.last_name,
+                visual_attributes_input=DwellerVisualAttributes(),
+                db_session=fake_db(),
+                user=make_user(),
+            )
+    ai.generate_image.assert_not_awaited()
+
+
 async def test_generate_audio_quota_exceeded() -> None:
     storage = MagicMock(enabled=True)
     storage.file_exists.return_value = False  # no cache hit

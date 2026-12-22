@@ -149,18 +149,6 @@ class WorldEventStatus(StrEnum):
     EXPIRED = "EXPIRED"
 
 
-class PvpDuelStatus(StrEnum):
-    """Lifecycle of a cross-vault exhibition duel; stored as VARCHAR, not a PG enum.
-
-    No DECLINED: a defender who does not want the fight ignores it and it expires.
-    """
-
-    OPEN = "OPEN"
-    ACCEPTED = "ACCEPTED"
-    CANCELLED = "CANCELLED"
-    EXPIRED = "EXPIRED"
-
-
 class RaidStatus(StrEnum):
     """Lifecycle of a war raid; VARCHAR-backed, so no PG enum migration."""
 
@@ -403,18 +391,6 @@ class WeaponSubtypeEnum(CaseInsensitiveEnum):
     FLAMER = "flamer"
 
 
-class AIModelType(CaseInsensitiveEnum):
-    CHATGPT = "ChatGPT"
-    DALLE = "DALL-E"
-    OTHER = "Other"
-
-
-class ObjectiveKindEnum(StrEnum):
-    ANY = "Any"
-    ASSIGN = "assign"
-    COLLECT = "collect"
-
-
 class PlaceKindEnum(StrEnum):
     """Canonical world-registry entry kind, used as the PostgreSQL `placekind` type."""
 
@@ -582,6 +558,9 @@ class NotificationType(StrEnum):
     LOCATION_CLEARED = "location_cleared"
     LOCATION_READY = "location_ready"
     WORLD_EVENT_COMPLETED = "world_event_completed"
+    WORLD_EVENT_STARTED = "world_event_started"
+    OVERSEER_ELECTED = "overseer_elected"
+    ASSEMBLY_RULED = "assembly_ruled"
 
 
 class NotificationPriority(StrEnum):

@@ -16,7 +16,8 @@ import { aiSettingsRoutes } from '@/modules/ai-settings/routes'
 import { envoyRoutes } from '@/modules/envoy/routes'
 import { contaminationTeamRoutes } from '@/modules/contamination-team/routes'
 import { worldEventRoutes } from '@/modules/world-event/routes'
-import { pvpRoutes } from '@/modules/pvp/routes'
+import { caravanRoutes } from '@/modules/caravan/routes'
+import { devRoutes } from './devRoutes'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -38,7 +39,7 @@ const router = createRouter({
     // Contamination team module routes
     ...contaminationTeamRoutes,
     ...worldEventRoutes,
-    ...pvpRoutes,
+    ...caravanRoutes,
     // Progression module routes (training, quests, objectives)
     ...progressionRoutes,
     // Radio module routes
@@ -50,81 +51,8 @@ const router = createRouter({
     ...aiSettingsRoutes,
     // Auth module routes
     ...authRoutes,
-    // Dev-only UI catalog — compiled out of production builds (import.meta.env.DEV
-    // is statically replaced with false by Vite), never linked from any nav.
-    ...(import.meta.env.DEV
-      ? [
-          {
-            path: '/dev',
-            name: 'dev-tools',
-            // Dev-only build: no session to check against, never shipped.
-            meta: { public: true },
-            component: () => import('@/core/views/DevToolsView.vue'),
-          },
-          {
-            path: '/dev/ui-catalog',
-            name: 'ui-catalog',
-            meta: {
-              public: true,
-              devTitle: 'UI catalog',
-              devDescription: 'Inspect components, theme tokens, and interaction states.',
-            },
-            component: () => import('@/core/views/UiCatalogView.vue'),
-          },
-          {
-            path: '/dev/animation-gallery',
-            name: 'animation-gallery',
-            meta: {
-              public: true,
-              devTitle: 'Animation gallery',
-              devDescription: 'Play character animations, step through poses, and test overlays.',
-            },
-            component: () => import('@/core/views/AnimationGalleryView.vue'),
-          },
-          {
-            path: '/dev/generator',
-            name: 'generator-preview',
-            meta: {
-              public: true,
-              devTitle: 'Production rooms',
-              devDescription:
-                'Compare room artwork, production effects and Rush across tiers and sizes.',
-            },
-            component: () => import('@/modules/rooms/views/ProductionRoomPreview.vue'),
-          },
-          {
-            path: '/dev/wasteland-scenes',
-            name: 'wasteland-scenes-preview',
-            meta: {
-              public: true,
-              devTitle: 'Wasteland scenes',
-              devDescription: 'Compare expedition artwork and explorer framing.',
-            },
-            component: () => import('@/modules/exploration/views/WastelandScenesPreview.vue'),
-          },
-          {
-            path: '/dev/asset-gallery',
-            alias: '/dev/assets',
-            name: 'asset-gallery',
-            meta: {
-              public: true,
-              devTitle: 'Asset gallery',
-              devDescription: 'Browse creature, raider, pet, item, and dweller artwork.',
-            },
-            component: () => import('@/core/views/AssetGalleryView.vue'),
-          },
-          {
-            path: '/dev/map-marker-card',
-            name: 'map-marker-card-preview',
-            meta: {
-              public: true,
-              devTitle: 'Map marker card',
-              devDescription: 'Inspect the site detail card and its dispatch roster.',
-            },
-            component: () => import('@/modules/map/views/MapMarkerCardPreview.vue'),
-          },
-        ]
-      : []),
+    // Dev-only previews (compiled out of production builds), never linked from any nav.
+    ...devRoutes,
     {
       path: '/about',
       name: 'about',

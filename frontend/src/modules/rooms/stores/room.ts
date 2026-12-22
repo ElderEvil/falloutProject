@@ -278,6 +278,24 @@ export const useRoomStore = defineStore('room', () => {
     await refreshVaultSafely(vaultId, 'Failed to refresh vault after upgrading room')
   }
 
+  async function convertRoom(roomId: string, targetName: string, vaultId: string): Promise<Room> {
+    let converted: Room
+    try {
+      converted = await roomApi.convert(roomId, targetName)
+    } catch (error) {
+      handleStoreError(error, 'Failed to convert corridor')
+      if (error instanceof ApiError && typeof error.detail === 'string') {
+        throw new Error(error.detail, { cause: error })
+      }
+      throw error
+    }
+    const roomsReady = fetchRooms(vaultId)
+    await Promise.all([roomsReady, refreshDwellerAssignments(vaultId, roomsReady)])
+    audioManager.play('vaultBuild', 'sfx')
+    await refreshVaultSafely(vaultId, 'Failed to refresh vault after converting corridor')
+    return converted
+  }
+
   async function remodelRoom(roomId: string, otherRoomId?: string): Promise<void> {
     const result = await roomApi.remodel(roomId, otherRoomId)
     const replacements = Array.isArray(result) ? result : [result]
@@ -286,7 +304,7 @@ export const useRoomStore = defineStore('room', () => {
       .concat(replacements)
     const vaultId = useVaultStore().activeVaultId
     if (vaultId) await refreshDwellerAssignments(vaultId)
-    if (otherRoomId) flashMergedRoom(replacements[0]!.id)
+    if (otherRoomId) flashMergedRoom(replacements[0].id)
     audioManager.play('vaultBuild', 'sfx')
   }
 
@@ -416,12 +434,14 @@ export const useRoomStore = defineStore('room', () => {
     yMax,
     // Actions
     fetchRooms,
+    refreshDwellerAssignments,
     fetchGridConfig,
     fetchBuildableRooms,
     buildRoom,
     destroyRoom,
     upgradeRoom,
     applyRoomStyle,
+    convertRoom,
     remodelRoom,
     fetchRushQuote,
     rushRoom,

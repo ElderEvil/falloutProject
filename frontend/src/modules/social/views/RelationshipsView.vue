@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useRelationshipStore } from '../stores/relationship'
 import { usePregnancyStore } from '../stores/pregnancy'
 import {
@@ -14,6 +14,7 @@ import { usePolling } from '@/core/composables/usePolling'
 import PageHeader from '@/core/components/common/PageHeader.vue'
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
 import PageContentRail from '@/core/components/common/PageContentRail.vue'
+import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useDwellerManagementStore } from '@/modules/dwellers/stores/dwellerManagement'
 import { useAuthStore } from '@/modules/auth/stores/auth'
@@ -31,10 +32,19 @@ const router = useRouter()
 const relationshipStore = useRelationshipStore()
 const pregnancyStore = usePregnancyStore()
 const { filter: dwellerStore } = useDwellerStore()
+const roomStore = useRoomStore()
 const authStore = useAuthStore()
 const vaultStore = useVaultStore()
 
 const vaultId = computed(() => route.params.id as string)
+const roomNames = computed(
+  () =>
+    new Map(
+      roomStore.roomsLoadedVaultId === vaultId.value
+        ? roomStore.rooms.map((room) => [room.id, room.name] as const)
+        : []
+    )
+)
 type Stage = 'forming' | 'tensions' | 'partners' | 'pregnancies' | 'children'
 const STAGES: readonly Stage[] = ['forming', 'tensions', 'partners', 'pregnancies', 'children']
 // A room tile's TENSION chip deep-links straight to the triage board.
@@ -51,7 +61,37 @@ const partnersCount = computed(
     ).length
 )
 /** Number of active pregnancies in the vault. */
-const pregnanciesCount = computed(() => pregnancyStore.pregnancies.length)
+const pregnanciesCount = computed(() => pregnancyStore.activePregnancies.length)
+const housing = computed(() => {
+  const vault = vaultStore.activeVault
+  if (vault?.id !== vaultId.value || vault.population_max == null) return null
+  const spare = vault.population_max - vault.dweller_count - pregnanciesCount.value
+  const slots = Math.abs(spare)
+  return {
+    short: spare < 0,
+    label: `${vault.dweller_count}/${vault.population_max} residents · ${pregnanciesCount.value} expected · ${slots} ${spare < 0 ? 'more ' : ''}slot${slots === 1 ? '' : 's'} ${spare < 0 ? 'needed' : 'unreserved'}`,
+  }
+})
+async function recheckSpace() {
+  const id = vaultId.value
+  const results = await Promise.allSettled([
+    vaultStore.refreshVault(id),
+    pregnancyStore.fetchVaultPregnancies(id),
+  ])
+  if (
+    vaultId.value === id &&
+    results.every((r) => r.status === 'fulfilled') &&
+    housing.value?.short
+  )
+    toast.warning(housing.value.label)
+}
+async function refreshFamily() {
+  const id = vaultId.value
+  await Promise.allSettled([
+    vaultStore.refreshVault(id),
+    dwellerStore.fetchAllDwellers(id, true, true),
+  ])
+}
 /** Number of children currently in the vault. */
 const childrenCount = computed(() => allChildren(dwellerStore.allDwellers).length)
 
@@ -104,6 +144,16 @@ function setActiveStage(stage: string) {
   activeStage.value = stage as typeof activeStage.value
 }
 
+const loadError = ref('')
+async function loadRelationships() {
+  loadError.value = ''
+  try {
+    await relationshipStore.fetchVaultRelationships(vaultId.value)
+  } catch (e) {
+    loadError.value = getErrorMessage(e, 'Failed to load relationships')
+  }
+}
+
 onMounted(async () => {
   if (vaultId.value && authStore.token) {
     // The roster read is vault-guarded, so adopt this vault before loading.
@@ -112,8 +162,9 @@ onMounted(async () => {
     await vaultStore.ensureVaultLoaded(id).catch(() => undefined)
     if (vaultId.value !== id || session !== authStore.sessionGeneration) return
     await Promise.all([
-      relationshipStore.fetchVaultRelationships(id),
+      loadRelationships(),
       pregnancyStore.fetchVaultPregnancies(id),
+      roomStore.fetchRooms(id),
       dwellerStore.fetchAllDwellers(id),
     ])
   }
@@ -165,11 +216,11 @@ const separateDweller = async (dwellerId: string) => {
   <div class="relative min-h-screen bg-terminal-background font-mono text-terminal-green">
     <!-- Main View -->
     <VaultPageShell>
-      <PageContentRail class="flex flex-col gap-6">
+      <PageContentRail class="flex min-w-0 flex-col gap-3 md:py-3! lg:py-5!">
         <PageHeader
           title="Relationships &amp; Family"
           icon="mdi:heart-multiple"
-          subtitle="Track relationships, pregnancies, and the next generation of your vault."
+          class="mb-0! max-lg:[&>div]:gap-0 max-lg:[&_h1]:text-xl max-lg:[&>div>div>svg]:size-6 max-md:mb-3!"
         >
           <template #help>
             <section>
@@ -181,7 +232,15 @@ const separateDweller = async (dwellerId: string) => {
                 Dwellers sharing Living Quarters gradually build affinity or drift into rivalry.
                 Same-race pairs bond faster, Charisma raises the pace, and poor chemistry or
                 uncomfortable coworkers (feral ghouls, super mutants, low-generation synths) push a
-                pair apart. Use Forming and Tensions to inspect each bond and its current progress.
+                pair apart. Sharing another room holds affinity steady. Most pairs lose affinity
+                while apart. Estimates assume the current pace continues. Pair Charisma includes
+                bonuses.
+              </p>
+              <p>
+                Choose Move together to review available rooms before reassigning both adults.
+                Relationships can progress automatically. You can also initiate romance or confirm a
+                partnership at 70 affinity and marry partners at 85. Open Bond details to end a
+                relationship and review the affinity loss.
               </p>
             </section>
             <section>
@@ -190,9 +249,9 @@ const separateDweller = async (dwellerId: string) => {
                 Partners and pregnancies
               </h2>
               <p>
-                Committed partners sharing Living Quarters may conceive when eligible; conception is
-                not guaranteed. Partners and Pregnancies show the current stage. Pair eligibility,
-                vault capacity, and active pregnancies affect family planning.
+                Committed partners sharing Living Quarters may conceive when eligible and conception
+                is not guaranteed. Partners and Pregnancies show the current stage. Pair
+                eligibility, vault capacity, and active pregnancies affect family planning.
               </p>
             </section>
             <section>
@@ -210,7 +269,7 @@ const separateDweller = async (dwellerId: string) => {
           </template>
           <template #actions>
             <PageHeaderMetric
-              class="total-relationships-count"
+              class="total-relationships-count max-lg:hidden!"
               icon="mdi:heart-multiple"
               :value="totalRelationships"
               :label="totalRelationships === 1 ? 'relationship' : 'relationships'"
@@ -223,85 +282,51 @@ const separateDweller = async (dwellerId: string) => {
           :model-value="activeStage"
           @update:model-value="(value) => setActiveStage(String(value))"
         >
-          <TabsList>
-            <TabsTrigger v-for="tab in familyTabs" :key="tab.key" :value="tab.key">
+          <TabsList class="max-w-full flex-wrap justify-start">
+            <TabsTrigger
+              class="px-2 py-2 text-xs lg:px-4 lg:text-sm"
+              v-for="tab in familyTabs"
+              :key="tab.key"
+              :value="tab.key"
+            >
               {{ tab.label }}
             </TabsTrigger>
           </TabsList>
-          <!-- Stage 1: All Dwellers / Forming Relationships -->
           <TabsContent
-            v-if="activeStage === 'forming'"
-            value="forming"
-            class="min-w-0 space-y-5 py-2"
+            v-if="
+              activeStage === 'forming' || activeStage === 'partners' || activeStage === 'tensions'
+            "
+            :key="activeStage"
+            :value="activeStage"
+            class="min-w-0 space-y-2"
           >
-            <div>
-              <h2 class="flex items-center gap-2 text-lg font-bold text-theme-primary">
-                <Icon icon="mdi:account-group" class="h-5 w-5" />
-                Forming Relationships
-              </h2>
-              <p class="mt-1 text-sm leading-6 text-theme-primary/60">
-                Dwellers in the same room will gradually change their affinity: same-race and
-                high-Charisma pairs grow faster, while incompatible pairs can drift apart. Romance
-                can begin at 70+ affinity.
-              </p>
-            </div>
-            <RelationshipList
-              v-if="vaultId"
-              :vaultId="vaultId"
-              stageFilter="forming"
-              @select-dweller="navigateToDweller"
-              @separate="separateDweller"
-            />
-          </TabsContent>
-
-          <TabsContent
-            v-if="activeStage === 'tensions'"
-            value="tensions"
-            class="min-w-0 space-y-5 py-2"
-          >
-            <div>
-              <h2 class="flex items-center gap-2 text-lg font-bold text-theme-primary">
-                <Icon icon="mdi:sword-cross" class="h-5 w-5" />
-                Tensions
-              </h2>
-              <p class="mt-1 text-sm leading-6 text-theme-primary/60">
-                Worst first. Sharing a room costs output and happiness; separating a pair freezes
-                the state, and affinity has to climb back over the leave threshold to clear it.
-              </p>
-            </div>
-            <p class="tensions-rulings text-sm leading-6 text-theme-primary/60">
-              Rulings are not made from here: open the Overseer's Office to read the petitions on
-              its desk and rule on them.
+            <h2 class="sr-only">
+              {{
+                activeStage === 'forming'
+                  ? 'Forming Relationships'
+                  : activeStage === 'partners'
+                    ? 'Partners'
+                    : 'Tensions'
+              }}
+            </h2>
+            <p
+              v-if="activeStage === 'tensions'"
+              class="tensions-rulings text-xs text-theme-primary/75"
+            >
+              Worst first. Sharing a room costs output and happiness for rivals. Rule on petitions
+              in the Overseer's Office.
+            </p>
+            <p v-if="activeStage === 'partners'" class="text-xs text-theme-primary/75">
+              Committed partners in living quarters may conceive if eligible and the vault has
+              space.
             </p>
             <RelationshipList
               v-if="vaultId"
-              :vaultId="vaultId"
-              stageFilter="tensions"
-              @select-dweller="navigateToDweller"
-              @separate="separateDweller"
-            />
-          </TabsContent>
-
-          <!-- Stage 2: Partners -->
-          <TabsContent
-            v-if="activeStage === 'partners'"
-            value="partners"
-            class="min-w-0 space-y-5 py-2"
-          >
-            <div>
-              <h2 class="flex items-center gap-2 text-lg font-bold text-theme-primary">
-                <Icon icon="mdi:human-male-female" class="h-5 w-5" />
-                Partner Couples
-              </h2>
-              <p class="mt-1 text-sm leading-6 text-theme-primary/60">
-                Committed partners in living quarters have a chance to conceive (configurable via
-                game settings).
-              </p>
-            </div>
-            <RelationshipList
-              v-if="vaultId"
-              :vaultId="vaultId"
-              stageFilter="partners"
+              :vault-id="vaultId"
+              :stage-filter="activeStage"
+              :room-names="roomNames"
+              :error="loadError"
+              @retry="loadRelationships"
               @select-dweller="navigateToDweller"
               @separate="separateDweller"
             />
@@ -311,34 +336,40 @@ const separateDweller = async (dwellerId: string) => {
           <TabsContent
             v-if="activeStage === 'pregnancies'"
             value="pregnancies"
-            class="min-w-0 space-y-5 py-2"
+            class="min-w-0 space-y-3"
           >
             <div>
               <h2 class="flex items-center gap-2 text-lg font-bold text-theme-primary">
                 <Icon icon="mdi:baby-carriage" class="h-5 w-5" />
                 Active Pregnancies
               </h2>
-              <p class="mt-1 text-sm leading-6 text-theme-primary/60">
-                Pregnancies last 3 hours. Babies inherit traits from both parents.
+              <p
+                v-if="housing"
+                class="mt-1 text-sm"
+                :class="housing.short ? 'text-warning' : 'text-theme-primary/75'"
+              >
+                {{ housing.label }}<span v-if="housing.short"> · Expand Living Quarters</span>
               </p>
             </div>
-            <PregnancyTracker v-if="vaultId" :vaultId="vaultId" :autoRefresh="true" />
+            <PregnancyTracker
+              v-if="vaultId"
+              :vaultId="vaultId"
+              :autoRefresh="true"
+              :housing-short="housing?.short"
+              @recheck="recheckSpace"
+              @delivered="refreshFamily"
+            />
           </TabsContent>
 
           <!-- Stage 4: Children -->
-          <TabsContent
-            v-if="activeStage === 'children'"
-            value="children"
-            class="min-w-0 space-y-5 py-2"
-          >
+          <TabsContent v-if="activeStage === 'children'" value="children" class="min-w-0 space-y-3">
             <div>
               <h2 class="flex items-center gap-2 text-lg font-bold text-theme-primary">
                 <Icon icon="mdi:human-child" class="h-5 w-5" />
                 Growing Children
               </h2>
               <p class="mt-1 text-sm leading-6 text-theme-primary/60">
-                Children grow to adults after 3 hours. They consume resources but cannot work until
-                grown.
+                Children and teens can apprentice in production rooms.
               </p>
             </div>
             <ChildrenList v-if="vaultId" :vaultId="vaultId" @select="navigateToDweller" />

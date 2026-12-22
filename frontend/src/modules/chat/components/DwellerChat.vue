@@ -2,7 +2,7 @@
 import { notifyErrorOnce } from '@/core/utils/errorHandler'
 
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { chatApi } from '@/modules/chat/api/chat'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useEmailVerificationResend } from '@/modules/auth/composables/useEmailVerificationResend'
@@ -28,7 +28,6 @@ import { formatHeading } from '@/modules/map/utils/bearing'
 import { formatShortDate } from '@/core/utils/format'
 import ExplorationDurationModal from '@/modules/exploration/components/ExplorationDurationModal.vue'
 import ChatMessageList from './ChatMessageList.vue'
-import ChatDebugPanel from './ChatDebugPanel.vue'
 import { Button } from '@/core/components/ui/button'
 import { Input } from '@/core/components/ui/input'
 import {
@@ -42,6 +41,7 @@ const props = withDefaults(
   defineProps<{
     dwellerId: string
     dwellerName: string
+    modalTitle?: string
     username: string
     dwellerAvatar?: string
     vaultId?: string | null
@@ -135,7 +135,6 @@ const placeLinks = computed(() =>
 )
 
 const {
-  recordingState,
   recordingDuration,
   isRecording,
   startRecording,
@@ -150,6 +149,7 @@ const chatWs = useChatWebSocket(userId.value, props.dwellerId, authStore.token)
 // Admin-only diagnostics: toggle requests the opt-in payload and shows the panel.
 const isSuperuser = computed(() => authStore.user?.is_superuser ?? false)
 const showDebug = ref(false)
+const captureDebug = computed(() => isSuperuser.value && showDebug.value)
 
 const {
   messages,
@@ -161,6 +161,15 @@ const {
   dwellerAvatarUrl,
   canSend,
   latestActionSuggestionIndex,
+  pending,
+  loadingHistory,
+  isNearBottom,
+  jumpToLatest,
+  search,
+  cursor,
+  matches,
+  activeMatch,
+  stepMatch,
   handleMessagesScroll,
   appendDwellerResponse,
   loadChatHistory,
@@ -169,26 +178,48 @@ const {
   dismissAction,
   getHappinessColor,
   getHappinessIcon,
-  lastChatDebug,
 } = useChatMessages({
   dwellerId: props.dwellerId,
   dwellerAvatar: props.dwellerAvatar,
   token: authStore.token,
   userImageUrl: userAvatarUrl,
   chatWs,
-  debugEnabled: showDebug,
+  debugEnabled: captureDebug,
 })
 
-const { currentlyPlayingUrl, stopAudio, playAudio } = useChatAudio()
+const searchInput = ref<InstanceType<typeof Input> | null>(null)
+watch(
+  () => search.value !== null,
+  (open) => {
+    if (open) searchInput.value?.$el.focus()
+  },
+  { flush: 'post' }
+)
+function onSearchEnter(event: KeyboardEvent) {
+  if (!(event.target instanceof HTMLInputElement) || event.isComposing) return
+  event.preventDefault()
+  stepMatch(event.shiftKey ? -1 : 1)
+}
+function toggleSearch() {
+  search.value = search.value === null ? '' : null
+  if (search.value === null) chatInputRef.value?.focus()
+}
+
+const player = useChatAudio()
 const { playSound } = useSound()
 
 const { handleTyping } = useTypingIndicator(chatWs)
 
-const conversationStarters = computed(() =>
-  messages.value.length
-    ? []
-    : placeLinks.value.slice(0, 3).map(({ name }) => `What can you tell me about ${name}?`)
-)
+const conversationStarters = computed(() => {
+  if (messages.value.length || isDead.value || isQuotaExceeded.value) return []
+  const prompts = placeLinks.value.map(({ name }) => `What can you tell me about ${name}?`)
+  prompts.push(
+    props.roomName ? `How are things in the ${props.roomName}?` : 'How are you doing today?',
+    'What have you heard around the vault?',
+    'What would you like to do next?'
+  )
+  return prompts.slice(0, 3)
+})
 const prefillConversationStarter = (message: string) => {
   userMessage.value = message
   chatInputRef.value?.focus()
@@ -324,6 +355,17 @@ watch(
   { immediate: true }
 )
 
+const startingRecording = ref(false)
+async function recordVoice() {
+  player.stopAudio()
+  startingRecording.value = true
+  try {
+    await startRecording()
+  } finally {
+    startingRecording.value = false
+  }
+}
+
 const sendAudioMessage = async () => {
   let placeholderMessage: ChatMessageDisplay | undefined
   try {
@@ -341,12 +383,18 @@ const sendAudioMessage = async () => {
       returnAudio: false,
     })
 
-    placeholderMessage.content = response.transcription
+    const index = messages.value.indexOf(placeholderMessage)
+    if (index !== -1)
+      messages.value[index] = {
+        ...placeholderMessage,
+        content: response.transcription,
+        audioUrl: response.user_audio_url ?? undefined,
+      }
 
     appendDwellerResponse(response)
 
     if (response.dweller_audio_url) {
-      playAudio(response.dweller_audio_url)
+      void player.playAudio(response.dweller_audio_url)
     }
 
     refreshAfterChat()
@@ -381,14 +429,13 @@ onUnmounted(() => {
   if (chatWs) {
     chatWs.disconnect()
   }
-  stopAudio()
 })
 </script>
 
 <template>
-  <div class="chat-container">
+  <div class="chat-container" :class="{ 'chat-embedded': modalTitle }">
     <div class="chat-texture"></div>
-    <div class="chat-identity-header">
+    <div class="chat-identity-header max-sm:gap-1">
       <div class="identity-avatar">
         <DwellerPortrait
           :thumbnail-url="dwellerAvatarUrl"
@@ -398,30 +445,129 @@ onUnmounted(() => {
         />
       </div>
       <div class="identity-info">
-        <span class="identity-name">{{ dwellerName }}</span>
-        <span class="identity-status">{{ dwellerActivity }}</span>
+        <span class="identity-name truncate">{{ modalTitle || dwellerName }}</span>
+        <span class="identity-status truncate">{{ dwellerActivity }}</span>
+      </div>
+      <div class="ml-auto flex shrink-0 items-center gap-2 max-sm:gap-0">
+        <TooltipProvider :delay-duration="200">
+          <RouterLink
+            v-if="chatBudgetSummary"
+            class="chat-budget-status flex h-11 min-w-11 items-center justify-center gap-1 text-xs text-theme-primary/80 hover:underline"
+            to="/profile"
+            :aria-label="`Usage details, ${chatBudgetSummary}`"
+          >
+            <Icon icon="mdi:robot-outline" class="size-5" />
+            <span class="max-sm:sr-only">{{ chatBudgetSummary }}</span>
+          </RouterLink>
+          <Tooltip v-if="messages.length">
+            <TooltipTrigger as-child>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Search conversation"
+                :aria-expanded="search !== null"
+                @click="toggleSearch"
+              >
+                <Icon icon="mdi:magnify" class="size-5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Search conversation</TooltipContent>
+          </Tooltip>
+          <Tooltip v-if="isSuperuser">
+            <TooltipTrigger as-child>
+              <Button
+                :variant="captureDebug ? 'default' : 'ghost'"
+                class="h-11 min-w-11 px-2"
+                aria-label="Chat diagnostics"
+                :aria-pressed="captureDebug"
+                @click="showDebug = !showDebug"
+              >
+                <Icon icon="mdi:bug-outline" /><span class="max-sm:sr-only">Debug</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Capture diagnostics for new text replies</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       </div>
     </div>
 
+    <div
+      v-if="search !== null"
+      role="search"
+      class="flex items-center gap-1 border-b border-theme-primary/20 bg-surface-sunken px-3 py-1"
+      @keydown.esc.stop.prevent="toggleSearch"
+      @keydown.enter="onSearchEnter"
+    >
+      <Input
+        v-model="search"
+        ref="searchInput"
+        type="search"
+        aria-label="Find in loaded messages"
+        placeholder="Find in loaded messages…"
+        class="min-w-0 flex-1"
+      />
+      <span v-if="search.trim()" class="px-1 text-xs tabular-nums" role="status">{{
+        matches.length ? cursor + 1 + ' / ' + matches.length : 'No matches'
+      }}</span>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Previous match"
+        :disabled="matches.length < 2"
+        @click="stepMatch(-1)"
+        ><Icon icon="mdi:chevron-up"
+      /></Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Next match"
+        :disabled="matches.length < 2"
+        @click="stepMatch(1)"
+        ><Icon icon="mdi:chevron-down"
+      /></Button>
+      <Button variant="ghost" size="icon" aria-label="Close search" @click="toggleSearch"
+        ><Icon icon="mdi:close"
+      /></Button>
+    </div>
     <div ref="chatMessages" class="chat-messages" @scroll="handleMessagesScroll">
+      <p v-if="loadingHistory" role="status" class="py-6 text-center text-sm text-theme-primary/80">
+        Loading conversation…
+      </p>
       <div
-        v-if="conversationStarters.length"
-        class="mb-5 flex flex-wrap gap-2 border-b border-theme-primary/15 pb-4"
+        v-else-if="conversationStarters.length"
+        class="chat-starters flex min-h-full flex-col items-center justify-center gap-3"
         aria-label="Conversation starters"
       >
-        <p class="w-full text-xs tracking-[0.12em] text-theme-primary/60">VAULT-TEC PROMPTS</p>
-        <Button
-          v-for="starter in conversationStarters"
-          :key="starter"
-          type="button"
-          variant="ghost"
-          class="conversation-starter h-auto border border-theme-primary/35 bg-theme-primary/5 px-2.5 py-1.5 text-left text-xs text-theme-primary transition-colors hover:bg-theme-primary/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary"
-          @click="prefillConversationStarter(starter)"
+        <div
+          class="flex items-center gap-3 text-xs font-bold tracking-[.16em] text-theme-primary/80"
         >
-          {{ starter }}
-        </Button>
+          <span class="h-px w-8 bg-theme-primary/40"></span>
+          VAULT INTERCOM
+          <span class="h-px w-8 bg-theme-primary/40"></span>
+        </div>
+        <DwellerPortrait
+          v-if="dwellerAvatarUrl"
+          :thumbnail-url="dwellerAvatarUrl"
+          :alt="dwellerName"
+          image-class="intercom-portrait"
+          :zoom="false"
+        />
+        <div class="flex flex-wrap justify-center gap-2">
+          <Button
+            v-for="starter in conversationStarters"
+            :key="starter"
+            type="button"
+            variant="ghost"
+            class="conversation-starter h-auto min-h-11 max-w-full whitespace-normal border border-theme-primary/35 bg-theme-primary/5 px-2.5 py-1.5 text-left text-xs text-theme-primary transition-colors hover:bg-theme-primary/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary"
+            @click="prefillConversationStarter(starter)"
+          >
+            {{ starter }}
+          </Button>
+        </div>
       </div>
       <ChatMessageList
+        :active-match="activeMatch"
+        :show-debug="captureDebug"
         :messages="messages"
         :vault-id="vaultId"
         :place-links="placeLinks"
@@ -429,38 +575,28 @@ onUnmounted(() => {
         :username="username"
         :dweller-avatar-url="dwellerAvatarUrl"
         :user-avatar-url="userAvatar"
-        :is-typing="isTyping"
-        :currently-playing-url="currentlyPlayingUrl"
+        :is-typing="isTyping && messages.at(-1)?.type !== 'dweller'"
+        :player="player"
         :latest-action-suggestion-index="latestActionSuggestionIndex"
         :is-performing-action="isPerformingAction"
         :dweller-can-explore="dwellerCanExplore"
         :get-happiness-color="getHappinessColor"
         :get-happiness-icon="getHappinessIcon"
-        @play-audio="playAudio"
-        @stop-audio="stopAudio"
         @confirm-action="handleActionConfirm"
         @dismiss-action="dismissAction"
         @retry-message="handleRetryMessage"
       />
     </div>
 
-    <div
-      v-if="chatBudgetSummary"
-      class="chat-budget-status flex items-center justify-between gap-3 border-t border-theme-primary/15 bg-surface-sunken px-4 py-2 text-xs text-theme-primary/70"
-      role="status"
-    >
-      <span class="flex items-center gap-1.5">
-        <Icon icon="mdi:robot-outline" class="h-4 w-4 text-theme-primary/70" />
-        {{ chatBudgetSummary }}
-      </span>
-      <RouterLink
-        to="/profile"
-        class="text-theme-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary"
+    <div v-if="!isNearBottom" class="relative z-10 flex justify-center">
+      <Button
+        size="sm"
+        variant="outline"
+        class="absolute bottom-2 bg-surface-sunken"
+        @click="jumpToLatest"
+        ><Icon icon="mdi:arrow-down" />Jump to latest</Button
       >
-        Usage details
-      </RouterLink>
     </div>
-
     <div
       v-if="showVoiceVerificationReminder"
       class="voice-verification-reminder flex flex-wrap items-center justify-between gap-2 border-t border-theme-primary/15 bg-surface-sunken px-4 py-2 text-xs text-theme-primary/80"
@@ -533,108 +669,113 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <div v-else class="chat-input">
-      <TooltipProvider :delay-duration="200">
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <Button
-              variant="ghost"
-              class="mode-toggle-btn h-auto"
-              :aria-label="audioMode ? 'Switch to text input' : 'Switch to voice input'"
-              @click="audioMode = !audioMode"
-            >
-              <Icon :icon="audioMode ? 'mdi:keyboard' : 'mdi:microphone'" class="h-5 w-5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{{ audioMode ? 'Switch to text' : 'Switch to voice' }}</TooltipContent>
-        </Tooltip>
-        <template v-if="!audioMode">
-          <span class="terminal-prompt">&gt;</span>
-          <!-- @vue-ignore -->
-          <Input
-            :ref="setChatInputRef"
-            v-model="userMessage"
-            class="chat-input-field"
-            placeholder="Type your message..."
-            @input="handleTyping"
-            @beforeinput="playSound('typeKey')"
-          />
-          <Button
-            variant="ghost"
-            class="chat-send-btn h-auto"
-            :class="{ disabled: !canSend }"
-            :disabled="!canSend"
-            aria-label="Send message"
-            @click="handleSendMessage"
-          >
-            <Icon icon="mdi:send" class="h-5 w-5" />
-          </Button>
-        </template>
-        <template v-else>
-          <div v-if="isRecording" class="recording-indicator">
-            <span class="recording-dot"></span>
-            Recording: {{ formatDuration(recordingDuration) }}
-          </div>
-          <div v-else-if="isSendingAudio" class="processing-indicator">
-            <Icon icon="mdi:loading" class="spinning h-5 w-5" />
-            Processing audio...
-          </div>
-          <div v-else class="ready-indicator">
-            <Icon icon="mdi:microphone" class="h-5 w-5" />
-            Ready to record
-          </div>
-          <Tooltip v-if="!isRecording">
+    <div v-else>
+      <p
+        v-if="captureDebug && !messages.some((message) => message.debug)"
+        class="bg-surface-sunken px-3 py-1 text-center text-xs text-theme-primary/80"
+        role="status"
+      >
+        Debug on · New text replies will show details in this session.
+      </p>
+      <div class="chat-input">
+        <TooltipProvider :delay-duration="200">
+          <Tooltip>
             <TooltipTrigger as-child>
               <Button
                 variant="ghost"
-                class="record-btn h-auto"
-                aria-label="Start recording"
-                :disabled="isSendingAudio"
-                @click="startRecording"
+                :disabled="
+                  loadingHistory || pending || startingRecording || isRecording || isSendingAudio
+                "
+                class="mode-toggle-btn h-auto"
+                :aria-label="audioMode ? 'Switch to text input' : 'Switch to voice input'"
+                @click="audioMode = !audioMode"
               >
-                <Icon icon="mdi:microphone" class="h-6 w-6" />
+                <Icon :icon="audioMode ? 'mdi:keyboard' : 'mdi:microphone'" class="h-5 w-5" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Start recording</TooltipContent>
+            <TooltipContent>{{ audioMode ? 'Switch to text' : 'Switch to voice' }}</TooltipContent>
           </Tooltip>
-          <template v-else>
-            <Tooltip>
-              <TooltipTrigger as-child>
-                <Button
-                  variant="ghost"
-                  class="cancel-btn h-auto"
-                  aria-label="Cancel recording"
-                  @click="cancelRecording"
-                >
-                  <Icon icon="mdi:close" class="h-5 w-5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Cancel recording</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger as-child>
-                <Button
-                  variant="ghost"
-                  class="send-audio-btn h-auto"
-                  aria-label="Send recording"
-                  @click="sendAudioMessage"
-                >
-                  <Icon icon="mdi:send" class="h-5 w-5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Send recording</TooltipContent>
-            </Tooltip>
+          <template v-if="!audioMode">
+            <span class="terminal-prompt">&gt;</span>
+            <!-- @vue-ignore -->
+            <Input
+              :ref="setChatInputRef"
+              v-model="userMessage"
+              class="chat-input-field"
+              aria-label="Message"
+              :placeholder="`Message ${dwellerName}…`"
+              @input="handleTyping"
+              @beforeinput="playSound('typeKey')"
+            />
+            <Button
+              variant="ghost"
+              class="chat-send-btn h-auto"
+              :class="{ disabled: !canSend }"
+              :disabled="!canSend"
+              aria-label="Send message"
+              @click="handleSendMessage"
+            >
+              <Icon icon="mdi:send" class="h-5 w-5" />
+            </Button>
           </template>
-        </template>
-      </TooltipProvider>
-    </div>
-
-    <div v-if="isSuperuser" class="mt-2 flex flex-col gap-2">
-      <label class="flex items-center gap-1.5 self-end text-xs text-theme-primary/70">
-        <input v-model="showDebug" type="checkbox" class="accent-theme-primary" />
-        Debug info
-      </label>
-      <ChatDebugPanel v-if="showDebug" :debug="lastChatDebug" />
+          <template v-else>
+            <div v-if="isRecording" class="recording-indicator">
+              <span class="recording-dot"></span>
+              Recording: {{ formatDuration(recordingDuration) }}
+            </div>
+            <div v-else-if="isSendingAudio" class="processing-indicator">
+              <Icon icon="mdi:loading" class="spinning h-5 w-5" />
+              Processing audio...
+            </div>
+            <div v-else class="ready-indicator">
+              <Icon icon="mdi:microphone" class="h-5 w-5" />
+              Ready to record
+            </div>
+            <Tooltip v-if="!isRecording">
+              <TooltipTrigger as-child>
+                <Button
+                  variant="ghost"
+                  class="record-btn h-auto"
+                  aria-label="Start recording"
+                  :disabled="startingRecording || isSendingAudio"
+                  @click="recordVoice"
+                >
+                  <Icon icon="mdi:microphone" class="h-6 w-6" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Start recording</TooltipContent>
+            </Tooltip>
+            <template v-else>
+              <Tooltip>
+                <TooltipTrigger as-child>
+                  <Button
+                    variant="ghost"
+                    class="cancel-btn h-auto"
+                    aria-label="Cancel recording"
+                    @click="cancelRecording"
+                  >
+                    <Icon icon="mdi:close" class="h-5 w-5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Cancel recording</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger as-child>
+                  <Button
+                    variant="ghost"
+                    class="send-audio-btn h-auto"
+                    aria-label="Send recording"
+                    @click="sendAudioMessage"
+                  >
+                    <Icon icon="mdi:send" class="h-5 w-5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Send recording</TooltipContent>
+              </Tooltip>
+            </template>
+          </template>
+        </TooltipProvider>
+      </div>
     </div>
 
     <ExplorationDurationModal

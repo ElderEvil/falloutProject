@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { getCreatureImagePath } from '@/core/utils/creatureAssets'
+import {
+  creatureSeed,
+  getCreatureImagePath,
+  getCreatureRigKey,
+  isRaiderLook,
+  RAIDER_VARIANTS,
+  raiderLookFor,
+  raiderVariantFromImage,
+  raiderWeaponKind,
+} from '@/core/utils/creatureAssets'
 
 describe('getCreatureImagePath', () => {
   it.each([
@@ -8,9 +17,12 @@ describe('getCreatureImagePath', () => {
     ['mole-rat-pack', 'mole-rat'],
     ['giant-radscorpion', 'radscorpion'],
     ['feral-ghoul', 'feral-ghoul'],
+    ['glowing-ghoul', 'glowing-ghoul'],
+    ['glowing-radroach', 'glowing-radroach'],
     ['training-eyebot', 'eyebot'],
     ['training-protectron', 'protectron'],
     ['training-mr-handy', 'mr-handy'],
+    ['training-securitron', 'securitron'],
     ['yao-guai', 'yao-guai'],
     ['mirelurk', 'mirelurk'],
     ['bloatfly', 'bloatfly'],
@@ -28,7 +40,42 @@ describe('getCreatureImagePath', () => {
     expect(getCreatureImagePath('mystery-beast')).toBeUndefined()
   })
 
+  it('resolves creature and arena catalog keys to the extracted rig key', () => {
+    expect(getCreatureRigKey('deathclaw')).toBe('deathclaw')
+    expect(getCreatureRigKey('radroach-swarm')).toBe('radroach')
+    expect(getCreatureRigKey('mole-rat-pack')).toBe('mole-rat')
+    expect(getCreatureRigKey('giant-radscorpion')).toBe('radscorpion')
+    expect(getCreatureRigKey('training-eyebot')).toBe('eyebot')
+    expect(getCreatureRigKey('training-securitron')).toBe('securitron')
+    expect(getCreatureRigKey('glowing-ghoul')).toBeUndefined()
+    expect(getCreatureRigKey('bloatfly')).toBeUndefined()
+  })
+
   it('uses the seeded raider variant for raider keys', () => {
     expect(getCreatureImagePath('raider', 0)).toBe('/static/raider_images/variants/sable.webp?v=5')
+  })
+
+  it('builds deterministic raider looks with parsed variant images and weapons', () => {
+    expect(raiderLookFor(0)).toEqual({ kind: 'raider', variant: 'sable' })
+    expect(raiderLookFor(1)).toEqual({ kind: 'raider', variant: 'rook' })
+    expect(raiderLookFor('jinx')).toEqual({ kind: 'raider', variant: 'jinx' })
+    expect(raiderLookFor('Jinx_alt')).toEqual({ kind: 'raider', variant: 'jinx' })
+    const seed = creatureSeed('raider#4')
+    expect(raiderLookFor(seed).variant).toBe(
+      RAIDER_VARIANTS[Math.abs(seed) % RAIDER_VARIANTS.length]
+    )
+    expect(isRaiderLook(raiderLookFor(0))).toBe(true)
+    expect(isRaiderLook('sable')).toBe(false)
+    expect(raiderVariantFromImage('/static/raider_images/variants/jinx_alt.webp?v=5')).toBe('jinx')
+    expect(raiderVariantFromImage('/static/raider_images/variants/sable.png')).toBe('sable')
+    expect(raiderVariantFromImage('/static/foo.png')).toBeUndefined()
+    expect(RAIDER_VARIANTS.map(raiderWeaponKind)).toEqual([
+      'rifle',
+      'melee',
+      'rifle',
+      'melee',
+      'melee',
+      'melee',
+    ])
   })
 })

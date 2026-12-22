@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import MapMarker from '@/modules/map/components/MapMarker.vue'
 import { MARKER_GLYPH_SIZE } from '@/modules/map/models/markerTypeMeta'
 
@@ -65,6 +65,20 @@ describe('MapMarker', () => {
     expect(children.indexOf(backing.element)).toBeLessThan(
       children.indexOf(g.find('g.marker-glyph').element)
     )
+  })
+
+  it('prints its icon on the land, larger, and keeps the disc for an undisclosed hint', () => {
+    // The glyph is centred by a translate of half its size.
+    const size = (wrapper: ReturnType<typeof mountMarker>) =>
+      -Number(
+        /translate\((-?[\d.]+)/.exec(wrapper.get('g.marker-glyph').attributes('transform')!)![1]
+      )
+    const printed = mountMarker({ type: 'visited', icon: 'mdi:tent', printed: true })
+    expect(printed.find('g.map-marker.marker-printed').exists()).toBe(true)
+    expect(size(printed)).toBeGreaterThan(size(mountMarker({ type: 'visited', icon: 'mdi:tent' })))
+
+    const hint = mountMarker({ type: 'discovery', is_unlocked: false, printed: true })
+    expect(hint.find('g.map-marker.marker-printed').exists()).toBe(false)
   })
 
   it('still exposes the tooltip text via aria-label and native <title>', () => {
@@ -345,6 +359,21 @@ describe('MapMarker zoom compensation', () => {
     expect(wrapper.find('.marker-cooldown-badge').exists()).toBe(true)
     expect(wrapper.find('.marker-cleared-badge').exists()).toBe(false)
     expect(wrapper.attributes('aria-label')).toContain('Cooldown')
+  })
+
+  it('marks a raidable vault with a small crossed-swords badge, not a swords icon', () => {
+    const wrapper = mountMarker({
+      name: 'Vault 88',
+      type: 'vault',
+      icon: 'mdi:home-city',
+      raidable: true,
+    })
+
+    expect(wrapper.find('.marker-raid-badge').exists()).toBe(true)
+    expect(wrapper.attributes('aria-label')).toContain('Raidable')
+    expect(
+      mountMarker({ type: 'vault', icon: 'mdi:home-city' }).find('.marker-raid-badge').exists()
+    ).toBe(false)
   })
 
   it('scales around its coordinate without shifting the location', () => {

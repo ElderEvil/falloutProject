@@ -11,7 +11,7 @@ import {
   type LocationQueryValueRaw,
   type RouteLocationRaw,
 } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useRoomStore } from '@/modules/rooms/stores/room'
@@ -20,6 +20,7 @@ import { useExplorationStore } from '@/modules/exploration/stores/exploration'
 import { useSidePanel } from '@/core/composables/useSidePanel'
 import { happinessService } from '@/modules/dwellers/services/happinessService'
 import { useActivateRadio } from '@/modules/vault/composables/useActivateRadio'
+import { useHappinessDashboard } from '@/modules/vault/composables/useHappinessDashboard'
 import type { Room } from '@/modules/rooms/models/room'
 import { findProductionRoom, type ResourceName } from '@/modules/rooms/models/roomParts'
 import SidePanel from '@/core/components/common/SidePanel.vue'
@@ -28,6 +29,8 @@ import PageHeader from '@/core/components/common/PageHeader.vue'
 import ComponentLoader from '@/core/components/common/ComponentLoader.vue'
 import { Skeleton } from '@/core/components/ui/skeleton'
 import { Button } from '@/core/components/ui/button'
+import { Input } from '@/core/components/ui/input'
+import { filterDwellersByName } from '../utils/rosterSearch'
 import HappinessDashboard from '@/modules/vault/components/HappinessDashboard.vue'
 import {
   useDwellerStore,
@@ -40,7 +43,6 @@ import {
   isDwellerStatus,
   isSortDirection,
 } from '../stores/dweller'
-import { needsCare, isSeverelyIrradiated } from '../models/dweller'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 import DwellerFilterPanel from '../components/DwellerFilterPanel.vue'
 import DwellerDisplayControls from '../components/DwellerDisplayControls.vue'
@@ -48,6 +50,7 @@ import DwellerBulkActions from '../components/DwellerBulkActions.vue'
 import DwellersList from '../components/DwellersList.vue'
 import DeadDwellersPanel from '../components/DeadDwellersPanel.vue'
 import RecentlyDepartedDialog from '../components/RecentlyDepartedDialog.vue'
+import { getDeletedDwellers } from '../api/management'
 
 // Lazy load room modal
 const RoomDetailModal = defineAsyncComponent({
@@ -61,7 +64,6 @@ const authStore = useAuthStore()
 const {
   filter: dwellerStore,
   management: dwellerManagementStore,
-  medical: dwellerMedicalStore,
   death: dwellerDeathStore,
 } = useDwellerStore()
 const featureFlags = useFeatureFlagsStore()
@@ -76,13 +78,13 @@ const router = useRouter()
 const route = useRoute()
 const happinessOverviewOpen = ref(false)
 const recentlyDepartedOpen = ref(false)
+// Releasing a dweller is rare, so the toolbar offers the way back only once someone has left.
+const hasDeparted = ref(false)
 
 // Room detail modal state
 const showDetailModal = ref(false)
 const selectedRoomForDetail = ref<Room | null>(null)
 
-const vaultId = computed(() => route.params.id as string)
-const currentVault = computed(() => (vaultId.value ? vaultStore.loadedVaults[vaultId.value] : null))
 const revivingDwellers = ref<Record<string, boolean>>({})
 const isDeadFilter = computed(() => dwellerStore.filterStatus === 'dead')
 
@@ -91,8 +93,12 @@ const livingDwellers = computed(() =>
   dwellerStore.allDwellers.filter((dweller) => dweller.status !== 'dead')
 )
 
+const nameQuery = ref('')
+const displayedDwellers = computed(() =>
+  filterDwellersByName(dwellerStore.dwellers, nameQuery.value)
+)
 const shownCount = computed(() =>
-  isDeadFilter.value ? dwellerDeathStore.deadDwellers.length : dwellerStore.dwellers.length
+  isDeadFilter.value ? dwellerDeathStore.deadDwellers.length : displayedDwellers.value.length
 )
 
 // Applied here rather than on mount so the filter panel can validate a deep-linked race
@@ -232,14 +238,6 @@ const distributionCache = shallowRef<ReturnType<
 const vaultLoadError = ref<string | null>(null)
 const isRetryingVaultLoad = ref(false)
 
-const isDashboardLoading = computed(
-  () =>
-    vaultStore.isLoading ||
-    isAllDwellersLoading.value ||
-    isIncidentsLoading.value ||
-    !currentVault.value
-)
-
 /**
  * Distribution with stable identity: the game-tick SSE replaces the vault
  * object every tick, which would otherwise recreate this object (and re-render
@@ -260,38 +258,16 @@ watch(
   { immediate: true }
 )
 
-const happinessDashboardData = computed(() => {
-  if (!currentVault.value) return null
+const { vaultId, currentVault, happinessDashboardData, treatingDwellers, handleTreatIrradiated } =
+  useHappinessDashboard({ dwellers: livingDwellers, distribution })
 
-  const population = livingDwellers.value
-  const activeIncidents = incidentStore.activeIncidents
-
-  // Count idle dwellers
-  const idleDwellers = population.filter((d) => d.status === 'idle')
-
-  // Count low resource types
-  const lowResourceCount = [
-    currentVault.value.power / currentVault.value.power_max < 0.3,
-    currentVault.value.food / currentVault.value.food_max < 0.3,
-    currentVault.value.water / currentVault.value.water_max < 0.3,
-  ].filter(Boolean).length
-
-  return {
-    vaultHappiness: currentVault.value.happiness || 0,
-    dwellerCount: currentVault.value.dweller_count || 0,
-    distribution: distribution.value,
-    idleDwellerCount: idleDwellers.length,
-    activeIncidentCount: activeIncidents.length,
-    lowResourceCount,
-    radioHappinessMode: currentVault.value.radio_mode === 'happiness',
-    irradiatedDwellerCount: population.filter((d) => d.radiation > 0).length,
-    severelyIrradiatedDwellerCount: population.filter((d) =>
-      isSeverelyIrradiated(d.radiation, d.max_health)
-    ).length,
-    // Union of the hurt (health below the radiation-reduced ceiling) and the irradiated.
-    careDwellerCount: population.filter(needsCare).length,
-  }
-})
+const isDashboardLoading = computed(
+  () =>
+    vaultStore.isLoading ||
+    isAllDwellersLoading.value ||
+    isIncidentsLoading.value ||
+    !currentVault.value
+)
 
 const RESOURCE_LABELS: Record<ResourceName, string> = {
   power: 'Power',
@@ -478,6 +454,22 @@ const retryVaultLoad = async (): Promise<void> => {
   }
 }
 
+// Re-checked on a vault switch and whenever the dialog closes, since a restore can empty it.
+watch(
+  [vaultId, recentlyDepartedOpen],
+  async ([id, open]) => {
+    if (!id || open) return
+    try {
+      const rows = await getDeletedDwellers(id, 1)
+      if (id === vaultId.value) hasDeparted.value = rows.length > 0
+    } catch (error) {
+      console.warn('Recently departed check failed; hiding the entry point', error)
+      hasDeparted.value = false
+    }
+  },
+  { immediate: true }
+)
+
 onMounted(async () => {
   await loadVaultOverview()
 
@@ -583,19 +575,6 @@ const { isActivatingRadio, handleActivateRadio } = useActivateRadio(vaultId)
 const handleViewLowHappiness = () => {
   happinessOverviewOpen.value = false
   void router.push({ query: attentionQuery('low_happiness') })
-}
-
-const treatingDwellers = ref(false)
-
-const handleTreatIrradiated = async () => {
-  if (!vaultId.value || !authStore.token || treatingDwellers.value) return
-
-  treatingDwellers.value = true
-  try {
-    await dwellerMedicalStore.distributeRecoverySupplies(vaultId.value)
-  } finally {
-    treatingDwellers.value = false
-  }
 }
 </script>
 
@@ -723,7 +702,16 @@ const handleTreatIrradiated = async () => {
           <div class="list-toolbar">
             <DwellerDisplayControls :show-view="true" />
             <div class="flex items-center gap-3">
+              <Input
+                v-if="!isDeadFilter"
+                v-model="nameQuery"
+                class="w-44"
+                placeholder="Search name..."
+                aria-label="Search dwellers by name"
+                :maxlength="64"
+              />
               <Button
+                v-if="hasDeparted"
                 variant="outline"
                 size="sm"
                 aria-label="Open recently departed dwellers"
@@ -753,7 +741,7 @@ const handleTreatIrradiated = async () => {
             />
             <DwellersList
               v-else
-              :dwellers="dwellerStore.dwellers"
+              :dwellers="displayedDwellers"
               :has-active-filters="hasActiveFilters"
               :is-loading="dwellerStore.isLoading"
               :rooms="roomStore.rooms"
@@ -787,6 +775,7 @@ const handleTreatIrradiated = async () => {
 .vault-layout {
   display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .main-content {
@@ -800,6 +789,14 @@ const handleTreatIrradiated = async () => {
 
 .main-content.collapsed {
   margin-left: 64px;
+}
+
+/* Short landscape keeps the compact icon rail, so reserve just its width. */
+@media (min-width: 768px) and (max-height: 620px) {
+  .main-content,
+  .main-content.collapsed {
+    margin-left: 64px;
+  }
 }
 
 .happiness-overview > summary {

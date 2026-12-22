@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
+import { inject } from 'vue'
+import { combatBeat } from '@/modules/combat/models/playback'
 import { mount } from '@vue/test-utils'
 import CombatEffect from '@/modules/combat/components/CombatEffect.vue'
 import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
@@ -16,6 +18,28 @@ const action: PlayingCombatAction = {
 }
 
 describe('CombatantMotion', () => {
+  it('keeps the pet run looping until its attack starts', async () => {
+    const strike = { ...action, petAttack: { clip: 'Fight_Attack', contact: 0.23, reach: 1 } }
+    const probe = {
+      setup() {
+        const beat = inject(combatBeat)!
+        return () => String(beat()?.contact ?? 'free')
+      },
+    }
+    const wrapper = mount(CombatantMotion, {
+      props: {
+        fighterId: 'lucy',
+        companion: true,
+        action: { ...strike, running: true },
+        phase: 'prepare',
+      },
+      slots: { default: probe },
+    })
+    expect(wrapper.text()).toBe('free')
+    await wrapper.setProps({ action: strike })
+    expect(wrapper.text()).toBe('0.23')
+  })
+
   it('makes companions lunge with their owner without weapon effects or damage reactions', async () => {
     const wrapper = mount(CombatantMotion, {
       props: { fighterId: 'lucy', companion: true, action, phase: 'prepare' },

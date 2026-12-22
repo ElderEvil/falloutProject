@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import PageNavigation from '@/core/components/common/PageNavigation.vue'
 import { Button } from '@/core/components/ui/button'
 import { useToast } from '@/core/composables/useToast'
 import { getErrorMessage } from '@/core/utils/errorHandler'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
+import { selfGoverned } from '@/modules/social/models/petition'
 import DwellerCard from './cards/DwellerCard.vue'
 import DwellerPanel from './DwellerPanel.vue'
 import DwellerStatusBadge from './stats/DwellerStatusBadge.vue'
@@ -45,6 +46,7 @@ const board = computed(() => boardStore.boardFor(ctx.vaultId.value))
 // A failed read leaves no board, so the seat stays hidden until the read is retried.
 const boardFailed = computed(() => boardStore.boardFailedFor(ctx.vaultId.value))
 const isOverseer = computed(() => board.value?.overseer?.dweller_id === dweller.value.id)
+const canRecall = computed(() => isOverseer.value && !selfGoverned(board.value))
 
 watch(
   [() => ctx.vaultId.value, () => authStore.sessionGeneration],
@@ -100,7 +102,7 @@ function retryBoard(): void {
             <DwellerResponseTeamStatus :dweller-id="dweller.id" :vault-id="ctx.vaultId.value" />
             <DwellerStatusBadge :status="dweller.status" :show-label="true" size="large" />
             <Button
-              v-if="isOverseer"
+              v-if="canRecall"
               variant="outline"
               size="sm"
               class="overseer-recall"

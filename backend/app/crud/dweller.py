@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Float, Row, case, cast, exists, func, update
+from sqlalchemy import Float, Row, String, case, cast, exists, func, literal, union_all, update
 from sqlalchemy.orm import joinedload, selectinload
 from sqlmodel import and_, col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -31,6 +31,7 @@ from app.models.room import Room
 from app.models.vault import Vault
 from app.models.world_location import DwellerLocation
 from app.options.pet_modifiers import PET_EFFECT_BY_NAME
+from app.options.races import RaceOption
 from app.schemas.dweller import (
     DwellerCreate,
     DwellerCreateCommonOverride,
@@ -41,15 +42,12 @@ from app.schemas.dweller import (
 from app.services.room_assignment_policy import adult_assignment_conditions
 from app.utils.dweller_generation import create_dweller_from_template, create_random_common_dweller
 from app.utils.dweller_lifecycle import (
-    excluded_from_public_offers_conditions,
     graveyard_conditions,
     not_memorial_conditions,
-    pool_eligible_conditions,
 )
 from app.utils.dwellers import clamp_level_for_rarity, level_progress
 from app.utils.exceptions import ResourceConflictException, ensure_found
 from app.utils.static_data import game_data_store
-from app.utils.time import utcnow
 
 #: Eager-load weapon/outfit — the shared baseline; callers that need pets add selectinload(Dweller.pet).
 _WEAPON_OUTFIT_LOADS = (
@@ -178,6 +176,18 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
             query = query.where(~self.model.is_deleted)
         response = await db_session.execute(query)
         return response.scalars().all()
+
+    async def get_all_by_vault(self, db_session: AsyncSession, vault_id: UUID) -> Sequence[Dweller]:
+        """Every dweller in a vault. Vault population reaches 200, so the 100-row default page is not a roster."""
+        page = 200
+        dwellers: list[Dweller] = []
+        skip = 0
+        while True:
+            batch = await self.get_multi_by_vault(db_session, vault_id=vault_id, skip=skip, limit=page)
+            dwellers.extend(batch)
+            if len(batch) < page:
+                return dwellers
+            skip += page
 
     async def get_multi_by_vault(
         self,
@@ -382,32 +392,39 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         result = await db_session.execute(select(func.max(self.model.level)).where(*self._living_conditions(vault_id)))
         return result.scalar_one_or_none()
 
-    async def count_alive_with_weapon_attack(self, db_session: AsyncSession, vault_id: UUID, min_attack: int) -> int:
-        """Count living dwellers whose equipped weapon's average damage is at least ``min_attack``."""
-        from app.models.weapon import Weapon
-
-        query = (
-            select(func.count(self.model.id))
-            .join(Weapon, Weapon.dweller_id == self.model.id)
-            .where(*self._living_conditions(vault_id), (Weapon.damage_min + Weapon.damage_max) >= 2 * min_attack)
-        )
-        return int((await db_session.execute(query)).scalar_one())
-
-    async def count_living_with_effective_stat(
-        self, db_session: AsyncSession, vault_id: UUID, stat: str, min_value: int
-    ) -> int:
-        from app.options.identity_modifiers import effective_stat
-
-        result = await db_session.execute(
-            select(self.model)
-            .options(selectinload(self.model.outfit), selectinload(self.model.pet))
-            .where(*self._living_conditions(vault_id))
-        )
-        return sum(1 for dweller in result.scalars().all() if effective_stat(dweller, stat) >= min_value)
-
     async def count_living_in_vault(self, db_session: AsyncSession, vault_id: UUID) -> int:
         """Count dwellers still alive in a vault (soft-deleted and dead excluded)."""
         return await self.count_alive_in_vault(db_session, vault_id)
+
+    async def count_living_dimensions(self, db_session: AsyncSession, vault_id: UUID) -> dict[tuple[str, str], int]:
+        """Every population slice in one statement, so a total and its buckets share one snapshot.
+
+        The summary pairs a total with five breakdowns; read as six statements under READ COMMITTED
+        they can disagree the moment a dweller is born, dies or leaves between them. One UNION ALL
+        statement takes one snapshot and one round trip.
+        """
+        parts = [
+            select(
+                literal(dimension).label("dimension"),
+                cast(column, String).label("value"),
+                func.count(self.model.id).label("count"),
+            )
+            .where(*self._living_conditions(vault_id))
+            .group_by(cast(column, String))
+            for dimension, column in (
+                ("age_group", self.model.age_group),
+                ("gender", self.model.gender),
+                ("race", self.model.visual_attributes["race"].as_string()),
+                ("rarity", self.model.rarity),
+                ("status", self.model.status),
+            )
+        ]
+        rows = (await db_session.execute(union_all(*parts))).all()
+        counts: dict[tuple[str, str], int] = {}
+        for dimension, value, count in rows:
+            key = (str(dimension), str(value.value if hasattr(value, "value") else value))
+            counts[key] = counts.get(key, 0) + int(count)
+        return counts
 
     async def count_living_by_gender(self, db_session: AsyncSession, vault_id: UUID) -> dict[str, int]:
         """Count living dwellers per gender in one vault."""
@@ -433,11 +450,6 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
             key = str(value.value if hasattr(value, "value") else value)
             counts[key] = counts.get(key, 0) + int(count)
         return counts
-
-    async def count_living_by_race(self, db_session: AsyncSession, vault_id: UUID) -> dict[str, int]:
-        """Count living dwellers per race; race lives in the visual_attributes JSONB, not a column."""
-        race = self.model.__table__.c.visual_attributes["race"].as_string()
-        return await self.count_living_grouped(db_session, vault_id, race)
 
     async def count_wounded_and_rad_sick(self, db_session: AsyncSession, vault_id: UUID) -> tuple[int, int]:
         """(wounded, rad_sick) living dwellers; the 40% thresholds match voice_cast.conditions_for."""
@@ -478,6 +490,39 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         )
         return (await db_session.execute(query)).unique().scalars().all()
 
+    async def get_party(
+        self, db_session: AsyncSession, vault_id: UUID, dweller_ids: list[UUID] | None = None
+    ) -> Sequence[Dweller]:
+        """Living dwellers of one vault, optionally narrowed to ids, with gear eagerly loaded.
+
+        The raid snapshots read power from the equipped weapon and outfit, so both must arrive
+        in this query rather than as lazy loads.
+        """
+        query = self._vault_query(vault_id, *self._living_conditions()).options(*_WEAPON_OUTFIT_LOADS)
+        if dweller_ids is not None:
+            query = query.where(col(Dweller.id).in_(dweller_ids))
+        return (await db_session.execute(query)).scalars().all()
+
+    async def get_equipment_recipients(self, db_session: AsyncSession, vault_id: UUID) -> Sequence[Dweller]:
+        """Living dwellers with their room and equipped gear eagerly loaded, best first.
+
+        The gear plan compares each candidate item with what a dweller already has
+        equipped and reads the room ability an outfit would serve, so all three
+        relationships must arrive in this read rather than as lazy loads. Rows come back
+        level-descending (ties by name, then id): the plan hands gear out in this order,
+        so ordering here is the allocation rule, not a display preference.
+        """
+        query = (
+            self._vault_query(vault_id, *self._living_conditions())
+            .options(
+                selectinload(Dweller.room),
+                selectinload(Dweller.weapon),
+                selectinload(Dweller.outfit),
+            )
+            .order_by(col(self.model.level).desc(), self.model.first_name, self.model.last_name, self.model.id)
+        )
+        return (await db_session.execute(query)).scalars().all()
+
     async def get_exit_requests_above_happiness(
         self, db_session: AsyncSession, vault_id: UUID, threshold: int
     ) -> Sequence[Dweller]:
@@ -496,13 +541,60 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
 
         return await room_crud.get_names_by_vault(db_session, vault_id)
 
-    async def count_in_room(self, db_session: AsyncSession, room_id: UUID, *, include_apprentices: bool = True) -> int:
-        """Count room occupants, optionally excluding the dedicated apprentice slot."""
+    async def count_in_room(
+        self,
+        db_session: AsyncSession,
+        room_id: UUID,
+        *,
+        include_apprentices: bool = True,
+        exclude_dweller_id: UUID | None = None,
+    ) -> int:
+        """Count room occupants, optionally excluding the dedicated apprentice slot or one dweller.
+
+        ``exclude_dweller_id`` answers "would this dweller fit?" for a row the session has already
+        flushed into the room — the count would otherwise include them.
+        """
         conditions = [self.model.room_id == room_id]
         if not include_apprentices:
             conditions.append(self.model.apprentice_started_at.is_(None))
+        if exclude_dweller_id is not None:
+            conditions.append(self.model.id != exclude_dweller_id)
         result = await db_session.execute(select(func.count(self.model.id)).where(and_(*conditions)))
         return int(result.scalar_one())
+
+    async def get_seek_candidates(
+        self,
+        db_session: AsyncSession,
+        vault_id: UUID,
+        *,
+        statuses: Sequence[DwellerStatusEnum],
+        max_happiness: int,
+    ) -> Sequence[Dweller]:
+        """Living dwellers in the given statuses at or below the happiness threshold (seeking pool)."""
+        query = (
+            self._vault_query(vault_id, *self._living_conditions())
+            .where(
+                col(self.model.status).in_(statuses),
+                col(self.model.happiness) <= max_happiness,
+            )
+            .order_by(col(self.model.happiness).asc())
+        )
+        return list((await db_session.execute(query)).scalars().all())
+
+    async def get_room_occupancy(self, db_session: AsyncSession, vault_id: UUID) -> list[Row]:
+        """One (room_id, dweller_id, is_apprentice) row per living assigned dweller.
+
+        The candidate-room capacity scan reads this once per tick instead of one count per room;
+        ``is_apprentice`` mirrors ``count_in_room``'s ``include_apprentices`` rule so the scan can
+        exclude apprentices from a production room's worker capacity while still scoring affinity
+        on every occupant.
+        """
+        query = select(
+            col(self.model.room_id),
+            col(self.model.id),
+            col(self.model.apprentice_started_at).is_not(None).label("is_apprentice"),
+        ).where(*self._living_conditions(vault_id), col(self.model.room_id).is_not(None))
+        return (await db_session.execute(query)).all()
 
     async def get_unassigned_adults(
         self, db_session: AsyncSession, vault_id: UUID, age_group: AgeGroupEnum | None = None
@@ -715,24 +807,6 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
             query = query.limit(limit)
         return (await db_session.execute(query)).scalars().all()
 
-    async def get_by_status(
-        self,
-        db_session: AsyncSession,
-        vault_id: UUID,
-        status: DwellerStatusEnum,
-        skip: int = 0,
-        limit: int = 100,
-        include_deleted: bool = False,
-    ) -> Sequence[Dweller]:
-        query = self._vault_query(vault_id, self.model.status == status)
-
-        if not include_deleted:
-            query = query.where(~self.model.is_deleted)
-
-        query = query.offset(skip).limit(limit)
-        response = await db_session.execute(query)
-        return response.scalars().all()
-
     async def get_adults_with_partners_in_rooms(
         self,
         db_session: AsyncSession,
@@ -757,6 +831,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         obj_in: DwellerCreateCommonOverride | None = None,
         seed: int | None = None,
         rarity: RarityEnum = RarityEnum.COMMON,
+        race: RaceOption | None = None,
     ) -> dict[str, Any]:
         """Build the random-dweller payload (template reservation included) for the caller to persist.
 
@@ -765,7 +840,11 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         """
         gender = obj_in.gender if obj_in else None
         has_custom_name = bool(obj_in and (obj_in.first_name is not None or obj_in.last_name is not None))
-        if rarity in (RarityEnum.RARE, RarityEnum.LEGENDARY) and not has_custom_name:
+        if has_custom_name and rarity in (RarityEnum.RARE, RarityEnum.LEGENDARY):
+            # A player-chosen name reserves no template, so the finite pool cannot bound a tier it
+            # never supplied: curated rarity comes only from the pool (GAME_MECHANICS "Radio").
+            rarity = RarityEnum.COMMON
+        if rarity in (RarityEnum.RARE, RarityEnum.LEGENDARY):
             rng = random.Random(seed) if seed is not None else None
             active_names = await self.lock_vault_for_template(db_session, vault_id)
             template = game_data_store.pick_template(
@@ -776,7 +855,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
             # The named pool is finite and per-vault: an exhausted legendary set downgrades to a
             # generic rare rather than a common, so the achieved tier is never a silent downgrade.
             rarity = RarityEnum.RARE if rarity is RarityEnum.LEGENDARY else RarityEnum.COMMON
-        dweller_data = create_random_common_dweller(gender=gender, seed=seed, rarity=rarity)
+        dweller_data = create_random_common_dweller(gender=gender, seed=seed, rarity=rarity, race=race)
         if obj_in:
             new_dweller_data = obj_in.model_dump(exclude_unset=True, exclude={"gender"})
             if stat := new_dweller_data.get("special_boost"):
@@ -992,66 +1071,6 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         response = await db_session.execute(query)
         return response.scalars().all()
 
-    async def get_tradable_by_id(self, db_session: AsyncSession, dweller_id: UUID) -> Dweller | None:
-        """Soft-deleted, non-dead dweller by id (trading-post candidate)."""
-        query = (
-            select(self.model)
-            .where(self.model.id == dweller_id)
-            .where(self.model.is_deleted)
-            .where(~self.model.is_dead)
-            .where(*excluded_from_public_offers_conditions())
-        )
-        return (await db_session.execute(query)).scalars().one_or_none()
-
-    async def get_tradable(
-        self,
-        db_session: AsyncSession,
-        *,
-        vault_id: UUID | None = None,
-        exclude_vault_id: UUID | None = None,
-        limit: int | None = None,
-    ) -> Sequence[Dweller]:
-        """Soft-deleted, non-dead dwellers, newest deletions first, weapon/outfit/pet eager-loaded.
-
-        Optionally scoped to one vault (vault_id) or every other vault (exclude_vault_id),
-        optionally capped at limit.
-        """
-        query = (
-            select(self.model)
-            .where(self.model.is_deleted)
-            .where(~self.model.is_dead)
-            .where(*excluded_from_public_offers_conditions())
-            .order_by(self.model.deleted_at.desc())
-            .options(*_WEAPON_OUTFIT_LOADS, selectinload(Dweller.pet))
-        )
-        if vault_id is not None:
-            query = query.where(self.model.vault_id == vault_id)
-        if exclude_vault_id is not None:
-            query = query.where(self.model.vault_id != exclude_vault_id)
-        if limit is not None:
-            query = query.limit(limit)
-        return (await db_session.execute(query)).scalars().all()
-
-    async def get_pool_eligible(
-        self,
-        db_session: AsyncSession,
-        *,
-        exclude_vault_id: UUID | None = None,
-        limit: int | None = None,
-    ) -> Sequence[Dweller]:
-        """Living departures eligible for the shared pool, newest departures first."""
-        query = (
-            select(self.model)
-            .where(*pool_eligible_conditions(utcnow()))
-            .order_by(self.model.departed_at.desc())
-            .options(*_WEAPON_OUTFIT_LOADS, selectinload(Dweller.pet))
-        )
-        if exclude_vault_id is not None:
-            query = query.where(self.model.previous_vault_id != exclude_vault_id)
-        if limit is not None:
-            query = query.limit(limit)
-        return (await db_session.execute(query)).scalars().all()
-
     async def get_recyclable(
         self,
         db_session: AsyncSession,
@@ -1121,6 +1140,39 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         result = await db_session.execute(query.with_for_update().execution_options(populate_existing=True))
         return result.scalars().one_or_none()
 
+    async def claim_fallen(self, db_session: AsyncSession, *, explorer_vault_id: UUID, now: datetime) -> Dweller | None:
+        """Claim one fallen dweller of another player's vault, never met before; None when none is left.
+
+        The conditional update is the claim: two explorers racing for the same dweller leave one winner,
+        and the caller's rollback releases it.
+        """
+        explorer_user = select(Vault.user_id).where(Vault.id == explorer_vault_id).scalar_subquery()
+        candidate = (
+            await db_session.execute(
+                select(self.model.id)
+                .join(Vault, Vault.id == self.model.vault_id)
+                .where(
+                    col(self.model.is_dead),
+                    ~col(self.model.is_deleted),
+                    col(self.model.fallen_met_at).is_(None),
+                    col(Vault.user_id).is_not(None),
+                    Vault.user_id != explorer_user,
+                )
+                .order_by(func.random())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if candidate is None:
+            return None
+        claimed = await db_session.execute(
+            update(self.model)
+            .where(col(self.model.id) == candidate, col(self.model.fallen_met_at).is_(None))
+            .values(fallen_met_at=now)
+        )
+        if claimed.rowcount != 1:
+            return None
+        return await db_session.get(self.model, candidate)
+
     async def get_many_for_update(self, db_session: AsyncSession, dweller_ids: list[UUID]) -> list[Dweller]:
         """Load fresh dweller state locked FOR UPDATE, including quest-relevant equipment."""
         if not dweller_ids:
@@ -1138,38 +1190,6 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
             .execution_options(populate_existing=True)
         )
         return list(result.scalars().all())
-
-    async def get_soft_deleted_before(
-        self, db_session: AsyncSession, cutoff: datetime, limit: int
-    ) -> Sequence[Dweller]:
-        """Soft-deleted dwellers deleted at or before the cutoff, oldest first."""
-        query = (
-            select(self.model)
-            .where(self.model.is_deleted)
-            .where(self.model.deleted_at <= cutoff)
-            .where(*not_memorial_conditions())
-            .order_by(self.model.deleted_at.asc())
-            .limit(limit)
-        )
-        return (await db_session.execute(query)).scalars().all()
-
-    async def count_soft_deleted(self, db_session: AsyncSession, deleted_before: datetime | None = None) -> int:
-        """Count soft-deleted dwellers, optionally only those deleted at/before a cutoff."""
-        conditions = [self.model.is_deleted]
-        if deleted_before is not None:
-            conditions.append(self.model.deleted_at <= deleted_before)
-        result = await db_session.execute(select(func.count()).where(and_(*conditions)))
-        return int(result.scalar_one())
-
-    async def count_soft_deleted_grouped(self, db_session: AsyncSession, column: Any) -> list[tuple[Any, int]]:
-        """Soft-deleted dweller counts grouped by a column (e.g. gender, rarity)."""
-        query = select(column, func.count()).where(self.model.is_deleted).group_by(column)
-        return [(row[0], row[1]) for row in (await db_session.execute(query)).all()]
-
-    async def get_oldest_deleted_at(self, db_session: AsyncSession) -> datetime | None:
-        """Earliest deletion timestamp among soft-deleted dwellers, or None."""
-        result = await db_session.execute(select(func.min(self.model.deleted_at)).where(self.model.is_deleted))
-        return result.scalar_one_or_none()
 
     async def get_graveyard(
         self,

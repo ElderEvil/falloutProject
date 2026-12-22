@@ -1,35 +1,40 @@
 {
-  "version": 1,
   "skills": {
     "building-pydantic-ai-agents": {
-      "source": "pydantic/skills",
-      "sourceType": "github",
+      "commit": "06d0f39341721a983bd6ac931e3629d2006ed70d",
+      "computedHash": "433337a7d3227af428621c007a01bceca0caf621ab1a770adc39754ad6cba06e",
       "skillPath": "skills/building-pydantic-ai-agents/SKILL.md",
-      "computedHash": "fca23a3734a865f11786ee59230c0df0dc5c1263bb5945c8cf34e712214de35e"
+      "source": "pydantic/skills",
+      "sourceType": "github"
     },
     "frontend-design": {
-      "source": "anthropics/skills",
-      "sourceType": "github",
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
       "skillPath": "skills/frontend-design/SKILL.md",
-      "computedHash": "063a0e6448123cd359ad0044cc46b0e490cc7964d45ef4bb9fd842bd2ffbca67"
+      "source": "anthropics/skills",
+      "sourceType": "github"
     },
     "logfire-instrumentation": {
-      "source": "pydantic/skills",
-      "sourceType": "github",
+      "commit": "06d0f39341721a983bd6ac931e3629d2006ed70d",
+      "computedHash": "1307ffd2248cfc331f30f9d7a27c0abe0537dbe53c3cf7e13edab2ca0727a38c",
       "skillPath": "skills/logfire-instrumentation/SKILL.md",
-      "computedHash": "48fc4085accf1015d26cbbbcb1ecc888c5527a290e377a12a495f0921ec57e4a"
+      "source": "pydantic/skills",
+      "sourceType": "github"
     },
     "pydantic": {
-      "source": "pydantic/skills",
-      "sourceType": "github",
+      "commit": "06d0f39341721a983bd6ac931e3629d2006ed70d",
+      "computedHash": "434540e43897b5ad8db567d7a77bd71ec0522e10134aaa23941050ca7ff7e1e7",
       "skillPath": "skills/pydantic/SKILL.md",
-      "computedHash": "65f68dbab0f7e60bfd26998350d674a104848daf23311067e0829758a7cf6f91"
+      "source": "pydantic/skills",
+      "sourceType": "github"
     },
     "shadcn-vue": {
-      "source": "unovue/shadcn-vue",
-      "sourceType": "github",
+      "commit": "834601f3d2dc8ac892d6a6966e00f1711051c706",
+      "computedHash": "a5a9b576670e98117b103e966dccb833386d4a616cd7e42d338ea8fa7c3f32fe",
       "skillPath": "skills/shadcn-vue/SKILL.md",
-      "computedHash": "99c23e506f7fa3a1b26dede8e837d067549ba2fbc339ea9030d1563c1f4badf2"
+      "source": "unovue/shadcn-vue",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

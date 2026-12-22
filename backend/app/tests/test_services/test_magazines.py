@@ -38,7 +38,7 @@ from app.services.dweller_recycling_service import dweller_recycling_service
 from app.services.exploration.dispatch_resolution import resolve_dispatch_arrival
 from app.services.exploration_service import exploration_service
 from app.services.family.death_service import death_service
-from app.services.map_service import map_service
+from app.services.map import bio_registration
 from app.tests.factory.dwellers import create_fake_adult_dweller
 from app.tests.factory.vaults import create_fake_vault
 from app.utils.exceptions import ValidationException
@@ -61,7 +61,7 @@ async def _site(
     """Register the magazine place as a known, inert map point."""
     await vault_slot.claim_next(db_session=async_session, vault_id=vault.id)
     await async_session.commit()
-    await map_service.register_bio_places(async_session, dweller, origin_place=SITE, visited_places=[])
+    await bio_registration.register_bio_places(async_session, dweller, origin_place=SITE, visited_places=[])
     state = (
         await async_session.execute(
             select(VaultLocationState)

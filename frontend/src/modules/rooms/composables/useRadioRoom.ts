@@ -19,7 +19,7 @@ interface RadioStats {
   estimatedHoursPerRecruit: number
   manualCostCaps: number
   radioMode: string
-  radioHappinessBonus: number
+  radioHappinessRate: number
   raidRiskPerHour: number
   rareChance: number
   legendaryChance: number
@@ -82,7 +82,7 @@ export function useRadioRoom(
         estimatedHoursPerRecruit: data.estimated_hours_per_recruit ?? 0,
         manualCostCaps: data.manual_cost_caps ?? 0,
         radioMode: data.radio_mode ?? 'recruitment',
-        radioHappinessBonus: data.radio_happiness_bonus ?? 0,
+        radioHappinessRate: data.radio_happiness_rate ?? 0,
         raidRiskPerHour: data.raid_risk_per_hour ?? 0,
         rareChance: data.rare_chance ?? 0,
         legendaryChance: data.legendary_chance ?? 0,

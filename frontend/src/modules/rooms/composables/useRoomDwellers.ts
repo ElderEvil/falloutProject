@@ -106,6 +106,7 @@ export function useRoomDwellers(
   }
 
   return {
+    vaultDwellers: roster,
     assignedDwellers,
     dwellerCapacity,
     handleUnassignAll,

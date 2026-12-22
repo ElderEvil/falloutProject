@@ -1,4 +1,4 @@
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useDwellerMedicalStore } from '@/modules/dwellers/stores/dwellerMedical'
@@ -63,7 +63,8 @@ const TEAM_SIDES = ['A', 'B'] as const
 export function useArenaMatchDraft(
   vaultId: string,
   roomId: string,
-  controller: ArenaRoomController
+  controller: ArenaRoomController,
+  capacity?: MaybeRefOrGetter<number | null>
 ) {
   const authStore = useAuthStore()
   const { management: dwellerManagementStore } = useDwellerStore()
@@ -96,8 +97,38 @@ export function useArenaMatchDraft(
   )
   const isDone = computed(() => roomState.value?.match_done ?? false)
   const canChangeFighters = computed(() => !isFighting.value && !isStarting.value)
+  const roster = computed(() => roomState.value?.roster ?? [])
+  const assignedIds = computed(() => {
+    const ids = new Set(roster.value.map(({ id }) => id))
+    for (const entry of roomState.value?.candidates ?? []) {
+      if (entry.room_id === roomId) ids.add(entry.id)
+    }
+    return ids
+  })
+  const roomCapacity = computed(() => toValue(capacity) ?? null)
+  const freeSeats = computed(() =>
+    roomCapacity.value === null
+      ? Number.POSITIVE_INFINITY
+      : Math.max(roomCapacity.value - assignedIds.value.size, 0)
+  )
+  // A slot filled from another room needs an Arena seat; the server refuses the move otherwise.
+  const newcomers = computed(() =>
+    activeSlots.value
+      .map((slot) => draft.value[slot])
+      .filter((id): id is string => !!id && !assignedIds.value.has(id))
+  )
+  const overCapacity = computed(() => newcomers.value.length > freeSeats.value)
+  const capacityNotice = computed(() => {
+    if (!overCapacity.value) return ''
+    const name = candidates.value.find(
+      (entry) => entry.id === newcomers.value[freeSeats.value]
+    )?.name
+    return name
+      ? `Arena full — remove a seated dweller to add ${name}`
+      : 'Arena full — remove a seated dweller'
+  })
   const canStart = computed(() => {
-    if (!modeUnlocked(mode.value) || isFighting.value) return false
+    if (!modeUnlocked(mode.value) || isFighting.value || overCapacity.value) return false
     if (activeSlots.value.some((slot) => !draft.value[slot] || !slotFighter(slot)?.health))
       return false
     return !isCatalogMode.value || opponentKeys.value.filter(Boolean).length === 2
@@ -106,12 +137,9 @@ export function useArenaMatchDraft(
   const countdown = computed(() => roomState.value?.countdown_remaining ?? 0)
   const nextAttackTeam = computed(() => roomState.value?.next_attack_team ?? 'A')
 
-  const roster = computed(() => roomState.value?.roster ?? [])
   const candidates = computed(() =>
     [...(roomState.value?.candidates?.length ? roomState.value.candidates : roster.value)].sort(
-      (a, b) =>
-        Number(b.room_id === roomId || roster.value.some((entry) => entry.id === b.id)) -
-        Number(a.room_id === roomId || roster.value.some((entry) => entry.id === a.id))
+      (a, b) => Number(assignedIds.value.has(b.id)) - Number(assignedIds.value.has(a.id))
     )
   )
   const isCatalogMode = computed(() => mode.value === 'hunt' || mode.value === 'training')
@@ -125,6 +153,7 @@ export function useArenaMatchDraft(
     const opponents = isCatalogMode.value ? 2 - opponentKeys.value.filter(Boolean).length : 0
     return (
       [
+        capacityNotice.value,
         missing ? `Choose ${missing} more dweller${missing === 1 ? '' : 's'}` : '',
         opponents
           ? `Choose ${opponents} more ${mode.value === 'training' ? 'bot' : 'creature'}${opponents === 1 ? '' : 's'}`
@@ -261,6 +290,7 @@ export function useArenaMatchDraft(
       max_health: entry.max_health,
       power: null,
       active_skill: entry.active_skill ?? null,
+      pet: entry.pet,
       is_creature: false,
       is_robot: false,
       image_url: entry.image_url,
@@ -315,6 +345,17 @@ export function useArenaMatchDraft(
     closePickers()
   }
 
+  // Fill leads before partners, leaving bot and catalog slots to their own pickers.
+  const fillAssigned = (slots: ArenaSlotKey[]) => {
+    const available = candidates.value.filter(
+      ({ id, health }) => assignedIds.value.has(id) && health > 0 && !selectedIds.value.has(id)
+    )
+    for (const slot of [...slots].sort()) {
+      if (draft.value[slot] || (slot === 'd' && botEnabled.value.B)) continue
+      draft.value[slot] = available.shift()?.id ?? null
+    }
+  }
+
   const syncFromState = () => {
     const state = roomState.value
     if (!state || draftDirty.value) return
@@ -352,6 +393,7 @@ export function useArenaMatchDraft(
       mode.value = 'duel'
       draft.value = { ...EMPTY_DRAFT, a: state.fighter_a_id, b: state.fighter_b_id }
     }
+    if (!state.fight_started && !state.match_done) fillAssigned(activeSlots.value)
     if (!stageTouched.value) {
       stage.value = state.fight_started || state.match_done ? 'fight' : 'fighters'
       stageTouched.value = true
@@ -377,6 +419,7 @@ export function useArenaMatchDraft(
 
   const switchMode = (next: ArenaMode) => {
     if (next === mode.value || !canChangeFighters.value || !modeUnlocked(next)) return
+    const previousSlots = activeSlots.value
     const previous = mode.value
     mode.value = next
     if (previous === 'hunt' || previous === 'training' || next === 'hunt' || next === 'training')
@@ -400,6 +443,7 @@ export function useArenaMatchDraft(
       draft.value.b = null
       draft.value.d = null
     }
+    fillAssigned(activeSlots.value.filter((slot) => !previousSlots.includes(slot)))
     draftDirty.value = true
   }
 
@@ -573,6 +617,8 @@ export function useArenaMatchDraft(
     creaturePickerOpen,
     creaturePickerIndex,
     roster,
+    assignedIds,
+    newcomers,
     candidates,
     teamA,
     teamB,
@@ -585,6 +631,9 @@ export function useArenaMatchDraft(
     isDone,
     canChangeFighters,
     canStart,
+    freeSeats,
+    overCapacity,
+    capacityNotice,
     availableModes,
     countdown,
     nextAttackTeam,

@@ -1,150 +1,115 @@
-"""Tests for app.services.item_service — the canonical item-sell flow.
+"""Real item sales, rejections and transaction boundaries."""
 
-Uses AsyncMock to avoid hitting a real database.
-"""
-
-from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4
 
 import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
+from app import crud
+from app.core.enums import RarityEnum
+from app.core.event_bus import GameEvent, event_bus
+from app.models.junk import Junk
 from app.models.outfit import Outfit
-from app.models.vault import Vault
 from app.models.weapon import Weapon
 from app.services.item_service import item_service
-from app.utils.exceptions import ResourceNotFoundException
+from app.tests.test_services._transaction_helpers import count_rows, counting_commit, fail_sql
+from app.utils.exceptions import ResourceConflictException, ResourceNotFoundException
+from app.utils.item_factory import build_outfit, build_weapon
 
 
-def _setup_execute_scalar_one_or_none(session_mock: MagicMock, *values) -> None:
-    """Configure successive session.execute → .scalar_one_or_none() results."""
-    results = []
-    for value in values:
-        result_mock = MagicMock()
-        result_mock.scalar_one_or_none = MagicMock(return_value=value)
-        results.append(result_mock)
-    session_mock.execute = AsyncMock(side_effect=results)
+@pytest.fixture
+def deliveries(async_session):
+    commits = counting_commit(async_session)
+    events = []
+
+    async def receive(kind, vault_id, data):
+        events.append((kind, vault_id, data, len(commits)))
+
+    kinds = (GameEvent.RESOURCE_COLLECTED, GameEvent.ITEM_SCRAPPED)
+    for kind in kinds:
+        event_bus.subscribe(kind, receive)
+    try:
+        yield commits, events
+    finally:
+        for kind in kinds:
+            event_bus.unsubscribe(kind, receive)
 
 
-def _make_mock_item(model_class, *, item_id="00000000-0000-0000-0000-000000000001", **overrides) -> MagicMock:
-    """Build a mock Weapon or Outfit with explicit attributes."""
-    m = MagicMock(spec=model_class)
-    m.id = item_id
-    m.name = "Test Item"
-    m.value = 10
-    m.storage_id = None
-    m.dweller_id = None
-    for key, val in overrides.items():
-        setattr(m, key, val)
-    return m
+@pytest.fixture
+async def stored_weapon(async_session, vault):
+    storage = await crud.vault.create_storage(db_session=async_session, vault_id=vault.id)
+    weapon = build_weapon({"name": "Test pistol", "value": 75}, RarityEnum.COMMON, storage.id)
+    async_session.add(weapon)
+    await async_session.commit()
+    return weapon
 
 
-def _new_session() -> MagicMock:
-    """Create a base session mock with commit/refresh/delete/rollback as AsyncMock."""
-    s = MagicMock()
-    s.commit = AsyncMock()
-    s.refresh = AsyncMock()
-    s.delete = AsyncMock()
-    s.rollback = AsyncMock()
-    return s
+async def test_sell_item_not_found(async_session) -> None:
+    with pytest.raises(ResourceNotFoundException, match="Weapon"):
+        await item_service.sell_item(async_session, item_id=uuid4(), model=Weapon)
 
 
-async def test_sell_item_not_found() -> None:
-    session = _new_session()
-    _setup_execute_scalar_one_or_none(session, None)
-    with pytest.raises(ResourceNotFoundException) as exc:
-        await item_service.sell_item(session, item_id="missing", model=Weapon)
-    assert "Weapon" in exc.value.detail
+async def test_sell_no_vault_raises(async_session) -> None:
+    item = build_weapon({"name": "Orphan"}, RarityEnum.COMMON)
+    async_session.add(item)
+    await async_session.commit()
+    with pytest.raises(ResourceNotFoundException, match="Vault"):
+        await item_service.sell_item(async_session, item_id=item.id, model=Weapon)
 
 
-async def test_sell_from_storage() -> None:
-    session = _new_session()
-    item = _make_mock_item(Weapon, item_id="w-sell", storage_id="st-1", value=75)
-    _setup_execute_scalar_one_or_none(session, item, "v-2")
-    with patch.object(item_service, "_credit_caps", new=AsyncMock()) as mock_credit:
-        await item_service.sell_item(session, item_id="w-sell", model=Weapon)
-    mock_credit.assert_called_once_with(session, "v-2", 75)
-    session.delete.assert_called_once_with(item)
-    session.commit.assert_called_once()
+@pytest.mark.parametrize("action", ["sell", "scrap"])
+@pytest.mark.parametrize(("model", "builder"), [(Outfit, build_outfit), (Weapon, build_weapon)])
+async def test_equipped_item_rejected(async_session, vault, dweller, deliveries, action, model, builder) -> None:
+    item = builder({"name": "Equipped item", "value": 75}, RarityEnum.COMMON)
+    item.dweller_id = dweller.id
+    async_session.add(item)
+    await async_session.commit()
+    commits, events = deliveries
+    commits.clear()
+    caps = vault.bottle_caps
+    junk = await count_rows(async_session, Junk)
+    operation = item_service.sell_item if action == "sell" else item_service.scrap_item
+    with pytest.raises(ResourceConflictException, match="equipped"):
+        await operation(async_session, item_id=item.id, model=model)
+    assert not commits
+    assert not events
+    await async_session.refresh(item)
+    await async_session.refresh(vault)
+    assert item.dweller_id == dweller.id
+    assert vault.bottle_caps == caps
+    assert await count_rows(async_session, Junk) == junk
 
 
-async def test_sell_from_dweller() -> None:
-    session = _new_session()
-    item = _make_mock_item(Outfit, item_id="o-sell", dweller_id="d-1", storage_id=None, value=75)
-    _setup_execute_scalar_one_or_none(session, item, "v-2")
-    with patch.object(item_service, "_credit_caps", new=AsyncMock()) as mock_credit:
-        await item_service.sell_item(session, item_id="o-sell", model=Outfit)
-    mock_credit.assert_called_once_with(session, "v-2", 75)
-    session.delete.assert_called_once_with(item)
-    session.commit.assert_called_once()
+@pytest.mark.parametrize(("balance", "credit"), [(1000, 75), (999_990, 9)])
+async def test_sell_credits_once_then_emits(async_session, vault, stored_weapon, deliveries, balance, credit) -> None:
+    vault.bottle_caps = balance
+    await async_session.commit()
+    commits, events = deliveries
+    commits.clear()
+    item_id = stored_weapon.id
+    await item_service.sell_item(async_session, item_id=item_id, model=Weapon)
+    assert len(commits) == 1
+    assert events == [(GameEvent.RESOURCE_COLLECTED, vault.id, {"resource_type": "caps", "amount": credit}, 1)]
+    await async_session.refresh(vault)
+    assert vault.bottle_caps == balance + credit
+    assert await crud.weapon.get_or_none(async_session, item_id) is None
 
 
-async def test_sell_no_vault_raises() -> None:
-    session = _new_session()
-    item = _make_mock_item(Weapon, item_id="w-orphan", storage_id=None, dweller_id=None)
-    _setup_execute_scalar_one_or_none(session, item, None)
-    with pytest.raises(ResourceNotFoundException) as exc:
-        await item_service.sell_item(session, item_id="w-orphan", model=Weapon)
-    assert "Vault" in exc.value.detail
+async def test_sell_rollback_on_sqlalchemy_error(async_session, vault, stored_weapon, deliveries) -> None:
+    caps, storage_id = vault.bottle_caps, stored_weapon.storage_id
+    commits, events = deliveries
 
+    def fail_delete(statement):
+        if statement.lower().startswith("delete from weapon"):
+            raise SQLAlchemyError("late sale failure")
+        return False
 
-async def test_sell_rollback_on_sqlalchemy_error() -> None:
-    session = _new_session()
-    item = _make_mock_item(Weapon, item_id="w-err", storage_id="st-1", value=10)
-    _setup_execute_scalar_one_or_none(session, item, "v-1")
-    with (
-        patch.object(item_service, "_credit_caps", new=AsyncMock(side_effect=SQLAlchemyError)),
-        pytest.raises(SQLAlchemyError),
-    ):
-        await item_service.sell_item(session, item_id="w-err", model=Weapon)
-    session.rollback.assert_called_once()
-
-
-async def test_credit_caps_deposits_via_vault_service_without_commit_or_emit() -> None:
-    session = _new_session()
-    mock_vault = MagicMock(spec=Vault, id="v-1")
-    _setup_execute_scalar_one_or_none(session, mock_vault)
-    with patch("app.services.item_service.vault_service.deposit_caps", new=AsyncMock(return_value=500)) as mock_deposit:
-        credited = await item_service._credit_caps(session, "v-1", 500)
-    assert credited == 500
-    mock_deposit.assert_called_once_with(
-        db_session=session, vault_obj=mock_vault, amount=500, commit=False, emit_event=False
-    )
-    session.commit.assert_not_called()
-
-
-async def test_credit_caps_vault_not_found() -> None:
-    session = _new_session()
-    _setup_execute_scalar_one_or_none(session, None)
-    with pytest.raises(ResourceNotFoundException) as exc:
-        await item_service._credit_caps(session, "bad", 100)
-    assert "Vault" in exc.value.detail
-
-
-async def test_sell_emits_resource_collected_only_after_commit() -> None:
-    """RESOURCE_COLLECTED must not escape a sale that later rolls back (separate-session consumer)."""
-    from app.core.event_bus import GameEvent
-
-    session = _new_session()
-    item = _make_mock_item(Weapon, item_id="w-sell", storage_id="st-1", value=75)
-    _setup_execute_scalar_one_or_none(session, item, "v-2", MagicMock(spec=Vault, id="v-2"))
-    order: list[str] = []
-
-    async def fake_deposit(**kwargs) -> int:
-        order.append("deposit")
-        assert kwargs["emit_event"] is False
-        return 75
-
-    async def fake_commit() -> None:
-        order.append("commit")
-
-    async def fake_emit(*args, **kwargs) -> None:
-        order.append("emit")
-
-    session.commit = AsyncMock(side_effect=fake_commit)
-    with (
-        patch("app.services.item_service.vault_service.deposit_caps", new=AsyncMock(side_effect=fake_deposit)),
-        patch("app.core.event_bus.event_bus.emit", new=AsyncMock(side_effect=fake_emit)) as mock_emit,
-    ):
-        await item_service.sell_item(session, item_id="w-sell", model=Weapon)
-    mock_emit.assert_called_once_with(GameEvent.RESOURCE_COLLECTED, "v-2", {"resource_type": "caps", "amount": 75})
-    assert order == ["deposit", "commit", "emit"]
+    with pytest.raises(SQLAlchemyError, match="late sale failure"):
+        async with fail_sql(async_session, fail_delete, "unexpected delete"):
+            await item_service.sell_item(async_session, item_id=stored_weapon.id, model=Weapon)
+    assert len(commits) == 1  # The flush fails inside the attempted commit.
+    assert not events
+    await async_session.refresh(vault)
+    await async_session.refresh(stored_weapon)
+    assert vault.bottle_caps == caps
+    assert stored_weapon.storage_id == storage_id

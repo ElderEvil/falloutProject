@@ -48,7 +48,10 @@ the gap sections below keep the problem analysis and note what changed.
    D5-B's "reset window" is this same clock, so there is no separate
    room-refresh rule. Implement as a single `finished_at` timestamp on the
    run, set on every terminal transition. The cooldown query covers all
-   terminal statuses.
+   terminal statuses. It applies to spatial journeys too (restored 2026-12-18
+   after slice 3b let every journey re-run a site, so a vault farmed trivia
+   sites with each dweller); a journey's own runs never block it, so a
+   retreat stays resumable on that journey.
 2. **One open run per vault/site.** Enforced by a partial unique index on
    `(vault_id, site_id)` where `status = 'IN_ROOM'`. The index is
    a backstop, not the whole claim rule: entry must re-check cooldown and

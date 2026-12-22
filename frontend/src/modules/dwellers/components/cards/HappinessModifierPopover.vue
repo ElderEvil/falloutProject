@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { onClickOutside } from '@vueuse/core'
 import { Button } from '@/core/components/ui/button'
 import {

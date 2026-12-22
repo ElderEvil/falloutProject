@@ -4,7 +4,14 @@ import pytest
 
 from app import crud
 from app.core.config import settings
-from app.core.enums import ItemTypeEnum, JunkTypeEnum, RarityEnum
+from app.core.enums import (
+    ItemTypeEnum,
+    JunkTypeEnum,
+    OutfitTypeEnum,
+    RarityEnum,
+    WeaponSubtypeEnum,
+    WeaponTypeEnum,
+)
 from app.crud.vault import vault as vault_crud
 from app.models.item import Item
 from app.models.junk import Junk
@@ -13,7 +20,7 @@ from app.models.weapon import Weapon
 from app.schemas.dweller import DwellerCreate
 from app.schemas.vault import VaultCreateWithUserID
 from app.services.recipe_unlock_service import catalog_entry
-from app.services.reward_service import reward_service
+from app.services.rewards import lunchbox
 from app.services.storage_maintenance_service import summary
 from app.services.vault.seed_types import SEED_OUTFITS
 from app.tests.factory.dwellers import create_fake_dweller
@@ -95,14 +102,14 @@ async def test_get_storage_items_success(async_client, async_session, superuser_
 async def test_storage_items_describe_recipe_status(async_client, async_session, superuser_token_headers):
     vault, storage = await _vault_with_storage(async_session)
 
-    weapon_entry = catalog_entry("weapon", "Baseball bat")
+    weapon_entry = catalog_entry("weapon", "Power fist")
     outfit_entry = catalog_entry("outfit", "Accountant outfit")
     assert weapon_entry is not None
     assert outfit_entry is not None
     starter_armor = next(outfit for outfit in SEED_OUTFITS if outfit["name"] == "T-51b Power Armor")
     async_session.add_all(
         [
-            build_weapon(weapon_entry, "rare", storage.id),
+            build_weapon(weapon_entry, "legendary", storage.id),
             build_outfit(outfit_entry, "common", storage.id),
             build_outfit(starter_armor, starter_armor["rarity"], storage.id),
         ]
@@ -113,12 +120,12 @@ async def test_storage_items_describe_recipe_status(async_client, async_session,
     assert response.status_code == 200
     data = response.json()
     descriptions = {item["name"]: item["description"] for item in data["weapons"] + data["outfits"]}
-    assert descriptions["Baseball bat"] == "Recipe locked — scrap 1 to learn it"
+    assert descriptions["Power fist"] == "Recipe locked — scrap 1 to learn it"
     assert descriptions["Accountant outfit"] == "Not craftable"
     assert descriptions["T-51b Power Armor"] == "Not craftable"
 
     await crud.vault_recipe_unlock.record_scrap(
-        async_session, vault_id=vault.id, item_type="weapon", recipe_name="Baseball bat", threshold=1
+        async_session, vault_id=vault.id, item_type="weapon", recipe_name="Power fist", threshold=1
     )
     await async_session.flush()
 
@@ -126,7 +133,7 @@ async def test_storage_items_describe_recipe_status(async_client, async_session,
     assert response.status_code == 200
     data = response.json()
     descriptions = {item["name"]: item["description"] for item in data["weapons"] + data["outfits"]}
-    assert descriptions["Baseball bat"] == "Craftable — recipe known"
+    assert descriptions["Power fist"] == "Craftable — recipe known"
 
 
 async def test_get_storage_items_backfills_junk_art(async_client, async_session, superuser_token_headers):
@@ -142,7 +149,7 @@ async def test_get_storage_items_backfills_junk_art(async_client, async_session,
 
 async def test_open_lunchbox_success(async_client, async_session, superuser_token_headers):
     vault, _ = await _vault_with_storage(async_session, max_space=100)
-    minted = await reward_service.grant_lunchbox(async_session, vault.id)
+    minted = await lunchbox.grant_lunchbox(async_session, vault.id)
 
     response = await async_client.post(
         f"/storage/vault/{vault.id}/lunchbox/open",
@@ -251,7 +258,8 @@ async def test_storage_maintenance_summary_is_read_only(
 
 async def test_storage_maintenance_refuses_another_players_vault(async_client, normal_user_token_headers, vault):
     response = await async_client.get(f"/storage/vault/{vault.id}/maintenance", headers=normal_user_token_headers)
-    assert response.status_code == 403
+    # A foreign vault is indistinguishable from an absent one.
+    assert response.status_code == 404
 
 
 async def test_storage_space_missing_storage_returns_exact_404(async_client, async_session, superuser_token_headers):
@@ -266,3 +274,117 @@ async def test_storage_space_missing_storage_returns_exact_404(async_client, asy
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Storage not found for vault"
+
+
+async def test_gear_plan_allocates_one_item_per_dweller(async_client, async_session, superuser_token_headers):
+    vault, storage = await _vault_with_storage(async_session)
+    veteran = await crud.dweller.create(
+        async_session,
+        obj_in=DwellerCreate(
+            first_name="Alice",
+            last_name="Tester",
+            gender="female",
+            rarity="common",
+            level=50,
+            vault_id=vault.id,
+        ),
+    )
+    rookie = await crud.dweller.create(
+        async_session,
+        obj_in=DwellerCreate(
+            first_name="Bob",
+            last_name="Tester",
+            gender="male",
+            rarity="common",
+            level=10,
+            vault_id=vault.id,
+        ),
+    )
+    rifle = Weapon(
+        name="Hunting rifle",
+        rarity=RarityEnum.COMMON,
+        value=10,
+        weapon_type=WeaponTypeEnum.GUN,
+        weapon_subtype=WeaponSubtypeEnum.PISTOL,
+        stat="perception",
+        damage_min=20,
+        damage_max=36,
+        storage_id=storage.id,
+    )
+    pistol = Weapon(
+        name="Pipe pistol",
+        rarity=RarityEnum.COMMON,
+        value=10,
+        weapon_type=WeaponTypeEnum.GUN,
+        weapon_subtype=WeaponSubtypeEnum.PISTOL,
+        stat="perception",
+        damage_min=4,
+        damage_max=6,
+        storage_id=storage.id,
+    )
+    outfit = Outfit(
+        name="Strong suit",
+        rarity=RarityEnum.COMMON,
+        value=10,
+        outfit_type=OutfitTypeEnum.COMMON,
+        strength=2,
+        storage_id=storage.id,
+    )
+    async_session.add_all([rifle, pistol, outfit])
+    await async_session.flush()
+
+    response = await async_client.get(f"/storage/vault/{vault.id}/gear-plan", headers=superuser_token_headers)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["capacity"] == {
+        "weapons_spare": 2,
+        "weapons_unarmed": 2,
+        "outfits_spare": 1,
+        "outfits_without": 2,
+    }
+    assert data["weapons"] == [
+        {
+            "item_id": str(rifle.id),
+            "item_name": "Hunting rifle",
+            "dweller_id": str(veteran.id),
+            "dweller_name": "Alice Tester",
+            "dweller_level": 50,
+            "gain_label": "+28 damage",
+            "gain_value": 28.0,
+        },
+        {
+            "item_id": str(pistol.id),
+            "item_name": "Pipe pistol",
+            "dweller_id": str(rookie.id),
+            "dweller_name": "Bob Tester",
+            "dweller_level": 10,
+            "gain_label": "+5 damage",
+            "gain_value": 5.0,
+        },
+    ]
+    assert data["outfits"] == [
+        {
+            "item_id": str(outfit.id),
+            "item_name": "Strong suit",
+            "dweller_id": str(veteran.id),
+            "dweller_name": "Alice Tester",
+            "dweller_level": 50,
+            "room_name": None,
+            "room_tier": None,
+            "gain_label": "+2 SPECIAL",
+            "gain_value": 2.0,
+        }
+    ]
+
+
+async def test_gear_plan_requires_authentication(async_client, vault):
+    response = await async_client.get(f"/storage/vault/{vault.id}/gear-plan")
+
+    assert response.status_code == 401
+
+
+async def test_gear_plan_refuses_another_players_vault(async_client, normal_user_token_headers, vault):
+    response = await async_client.get(f"/storage/vault/{vault.id}/gear-plan", headers=normal_user_token_headers)
+
+    assert response.status_code == 404

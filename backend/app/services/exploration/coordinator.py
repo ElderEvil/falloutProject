@@ -5,7 +5,6 @@ from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.enums import ExplorationPurpose
 from app.crud import dweller as dweller_crud
 from app.crud import exploration as crud_exploration
 from app.models.exploration import Exploration
@@ -29,17 +28,6 @@ logger = logging.getLogger(__name__)
 ERROR_NOT_ACTIVE = "Exploration is not active"
 ERROR_NOT_RETURNING = "Exploration is not on the return leg"
 ERROR_NOT_ARRIVED = "Exploration has not arrived home yet"
-
-
-def _contribution_weight(run: Exploration) -> int:
-    """World-event units one resolved run is worth.
-
-    A trade caravan contributes nothing (issue 1493): the cheap trip must not be the optimal way to move
-    a shared goal. Otherwise ``clear_tier`` is the signal — NULL on a roam, the tier on a clear.
-    """
-    if run.purpose == ExplorationPurpose.TRADE:
-        return 0
-    return 3 if run.clear_tier is not None else 1
 
 
 class ExplorationCoordinator:
@@ -89,9 +77,8 @@ class ExplorationCoordinator:
         if exploration.return_time_remaining_seconds() > 0:
             raise ValidationException(detail=ERROR_NOT_ARRIVED)
 
-        # Cache the identifiers the post-commit block needs: the world-event contribution rolls back
-        # on failure, which expires this run, and reading an expired attribute outside the greenlet
-        # raises MissingGreenlet. The ids cannot change, so read them while the row is loaded.
+        # Cache the identifiers the post-commit block needs while the row is loaded: reading an expired
+        # attribute outside the greenlet raises MissingGreenlet.
         vault_id = exploration.vault_id
         dweller_id = exploration.dweller_id
 
@@ -119,22 +106,7 @@ class ExplorationCoordinator:
         await leveling_service.deliver_deferred_level_ups(db_session)
         await rewards_service.deliver_pending_reward_events(db_session)
 
-        # Post-commit: the run is already terminal, so a retry cannot double-credit. A failure here must
-        # not undo a finalised run, hence its own commit/rollback — which expires the run, so everything
-        # after this point works from the ids cached above rather than the instance.
-        from app.services.world_event_service import world_event_service
-
-        try:
-            await world_event_service.record_contribution(
-                db_session, vault_id, _contribution_weight(exploration), kind="expedition"
-            )
-            await db_session.commit()
-        except Exception:
-            logger.exception("world event contribution (expedition) failed")
-            await db_session.rollback()
-
-        # Ids, not the instance: the world-event rollback above may have expired the run, and reading an
-        # expired attribute outside the greenlet is how this path raised MissingGreenlet.
+        # Ids, not the instance: reading an expired attribute outside the greenlet raises MissingGreenlet.
         await self._notify_arrival(db_session, exploration_id, vault_id, dweller_id, rewards)
         await event_service.publish_sse(
             exploration,

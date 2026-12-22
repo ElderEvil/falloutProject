@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { notifyErrorOnce } from '@/core/utils/errorHandler'
 
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/modules/auth/stores/auth'
@@ -17,8 +17,9 @@ import { Button } from '@/core/components/ui/button'
 import BuildModeButton from '@/core/components/common/BuildModeButton.vue'
 import RoomMenu from '@/modules/rooms/components/RoomMenu.vue'
 import GameControlPanel from '@/modules/vault/components/shell/GameControlPanel.vue'
+import RaidTravelBanner from '@/modules/envoy/components/RaidTravelBanner.vue'
+import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 import WorldEventBanner from '@/modules/world-event/components/WorldEventBanner.vue'
-import RaidBanner from '@/modules/pvp/components/RaidBanner.vue'
 import { getOverseerAttentionCount } from '@/modules/vault/models/overseerBriefing'
 import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 import UnassignedDwellers from '@/modules/dwellers/components/UnassignedDwellers.vue'
@@ -38,6 +39,7 @@ interface Position {
 }
 
 const route = useRoute()
+const featureFlags = useFeatureFlagsStore()
 const authStore = useAuthStore()
 const roomStore = useRoomStore()
 const vaultStore = useVaultStore()
@@ -363,24 +365,26 @@ const retryLoad = () => {
 
       <!-- Main Content Area -->
       <div class="main-content flicker" :class="{ collapsed: isCollapsed }">
-        <div class="container mx-auto flex flex-col items-center justify-center px-4 py-8 lg:px-8">
+        <div
+          class="container mx-auto flex flex-col items-center justify-center px-4 pt-8 pb-36 lg:px-8"
+        >
           <GameControlPanel v-if="vaultId" :vaultId="vaultId">
-            <!-- Build lives in the control bar's right rail: docked and separate,
-                 instead of floating over the first row of rooms. -->
+            <!-- Build owns one button in the fixed control bar, set apart from the clock
+                 and pause controls by the rail divider. It stays mounted in both states,
+                 so the way out of build mode never scrolls off with the grid. -->
             <template #actions-end>
-              <div v-if="!buildModeActive" class="build-control">
+              <div class="build-control">
                 <BuildModeButton
                   compact
-                  :buildModeActive="false"
+                  :buildModeActive="buildModeActive"
                   @toggleBuildMode="toggleBuildMode"
                 />
               </div>
             </template>
           </GameControlPanel>
 
+          <RaidTravelBanner v-if="vaultId && featureFlags.vaultDiplomacy" :vault-id="vaultId" />
           <WorldEventBanner v-if="vaultId" :vault-id="vaultId" class="w-full mb-4" />
-
-          <RaidBanner v-if="vaultId" :vault-id="vaultId" class="w-full mb-4" />
 
           <!-- Incident surfaces fold into the build dock while building, so the
                destructive control owns the row instead of competing with them. -->
@@ -423,10 +427,13 @@ const retryLoad = () => {
             />
           </div>
 
-          <!-- Build dock: docked below the grid so the destructive control never
-               covers a placement cell. Incident surfaces collapse to chips here. -->
+          <!-- Build dock: docked below the grid so the folded incident surfaces never
+               cover a placement cell. Cancel Building stays in the fixed control bar,
+               where it cannot scroll out of view. -->
           <div
-            v-if="buildModeActive"
+            v-if="
+              buildModeActive && (activeIncidents.length > 0 || pendingIncidentReports.length > 0)
+            "
             class="build-toolbar border-t border-dashed border-theme-primary/20"
           >
             <div class="build-dock-incidents">
@@ -461,14 +468,13 @@ const retryLoad = () => {
                 </span>
               </Button>
             </div>
-            <BuildModeButton :buildModeActive="true" @toggleBuildMode="toggleBuildMode" />
           </div>
 
           <!-- Build Menu -->
           <RoomMenu
             v-if="showRoomMenu"
             @roomSelected="handleRoomSelected"
-            @close="showRoomMenu = false"
+            @close="toggleBuildMode"
           />
         </div>
       </div>
@@ -480,6 +486,7 @@ const retryLoad = () => {
 .vault-layout {
   display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .main-content {
@@ -493,6 +500,14 @@ const retryLoad = () => {
 
 .main-content.collapsed {
   margin-left: 64px;
+}
+
+/* Short landscape keeps the compact icon rail, so reserve just its width. */
+@media (min-width: 768px) and (max-height: 620px) {
+  .main-content,
+  .main-content.collapsed {
+    margin-left: 64px;
+  }
 }
 
 /* Enhanced text styles */
@@ -510,7 +525,8 @@ const retryLoad = () => {
 }
 
 /* Build Control */
-/* Docked below the grid: incident chips left, Cancel Building right. */
+/* Below the grid while building: folded incident chips only. Cancel Building sits in
+   the fixed control bar, so the dock never has to be scrolled into view. */
 .build-toolbar {
   display: flex;
   width: 100%;

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vite-plus/test'
 import { createRouterMock } from '../../helpers/mocks'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { useRoute } from 'vue-router'
@@ -11,6 +11,7 @@ import { useTrainingStore } from '@/modules/progression/stores/training'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useToast } from '@/core/composables/useToast'
+import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
 
 vi.mock('vue-router', () => createRouterMock({ params: { id: 'vault-1' } }))
 
@@ -152,12 +153,98 @@ const cellAt = (wrapper: VueWrapper, row: number, column: number) =>
         parseInt((cell.element as HTMLElement).style.gridColumn, 10) === column
     )!
 
+// Pretend the viewport is a landscape phone (short) or a coarse-pointer device so the
+// grid's compact-only scroll behaviour is active.
+const mockCompactViewport = () => {
+  const originalMatchMedia = window.matchMedia
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes('max-height') || query.includes('pointer: coarse'),
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia
+  return () => {
+    window.matchMedia = originalMatchMedia
+  }
+}
+
 describe('RoomGrid', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    useDwellerTapMove().clear()
     delete useRoute().query.dweller
     const { toasts } = useToast()
     toasts.value = []
+  })
+
+  describe('touch selection focus', () => {
+    const scrollIntoView = vi.fn()
+    // Re-installed on the prototype, so the original is never called detached.
+    // oxlint-disable-next-line typescript/unbound-method -- see above.
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView
+
+    beforeEach(() => {
+      HTMLElement.prototype.scrollIntoView = scrollIntoView
+      scrollIntoView.mockClear()
+    })
+
+    afterEach(() => {
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView
+    })
+
+    const pickFromTray = (currentRoomId?: string) =>
+      useDwellerTapMove().select(
+        { id: 'dweller-1', first_name: 'Ada', last_name: 'Lovelace' },
+        currentRoomId
+      )
+
+    it('scrolls the grid into view when a tray dweller is picked on a phone', async () => {
+      useRoomStore().rooms = [mockRoom]
+      const restore = mockCompactViewport()
+      const wrapper = render()
+      try {
+        pickFromTray()
+        await flushPromises()
+
+        expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: 'start' }))
+      } finally {
+        wrapper.unmount()
+        restore()
+      }
+    })
+
+    it('keeps its scroll position when the pick came from a room', async () => {
+      useRoomStore().rooms = [mockRoom]
+      const restore = mockCompactViewport()
+      const wrapper = render()
+      try {
+        pickFromTray('room-123')
+        await flushPromises()
+
+        expect(scrollIntoView).not.toHaveBeenCalled()
+      } finally {
+        wrapper.unmount()
+        restore()
+      }
+    })
+
+    it('does not scroll on a desktop viewport', async () => {
+      useRoomStore().rooms = [mockRoom]
+      const wrapper = render()
+
+      try {
+        pickFromTray()
+        await flushPromises()
+
+        expect(scrollIntoView).not.toHaveBeenCalled()
+      } finally {
+        wrapper.unmount()
+      }
+    })
   })
 
   it('keeps the assignment hint active while dragging between room children', async () => {
@@ -196,6 +283,50 @@ describe('RoomGrid', () => {
       'Empty room cell at row 1, column 1'
     )
     expect(wrapper.find('.room.empty').attributes('role')).toBe('img')
+  })
+
+  it('assigns a tapped dweller to the tapped room without opening the detail modal', async () => {
+    useRoomStore().rooms = [mockRoom]
+    const assignSpy = vi
+      .spyOn(useDwellerStore().management, 'assignDwellerToRoom')
+      .mockResolvedValue(undefined as never)
+    useDwellerTapMove().select(
+      { id: 'dweller-1', first_name: 'Ada', last_name: 'Lovelace' },
+      'other-room'
+    )
+
+    const wrapper = render()
+    expect(wrapper.text()).toContain('Moving Ada Lovelace')
+
+    await wrapper.get('.built-room').trigger('click')
+    await flushPromises()
+
+    expect(assignSpy).toHaveBeenCalledWith('dweller-1', 'room-123')
+    expect(wrapper.find('[data-testid="room-detail-modal"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Moving Ada Lovelace')
+  })
+
+  it('unassigns the selected dweller from the tap-move banner', async () => {
+    useRoomStore().rooms = [mockRoom]
+    const unassignSpy = vi
+      .spyOn(useDwellerStore().management, 'unassignDwellerFromRoom')
+      .mockResolvedValue(undefined as never)
+    useDwellerTapMove().select(
+      { id: 'dweller-1', first_name: 'Ada', last_name: 'Lovelace' },
+      'room-123'
+    )
+
+    const wrapper = render()
+    const unassign = wrapper
+      .findAll('.touch-move-banner button')
+      .find((button) => button.text() === 'Unassign')
+    expect(unassign).toBeTruthy()
+
+    await unassign!.trigger('click')
+    await flushPromises()
+
+    expect(unassignSpy).toHaveBeenCalledWith('dweller-1')
+    expect(wrapper.find('.touch-move-banner').exists()).toBe(false)
   })
 
   it('defers the room detail modal until a room is opened', async () => {
@@ -510,51 +641,37 @@ describe('RoomGrid', () => {
   })
 
   describe('Training Assignment on Drop', () => {
-    const arrangeDrop = (room: Record<string, unknown>, trainingStart?: unknown) => {
+    const arrangeDrop = (room: Record<string, unknown>) => {
       useAuthStore().token = 'mock-token'
       useRoomStore().rooms = [room]
       const assign = vi
         .spyOn(useDwellerStore().management, 'assignDwellerToRoom')
         .mockResolvedValue({ id: 'dweller-123', room_id: room.id, status: 'training' } as any)
-      // `null` is an explicit result (a rejected start), not an omitted argument.
-      const startTraining =
-        trainingStart !== undefined
-          ? vi.spyOn(useTrainingStore(), 'startTraining').mockResolvedValue(trainingStart as never)
-          : vi.spyOn(useTrainingStore(), 'startTraining')
-      return { assign, startTraining }
+      const training = useTrainingStore()
+      const startTraining = vi.spyOn(training, 'startTraining')
+      const refresh = vi.spyOn(training, 'fetchVaultTrainings').mockResolvedValue()
+      return { assign, startTraining, refresh }
     }
 
-    it('starts a training session for a dweller dropped into a training room', async () => {
-      const { assign, startTraining } = arrangeDrop(trainingRoom, {
-        id: 'training-session-123',
-        dweller_id: 'dweller-123',
-        room_id: 'training-room-123',
-        stat_being_trained: 'strength',
-        status: 'active',
-      })
+    it('lets the move start the session and refreshes the training counts', async () => {
+      const { assign, startTraining, refresh } = arrangeDrop(trainingRoom)
 
       await dropOn(render(), 'dweller-123')
 
       expect(assign).toHaveBeenCalledWith('dweller-123', 'training-room-123')
-      expect(startTraining).toHaveBeenCalledWith('dweller-123', 'training-room-123')
+      // The server starts the session with the move; a second start would be refused as "already training".
+      expect(startTraining).not.toHaveBeenCalled()
+      expect(refresh).toHaveBeenCalled()
     })
 
-    it('does not start training when the dweller lands in a non-training room', async () => {
-      const { assign, startTraining } = arrangeDrop(productionRoom)
+    it('leaves training alone when the dweller lands in a non-training room', async () => {
+      const { assign, startTraining, refresh } = arrangeDrop(productionRoom)
 
       await dropOn(render(), 'dweller-123')
 
       expect(assign).toHaveBeenCalled()
       expect(startTraining).not.toHaveBeenCalled()
-    })
-
-    it('survives a training start that returns nothing', async () => {
-      const { startTraining } = arrangeDrop(trainingRoom, null)
-
-      await dropOn(render(), 'dweller-123')
-
-      expect(startTraining).toHaveBeenCalled()
-      expect(await startTraining.mock.results[0].value).toBeNull()
+      expect(refresh).not.toHaveBeenCalled()
     })
   })
 

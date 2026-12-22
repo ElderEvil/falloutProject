@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { Badge } from '@/core/components/ui/badge'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
@@ -13,6 +13,8 @@ import { usePartySelection } from '../composables/usePartySelection'
 import PartySlots from './party/PartySlots.vue'
 import AvailableDwellers from './party/AvailableDwellers.vue'
 import SupplySliders from './party/SupplySliders.vue'
+import PartyOutlook from '@/modules/map/components/PartyOutlook.vue'
+import { getClearanceOutlook, sumCombatPower } from '@/modules/map/utils/clearanceOutlook'
 
 interface Props {
   modelValue: boolean
@@ -80,7 +82,7 @@ const {
   maxRadaways: () => maxRadaways,
 })
 
-const questEligibleDwellers = ref<DwellerShort[]>([])
+const questEligibleIds = ref<string[]>([])
 const eligibleDwellersError = ref<string | null>(null)
 const isLoadingEligible = ref(false)
 
@@ -94,21 +96,15 @@ watch(
       // Fetch eligible dwellers for this quest
       if (quest && vaultId) {
         isLoadingEligible.value = true
+        questEligibleIds.value = []
         try {
           const eligible = await questStore.getEligibleDwellers(vaultId, quest.id)
-          questEligibleDwellers.value = eligible
-            .map((e) => {
-              const fullDweller = dwellers.find((d) => d.id === e.id)
-              if (fullDweller) return fullDweller
-              return {
-                ...e,
-                status: (e as { status?: string }).status || 'idle',
-              } as unknown as DwellerShort
-            })
-            .filter((d): d is DwellerShort => d !== undefined)
+          // Ids only: the roster is the only source of records, so an id it does not hold
+          // cannot turn into a placeholder row with no stats (GH-1742).
+          questEligibleIds.value = eligible.map((entry) => entry.id)
         } catch (error) {
           eligibleDwellersError.value = 'Failed to check eligibility'
-          questEligibleDwellers.value = []
+          questEligibleIds.value = []
         } finally {
           isLoadingEligible.value = false
         }
@@ -117,12 +113,14 @@ watch(
   }
 )
 
-// The rules live in models/eligibility: this modal supplies the pool and the cap.
+// The rules live in models/eligibility: this modal supplies the roster, the cap and the
+// server's clearance.
 const roster = computed(() =>
-  eligibleDwellers(quest ? questEligibleDwellers.value : dwellers, {
+  eligibleDwellers(dwellers, {
     feature: 'quest-party',
     slots: maxPartySize,
     selected: selectedDwellerIds.value,
+    eligibleIds: quest ? questEligibleIds.value : undefined,
   })
 )
 
@@ -135,6 +133,41 @@ const selectionBlocker = computed(() => {
   if (eligibleDwellersError.value) return eligibleDwellersError.value
   if (!availableDwellers.value.length) return 'No available dwellers.'
   return 'Select a dweller to continue.'
+})
+
+// Combat quests band the party at start exactly like a map clearance, but only CLEAN succeeds.
+const encounter = computed(() => quest?.encounter ?? null)
+const partyPower = computed<number | null>(() => {
+  const powers = selectedDwellers.value.map((dweller) => dweller.combat_power)
+  if (powers.length !== selectedDwellerIds.value.length) return null
+  if (powers.some((power) => typeof power !== 'number' || !Number.isFinite(power))) return null
+  return sumCombatPower(powers as number[])
+})
+const outlook = computed(() => {
+  if (!encounter.value || partyPower.value === null || !selectedDwellerIds.value.length) return null
+  return getClearanceOutlook({
+    partyCount: selectedDwellerIds.value.length,
+    partyPower: partyPower.value,
+    minParty: encounter.value.min_party,
+    requiredPower: encounter.value.required_power,
+    completePower: encounter.value.complete_power,
+  })
+})
+const outlookMessage = computed(() => {
+  switch (outlook.value?.band) {
+    case 'clean':
+      return 'Expected to succeed, though a small chance of a mishap remains.'
+    case 'costly':
+      return 'Too weak: the quest fails and the party comes home injured.'
+    case 'repelled':
+      return 'Far too weak: the quest fails and the party comes home badly hurt.'
+    case 'blocked': {
+      const shortfall = outlook.value.shortfall
+      return `Need ${shortfall} more dweller${shortfall === 1 ? '' : 's'}.`
+    }
+    default:
+      return ''
+  }
 })
 
 const close = () => {
@@ -210,6 +243,16 @@ const handleAssignAndStart = () => {
           @remove="toggleDweller"
         />
 
+        <PartyOutlook
+          v-if="outlook"
+          title="QUEST OUTLOOK"
+          :band="outlook.band"
+          :message="outlookMessage"
+          :party-power="partyPower"
+          :complete-power="encounter?.complete_power ?? null"
+          complete-label="Succeeds at"
+        />
+
         <AvailableDwellers
           :dwellers="availableDwellers"
           :blocked="blockedDwellers"
@@ -222,9 +265,13 @@ const handleAssignAndStart = () => {
         />
 
         <!-- Quest Duration Info -->
-        <div v-if="quest && quest.duration_minutes" class="quest-duration">
+        <div
+          v-if="quest && (quest.estimated_duration_minutes ?? quest.duration_minutes)"
+          class="quest-duration"
+        >
           <Icon icon="mdi:clock-outline" class="inline-icon" />
-          Estimated Duration: {{ quest.duration_minutes }} minutes
+          Estimated Duration:
+          {{ quest.estimated_duration_minutes ?? quest.duration_minutes }} minutes
         </div>
       </div>
 

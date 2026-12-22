@@ -16,6 +16,7 @@ from app.core.security import decode_token_subject
 from app.db.redis import get_shared_redis
 from app.db.session import get_async_session
 from app.models.dweller import Dweller
+from app.models.exploration import Exploration
 from app.models.junk import Junk
 from app.models.outfit import Outfit
 from app.models.relationship import Relationship
@@ -26,7 +27,7 @@ from app.models.weapon import Weapon
 from app.schemas.pagination import NotificationPagination, OffsetPagination, Pagination, PetPagination
 from app.services import access_service
 from app.services.relationship_service import relationship_service
-from app.utils.exceptions import AccessDeniedException, ensure_found
+from app.utils.exceptions import AccessDeniedException, ResourceNotFoundException, ensure_found
 
 reusable_oauth2 = OAuth2PasswordBearer(
     tokenUrl=f"{settings.API_V1_STR}/auth/login",
@@ -35,8 +36,9 @@ reusable_oauth2 = OAuth2PasswordBearer(
 # Reuse this Depends object across routes and keep request caching enabled.
 # Re-entering the limited dependency with use_cache=False can deadlock a request.
 DBSession = Annotated[AsyncSession, Depends(get_async_session, max_concurrency=settings.API_DB_SESSION_CONCURRENCY)]
-# Streams must use this throughout their auth/access dependency tree: the normal request-scoped permit would otherwise
-# remain held for the lifetime of the stream.
+# Streams and other routes that wait on a third party (the avatar import download) must use this throughout
+# their auth/access dependency tree: the normal request-scoped permit would otherwise remain held until the
+# dependency's cleanup, which runs after the response.
 StreamDBSession = Annotated[AsyncSession, Depends(get_async_session)]
 
 # Model dependencies keep query fields flat alongside endpoint filters. Direct
@@ -96,6 +98,14 @@ async def get_current_active_user(current_user: CurrentUser) -> User:
 CurrentActiveUser = Annotated[User, Depends(get_current_active_user)]
 
 
+async def get_stream_active_user(user: StreamUser) -> User:
+    """Apply the same active-user policy on the uncapped session."""
+    return await get_current_active_user(user)
+
+
+StreamActiveUser = Annotated[User, Depends(get_stream_active_user)]
+
+
 async def get_current_verified_user(current_user: CurrentActiveUser) -> User:
     """403 unless the user's email is verified."""
     if not current_user.email_verified:
@@ -121,8 +131,10 @@ async def get_user_vault_or_403(
     user: CurrentActiveUser,
     db_session: DBSession,
 ) -> Vault:
-    """Return the user's vault (or any vault for a superuser)."""
-    return await access_service.get_accessible_vault(vault_id, user, db_session)
+    """Return the user's vault (or any vault for a superuser), counting the request as the owner's activity."""
+    vault = await access_service.get_accessible_vault(vault_id, user, db_session)
+    await access_service.note_owner_activity(vault.id, user, db_session)
+    return vault
 
 
 async def get_stream_user_vault_or_403(
@@ -140,7 +152,10 @@ async def verify_dweller_access(
     db_session: DBSession,
 ) -> Dweller:
     """Apply the shared dweller access policy; returns the eager-loaded dweller so callers don't re-read it."""
-    return await access_service.verify_dweller_access(dweller_id, user, db_session)
+    dweller = await access_service.verify_dweller_access(dweller_id, user, db_session)
+    if dweller.vault_id is not None:
+        await access_service.note_owner_activity(dweller.vault_id, user, db_session)
+    return dweller
 
 
 async def get_accessible_relationship(
@@ -148,9 +163,16 @@ async def get_accessible_relationship(
     user: CurrentActiveUser,
     db_session: DBSession,
 ) -> Relationship:
-    """Load a relationship and require access to its first dweller."""
+    """Load a relationship and require access to its first dweller.
+
+    A foreign relationship answers like an absent one, so the 404 names the relationship,
+    not the dweller the caller did not ask for.
+    """
     relationship = await relationship_service.get_relationship_by_id(db_session, relationship_id)
-    await verify_dweller_access(relationship.dweller_1_id, user, db_session)
+    try:
+        await verify_dweller_access(relationship.dweller_1_id, user, db_session)
+    except ResourceNotFoundException as exc:
+        raise ResourceNotFoundException(Relationship, relationship_id) from exc
     return relationship
 
 
@@ -159,12 +181,12 @@ async def verify_room_access(
     user: CurrentActiveUser,
     db_session: DBSession,
 ) -> tuple[Room, Vault]:
-    """Return (room, vault) after authorization; 404 if missing, 403 if no vault access."""
-    room = await crud.room.get(db_session, room_id)
-    if not room:
-        raise HTTPException(status_code=404, detail="Room not found")
+    """Return (room, vault) after authorization; a foreign room answers like an absent one."""
+    room = ensure_found(await crud.room.get_or_none(db_session, room_id), Room, room_id)
+    if not await access_service.vault_is_accessible(room.vault_id, user, db_session):
+        raise ResourceNotFoundException(Room, room_id)
 
-    vault = await get_user_vault_or_403(room.vault_id, user, db_session)
+    vault = await access_service.get_accessible_vault(room.vault_id, user, db_session)
     return room, vault
 
 
@@ -174,7 +196,7 @@ async def verify_item_access(
     user: CurrentActiveUser,
     db_session: DBSession,
 ) -> None:
-    """403 unless the user owns the item's vault (resolved via storage or equipping dweller); 404 if unresolvable."""
+    """404 unless the user owns the item's vault (resolved via storage or equipping dweller)."""
     from app.crud.item_base import get_item_vault_id
 
     item = await db_session.get(model, item_id)
@@ -183,7 +205,8 @@ async def verify_item_access(
     vault_id = await get_item_vault_id(db_session, item)
     vault_id = ensure_found(vault_id, model, identifier=item_id)
 
-    await get_user_vault_or_403(vault_id, user, db_session)
+    if not await access_service.vault_is_accessible(vault_id, user, db_session):
+        raise ResourceNotFoundException(model, item_id)
 
 
 async def verify_exploration_access(
@@ -191,16 +214,20 @@ async def verify_exploration_access(
     user: CurrentActiveUser,
     db_session: DBSession,
 ) -> None:
-    """Authorize the exploring dweller's vault; 404 if exploration/dweller missing, 403 if no access."""
+    """Authorize the exploring dweller's vault; 404 if the exploration is absent or foreign."""
     from app.crud import exploration as crud_exploration
 
-    exploration = await crud_exploration.get(db_session, exploration_id)
-    if not exploration:
-        raise HTTPException(status_code=404, detail="Exploration not found")
+    exploration = ensure_found(
+        await crud_exploration.get_or_none(db_session, exploration_id), Exploration, exploration_id
+    )
 
     # Deleted dwellers' terminal journeys stay readable by the vault owner (hence include_deleted).
-    dweller = await crud.dweller.get(db_session, exploration.dweller_id, include_deleted=True)
-    if not dweller:
-        raise HTTPException(status_code=404, detail="Dweller not found")
+    dweller = ensure_found(
+        await crud.dweller.get_or_none(db_session, exploration.dweller_id, include_deleted=True),
+        Dweller,
+        exploration.dweller_id,
+    )
 
-    await get_user_vault_or_403(dweller.vault_id, user, db_session)
+    if dweller.vault_id is None or not await access_service.vault_is_accessible(dweller.vault_id, user, db_session):
+        raise ResourceNotFoundException(Exploration, exploration_id)
+    await access_service.note_owner_activity(dweller.vault_id, user, db_session)

@@ -1,11 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { DwellerShort } from '../models/dweller'
-import {
-  DWELLER_PORTRAIT_SCALE,
-  getDwellerBodySize,
-  getDwellerDisplayName,
-} from '../models/dweller'
+import { getRosterPortraitProps, getDwellerDisplayName } from '../models/dweller'
 import DwellerPortrait from './DwellerPortrait.vue'
 import DwellerMetaBadges from './DwellerMetaBadges.vue'
 
@@ -33,7 +29,6 @@ const portraitClass = computed(() =>
 const fallbackClass = computed(() =>
   dense ? 'h-10 w-10 text-theme-primary/60' : 'h-16 w-16 text-theme-primary/60'
 )
-const portraitScale = computed(() => DWELLER_PORTRAIT_SCALE[getDwellerBodySize(dweller)])
 
 const emit = defineEmits<{
   (e: 'activate', dwellerId: string): void
@@ -56,13 +51,10 @@ function activate() {
   >
     <div class="flex-shrink-0">
       <DwellerPortrait
-        :thumbnail-url="dweller.thumbnail_url"
-        :dead="dweller.status === 'dead'"
+        v-bind="getRosterPortraitProps(dweller)"
         alt=""
-        fallback-icon="mdi:account-circle"
         :image-class="portraitClass"
         :fallback-class="fallbackClass"
-        :scale="portraitScale"
       />
     </div>
 

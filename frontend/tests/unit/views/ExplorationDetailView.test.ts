@@ -15,7 +15,7 @@ import WastelandScene from '@/modules/exploration/components/WastelandScene.vue'
 import type { AvailableSiteView, SiteRoomView } from '@/modules/exploration/api/expeditionSite'
 
 // Mock Iconify
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 // Mock ExplorationRewardsModal
 vi.mock('@/modules/exploration/components/ExplorationRewardsModal.vue', () => ({
@@ -214,8 +214,62 @@ describe('ExplorationDetailView', () => {
       ],
     })
 
-    router.push('/vault/test-vault/exploration/expl-1')
+    await router.push('/vault/test-vault/exploration/expl-1')
     await router.isReady()
+  })
+
+  describe('Tollbooth', () => {
+    const pendingToll = {
+      id: 'booth-a',
+      x: 1,
+      y: 2,
+      tier: 2,
+      toll: 10,
+      deadline: '2099-01-01T00:00:00Z',
+    }
+
+    it('offers the answer while the explorer is stopped, and pays with the booth named', async () => {
+      exploration = { ...makeExploration(), pending_toll: pendingToll } as never
+      explorationStore.activeExplorations['expl-1'] = exploration as never
+      const answer = vi
+        .spyOn(explorationStore, 'answerTollbooth')
+        .mockResolvedValue({ ...exploration, pending_toll: null } as never)
+      await mountView()
+
+      const pay = wrapper.findAll('button').find((b) => b.text().includes('Pay 10 caps'))!
+      await pay.trigger('click')
+      await flushPromises()
+
+      expect(answer).toHaveBeenCalledWith('test-vault', 'expl-1', 'booth-a', 'pay')
+      // Paying spends caps: the vault's balance is re-read.
+      expect(vaultStore.refreshVault).toHaveBeenCalledWith('test-vault')
+      wrapper.unmount()
+    })
+
+    it('re-reads the run and the caps when an answer fails, so a stale stop does not linger', async () => {
+      exploration = { ...makeExploration(), pending_toll: pendingToll } as never
+      explorationStore.activeExplorations['expl-1'] = exploration as never
+      vi.spyOn(explorationStore, 'answerTollbooth').mockRejectedValue(new Error('409'))
+      await mountView()
+      const details = vi.mocked(explorationStore.fetchExplorationDetails)
+      details.mockClear()
+      vi.mocked(vaultStore.refreshVault).mockClear()
+
+      const fight = wrapper.findAll('button').find((b) => b.text().includes('Fight'))!
+      await fight.trigger('click')
+      await flushPromises()
+
+      expect(details).toHaveBeenCalledWith('expl-1')
+      expect(vaultStore.refreshVault).toHaveBeenCalledWith('test-vault')
+      wrapper.unmount()
+    })
+
+    it('shows no tollbooth for an explorer on the move', async () => {
+      await mountView()
+
+      expect(wrapper.text()).not.toContain('Raider tollbooth')
+      wrapper.unmount()
+    })
   })
 
   describe('Rendering', () => {
@@ -354,6 +408,17 @@ describe('ExplorationDetailView', () => {
       expect(wrapper.text()).toContain('Event Log')
       expect(wrapper.text()).toContain('A raider attacked.')
       expect(wrapper.text()).toContain('Found a medkit.')
+    })
+
+    it('protects a paused site from recall even when the trip clock has elapsed', async () => {
+      Object.assign(exploration, {
+        start_time: '2026-01-01T00:00:00Z',
+        paused_at: '2026-01-01T05:00:00Z',
+      })
+      await mountView()
+      expect(wrapper.find('[aria-label="Recall dweller"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('Complete Exploration')
+      expect(siteButton().element).toBeTruthy()
     })
 
     it('renders action buttons', async () => {

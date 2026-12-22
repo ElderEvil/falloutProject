@@ -60,6 +60,7 @@ def test_feral_ghouls_and_behemoths_action_rules(race: str) -> None:
     for action in (DwellerAction.WORK, DwellerAction.TRAIN, DwellerAction.EXPLORE, DwellerAction.SOCIAL):
         assert purposeful_action_error(dweller, action) == "dweller cannot take purposeful actions"
     assert purposeful_action_error(dweller, DwellerAction.FIGHT) is None
+    assert purposeful_action_error(dweller, DwellerAction.RESIDE) is None
     assert availability_error(dweller) == "dweller cannot take purposeful actions"
     assert availability_error(dweller, action=DwellerAction.EXPLORE) == "dweller cannot take purposeful actions"
     assert availability_error(dweller, action=DwellerAction.FIGHT, require_healthy=True) is None

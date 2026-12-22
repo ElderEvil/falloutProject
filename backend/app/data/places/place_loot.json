@@ -23,6 +23,7 @@
         {"type": "weapon", "rarity": "rare"},
         {"type": "outfit", "rarity": "rare"},
         {"type": "junk", "rarity": "rare"},
+        {"type": "junk", "rarity": "common", "junk_types": ["valuables", "leather"]},
         {"type": "weapon", "rarity": "legendary"}
       ]
     },
@@ -66,6 +67,7 @@
       "items": [
         {"type": "weapon", "rarity": "rare", "weapon_types": ["gun", "heavy"]},
         {"type": "junk", "rarity": "rare", "junk_types": ["steel"]},
+        {"type": "junk", "rarity": "common", "junk_types": ["steel"]},
         {"type": "outfit", "rarity": "rare"},
         {"type": "weapon", "rarity": "legendary", "weapon_types": ["gun", "heavy"]}
       ]
@@ -75,6 +77,7 @@
       "items": [
         {"type": "weapon", "rarity": "rare", "weapon_types": ["energy"]},
         {"type": "junk", "rarity": "rare", "junk_types": ["circuitry", "science"]},
+        {"type": "junk", "rarity": "common", "junk_types": ["circuitry"]},
         {"type": "outfit", "rarity": "rare"},
         {"type": "weapon", "rarity": "legendary", "weapon_types": ["energy"]}
       ]

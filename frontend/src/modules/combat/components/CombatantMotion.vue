@@ -1,7 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, provide } from 'vue'
 import CombatEffect from './CombatEffect.vue'
-import type { PlayingCombatAction } from '../models/playback'
+import {
+  combatBeat,
+  isMeleeEffect,
+  windupMs,
+  impactMs,
+  type PlayingCombatAction,
+} from '../models/playback'
 
 const props = defineProps<{
   fighterId: string
@@ -28,15 +34,25 @@ const body = computed(() =>
 const effect = computed(() =>
   props.companion ? 'strike' : (props.action?.action.effect ?? 'strike')
 )
-const melee = computed(() => ['strike', 'punch', 'thrust', 'sweep'].includes(effect.value))
+const melee = computed(() => isMeleeEffect(effect.value))
 const metal = computed(() => ['synth', 'power-armor'].includes(body.value))
 const active = computed(() => !!props.action && (attacking.value || hit.value))
+
+provide(combatBeat, () => {
+  const { action, phase } = props
+  if (!action || !phase || (!attacking.value && !hit.value)) return
+  const ms = phase === 'prepare' ? windupMs(action) : impactMs(action)
+  return {
+    phase,
+    contact: props.companion && !action.running ? action.petAttack?.contact : undefined,
+    seconds: ms / 1000 / (action.rate ?? 1),
+  }
+})
 </script>
 
 <template>
   <div class="combatant-motion relative flex size-full items-end justify-center">
     <div
-      :key="active ? `${action?.id}:${phase}` : 'idle'"
       class="combat-body flex size-full items-end justify-center"
       :class="[
         `combat-body--${body}`,
@@ -49,12 +65,31 @@ const active = computed(() => !!props.action && (attacking.value || hit.value))
           'combat-body--hit': hit,
           'combat-body--damaged': hit && (target?.damage ?? 0) > 0,
           'combat-body--skill': !companion && !!action?.action.skill,
-          'combat-body--stationary': !!action?.accelerated,
+          'combat-body--stationary': !!action?.accelerated || !!action?.running,
         },
       ]"
     >
       <slot />
     </div>
+    <svg
+      v-if="
+        target &&
+        phase === 'prepare' &&
+        action?.action.skill &&
+        action.action.skill_icon === 'gun-rifle' &&
+        !action.accelerated
+      "
+      class="skill-lock pointer-events-none absolute inset-0 z-20 m-auto size-full text-warning"
+      viewBox="0 0 100 100"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      aria-hidden="true"
+    >
+      <circle cx="50" cy="50" r="30" />
+      <path d="M50 9v27m0 28v27M9 50h27m28 0h27" />
+      <circle cx="50" cy="50" r="3" fill="currentColor" />
+    </svg>
     <div
       v-if="hit && action?.action.skill && !companion"
       class="skill-hit pointer-events-none absolute inset-0 z-20"
@@ -69,6 +104,7 @@ const active = computed(() => !!props.action && (attacking.value || hit.value))
       }"
       aria-hidden="true"
     />
+    <slot name="feedback" />
     <CombatEffect
       v-if="active && !companion"
       :key="`${action?.id}:${phase}`"
@@ -88,6 +124,24 @@ const active = computed(() => !!props.action && (attacking.value || hit.value))
 }
 .effect-forward-left {
   translate: -50% 0;
+}
+.skill-lock {
+  filter: drop-shadow(0 1px 2px black);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skill-lock {
+    animation: acquire-target 250ms ease-out both;
+  }
+}
+@keyframes acquire-target {
+  from {
+    transform: scale(1.6) rotate(-35deg);
+    opacity: 0.25;
+  }
+  to {
+    transform: scale(0.85);
+    opacity: 1;
+  }
 }
 .skill-hit {
   background: url('/assets/combat/skill-hit.webp') 0 0 / 1600% 100% no-repeat;

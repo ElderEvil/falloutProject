@@ -193,9 +193,9 @@ replace semantics and route-parameter interpolation.
 ### Medium confidence — remove the single-provider storage factory if no
 provider roadmap exists
 
-- `services/storage/base.py` defines a broad protocol and
-  `services/storage/factory.py` always constructs the sole implementation,
-  `RustFSAdapter`.
+- The storage package shipped a broad protocol module plus a factory that
+  always constructed the sole implementation, `RustFSAdapter`. Both are gone;
+  `services/storage/__init__.py` now exposes `get_storage_client`.
 - There is no provider selection configuration or alternative adapter.
 
 **Recommendation:** if supporting another object-store provider is not a

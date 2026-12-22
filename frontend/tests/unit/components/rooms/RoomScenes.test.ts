@@ -43,9 +43,17 @@ const mountGridCell = (room: Room) =>
   })
 
 describe('room detail scene roles', () => {
+  it('uses corridor artwork in the preview and its compact variant in the grid', () => {
+    const room = { ...arenaRoom(1), name: 'Corridor', category: 'Misc.', size: 1, size_min: 1 }
+    const scene = '/assets/room-scenes/corridor-v1.webp'
+    expect(getRoomDetailScene(room)).toBe(scene)
+    const image = mountGridCell(room).get('img')
+    expect(image.attributes('src')).toBe(gridImages[scene])
+  })
+
   it('ships every grid variant under a filename matching its content hash', () => {
     for (const url of Object.values(gridImages)) {
-      const bytes = readFileSync(`public${url}`)
+      const bytes = readFileSync(`public${String(url)}`)
       const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 16)
       expect(url).toBe(`/assets/room-grid/${hash}.webp`)
       expect(bytes.toString('ascii', 8, 12)).toBe('WEBP')

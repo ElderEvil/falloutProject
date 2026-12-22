@@ -31,6 +31,12 @@ class WorldSnapshotBase(SQLModel):
     anchors: list[dict] = Field(default_factory=list, sa_column=Column(JSONB, nullable=False))
     # NULL means not generated yet; an empty segments list is an intentional empty network.
     roads: dict | None = Field(default=None, sa_column=Column(JSONB(none_as_null=True), nullable=True))
+    # Generator v2 only: one elevation byte per terrain cell, and fordable river polylines in registry coords.
+    # NULL is the honest value for a v1 world, which has neither (not an unpopulated default).
+    elevation: list[int] | None = Field(default=None, sa_column=Column(JSONB(none_as_null=True), nullable=True))
+    rivers: list[list[list[float]]] | None = Field(
+        default=None, sa_column=Column(JSONB(none_as_null=True), nullable=True)
+    )
 
 
 class WorldSnapshot(BaseUUIDModel, WorldSnapshotBase, TimeStampMixin, table=True):

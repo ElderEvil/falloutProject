@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
+import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
 import { getIncidentIcon, type IncidentAftermath } from '@/modules/combat/models/incident'
@@ -9,7 +10,11 @@ import { Button } from '@/core/components/ui/button'
 import { getRarityBorderClass, getRarityTextClass } from '@/core/models/items'
 import { threatName } from '@/core/utils/format'
 
-const props = defineProps<{ aftermath: IncidentAftermath; vaultId: string }>()
+const props = defineProps<{
+  aftermath: IncidentAftermath
+  vaultId: string
+  dwellers?: DwellerShort[]
+}>()
 
 const authStore = useAuthStore()
 const incidentStore = useIncidentStore()
@@ -36,6 +41,30 @@ const outcomeClass = computed(() => {
   if (props.aftermath.outcome === 'defeat') return 'text-danger'
   return 'text-terminal-green-dim'
 })
+
+// The journal is a rolling window. Only report observed hits, once per defender.
+const injuries = computed(() => {
+  const latest = new Map<string, number>()
+  for (const event of props.aftermath.scene?.events ?? []) {
+    if (event.action?.actor_id !== 'threat') continue
+    for (const hit of event.action.targets) {
+      if (hit.health_after != null) latest.set(hit.target_id, hit.health_after)
+    }
+  }
+  const fallen = [...latest.values()].filter((hp) => hp === 0).length
+  return { fallen, wounded: latest.size - fallen }
+})
+const returned = computed(() =>
+  props.dwellers
+    ?.filter(
+      (d) =>
+        props.aftermath.helperIds?.includes(d.id) &&
+        d.health > 0 &&
+        d.room_id !== props.aftermath.roomId
+    )
+    .map((d) => d.first_name)
+    .join(', ')
+)
 
 const lootItems = computed(() => props.aftermath.loot?.items ?? [])
 const heldItems = computed(() => props.aftermath.unclaimed ?? [])
@@ -74,7 +103,18 @@ const dismiss = () => incidentStore.clearAftermath(props.aftermath.roomId)
       </div>
     </header>
 
-    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+    <div
+      v-if="injuries.fallen || injuries.wounded || returned"
+      class="flex flex-wrap items-center gap-3 rounded border border-theme-primary/30 bg-surface-sunken px-3 py-2 text-sm"
+    >
+      <template v-if="injuries.fallen || injuries.wounded">
+        <span class="text-muted-foreground">Recent combat</span>
+        <strong v-if="injuries.fallen" class="text-danger">{{ injuries.fallen }} fallen</strong>
+        <strong v-if="injuries.wounded" class="text-warning">{{ injuries.wounded }} wounded</strong>
+      </template>
+      <span v-if="returned" class="text-theme-primary">Left the scene · {{ returned }}</span>
+    </div>
+    <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
       <RewardCard
         icon="mdi:star"
         label="Experience Gained"
@@ -88,6 +128,7 @@ const dismiss = () => incidentStore.clearAftermath(props.aftermath.roomId)
         variant="caps"
       />
       <RewardCard
+        v-if="aftermath.scene?.objective !== 'contain'"
         icon="mdi:skull"
         label="Threats Down"
         :value="String(aftermath.enemiesDefeated)"
@@ -99,7 +140,7 @@ const dismiss = () => incidentStore.clearAftermath(props.aftermath.roomId)
         :value="String(aftermath.damageDealt)"
         variant="damage"
       />
-      <RewardCard icon="mdi:counter" label="Rounds Fought" :value="String(aftermath.rounds)" />
+      <RewardCard icon="mdi:counter" label="Rounds logged" :value="String(aftermath.rounds)" />
     </div>
 
     <div

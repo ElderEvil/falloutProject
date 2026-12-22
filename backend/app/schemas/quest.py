@@ -10,6 +10,7 @@ from app.utils.junk_assets import get_junk_image_url
 from app.utils.outfit_assets import get_outfit_image_url
 from app.utils.partial import optional
 from app.utils.pet_assets import PET_NAME_TO_IMAGE_FILE, get_pet_image_url
+from app.utils.quest_duration import parse_duration_range
 from app.utils.serialize_types import OptionalUTCDateTimeJSON
 from app.utils.weapon_assets import get_weapon_image_url
 
@@ -34,6 +35,14 @@ class QuestRewardRead(SQLModel):
     item_data: dict[str, Any] | None = None
 
 
+class QuestEncounterRead(SQLModel):
+    """Party-power thresholds a combat quest resolves against; only a clean band succeeds."""
+
+    min_party: int
+    required_power: float
+    complete_power: float
+
+
 class QuestRead(QuestBase):
     id: UUID
     previous_quest_id: UUID | None = None
@@ -50,12 +59,26 @@ class QuestRead(QuestBase):
     granted_rewards: list[GrantedReward] | None = None
     quest_requirements: list[QuestRequirementRead] | None = None
     quest_rewards: list[QuestRewardRead] | None = None
+    encounter: QuestEncounterRead | None = Field(
+        default=None,
+        description=(
+            "Thresholds the start-time band is computed from, for a party outlook. None means the quest "
+            "cannot fail on party strength; it can still suffer the baseline mishap."
+        ),
+    )
     rush_price_bottles: int | None = Field(
         default=None,
         description=(
             "The server's quote for rushing this quest right now, in stored Nuka-Cola bottles. "
             "None means it is not rushable (feature off, no live leg, or a window outside the "
             "NUKA_RUSH_* band); clients label the rush from this number and never re-derive the price."
+        ),
+    )
+    estimated_duration_minutes: int | None = Field(
+        default=None,
+        description=(
+            "Effective duration for the selected team before Start, including the party-strength pick "
+            "and the Overseer's Office bonus. Null on a quest read without a duration."
         ),
     )
 
@@ -87,12 +110,6 @@ class QuestRushResponse(SQLModel):
     quest: QuestRead
     bottles_spent: int
     bottles_remaining: int
-
-
-class QuestReadShort(SQLModel):
-    id: UUID
-    title: str
-    short_description: str
 
 
 class QuestPartyMemberRead(SQLModel):
@@ -274,8 +291,16 @@ class QuestJSON(SQLModel):
     quest_rewards: list[QuestRewardJSON] = Field(default_factory=list, validation_alias="quest_rewards")
     quest_type: str | None = Field(default=None, validation_alias="quest_type")
     quest_category: str | None = Field(default=None, validation_alias="quest_category")
+    danger: int | None = Field(default=None, ge=1, le=5, validation_alias="danger")
     chain_order: int = Field(default=0, validation_alias="chain_order")
-    duration_minutes: int | None = Field(default=None, ge=15, le=240, validation_alias="duration_minutes")
+    duration_minutes: int | list[int] | None = Field(default=None, validation_alias="duration_minutes")
+
+    @property
+    def duration_range(self) -> tuple[int, int]:
+        """Validated ``(min, max)`` duration pair; single values become a one-point range."""
+        if self.duration_minutes is None:
+            raise ValueError("duration_minutes was not resolved")
+        return parse_duration_range(self.duration_minutes)
 
     @model_validator(mode="after")
     def set_duration_minutes(self) -> "QuestJSON":
@@ -286,6 +311,11 @@ class QuestJSON(SQLModel):
                 self.duration_minutes = min(240, max(self.chain_order, 1) * 60)
             else:
                 self.duration_minutes = min(120, 15 * max(self.chain_order, 1))
+        low, high = parse_duration_range(self.duration_minutes)
+        if low < 15:
+            raise ValueError("duration_minutes must be at least 15 minutes")
+        if self.quest_type != "repeatable" and high > 240:
+            raise ValueError("duration_minutes cannot exceed 240 for this quest_type")
         return self
 
     @model_validator(mode="before")

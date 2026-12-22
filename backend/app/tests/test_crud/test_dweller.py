@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -125,16 +127,19 @@ async def test_count_alive_in_vault_excludes_dead(async_session: AsyncSession):
     assert await crud.dweller.count_alive_in_vault(async_session, vault.id, min_level=46) == 0
 
 
-async def test_get_dwellers_by_status(async_session: AsyncSession):
-    vault = await _user_vault(async_session, population_max=200)
-    dweller_1, dweller_2, dweller_3 = [await _dweller(async_session, vault) for _ in range(3)]
-    await crud.dweller.update(async_session, dweller_1.id, DwellerUpdate(status=DwellerStatusEnum.WORKING))
-    await crud.dweller.update(async_session, dweller_2.id, DwellerUpdate(status=DwellerStatusEnum.EXPLORING))
-    for dweller, status in zip(
-        (dweller_1, dweller_2, dweller_3),
-        (DwellerStatusEnum.WORKING, DwellerStatusEnum.EXPLORING, DwellerStatusEnum.IDLE),
-        strict=True,
-    ):
-        found = await crud.dweller.get_by_status(async_session, vault.id, status)
-        assert len(found) == 1
-        assert found[0].id == dweller.id
+async def test_get_all_by_vault_reads_past_the_default_page(
+    async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Vault population reaches 200, so a 100-row page must not bound a roster total (carry room, counts)."""
+    calls: list[int] = []
+
+    async def fake_page(db_session: AsyncSession, vault_id: object, skip: int = 0, limit: int = 100, **kwargs: object):
+        calls.append(skip)
+        return [object()] * max(0, min(limit, 250 - skip))
+
+    monkeypatch.setattr(crud.dweller, "get_multi_by_vault", fake_page)
+
+    dwellers = await crud.dweller.get_all_by_vault(async_session, uuid4())
+
+    assert len(dwellers) == 250
+    assert calls == [0, 200], "stopped paging before the roster ran out"

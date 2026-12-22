@@ -2,7 +2,7 @@
 
 Catalog items materialize through app.utils.item_factory (the only sanctioned constructors); grant_item routes
 dweller and medication rewards before touching storage so treatment stock and population capacity use the
-original paths. Public entry points go through the reward_service facade.
+original paths.
 """
 
 import logging
@@ -44,12 +44,47 @@ def _parse_quantity(data: dict[str, Any]) -> int:
     return max(1, qty)
 
 
-async def _ensure_storage(db_session: AsyncSession, vault_id: UUID, quantity: int):
+def storage_full_message(needed: int, available: int) -> str:
+    """Player-facing refusal: what the reward needs and what is open right now."""
+    slots = "slot" if needed == 1 else "slots"
+    verb = "is" if available == 1 else "are"
+    return (
+        f"Storage is full — this reward needs {needed} free {slots} and {available} {verb} open. "
+        "Free up space in Storage, then try again."
+    )
+
+
+def required_storage_slots(item_data: dict[str, Any]) -> int:
+    """Slots a grant_item call will occupy; mirrors its routing so a claim can be sized up front."""
+    from app.schemas.quest import infer_item_type
+
+    item_name = str(item_data.get("item_name", item_data.get("name", "")))
+    item_type = infer_item_type(item_name, item_data)
+    if item_type == "dweller" or _medication_kind(item_name) is not None:
+        return 0
+    return 0 if is_nuka_cola_consumable(item_type, item_name) else _parse_quantity(item_data)
+
+
+async def _storage_for(db_session: AsyncSession, vault_id: UUID) -> Storage:
     storage_obj = await storage_crud.get_by_vault(db_session, vault_id)
-    storage_obj = ensure_found(storage_obj, Storage, vault_id, identifier_type="vault_id")
+    return ensure_found(storage_obj, Storage, vault_id, identifier_type="vault_id")
+
+
+async def ensure_claim_capacity(db_session: AsyncSession, vault_id: UUID, slots: int) -> None:
+    """Refuse a multi-reward claim before any part of it is staged, so one refusal sizes the whole claim."""
+    if slots <= 0:
+        return
+    storage_obj = await _storage_for(db_session, vault_id)
+    available = await get_available_space(db_session, storage_obj.id)
+    if available < slots:
+        raise ResourceConflictException(storage_full_message(slots, available))
+
+
+async def ensure_storage(db_session: AsyncSession, vault_id: UUID, quantity: int):
+    storage_obj = await _storage_for(db_session, vault_id)
     available = await get_available_space(db_session, storage_obj.id)
     if available < quantity:
-        raise ResourceConflictException(f"Storage full for vault {vault_id}: need {quantity}, available {available}")
+        raise ResourceConflictException(storage_full_message(quantity, available))
     return storage_obj
 
 
@@ -147,6 +182,13 @@ def _build_outfit(name: str, rarity: str, data: dict[str, Any], storage_id: UUID
 
 _JUNK_PLACEHOLDER_RE = re.compile(r"^(?:common|uncommon|rare|legendary)\s+junk$", re.IGNORECASE)
 
+#: Canonical rarity per consumable name. Consumables have no catalog row, so this map is
+#: their identity: a quest authoring a different rarity must not split the item into a
+#: second storage stack (Quantum was authored common 15 times and rare 9).
+CONSUMABLE_RARITIES: dict[str, str] = {
+    "nuka-cola quantum": RarityEnum.RARE.value,
+}
+
 
 def _resolve_junk(name: str, rarity: str, data: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
     """Junk rewards settle from the junk catalog; a '<Rarity> junk' placeholder resolves
@@ -218,6 +260,17 @@ async def grant_item(
     item_rarity = item_data.get("rarity", "common")
     item_type = infer_item_type(str(item_name), item_data)
 
+    # One lunchbox type: a sealed box is always legendary. Authored rewards disagree
+    # (quest item_data says common or legendary), which split the same box into two
+    # storage stacks; the container's contents still roll their own rarity on open.
+    if item_type == "lunchbox":
+        item_rarity = RarityEnum.LEGENDARY.value
+    # Consumables have no catalog row, so authored rarity decides which storage stack an
+    # item joins. Quantum was authored as both common and rare across quests, splitting
+    # one cola into two stacks; the map is the identity, authoring is not.
+    elif item_type == "consumable":
+        item_rarity = CONSUMABLE_RARITIES.get(str(item_name).casefold(), RarityEnum.COMMON.value)
+
     if item_type == "dweller":
         return await _grant_as_dweller(db_session, vault_id, str(item_name), str(item_rarity), quantity)
 
@@ -233,7 +286,7 @@ async def grant_item(
     # Space-free by design (app.utils.storage_policy): bottles live in storage but occupy no slot, so a full vault
     # must not reject them.
     space_required = 0 if is_nuka_cola_consumable(item_type, item_name) else quantity
-    storage_obj = await _ensure_storage(db_session, vault_id, space_required)
+    storage_obj = await ensure_storage(db_session, vault_id, space_required)
     created_ids: list[str] = []
     for _ in range(quantity):
         match item_type:

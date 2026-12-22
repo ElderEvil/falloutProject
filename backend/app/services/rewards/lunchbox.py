@@ -1,7 +1,6 @@
 """Lunchbox minting, rolling, and opening; contents roll only on open.
 
-Opening verifies storage space before consuming the box and settles in one deferred transaction. Public
-entry points go through the reward_service facade.
+Opening verifies storage space before consuming the box and settles in one deferred transaction.
 """
 
 import logging
@@ -34,13 +33,12 @@ def _roll_lunchbox_rarity() -> RarityEnum:
 
 def _lunchbox_common_dweller_data(level: int, rarity: RarityEnum) -> dict[str, Any]:
     """Build the procedural fallback used for common lunchbox dwellers."""
-    from app.utils.dwellers import fake as name_faker
-    from app.utils.dwellers import get_gender_based_name
+    from app.utils.dwellers import get_faker, get_gender_based_name
 
     gender = random.choice([GenderEnum.MALE, GenderEnum.FEMALE])
     return {
         "first_name": get_gender_based_name(gender),
-        "last_name": name_faker.last_name(),
+        "last_name": get_faker().last_name(),
         "rarity": rarity,
         "level": level,
         "gender": gender,
@@ -53,7 +51,7 @@ async def grant_lunchbox(db_session: AsyncSession, vault_id: UUID, amount: int =
     return await items.grant_item(
         db_session,
         vault_id,
-        {"item_type": "lunchbox", "name": "Lunchbox", "rarity": "common", "amount": amount},
+        {"item_type": "lunchbox", "name": "Lunchbox", "rarity": "legendary", "amount": amount},
     )
 
 
@@ -67,7 +65,7 @@ async def open_lunchbox(db_session: AsyncSession, vault_id: UUID, item_id: UUID)
 
     item = await get_unopened_lunchbox(db_session, item_id, vault_id)
     item = ensure_found(item, Item, item_id)
-    storage_obj = await items._ensure_storage(db_session, vault_id, _LUNCHBOX_ITEM_COUNT - 1)
+    storage_obj = await items.ensure_storage(db_session, vault_id, _LUNCHBOX_ITEM_COUNT - 1)
     async with defer_reward_delivery(db_session):
         await db_session.delete(item)
         granted_items, granted_dweller = await _roll_lunchbox_contents(db_session, vault_id, storage_obj.id)

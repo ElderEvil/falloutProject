@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Progress } from '@/core/components/ui/progress'
 import { getItemIcon, getRarityBorderClass, getRarityTextClass } from '@/core/models/items'
 import type { Exploration, LootItem } from '@/modules/exploration/stores/exploration'

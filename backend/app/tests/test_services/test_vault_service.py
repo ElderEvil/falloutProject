@@ -51,6 +51,7 @@ from app.services import broadcast_service
 from app.services.catalog_service import load_outfits, load_weapons
 from app.services.dweller_service import dweller_service
 from app.services.family.lineage_service import lineage_service
+from app.services.room_assignment_policy import calculate_room_capacity
 from app.services.vault import economy, seeding
 from app.services.vault.seed_types import BOOSTED_EQUIPPED_PETS, BOOSTED_SEED_JUNK, BOOSTED_SEED_PETS
 from app.services.vault_service import VaultService, vault_service
@@ -740,8 +741,10 @@ class TestInitiateVault:
         persisted = [room for room in rooms if room.name.lower().startswith("power")]
         assert len(persisted) == 1
         generator_crew = [dweller for dweller in seed.dwellers if dweller.room_id == power_rooms[0].id]
-        assert len([d for d in generator_crew if d.apprentice_stat is None]) == 5  # double crew minus apprentice slot
-        assert len(generator_crew) == 6  # five adults plus the seeded family teen
+        # Two workers per three size units, so the size-6 generator holds four adults: the fifth crew
+        # member is seeded but left unassigned rather than overfilling a room no move path could fix.
+        assert len([d for d in generator_crew if d.apprentice_stat is None]) == calculate_room_capacity(6) == 4
+        assert len(generator_crew) == 5  # four adults plus the seeded family teen
         assert all(dweller.status == DwellerStatusEnum.WORKING for dweller in generator_crew)
         assert [d for d in generator_crew if d.apprentice_stat == SPECIALEnum.STRENGTH]  # the seeded family teen
         assert len(seed.dwellers) == 35  # non-legendary headcount (35 + 3 legendary = 38)
@@ -751,13 +754,34 @@ class TestInitiateVault:
             for d in seed.dwellers
             if d.room_id in ability_by_room and d.apprentice_stat is None and d.status == DwellerStatusEnum.WORKING
         ]
-        assert len(outfitted) == 16  # 5 generator + 2 diner + 3 water + 3 medbay + 3 science
+        assert len(outfitted) == 12  # 4 generator + 2 diner + 2 water + 2 medbay + 2 science, each at its cap
         for dweller in outfitted:
             ability = ability_by_room[dweller.room_id]
             outfit = await crud.outfit.get_equipped(seed.session, dweller.id)
             assert outfit is not None
             assert outfit.rarity == RarityEnum.COMMON
             assert getattr(outfit, ability.value.lower()) == 3
+
+    async def test_boosted_seed_never_overfills_a_room(self, boosted_seed: SimpleNamespace) -> None:
+        """Seeding must agree with the assignment policy about slots (#1752).
+
+        The boosted crew formula counts a segment as three workers; the policy allows two per three
+        size units. A seeded room used to end up one worker over its cap, which no move path can undo
+        because every move path refuses to overfill.
+        """
+        seed = boosted_seed
+        rooms = await crud.room.get_all_by_vault(seed.session, seed.vault.id)
+        checked = 0
+        for room in rooms:
+            capacity = calculate_room_capacity(room.size if room.size is not None else room.size_min)
+            if capacity <= 0:
+                continue
+            occupants = await crud.dweller.count_in_room(
+                seed.session, room.id, include_apprentices=room.category != RoomTypeEnum.PRODUCTION
+            )
+            assert occupants <= capacity, f"{room.name} holds {occupants} against a cap of {capacity}"
+            checked += 1
+        assert checked  # the invariant must actually cover rooms
 
     @pytest.mark.parametrize("is_boosted", [True, False], ids=["boosted", "standard"])
     async def test_initiate_vault_start_resources(self, async_session, superuser, is_boosted: bool) -> None:

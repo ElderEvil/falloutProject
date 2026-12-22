@@ -4,20 +4,23 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
-import HailDialog from '@/modules/envoy/components/HailDialog.vue'
+import EnvoyDispatchDialog from '@/modules/envoy/components/EnvoyDispatchDialog.vue'
+import FilingInbox from '@/modules/envoy/components/FilingInbox.vue'
 import SignalList from '@/modules/envoy/components/SignalList.vue'
+import { useVaultStore, type VaultWithNumbers } from '@/modules/vault/stores/vault'
 import RaidDialog from '@/modules/envoy/components/RaidDialog.vue'
-import TreatyDialog from '@/modules/envoy/components/TreatyDialog.vue'
 import EnvoyView from '@/modules/envoy/views/EnvoyView.vue'
 import type { EnvoyConfig, EnvoyFiling, EnvoySignal, Raid } from '@/modules/envoy/models/envoy'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 
 const api = vi.hoisted(() => ({
+  defence: vi.fn(),
   signals: vi.fn(),
   hail: vi.fn(),
   fileTreaty: vi.fn(),
   declareWar: vi.fn(),
   launchRaid: vi.fn(),
+  scoutRaid: vi.fn(),
   raids: vi.fn(),
   respond: vi.fn(),
   log: vi.fn(),
@@ -32,7 +35,7 @@ interface FlagsMock {
 }
 const flagsState = vi.hoisted(() => ({ store: null as unknown as FlagsMock }))
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 vi.mock('@/core/composables/useToast', () => ({ useToast: () => mockToast }))
 // Reactive: the terminal branches on `loaded`, so a plain object would freeze the render.
 vi.mock('@/core/stores/featureFlags', async () => {
@@ -70,6 +73,8 @@ const CONFIG: EnvoyConfig = {
   raid_loot_min: 25,
   raid_loot_max: 500,
   raid_item_name: 'Scrap Metal',
+  raid_base_xp: 30,
+  raid_win_xp: 60,
 }
 
 const reachable: EnvoySignal = {
@@ -123,6 +128,7 @@ const postedRaid: Raid = {
   resolves_at: '2026-01-05T00:00:00Z',
   outcome: null,
   loot_caps: 0,
+  xp_per_survivor: 0,
   loot_item: null,
   casualties: [],
   created_at: '2026-01-04T00:00:00Z',
@@ -169,11 +175,19 @@ async function mountView(vault = 'vault-1') {
           template:
             '<header><h1>{{ title }}</h1><p>{{ subtitle }}</p><slot name="actions" /></header>',
         },
-        TradingPostPanel: true,
       },
     },
   })
   return { wrapper, router }
+}
+
+/** Reka switches tabs on a primary-button mousedown, the same gesture a player makes. */
+async function openTab(wrapper: Awaited<ReturnType<typeof mountView>>['wrapper'], label: string) {
+  const tab = wrapper
+    .findAll('[role="tab"]')
+    .find((candidate) => candidate.text().startsWith(label))
+  await tab!.trigger('mousedown', { button: 0 })
+  await flushPromises()
 }
 
 describe('EnvoyView', () => {
@@ -190,23 +204,66 @@ describe('EnvoyView', () => {
     api.log.mockResolvedValue([pendingHail])
     api.config.mockResolvedValue(CONFIG)
     api.raids.mockResolvedValue([])
+    api.defence.mockResolvedValue({ room_name: null, guards: [], total_power: 0 })
     getDwellers.mockResolvedValue(raidParty)
   })
 
-  it('renders the terminal header, its five tabs and the inbox count', async () => {
+  it('renders three tabs and puts what waits for an answer first on Signals', async () => {
     const { wrapper } = await mountView()
     await flushPromises()
 
-    expect(wrapper.text()).toContain('ENVOY TERMINAL')
-    expect(wrapper.text()).toContain('Inter-vault relations · emergency band 47.2')
-    const tabs = wrapper.findAll('button').map((button) => button.text())
-    for (const label of ['SIGNALS', 'RAIDS', 'INBOX', 'LABOUR', 'LOG']) {
-      expect(tabs.some((text) => text.startsWith(label))).toBe(true)
-    }
+    expect(wrapper.text()).toContain('RADIO RELAY')
+    expect(wrapper.text()).toContain('Find players, exchange hails and send holotapes')
+    const tabs = wrapper.findAll('[role="tab"]').map((tab) => tab.text())
+    expect(tabs).toEqual(['SIGNALS 1', 'HOLOTAPES', 'RAIDS'])
     expect(wrapper.text()).toContain('VAULT 7')
-    expect(wrapper.findAll('[data-slot="badge"]').map((badge) => badge.text())).toContain('1')
+    expect(wrapper.text()).toContain('WAITING FOR YOUR ANSWER · 1')
+    // The log is history, folded under the roster rather than a tab of its own.
+    expect(wrapper.get('details').text()).toContain('FILING HISTORY · 1')
     expect(api.config).toHaveBeenCalledWith('vault-1')
     expect(flags.fetchFlags).not.toHaveBeenCalled()
+  })
+
+  it('checks the next defence on opening Raids and keeps the log usable through a retry', async () => {
+    api.defence
+      .mockResolvedValueOnce({
+        room_name: 'Diner',
+        guards: [
+          { dweller_id: 'a', name: 'Ada', power: 30 },
+          { dweller_id: 'b', name: 'Bram', power: 21.5 },
+        ],
+        total_power: 51.5,
+      })
+      .mockRejectedValueOnce(new Error('Signal lost'))
+    const { wrapper } = await mountView()
+    await flushPromises()
+    expect(api.defence).not.toHaveBeenCalled()
+    await openTab(wrapper, 'RAIDS')
+    expect(api.defence).toHaveBeenCalledWith('vault-1')
+    const panel = wrapper.get('[aria-labelledby="defence-title"]')
+    expect(panel.text()).toContain('Diner')
+    expect(panel.text()).toContain('Ada')
+    expect(panel.text()).toContain('21.5 power')
+    expect(panel.text()).toContain('51.5 total power')
+    expect(panel.text()).toContain('Guards and their power are fixed at launch')
+    expect(panel.text()).toContain('healing guards before the raid arrives')
+    await panel.get('button').trigger('click')
+    await flushPromises()
+    expect(panel.text()).toContain('Signal lost')
+    expect(wrapper.text()).toContain('RAIDS ON RECORD')
+    await panel.get('button').trigger('click')
+    await flushPromises()
+    expect(panel.text()).toContain('Assign an adult')
+    expect(panel.text()).not.toContain('Ada')
+  })
+
+  it('has no refresh button: the page polls', async () => {
+    const { wrapper } = await mountView()
+    await flushPromises()
+
+    expect(wrapper.findAll('button').some((button) => button.text().includes('Refresh'))).toBe(
+      false
+    )
   })
 
   it('renders TERMINAL OFFLINE with the reason when diplomacy is off', async () => {
@@ -234,7 +291,7 @@ describe('EnvoyView', () => {
       flags.loaded = true
       flags.vaultDiplomacy = true
     })
-    const retry = wrapper.findAll('button').find((button) => button.text().includes('Refresh'))
+    const retry = wrapper.findAll('button').find((button) => button.text().includes('Retry sweep'))
     await retry!.trigger('click')
     await flushPromises()
 
@@ -254,8 +311,7 @@ describe('EnvoyView', () => {
     const { wrapper } = await mountView()
     await flushPromises()
 
-    // The roster answers by vault; the store resolves which pending hail that is.
-    wrapper.findComponent(SignalList).vm.$emit('respond', reachable, true)
+    wrapper.findComponent(FilingInbox).vm.$emit('respond', pendingHail, true)
     await flushPromises()
     const dialog = wrapper.findComponent(TerminalConfirmation)
     expect(dialog.props('open')).toBe(true)
@@ -272,15 +328,15 @@ describe('EnvoyView', () => {
     await flushPromises()
 
     wrapper.findComponent(SignalList).vm.$emit('hail', reachable)
-    wrapper.findComponent(SignalList).vm.$emit('respond', reachable, true)
+    wrapper.findComponent(FilingInbox).vm.$emit('respond', pendingHail, true)
     await flushPromises()
-    expect(wrapper.findComponent(HailDialog).props('signal')).toEqual(reachable)
+    expect(wrapper.findComponent(EnvoyDispatchDialog).props('signal')).toEqual(reachable)
     expect(wrapper.findComponent(TerminalConfirmation).props('open')).toBe(true)
 
     await router.push('/vault/vault-2')
     await flushPromises()
 
-    expect(wrapper.findComponent(HailDialog).props('signal')).toBeNull()
+    expect(wrapper.findComponent(EnvoyDispatchDialog).props('signal')).toBeNull()
     expect(wrapper.findComponent(TerminalConfirmation).props('open')).toBe(false)
     expect(api.signals).toHaveBeenCalledWith('vault-2')
   })
@@ -297,7 +353,7 @@ describe('EnvoyView', () => {
     await flushPromises()
     const sweepsBefore = api.signals.mock.calls.length
 
-    wrapper.findComponent(SignalList).vm.$emit('respond', reachable, true)
+    wrapper.findComponent(FilingInbox).vm.$emit('respond', pendingHail, true)
     await flushPromises()
     const dialog = wrapper.findComponent(TerminalConfirmation)
     dialog.vm.$emit('confirm')
@@ -356,11 +412,16 @@ describe('EnvoyView', () => {
     wrapper.findComponent(SignalList).vm.$emit('propose', met, 'ACCORD')
     await flushPromises()
 
-    const dialog = wrapper.findComponent(TreatyDialog)
+    const dialog = wrapper
+      .findAllComponents(EnvoyDispatchDialog)
+      .find((candidate) => (candidate.props('offer') as { variant: string }).variant === 'treaty')!
     expect(dialog.props('open')).toBe(true)
-    expect(dialog.props('kind')).toBe('ACCORD')
     // The accord price comes from the server config, not a client constant.
-    expect(dialog.props('upkeepPerDay')).toBe(300)
+    expect(dialog.props('offer')).toMatchObject({
+      variant: 'treaty',
+      kind: 'ACCORD',
+      upkeepPerDay: 300,
+    })
 
     dialog.vm.$emit('confirm')
     await flushPromises()
@@ -370,8 +431,31 @@ describe('EnvoyView', () => {
     expect(dialog.props('open')).toBe(false)
   })
 
+  it('waits for the routed vault before labelling casualties or offering a launch', async () => {
+    const vaults = useVaultStore()
+    vaults.activeVaultId = 'other'
+    vaults.loadedVaults.other = { id: 'other', vault_mode: 'standard' } as VaultWithNumbers
+    api.raids.mockResolvedValue([{ ...postedRaid, status: 'RESOLVED', casualties: ['Ada'] }])
+    const { wrapper } = await mountView()
+    await flushPromises()
+    wrapper.findComponent(SignalList).vm.$emit('raid', atWar)
+    await flushPromises()
+    const opened = wrapper.findComponent(RaidDialog).props('open')
+    await openTab(wrapper, 'RAIDS')
+    expect(wrapper.text()).toContain('Casualties: Ada')
+    expect(opened).toBe(false)
+    vaults.loadedVaults['vault-1'] = { id: 'vault-1', vault_mode: 'survival' } as VaultWithNumbers
+    await flushPromises()
+    expect(wrapper.text()).toContain('Lost: Ada')
+  })
+
   it('opens the raid dialog with the living roster and sends the party', async () => {
+    useVaultStore().loadedVaults['vault-1'] = {
+      id: 'vault-1',
+      vault_mode: 'standard',
+    } as VaultWithNumbers
     api.signals.mockResolvedValue([atWar])
+    api.scoutRaid.mockResolvedValueOnce({ band: 'steady', min_power: 75, max_power_exclusive: 175 })
     api.launchRaid.mockResolvedValue(postedRaid)
     const { wrapper } = await mountView()
     await flushPromises()
@@ -381,6 +465,8 @@ describe('EnvoyView', () => {
 
     const dialog = wrapper.findComponent(RaidDialog)
     expect(dialog.props('open')).toBe(true)
+    expect(api.scoutRaid).toHaveBeenCalledWith('vault-1', 'vault-2')
+    expect(dialog.text()).toContain('Guard estimate · Steady · 75 to under 175 power')
     expect(dialog.props('roster')).toHaveLength(3)
     expect(dialog.props('durationMinutes')).toBe(30)
     expect(api.launchRaid).not.toHaveBeenCalled()
@@ -393,8 +479,66 @@ describe('EnvoyView', () => {
     expect(dialog.props('open')).toBe(false)
   })
 
-  it('keeps the raid dialog open with the store reason when the raid is refused', async () => {
+  it('offers only raid-ready dwellers in the raid party roster', async () => {
+    useVaultStore().loadedVaults['vault-1'] = {
+      id: 'vault-1',
+      vault_mode: 'standard',
+    } as VaultWithNumbers
     api.signals.mockResolvedValue([atWar])
+    api.scoutRaid.mockResolvedValueOnce({ band: 'steady', min_power: 75, max_power_exclusive: 175 })
+    getDwellers.mockResolvedValue([
+      dweller('d1', 'Ada'),
+      { ...dweller('d2', 'Child'), age_group: 'child' },
+      { ...dweller('d3', 'Hurt'), health: 0 },
+      { ...dweller('d4', 'Away'), status: 'raiding' },
+    ])
+    const { wrapper } = await mountView()
+    await flushPromises()
+
+    wrapper.findComponent(SignalList).vm.$emit('raid', atWar)
+    await flushPromises()
+
+    expect(
+      wrapper
+        .findComponent(RaidDialog)
+        .props('roster')
+        .map((entry: DwellerShort) => entry.id)
+    ).toEqual(['d1'])
+  })
+
+  it.each([
+    [404, 'No report for this vault yet.'],
+    [409, 'Shielded for 2 h.'],
+  ])('separates unavailable scouting (%i) from power estimates', async (status, expected) => {
+    useVaultStore().loadedVaults['vault-1'] = {
+      id: 'vault-1',
+      vault_mode: 'standard',
+    } as VaultWithNumbers
+    api.signals.mockResolvedValue([atWar])
+    api.scoutRaid.mockRejectedValueOnce(
+      Object.assign(new Error('Unavailable'), {
+        name: 'ApiError',
+        status,
+        detail: status === 409 ? expected : 'Not found',
+      })
+    )
+    const { wrapper } = await mountView()
+    await flushPromises()
+    wrapper.findComponent(SignalList).vm.$emit('raid', atWar)
+    await flushPromises()
+    const dialog = wrapper.findComponent(RaidDialog)
+    expect(dialog.text()).toContain(`Scouting unavailable · ${expected}`)
+    expect(dialog.text()).not.toContain('Guard estimate')
+    expect(dialog.props('error')).toBeNull()
+  })
+
+  it('keeps the raid dialog open with the store reason when the raid is refused', async () => {
+    useVaultStore().loadedVaults['vault-1'] = {
+      id: 'vault-1',
+      vault_mode: 'standard',
+    } as VaultWithNumbers
+    api.signals.mockResolvedValue([atWar])
+    api.scoutRaid.mockRejectedValueOnce(new Error('Offline'))
     api.launchRaid.mockRejectedValue(
       Object.assign(new Error('Conflict'), {
         name: 'ApiError',
@@ -413,6 +557,10 @@ describe('EnvoyView', () => {
     await flushPromises()
 
     expect(dialog.props('open')).toBe(true)
+    expect(dialog.text()).toContain(
+      'Scouting unavailable · Could not reach the scouts. Try again later.'
+    )
+    expect(dialog.text()).not.toContain('Guard estimate')
     expect(dialog.props('error')).toBe('Raids are only legal at war.')
     expect(wrapper.text()).toContain('Raids are only legal at war.')
     expect(mockToast.success).not.toHaveBeenCalled()

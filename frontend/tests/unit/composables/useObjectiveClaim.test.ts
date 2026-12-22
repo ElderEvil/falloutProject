@@ -70,4 +70,37 @@ describe('useObjectiveClaim', () => {
     expect(actions.error.value).toBe('Gone')
     expect(axios.get).not.toHaveBeenCalled()
   })
+
+  it('claimAll returns every claim that landed', async () => {
+    const second = { ...objective, id: 'objective-2' }
+    useObjectivesStore().objectives = [objective, second]
+    vi.mocked(axios.post).mockResolvedValue({
+      data: { progress: 1, total: 1, is_completed: true },
+    })
+
+    const claimed = await useObjectiveClaim({ value: 'vault-1' }).claimAll([
+      'objective-1',
+      'objective-2',
+    ])
+
+    expect(claimed.map((item) => item.id)).toEqual(['objective-1', 'objective-2'])
+    expect(claimed.every((item) => item.is_completed)).toBe(true)
+  })
+
+  it('claimAll keeps the claims granted before a failure and reports the error', async () => {
+    const second = { ...objective, id: 'objective-2' }
+    useObjectivesStore().objectives = [objective, second]
+    vi.mocked(axios.post).mockImplementation(async (url) => {
+      if (String(url).includes('/objective-2/')) {
+        throw { response: { status: 409, data: { detail: 'Storage is full' } } }
+      }
+      return { data: { progress: 1, total: 1, is_completed: true } }
+    })
+
+    const actions = useObjectiveClaim({ value: 'vault-1' })
+    const claimed = await actions.claimAll(['objective-1', 'objective-2'])
+
+    expect(claimed.map((item) => item.id)).toEqual(['objective-1'])
+    expect(actions.error.value).toBe('Storage is full')
+  })
 })

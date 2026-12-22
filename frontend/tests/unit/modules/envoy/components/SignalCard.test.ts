@@ -4,7 +4,7 @@ import { mount, type VueWrapper } from '@vue/test-utils'
 import SignalCard from '@/modules/envoy/components/SignalCard.vue'
 import type { EnvoySignal } from '@/modules/envoy/models/envoy'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 function signal(overrides: Partial<EnvoySignal> = {}): EnvoySignal {
   return {
@@ -46,8 +46,10 @@ describe('SignalCard', () => {
 
     expect(wrapper.text()).toContain('VAULT 12')
     expect(wrapper.text()).toContain('OVERSEER')
-    expect(wrapper.text()).toContain('1.5 U')
-    expect(wrapper.text()).toContain('ACCEPTED')
+    expect(wrapper.text()).toContain('NO LINE')
+    // An unmet pair has no standing to show, and distance never decides whether a hail is legal.
+    expect(wrapper.text()).not.toContain('STANDING')
+    expect(wrapper.text()).not.toContain('1.5')
 
     await button(wrapper, 'TRANSMIT').trigger('click')
 
@@ -65,16 +67,22 @@ describe('SignalCard', () => {
     expect(wrapper.find('button').text()).not.toContain('TRANSMIT')
   })
 
-  it('answers an incoming hail with ACCEPT or REFUSE', async () => {
+  it('points an incoming hail at the inbox instead of answering it twice', () => {
     const wrapper = mount(SignalCard, {
       props: { signal: signal({ incoming_hail: true, status: 'UNMET' }) },
     })
 
-    await button(wrapper, 'ACCEPT').trigger('click')
-    await button(wrapper, 'REFUSE').trigger('click')
+    expect(wrapper.text()).toContain('Hailed you. Answer it above.')
+    expect(wrapper.findAll('button')).toHaveLength(0)
+  })
 
-    expect(wrapper.emitted('respond')).toEqual([[true], [false]])
-    expect(wrapper.find('button').text()).not.toContain('TRANSMIT')
+  it('reads the rung in plain words and shows standing once a line exists', () => {
+    const wrapper = mount(SignalCard, { props: { signal: signal({ status: 'ACCORD' }) } })
+
+    expect(wrapper.text()).toContain('TRADE PACT')
+    expect(wrapper.text()).not.toContain('ACCORD')
+    expect(wrapper.text()).toContain('+42')
+    expect(wrapper.text()).toContain('ACCEPTED')
   })
 
   it('explains a locked line instead of offering an action', () => {
@@ -109,19 +117,19 @@ describe('SignalCard ladder actions', () => {
   it('proposes an ACCORD from CONTACT and files it on click', async () => {
     const wrapper = mount(SignalCard, { props: { signal: signal({ status: 'CONTACT' }) } })
 
-    await button(wrapper, 'PROPOSE ACCORD').trigger('click')
+    await button(wrapper, 'PROPOSE TRADE PACT').trigger('click')
 
     expect(wrapper.emitted('propose')).toEqual([['ACCORD']])
-    expect(hasButton(wrapper, 'PROPOSE COMPACT')).toBe(false)
+    expect(hasButton(wrapper, 'PROPOSE ALLIANCE')).toBe(false)
   })
 
   it('proposes a COMPACT from ACCORD', async () => {
     const wrapper = mount(SignalCard, { props: { signal: signal({ status: 'ACCORD' }) } })
 
-    await button(wrapper, 'PROPOSE COMPACT').trigger('click')
+    await button(wrapper, 'PROPOSE ALLIANCE').trigger('click')
 
     expect(wrapper.emitted('propose')).toEqual([['COMPACT']])
-    expect(hasButton(wrapper, 'PROPOSE ACCORD')).toBe(false)
+    expect(hasButton(wrapper, 'PROPOSE TRADE PACT')).toBe(false)
   })
 
   it('offers a CEASEFIRE as the only way out of an existing war', async () => {
@@ -129,7 +137,7 @@ describe('SignalCard ladder actions', () => {
       props: { signal: signal({ status: 'WAR', standing: -25, war_days: 4 }) },
     })
 
-    await button(wrapper, 'PROPOSE CEASEFIRE').trigger('click')
+    await button(wrapper, 'PROPOSE TRUCE').trigger('click')
 
     expect(wrapper.emitted('propose')).toEqual([['CEASEFIRE']])
     // The pair is already at war: there is nothing left to declare.
@@ -141,7 +149,7 @@ describe('SignalCard ladder actions', () => {
       props: { signal: signal({ status: 'CEASEFIRE', ceasefire_until: inDays(3) }) },
     })
 
-    expect(hasButton(wrapper, 'PROPOSE ACCORD')).toBe(true)
+    expect(hasButton(wrapper, 'PROPOSE TRADE PACT')).toBe(true)
     expect(hasButton(wrapper, 'DECLARE WAR')).toBe(true)
   })
 
@@ -170,12 +178,11 @@ describe('SignalCard ladder actions', () => {
     expect(hasButton(wrapper, 'DECLARE WAR')).toBe(false)
   })
 
-  it('answers an incoming hail before proposing a rung', () => {
+  it('holds the ladder back while a hail waits for an answer', () => {
     const wrapper = mount(SignalCard, {
       props: { signal: signal({ status: 'CONTACT', incoming_hail: true }) },
     })
 
-    expect(hasButton(wrapper, 'ACCEPT')).toBe(true)
     expect(
       wrapper.findAll('button').some((candidate) => candidate.text().includes('PROPOSE'))
     ).toBe(false)
@@ -186,7 +193,7 @@ describe('SignalCard ladder actions', () => {
       props: { signal: signal({ status: 'ACCORD' }), busy: true },
     })
 
-    expect(button(wrapper, 'PROPOSE COMPACT').attributes('disabled')).toBeDefined()
+    expect(button(wrapper, 'PROPOSE ALLIANCE').attributes('disabled')).toBeDefined()
     expect(button(wrapper, 'DECLARE WAR').attributes('disabled')).toBeDefined()
   })
 })
@@ -220,7 +227,7 @@ describe('SignalCard status readouts', () => {
       props: { signal: signal({ status: 'CEASEFIRE', ceasefire_until: inDays(7) }) },
     })
 
-    expect(wrapper.text()).toContain('CEASEFIRE 7D')
+    expect(wrapper.text()).toContain('TRUCE 7D')
   })
 
   it('drops a ceasefire readout whose deadline has already passed', () => {
@@ -229,7 +236,7 @@ describe('SignalCard status readouts', () => {
     })
 
     // The status badge still reads CEASEFIRE; only the countdown must be gone.
-    expect(wrapper.text()).not.toMatch(/CEASEFIRE \d/)
+    expect(wrapper.text()).not.toMatch(/TRUCE \d/)
   })
 
   it('marks a pair the trade gate has closed', () => {
@@ -281,7 +288,7 @@ describe('SignalCard war fatigue and raids', () => {
 
     expect(wrapper.emitted('raid')).toHaveLength(1)
     // The raid is armed on the same card as the truce.
-    expect(hasButton(wrapper, 'PROPOSE CEASEFIRE')).toBe(true)
+    expect(hasButton(wrapper, 'PROPOSE TRUCE')).toBe(true)
     expect(wrapper.text()).not.toContain('STAKES')
   })
 

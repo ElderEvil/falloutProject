@@ -14,7 +14,7 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import type { Room } from '@/modules/rooms/models/room'
 
 vi.mock('@/core/plugins/axios', () => createAxiosMock())
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 enableAutoUnmount(afterEach)
 
 const dwellerId = '11111111-2222-3333-4444-555555555555'

@@ -2,12 +2,13 @@ import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
 import { nextTick } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { Select, SelectItem } from '@/core/components/ui/select'
 import WorldMap from '@/modules/map/components/WorldMap.vue'
 import { MAX_ZOOM } from '@/modules/map/composables/useMapZoomPan'
 import { PLACE_MARKER_BODY_SCALE } from '@/modules/map/models/markerTypeMeta'
 import { bearingDegrees } from '@/modules/map/utils/bearing'
-import { isExploredTile } from '@/modules/map/utils/fog'
-import { ATLAS_TILES, registryToTile } from '@/modules/map/utils/atlasProjection'
+import { decodeExploredMask } from '@/modules/map/utils/fog'
+import { ATLAS_TILES, wireToTile } from '@/modules/map/utils/atlasProjection'
 import { useMapStore, VIEWED_LOCATIONS_STORAGE_KEY } from '@/modules/map/stores/map'
 import { createSite } from '../../helpers/mapFixtures'
 import type {
@@ -33,6 +34,9 @@ const MapMarkerStub = {
     is_unlocked: null,
     icon: null,
     artSrc: { default: null },
+    printed: { type: Boolean, default: false },
+    color: { default: null },
+    raidable: { default: false },
     label: null,
     cleared: null,
     exploring: null,
@@ -52,12 +56,13 @@ const MarkerListPanelStub = {
   props: [
     'locations',
     'vaultMarkers',
+    'playerVaults',
     'expeditionSites',
     'siteTypeFilter',
     'selectedMarkerId',
     'docked',
   ],
-  emits: ['marker-select'],
+  emits: ['marker-select', 'vault-select'],
   template:
     '<div class="marker-list-panel-stub"><slot name="filters" /><slot name="legend" /></div>',
 }
@@ -69,7 +74,10 @@ const ButtonStub = {
 }
 
 const IconStub = { name: 'Icon', props: ['icon'], template: '<span class="icon-stub" />' }
-const AtlasTerrainStub = { name: 'AtlasTerrain', template: '<g class="atlas-terrain-stub" />' }
+const AtlasTerrainStub = {
+  name: 'AtlasTerrain',
+  template: '<g class="atlas-terrain-stub atlas-terrain" />',
+}
 const FogLayerStub = {
   name: 'FogLayer',
   props: ['explored'],
@@ -85,10 +93,28 @@ const defaultStubs = {
   FogLayer: FogLayerStub,
 }
 
+const TILES = ATLAS_TILES * ATLAS_TILES
+
+/** A served fog mask that explores a square of tiles around each wire point, fog elsewhere. */
+function exploredAround(...points: [number, number][]): string {
+  const tiles = Array<string>(TILES).fill('0')
+  for (const [x, y] of points) {
+    const cx = wireToTile(x)
+    const cy = wireToTile(y)
+    for (let dy = -4; dy <= 4; dy++)
+      for (let dx = -4; dx <= 4; dx++)
+        if (cx + dx >= 0 && cx + dx < ATLAS_TILES && cy + dy >= 0 && cy + dy < ATLAS_TILES)
+          tiles[(cy + dy) * ATLAS_TILES + cx + dx] = '1'
+  }
+  return tiles.join('')
+}
+
+/** Mounts the map with the fog the backend would serve: fully explored unless a test says otherwise. */
 function mountMap(
   props: Record<string, unknown> = {},
-  options: { slots?: Record<string, string> } = {}
+  options: { slots?: Record<string, string>; explored?: string } = {}
 ) {
+  useMapStore().explored = decodeExploredMask(options.explored ?? '1'.repeat(TILES))
   return mount(WorldMap, {
     props: { locations: [], vaultMarkers: [], selectedMarkerId: null, ...props },
     global: { stubs: defaultStubs },
@@ -264,10 +290,10 @@ describe('WorldMap', () => {
 
   describe('Marker rendering', () => {
     it('hides seeded vault signals until the area is explored', () => {
-      const names = mountMap({
-        locations: createLocations(3),
-        vaultMarkers: createVaultMarkers(4),
-      })
+      const names = mountMap(
+        { locations: createLocations(3), vaultMarkers: createVaultMarkers(4) },
+        { explored: '0'.repeat(TILES) }
+      )
         .findAllComponents(MapMarkerStub)
         .map((m) => m.props('name'))
       expect(names).not.toContain('Vault 100')
@@ -334,18 +360,30 @@ describe('WorldMap', () => {
       expect(marker.props('artSrc')).toBeNull()
     })
 
-    it('falls back to the neutral place glyph without an archetype', async () => {
+    it('prints places on the land, tinted by family only while map colours are on', async () => {
+      const [location] = createLocations(1)
+      const grouped = { ...location, type: 'visited' as const, group_key: 'gas_station' }
+      const marker = async (groupColors: boolean) => {
+        const wrapper = mountMap({ locations: [grouped], groupColors })
+        await zoomPastDeclutterThreshold(wrapper)
+        return markerEls(wrapper)[0]
+      }
+
+      expect((await marker(true)).props('printed')).toBe(true)
+      expect((await marker(true)).props('color')).toBeTruthy()
+      expect((await marker(false)).props('color')).toBeNull()
+    })
+
+    it('gives a place without an archetype an icon from its name, not its discovery state', async () => {
       const store = useMapStore()
       store.placeGroups = []
       const [location] = createLocations(1)
-      const plain = { ...location, type: 'visited' as const, group_key: null }
+      const plain = { ...location, type: 'visited' as const, group_key: null, name: 'Raider Camp' }
 
       const wrapper = mountMap({ locations: [plain] })
       await zoomPastDeclutterThreshold(wrapper)
 
-      // Discovery state is not identity: an archetype-less place gets a pin,
-      // not the "eye" glyph that used to stand in for "visited".
-      expect(markerEls(wrapper)[0].props('icon')).toBe('mdi:map-marker-outline')
+      expect(markerEls(wrapper)[0].props('icon')).toBe('mdi:tent')
     })
 
     it('forwards the place-group risk and difficulty to its location marker', async () => {
@@ -419,13 +457,17 @@ describe('WorldMap', () => {
       }
     })
 
-    it('draws only active routes while the fog still uses inactive ones', () => {
-      const wrapper = mountMap({
-        discoveryRoutes: [
-          makeRoute('active-1', [[10, 10]]),
-          makeRoute('done-1', [[70, 10]], false),
-        ],
-      })
+    it('draws only active routes and fogs with the mask the backend served', () => {
+      const served = exploredAround([70, 10])
+      const wrapper = mountMap(
+        {
+          discoveryRoutes: [
+            makeRoute('active-1', [[10, 10]]),
+            makeRoute('done-1', [[70, 10]], false),
+          ],
+        },
+        { explored: served }
+      )
 
       const drawn = wrapper.findAll('.discovery-route-line')
       expect(drawn).toHaveLength(1)
@@ -433,14 +475,14 @@ describe('WorldMap', () => {
       expect(drawn.some((line) => line.attributes('d')!.includes('70 10'))).toBe(false)
 
       const explored = wrapper.findComponent({ name: 'FogLayer' }).props('explored') as Uint8Array
-      expect(
-        isExploredTile(
-          explored,
-          registryToTile(70, ATLAS_TILES),
-          registryToTile(10, ATLAS_TILES),
-          ATLAS_TILES
-        )
-      ).toBe(true)
+      expect(Array.from(explored).join('')).toBe(served)
+    })
+
+    it('keeps the whole grid fogged until the map has served a mask', () => {
+      const wrapper = mountMap({}, { explored: '' })
+      const explored = wrapper.findComponent({ name: 'FogLayer' }).props('explored') as Uint8Array
+      expect(explored).toHaveLength(TILES)
+      expect(explored.every((tile) => tile === 0)).toBe(true)
     })
   })
 
@@ -693,6 +735,123 @@ describe('WorldMap', () => {
     })
   })
 
+  it('jumps to a party at its current position and omits tracks with no position', async () => {
+    const track = freeRoamTrack({
+      status: 'returning',
+      partyNames: ['Bob', 'Ada'],
+      targetLocationId: 'outpost',
+    })
+    const wrapper = mountMap({ explorerTracks: [track, makeExplorerTrack()] })
+    const menu = wrapper.getComponent(Select)
+    menu.vm.$emit('update:modelValue', 'explorer-expl-2')
+    await nextTick()
+    expect(wrapper.get('.world-map-svg').attributes('viewBox')).toBe('2 3 80 80')
+    expect(wrapper.emitted('update:selectedMarkerId')).toEqual([['explorer-expl-2']])
+    expect(wrapper.emitted('party-click')).toBeUndefined()
+    await wrapper.setProps({
+      explorerTracks: [track, freeRoamTrack({ explorationId: 'other', dwellerName: 'Eve' })],
+    })
+    menu.vm.$emit('update:modelValue', 'explorer-expl-2')
+    await nextTick()
+    const chooser = wrapper.get('[aria-label="Nearby explorers and parties"]')
+    expect(chooser.text()).toContain('Bob, Ada')
+    expect(chooser.text()).not.toContain('Eve')
+    await wrapper.setProps({ explorerTracks: [makeExplorerTrack()] })
+    expect(wrapper.findComponent(Select).exists()).toBe(false)
+  })
+
+  it('only offers known unfinished locations matching the current filters and uncleared sites', async () => {
+    const locations = createLocations(3).map((loc, i) => ({
+      ...loc,
+      is_unlocked: i !== 1,
+      clear_state: { clearable: true, cleared: i === 2 },
+    }))
+    const wrapper = mountMap({
+      locations,
+      expeditionSites: [createSite(), createSite({ id: 'done', cleared: true })],
+    })
+    const ids = () => wrapper.findAllComponents(SelectItem).map((item) => item.props('value'))
+    await wrapper.get('[aria-label="Jump to map marker"]').trigger('keydown', { key: 'Enter' })
+    expect(ids()).toEqual(['loc-loc-0', 'site-site-1'])
+    await wrapper.setProps({ siteTypeFilter: 'military' })
+    expect(ids()).toEqual(['site-site-1'])
+  })
+
+  it("draws other players' vaults as vaults, flagging only the raidable one", async () => {
+    const raidable = ownedVault({
+      is_mine: false,
+      vault_id: 'r',
+      number: 88,
+      coord_x: 22,
+      coord_y: 22,
+      raidable: true,
+    })
+    const shielded = ownedVault({
+      is_mine: false,
+      vault_id: 's',
+      number: 89,
+      coord_x: 24,
+      coord_y: 24,
+    })
+    const wrapper = mountMap(
+      {
+        locations: [currentVault({ coord_x: 20, coord_y: 20 })],
+        playerVaults: [raidable, shielded],
+        raidsEnabled: true,
+      },
+      { explored: exploredAround([20, 20]) }
+    )
+    await zoomPastDeclutterThreshold(wrapper)
+
+    const vault = (name: string) => markerNamed(wrapper, name)
+    expect(vault('Vault 88').props('icon')).toBe('mdi:cog')
+    expect(vault('Vault 89').props('icon')).toBe('mdi:cog')
+    expect(vault('Vault 88').props('raidable')).toBe(true)
+    expect(vault('Vault 89').props('raidable')).toBe(false)
+  })
+
+  it('keeps hidden vaults out of the index and routes while allowing a discovered target to be located', async () => {
+    const near = ownedVault({
+      is_mine: false,
+      vault_id: 'near',
+      coord_x: 22,
+      coord_y: 22,
+      raidable: true,
+    })
+    const far = ownedVault({ is_mine: false, vault_id: 'far', coord_x: 140, coord_y: 140 })
+    const travelling = [near, far].map(({ vault_id }) => ({
+      raid_id: vault_id,
+      target_vault_id: vault_id,
+      incoming: true,
+      status: 'TRAVELLING',
+      created_at: '2026-01-01T00:00:00Z',
+      resolves_at: '2026-01-01T00:30:00Z',
+    }))
+    const wrapper = mountMap(
+      {
+        locations: [currentVault({ coord_x: 20, coord_y: 20 })],
+        playerVaults: [near, far, ownedVault()],
+        travelling,
+        raidsEnabled: true,
+      },
+      { explored: exploredAround([20, 20]) }
+    )
+    const panel = wrapper.getComponent(MarkerListPanelStub)
+    expect(panel.props('playerVaults')).toEqual([near])
+    await wrapper.get('[aria-label="Jump to map marker"]').trigger('keydown', { key: 'Enter' })
+    expect(wrapper.findAllComponents(SelectItem).map((item) => item.props('value'))).toEqual([
+      'pv-near',
+    ])
+    expect(wrapper.findAll('.raid-route')).toHaveLength(1)
+    expect(wrapper.get('.raid-route').attributes('transform')).toContain('translate(22 22)')
+    panel.vm.$emit('vault-select', near)
+    expect(wrapper.emitted('player-vault-info')).toEqual([[near]])
+    await wrapper.setProps({ raidsEnabled: false })
+    expect(wrapper.find('.raid-route').exists()).toBe(false)
+    expect(panel.props('playerVaults')).toBeUndefined()
+    expect(wrapper.findComponent(Select).exists()).toBe(false)
+  })
+
   describe('Empty store (failure case)', () => {
     it('should render the SVG with zero markers and no exceptions', () => {
       const wrapper = mountMap()
@@ -781,7 +940,7 @@ describe('WorldMap', () => {
       expect(wrapper.emitted('marker-click')).toBeUndefined()
     })
 
-    it('suppresses every marker click when hasDragMoved is true', async () => {
+    it('suppresses map clicks after dragging but keeps panel selections working', async () => {
       const homeLocation = currentVault()
       const mine = ownedVault()
       const locations = createLocations(1)
@@ -796,6 +955,10 @@ describe('WorldMap', () => {
 
       expect(wrapper.emitted('vault-info')).toBeUndefined()
       expect(wrapper.emitted('marker-click')).toBeUndefined()
+
+      const selection = { kind: 'location', data: locations[0] }
+      wrapper.getComponent(MarkerListPanelStub).vm.$emit('marker-select', selection)
+      expect(wrapper.emitted('marker-click')).toEqual([[selection]])
     })
   })
 
@@ -819,9 +982,10 @@ describe('WorldMap', () => {
     })
 
     it('hides a locked discovery in the fog until its area is explored', () => {
-      const wrapper = mountMap({
-        locations: [discoveryLocation('loc-1', 10, 20, { is_unlocked: false })],
-      })
+      const wrapper = mountMap(
+        { locations: [discoveryLocation('loc-1', 10, 20, { is_unlocked: false })] },
+        { explored: '0'.repeat(TILES) }
+      )
       expect(markerEls(wrapper)).toHaveLength(0)
     })
 
@@ -914,7 +1078,7 @@ describe('WorldMap', () => {
         { ...createLocations(1)[0], id: 'other', type: 'visited' as const },
         { ...createLocations(1)[0], id: 'locked', is_unlocked: false },
       ]
-      const wrapper = mountMap({ locations, readyLocationIds: ['ready', 'locked'] })
+      const wrapper = mountMap({ locations, matchingLocationIds: ['ready', 'locked'] })
       expect(markerEls(wrapper)).toHaveLength(2)
       expect(
         wrapper
@@ -922,7 +1086,7 @@ describe('WorldMap', () => {
           .props('locations')
           .map((loc: WastelandLocationWithDwellers) => loc.id)
       ).toEqual(['home', 'ready'])
-      await wrapper.setProps({ readyLocationIds: [] })
+      await wrapper.setProps({ matchingLocationIds: [] })
       expect(markerEls(wrapper)).toHaveLength(1)
     })
 
@@ -1480,10 +1644,10 @@ describe('WorldMap', () => {
       }
       const near = ownedVault({ vault_id: 'v-near', coord_x: 22, coord_y: 22 })
       const far = ownedVault({ vault_id: 'v-far', number: 777, coord_x: 140, coord_y: 140 })
-      const names = mountMap({
-        locations: [homeLocation],
-        playerVaults: [near, far],
-      })
+      const names = mountMap(
+        { locations: [homeLocation], playerVaults: [near, far] },
+        { explored: exploredAround([20, 20]) }
+      )
         .findAllComponents(MapMarkerStub)
         .map((m) => m.props('name'))
 
@@ -1503,9 +1667,73 @@ describe('WorldMap', () => {
       expect(wrapper.emitted('vault-info')).toEqual([['v-mine']])
       expect(wrapper.emitted('marker-click')).toBeUndefined()
     })
+
+    it('emits map-point in map units for open ground, never for a marker', async () => {
+      const wrapper = mountMap({ playerVaults: [ownedVault()], fogDisabled: true })
+      const svg = wrapper.find('svg.world-map-svg').element as SVGSVGElement
+      // A 2x screen scale offset by (10, 20): screen (50, 80) is map (20, 30).
+      const ctm = { a: 2, b: 0, c: 0, d: 2, e: 10, f: 20 }
+      Object.assign(svg, { getScreenCTM: () => ctm })
+
+      await markerNamed(wrapper, 'Vault 121')!.trigger('click')
+      expect(wrapper.emitted('map-point')).toBeUndefined()
+
+      await wrapper.find('.atlas-terrain').trigger('click', { clientX: 50, clientY: 80 })
+      expect(wrapper.emitted('map-point')).toEqual([[{ coord_x: 20, coord_y: 30 }]])
+    })
   })
 
   describe('Atlas layer order', () => {
+    it('draws planned and previewed routes under the fog, so unexplored stretches stay hidden', () => {
+      const wrapper = mountMap({
+        explorerTracks: [
+          makeExplorerTrack({
+            plannedRoute: [
+              [10, 10],
+              [40, 10],
+            ],
+          }),
+        ],
+        previewRoute: [
+          [20, 20],
+          [60, 20],
+        ],
+      })
+
+      const lines = wrapper.findAll('.planned-route')
+      expect(lines).toHaveLength(2)
+      // Straight segments through the waypoints, like the roads themselves.
+      expect(lines[0]!.attributes('d')).toBe('M 10 10 L 40 10')
+      expect(lines[1]!.classes()).toContain('preview-route')
+      const order = wrapper
+        .findAll('.planned-routes, .fog-layer-stub')
+        .map((el) => (el.classes().includes('planned-routes') ? 'routes' : 'fog'))
+      expect(order).toEqual(['routes', 'fog'])
+    })
+
+    it('marks found tollbooths with their toll, shown when a booth is pointed at or picked', async () => {
+      const wrapper = mountMap({
+        tollbooths: [{ id: 'booth-a', coord_x: 30, coord_y: 40, tier: 3, toll: 20 }],
+      })
+
+      const booth = () => markerEls(wrapper).find((m) => m.props('type') === 'tollbooth')!
+      expect(booth().props()).toMatchObject({
+        x: 30,
+        y: 40,
+        name: 'Tollbooth: 20 caps',
+        icon: 'mdi:boom-gate',
+        status: '20 caps to pass',
+        selected: false,
+      })
+      booth().vm.$emit('click')
+      await nextTick()
+      // Picking a booth only selects it (its label shows); there is nothing to open, so no marker-click goes out.
+      expect(wrapper.emitted('update:selectedMarkerId')).toEqual([['booth-a']])
+      expect(wrapper.emitted('marker-click')).toBeUndefined()
+      await wrapper.setProps({ selectedMarkerId: 'booth-a' })
+      expect(booth().props('selected')).toBe(true)
+    })
+
     it('draws roads above terrain and below fog and markers', async () => {
       useMapStore().worldSnapshot = {
         world_id: 'atlas',
@@ -1533,7 +1761,7 @@ describe('WorldMap', () => {
         },
       } satisfies WorldSnapshotRead
 
-      const wrapper = mountMap({ locations: createLocations(5) })
+      const wrapper = mountMap({ locations: createLocations(5) }, { explored: '1111' })
       await zoomPastDeclutterThreshold(wrapper)
 
       const order = wrapper

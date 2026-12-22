@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import delete, update
-from sqlmodel import and_, func, or_, select
+from sqlmodel import and_, col, func, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import RoomTypeEnum, SPECIALEnum
@@ -265,6 +265,7 @@ class CRUDRoom(CRUDBase[Room, RoomCreate, RoomUpdate]):
                 (Room.vault_id == vault_id)
                 & (Dweller.room_id.is_not(None))
                 & (Room.name != "Elevator")
+                & (Room.name != "Corridor")
                 & (Room.category != RoomTypeEnum.ARENA)  # An arena hosts matches, not incidents
                 & (Room.category != RoomTypeEnum.RESPONSE)  # A management surface, not a combat destination
             )
@@ -283,6 +284,7 @@ class CRUDRoom(CRUDBase[Room, RoomCreate, RoomUpdate]):
             & (Room.coordinate_x.is_not(None))
             & (Room.coordinate_y.is_not(None))
             & (Room.name != "Elevator")
+            & (Room.name != "Corridor")
             & (Room.category != RoomTypeEnum.ARENA)  # An arena hosts matches, not incidents
             & (Room.category != RoomTypeEnum.RESPONSE)  # A management surface, not a combat destination
             & (
@@ -304,6 +306,22 @@ class CRUDRoom(CRUDBase[Room, RoomCreate, RoomUpdate]):
             query = query.where(Room.id == room_id)
         if vault_id is not None:
             query = query.where(Room.vault_id == vault_id)
+        return list((await db_session.execute(query)).scalars().all())
+
+    @staticmethod
+    async def get_arena_rooms_to_tick(db_session: AsyncSession) -> list[Room]:
+        """Arena rooms with a match armed or a dweller still marked FIGHTING; ticking any other room is a no-op."""
+        from app.core.enums import DwellerStatusEnum
+        from app.models.arena_state import ArenaState
+        from app.models.dweller import Dweller
+
+        armed = select(ArenaState.room_id).where(
+            ArenaState.room_id == Room.id,
+            col(ArenaState.fight_started_at).is_not(None),
+            col(ArenaState.last_fight_at).is_(None),
+        )
+        fighting = select(Dweller.id).where(Dweller.room_id == Room.id, Dweller.status == DwellerStatusEnum.FIGHTING)
+        query = select(Room).where(Room.category == RoomTypeEnum.ARENA, or_(armed.exists(), fighting.exists()))
         return list((await db_session.execute(query)).scalars().all())
 
     @staticmethod

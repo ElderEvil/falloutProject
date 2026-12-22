@@ -5,10 +5,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 sys.modules.pop("app.services.storage", None)
-sys.modules.pop("app.services.storage.factory", None)
 
 from botocore.exceptions import ClientError
 
+from app.core.config import is_allowed_avatar_url, settings
 from app.services.storage.rustfs_adapter import RustFSAdapter
 from app.utils.exceptions import BucketNotFoundError, FileDownloadError, FileUploadError
 
@@ -99,29 +99,26 @@ class TestUploadFile:
             adapter.upload_file(b"test data", "test.txt")
 
 
-class TestDownloadFile:
-    def test_download_success(self, client_adapter):
-        adapter, mock_client = client_adapter
-        mock_body = MagicMock()
-        mock_body.read.return_value = b"downloaded content"
-        mock_client.get_object.return_value = {"Body": mock_body}
-        assert adapter.download_file(file_name="test.txt") == b"downloaded content"
-        mock_client.get_object.assert_called_once_with(Bucket="test-bucket", Key="test.txt")
-
-    def test_download_disabled_raises(self, adapter_disabled):
-        with pytest.raises(FileDownloadError):
-            adapter_disabled.download_file(file_name="test.txt")
-
-    def test_download_client_error_raises(self, client_adapter):
-        adapter, mock_client = client_adapter
-        mock_client.get_object.side_effect = _error("NoSuchKey", "Key not found", "GetObject")
-        with pytest.raises(FileDownloadError):
-            adapter.download_file(file_name="missing.txt")
-
-
 class TestPublicUrl:
     def test_public_url_disabled_returns_empty(self, adapter_disabled):
         assert adapter_disabled.public_url(file_name="test.txt") == ""
+
+    @pytest.mark.parametrize("hostname", [None, "s3-api.evillab.dev"])
+    def test_imported_avatar_url_passes_the_profile_validator(self, monkeypatch, hostname):
+        """Round trip: without RUSTFS_PUBLIC_URL the URL falls back to the internal host, which the
+        avatar column's own validator must accept."""
+        # Pin the scheme: with RUSTFS_USE_HTTPS=false this test would build an http URL and fail on the
+        # developer's .env rather than on a regression.
+        monkeypatch.setattr(settings, "RUSTFS_USE_HTTPS", True)
+        monkeypatch.setattr(settings, "RUSTFS_PUBLIC_URL", None)
+        monkeypatch.setattr(settings, "RUSTFS_HOSTNAME", hostname)
+        monkeypatch.setattr(settings, "RUSTFS_ACCESS_KEY", "test-access-key")
+        monkeypatch.setattr(settings, "RUSTFS_SECRET_KEY", "test-secret-key")
+
+        url = RustFSAdapter().public_url(file_name="abc.png", bucket_name="user-avatars")
+
+        assert url.endswith("/user-avatars/abc.png")
+        assert is_allowed_avatar_url(url), url
 
 
 class TestDeleteFile:
@@ -151,23 +148,6 @@ class TestFileExists:
 
     def test_file_exists_disabled_returns_false(self, adapter_disabled):
         assert adapter_disabled.file_exists(file_name="test.txt") is False
-
-
-class TestListFiles:
-    def test_list_files_with_prefix(self, client_adapter):
-        adapter, mock_client = client_adapter
-        mock_client.list_objects_v2.return_value = {"Contents": [{"Key": "images/photo.png"}]}
-        result = adapter.list_files(prefix="images/")
-        mock_client.list_objects_v2.assert_called_once_with(Bucket="test-bucket", Prefix="images/")
-        assert result == ["images/photo.png"]
-
-    def test_list_files_disabled_returns_empty(self, adapter_disabled):
-        assert adapter_disabled.list_files() == []
-
-    def test_list_files_client_error_returns_empty(self, client_adapter):
-        adapter, mock_client = client_adapter
-        mock_client.list_objects_v2.side_effect = _error("InternalError", "Error", "ListObjectsV2")
-        assert adapter.list_files() == []
 
 
 class TestUploadThumbnail:

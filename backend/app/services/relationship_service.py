@@ -6,12 +6,24 @@ from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.enums import PARTNER_LINKED_STAGES, SPECIAL_STATS, NotificationType, RelationshipTypeEnum
+from app.core.config import settings
+from app.core.enums import (
+    PARTNER_LINKED_STAGES,
+    SPECIAL_STATS,
+    DwellerStatusEnum,
+    NotificationType,
+    RelationshipTypeEnum,
+)
 from app.core.game_config import game_config
 from app.crud import dweller as dweller_crud
+from app.crud import room as room_crud
+from app.crud import vault as vault_crud
 from app.crud.relationship import relationship_crud
+from app.crud.social_event import canonical_pair, social_event_crud
 from app.models.dweller import Dweller
 from app.models.relationship import Relationship
+from app.models.room import Room
+from app.options.ambient import ambient_kind
 from app.options.identity_modifiers import effective_stat
 from app.options.races import DISCOMFORT_EFFECTS, RaceOption, discomfort_between, race_of
 from app.options.tensions import next_tier_at, tier_for
@@ -19,7 +31,7 @@ from app.schemas.relationship import CompatibilityScore, VaultRelationshipRead
 from app.services.bio_service import bio_service
 from app.services.family.breeding_service import conception_potential
 from app.services.notification_service import NotificationService
-from app.utils.dweller_availability import DwellerAction, purposeful_action_error
+from app.utils.dweller_availability import DwellerAction, availability_error, purposeful_action_error
 from app.utils.exceptions import ResourceNotFoundException, ValidationException
 from app.utils.time import utcnow
 
@@ -124,6 +136,27 @@ def affinity_change(dweller1: Dweller, dweller2: Dweller) -> int:
     return -min(config.affinity_max_loss_per_tick, loss)
 
 
+def apart_decay(relationship: Relationship, first: Dweller, second: Dweller) -> int:
+    """Positive per-round loss for a pair already known to be in separate rooms."""
+    if relationship.relationship_type in {RelationshipTypeEnum.RIVAL, RelationshipTypeEnum.EX}:
+        return 0
+    if any(d.is_dead or purposeful_action_error(d, DwellerAction.SOCIAL) for d in (first, second)):
+        return 0
+    floor = 0 if relationship.relationship_type in PARTNER_LINKED_STAGES else _AFFINITY_MIN
+    return max(0, min(game_config.relationship.apart_affinity_decay_per_tick, relationship.affinity - floor))
+
+
+def _social_blocker(first: Dweller, second: Dweller, committed: set[UUID]) -> str | None:
+    for member in (first, second):
+        if member.is_dead:
+            return f"{member.first_name} has died"
+        if reason := purposeful_action_error(member, DwellerAction.SOCIAL):
+            return f"{member.first_name} {reason.removeprefix('dweller ')}"
+        if member.id in committed:
+            return f"{member.first_name} already has a partner"
+    return None
+
+
 class RelationshipService:
     """Service for managing relationships between dwellers."""
 
@@ -149,6 +182,10 @@ class RelationshipService:
         )
         dwellers_by_id = {dweller.id: dweller for dweller in dwellers}
         living_quarters_ids = {dweller.id for dweller in living_quarters_dwellers}
+        # One batched read for the whole vault: each pair's newest journal row.
+        last_events = (
+            await social_event_crud.get_latest_by_vault(db_session, vault_id) if settings.SOCIAL_EVENTS_ENABLED else {}
+        )
         committed_ids = {
             dweller_id
             for relationship in relationships
@@ -167,7 +204,10 @@ class RelationshipService:
             growing_together = (
                 first.id in living_quarters_ids and second.id in living_quarters_ids and first.room_id == second.room_id
             )
+            shares_room = first.room_id is not None and first.room_id == second.room_id
             change = affinity_change(first, second) if growing_together else 0
+            if not shares_room:
+                change = -apart_decay(relationship, first, second)
             if change > 0:
                 change = min(change, 100 - relationship.affinity)
             else:
@@ -175,6 +215,12 @@ class RelationshipService:
                 change = max(change, floor - relationship.affinity)
             discomfort = discomfort_between(first, second)
             tension = tier_for(relationship.affinity)
+            blocker = _social_blocker(
+                first,
+                second,
+                committed_ids if relationship.relationship_type == RelationshipTypeEnum.ROMANTIC else set(),
+            )
+            last_event = last_events.get(canonical_pair(relationship.dweller_1_id, relationship.dweller_2_id))
             result.append(
                 VaultRelationshipRead.model_validate(
                     relationship,
@@ -188,22 +234,66 @@ class RelationshipService:
                         "discomfort_source": discomfort.source.value if discomfort else None,
                         "tension_tier": tension.key if tension else None,
                         "tension_next_at": next_tier_at(tension),
-                        "shares_room": first.room_id is not None and first.room_id == second.room_id,
-                        "can_make_partners": (
-                            purposeful_action_error(first, DwellerAction.SOCIAL) is None
-                            and purposeful_action_error(second, DwellerAction.SOCIAL) is None
-                            and not (
-                                relationship.relationship_type == RelationshipTypeEnum.ROMANTIC
-                                and (
-                                    relationship.dweller_1_id in committed_ids
-                                    or relationship.dweller_2_id in committed_ids
-                                )
-                            )
+                        "shares_room": shares_room,
+                        "ambient_kind": ambient_kind(
+                            delta=change,
+                            relationship_type=relationship.relationship_type,
+                            affinity=relationship.affinity,
+                            shares_room=shares_room,
                         ),
+                        "ambient_last_kind": last_event.kind if last_event else None,
+                        "ambient_last_at": last_event.created_at if last_event else None,
+                        "ambient_line": last_event.voice_line if last_event else None,
+                        "can_make_partners": blocker is None,
+                        "social_blocker": blocker,
+                        "in_living_quarters": growing_together,
                     },
                 )
             )
         return result
+
+    @staticmethod
+    async def move_together(db_session: AsyncSession, relationship: Relationship, room_id: UUID) -> None:
+        """One transaction for both postings. No assignment events until both are durable."""
+        from app.services.dweller_service import dweller_service
+
+        try:
+            room, moved = await RelationshipService._stage_move(db_session, relationship, room_id)
+            await db_session.commit()
+        except Exception:
+            await db_session.rollback()
+            raise
+        for member in moved:
+            await dweller_service.publish_room_assignment(member, room)
+
+    @staticmethod
+    async def _stage_move(
+        db_session: AsyncSession, relationship: Relationship, room_id: UUID
+    ) -> tuple[Room, list[Dweller]]:
+        from app.services.dweller_service import dweller_service
+
+        first = await dweller_crud.get(db_session, relationship.dweller_1_id)
+        if not first.vault_id:
+            raise ValidationException(detail="Both dwellers must belong to a vault.")
+        await vault_crud.lock_for_no_key_update(db_session, first.vault_id)
+        quarters = await room_crud.get_living_quarters(db_session, first.vault_id)
+        room = next((r for r in quarters if r.id == room_id and "living" in r.name.lower()), None)
+        if room is None:
+            raise ValidationException(detail="Choose Living Quarters in this vault.")
+        moved: list[Dweller] = []
+        for member_id in sorted((relationship.dweller_1_id, relationship.dweller_2_id), key=str):
+            member = await dweller_crud.get_for_update(db_session, member_id)
+            if not member or member.vault_id != room.vault_id:
+                raise ValidationException(detail="Both dwellers must belong to this vault.")
+            if (reason := availability_error(member, action=DwellerAction.RESIDE)) or member.status in {
+                DwellerStatusEnum.FIGHTING,
+                DwellerStatusEnum.TRAINING,
+            }:
+                raise ValidationException(detail=f"{member.first_name}: {reason or member.status.value}")
+            if member.room_id != room_id:
+                await dweller_service.move_to_room(db_session, member.id, room_id, commit=False)
+                moved.append(member)
+        return room, moved
 
     @staticmethod
     async def get_relationship(
@@ -383,7 +473,6 @@ class RelationshipService:
             msg = "Relationship not found between dwellers"
             raise ValidationException(detail=msg)
 
-        config = game_config.relationship
         floor = 0 if relationship.relationship_type in PARTNER_LINKED_STAGES else _AFFINITY_MIN
         new_affinity = max(floor, relationship.affinity - amount)
         demoted_from = relationship.relationship_type
@@ -568,7 +657,7 @@ class RelationshipService:
         for dweller_id in (dweller_1_id, dweller_2_id):
             dweller = await dweller_crud.get(db_session, dweller_id)
             bonus = game_config.relationship.partner_happiness_bonus + game_config.relationship.married_happiness_bonus
-            dweller.happiness = max(0, min(100, dweller.happiness + bonus))
+            dweller.set_happiness(dweller.effective_happiness + bonus)
             db_session.add(dweller)
         if commit:
             await db_session.commit()

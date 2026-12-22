@@ -19,7 +19,10 @@ it('ships every manifest audio file in the public directory', () => {
     ...Object.values(THEMED_ROOM_AMBIENCE),
   ]
   for (const src of sources) {
-    expect(existsSync(resolve('public', src.slice(1))), `Missing audio asset: ${src}`).toBe(true)
+    expect(
+      existsSync(resolve('public', String(src).slice(1))),
+      `Missing audio asset: ${String(src)}`
+    ).toBe(true)
   }
 })
 

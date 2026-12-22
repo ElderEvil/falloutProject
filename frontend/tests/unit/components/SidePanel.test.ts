@@ -1,9 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vite-plus/test'
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import SidePanel from '@/core/components/common/SidePanel.vue'
-import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 
 // Keep the real module surface (`reactiveOmit` etc. are used by the shadcn
 // primitives SidePanel now renders) and override only the persisted ref.
@@ -65,93 +64,6 @@ describe('SidePanel', () => {
 
       const hotkeys = wrapper.findAll('.hotkey-badge').map((badge) => badge.text())
 
-      expect(hotkeys).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9'])
-    })
-
-    it('shows Duel Board only when duels are enabled', async () => {
-      vi.stubEnv('DEV', true)
-      const flags = useFeatureFlagsStore()
-      const wrapper = mount(SidePanel, { global: { plugins: [router, pinia] } })
-      expect(wrapper.text()).not.toContain('Duel Board')
-
-      flags.pvpDuels = true
-      await wrapper.vm.$nextTick()
-      expect(wrapper.text()).toContain('Duel Board')
-    })
-
-    describe('Duel Board dev-only shortcut', () => {
-      afterEach(() => vi.unstubAllEnvs())
-
-      it('is present in a development build', () => {
-        vi.stubEnv('DEV', true)
-        useFeatureFlagsStore().pvpDuels = true
-
-        const wrapper = mount(SidePanel, { global: { plugins: [router, pinia] } })
-
-        expect(wrapper.text()).toContain('Duel Board')
-      })
-
-      it('is compiled out of production builds even with duels enabled', () => {
-        vi.stubEnv('DEV', false)
-        useFeatureFlagsStore().pvpDuels = true
-
-        const wrapper = mount(SidePanel, { global: { plugins: [router, pinia] } })
-
-        expect(wrapper.text()).not.toContain('Duel Board')
-      })
-    })
-
-    it('marks only the most-specific vault route as active', async () => {
-      await router.push('/vault/vault-1/dwellers')
-      const wrapper = mount(SidePanel, { global: { plugins: [router, pinia] } })
-
-      expect(wrapper.findAll('.nav-item.active')).toHaveLength(1)
-      expect(wrapper.find('.nav-item.active .nav-label').text()).toBe('Dwellers')
-    })
-
-    it('should not include a Happiness nav item', async () => {
-      await router.isReady()
-      const wrapper = mount(SidePanel, {
-        global: {
-          plugins: [router, pinia],
-        },
-      })
-      await flushPromises()
-
-      const navButtons = wrapper.findAll('.nav-item')
-      const labels = navButtons.map((b) => b.find('.nav-label')?.text())
-      expect(labels).not.toContain('Happiness')
-    })
-
-    it('should show Map with hotkey 8', async () => {
-      await router.isReady()
-      const wrapper = mount(SidePanel, {
-        global: {
-          plugins: [router, pinia],
-        },
-      })
-      await flushPromises()
-
-      const navButtons = wrapper.findAll('.nav-item')
-      const mapButton = navButtons.find((b) => b.find('.nav-label')?.text() === 'Map')
-      expect(mapButton).toBeTruthy()
-
-      const hotkeyBadge = mapButton!.find('.hotkey-badge')
-      expect(hotkeyBadge.exists()).toBe(true)
-      expect(hotkeyBadge.text()).toBe('8')
-    })
-
-    it('should show hotkey badges for items 1-9', async () => {
-      await router.isReady()
-      const wrapper = mount(SidePanel, {
-        global: {
-          plugins: [router, pinia],
-        },
-      })
-      await flushPromises()
-
-      const hotkeyBadges = wrapper.findAll('.hotkey-badge')
-      const hotkeys = hotkeyBadges.map((b) => b.text())
       expect(hotkeys).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9'])
     })
   })

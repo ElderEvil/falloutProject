@@ -8,7 +8,6 @@ from app.core.config import settings
 from app.core.enums import DwellerStatusEnum, JunkTypeEnum, RarityEnum
 from app.crud.vault import vault as vault_crud
 from app.models.junk import Junk
-from app.schemas.vault import VaultCreateWithUserID
 from app.schemas.weapon import WeaponCreate
 from app.tests.factory.items import create_fake_weapon
 from app.tests.factory.vaults import create_fake_vault
@@ -19,8 +18,10 @@ pytestmark = pytest.mark.asyncio(scope="module")
 
 async def _vault_with_storage(async_session, *, max_space: int | None = None, **vault_overrides):
     user = await crud.user.get_by_email(async_session, email=settings.FIRST_SUPERUSER_EMAIL)
-    vault_data = create_fake_vault() | {"user_id": str(user.id), **vault_overrides}
-    vault = await crud.vault.create(async_session, VaultCreateWithUserID(**vault_data))
+    assert user is not None
+    vault = await crud.vault.create_with_user_id(
+        db_session=async_session, obj_in=create_fake_vault() | vault_overrides, user_id=user.id
+    )
     storage = await vault_crud.create_storage(db_session=async_session, vault_id=vault.id)
     if max_space is not None:
         storage.max_space = max_space
@@ -134,6 +135,63 @@ async def test_sell_weapon_success(async_client, async_session, superuser_token_
 async def test_sell_weapon_not_found(async_client, superuser_token_headers) -> None:
     response = await async_client.post(f"/weapons/{uuid.uuid4()}/sell/", headers=superuser_token_headers)
     assert response.status_code in (404, 403)
+
+
+async def _stored_equipment(async_session, item_type, storage_id):
+    builder = {"weapon": build_weapon, "outfit": build_outfit}[item_type]
+    item = builder({"name": "Test equipment"}, RarityEnum.COMMON, storage_id)
+    async_session.add(item)
+    await async_session.commit()
+    return item
+
+
+@pytest.mark.parametrize("item_type", ["weapon", "outfit"])
+@pytest.mark.parametrize("action", ["sell", "scrap"])
+async def test_equipped_item_cannot_be_sold_or_scrapped(
+    async_client, async_session, superuser_token_headers, vault, dweller, item_type, action
+) -> None:
+    storage = await vault_crud.create_storage(db_session=async_session, vault_id=vault.id)
+    item = await _stored_equipment(async_session, item_type, storage.id)
+    equip = await async_client.post(f"/{item_type}s/{dweller.id}/equip/{item.id}", headers=superuser_token_headers)
+    assert equip.status_code == 200
+    pre_caps = (await crud.vault.get(async_session, id=vault.id)).bottle_caps
+    response = await async_client.post(f"/{item_type}s/{item.id}/{action}/", headers=superuser_token_headers)
+    assert response.status_code == 409
+    await async_session.refresh(item)
+    assert item.dweller_id == dweller.id
+    assert (await crud.vault.get(async_session, id=vault.id)).bottle_caps == pre_caps
+
+
+@pytest.mark.parametrize("item_type", ["weapon", "outfit"])
+async def test_equip_rejects_item_from_another_vault(
+    async_client, async_session, superuser_token_headers, vault, dweller, item_type
+) -> None:
+    _other_vault, other_storage = await _vault_with_storage(async_session)
+    item = await _stored_equipment(async_session, item_type, other_storage.id)
+    response = await async_client.post(f"/{item_type}s/{dweller.id}/equip/{item.id}", headers=superuser_token_headers)
+    assert response.status_code == 404
+    await async_session.refresh(item)
+    assert item.storage_id == other_storage.id
+    assert item.dweller_id is None
+
+
+@pytest.mark.parametrize("item_type", ["weapon", "outfit"])
+async def test_equip_rejects_item_equipped_by_another_dweller(
+    async_client, async_session, dweller_data, superuser_token_headers, vault, dweller, item_type
+) -> None:
+    from app.schemas.dweller import DwellerCreate
+
+    other_dweller = await crud.dweller.create(async_session, DwellerCreate(**dweller_data, vault_id=vault.id))
+    storage = await vault_crud.create_storage(db_session=async_session, vault_id=vault.id)
+    item = await _stored_equipment(async_session, item_type, storage.id)
+    first = await async_client.post(f"/{item_type}s/{dweller.id}/equip/{item.id}", headers=superuser_token_headers)
+    assert first.status_code == 200
+    second = await async_client.post(
+        f"/{item_type}s/{other_dweller.id}/equip/{item.id}", headers=superuser_token_headers
+    )
+    assert second.status_code == 409
+    await async_session.refresh(item)
+    assert item.dweller_id == dweller.id
 
 
 @pytest.mark.parametrize("item_type", ["weapon", "outfit", "pet"])

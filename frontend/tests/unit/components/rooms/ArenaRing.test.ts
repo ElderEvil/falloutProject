@@ -210,3 +210,36 @@ describe('Arena ring', () => {
     expect(attackButton(wrapper, 'Alpha', 'Bravo').attributes('title')).toBeUndefined()
   })
 })
+
+it('renders raider creatures through the shared raider rig with fallback artwork', () => {
+  const raider = fighter('raider#0', {
+    name: 'Raider',
+    is_creature: true,
+    active_skill: null,
+  })
+  const wrapper = render(state([fighter('Alpha')], [raider]))
+
+  expect(wrapper.find('canvas[data-raider]').exists()).toBe(true)
+  expect(wrapper.get('img[alt="Raider"]').attributes('src')).toContain('/raider_images/variants/')
+})
+
+it('renders rigged creatures with their fallback artwork and leaves generated creatures static', () => {
+  const deathclaw = fighter('deathclaw', {
+    name: 'Deathclaw',
+    is_creature: true,
+    active_skill: null,
+  })
+  const bloatfly = fighter('bloatfly', {
+    name: 'Bloatfly',
+    is_creature: true,
+    active_skill: null,
+  })
+  const wrapper = render(state([fighter('Alpha')], [deathclaw, bloatfly]))
+
+  expect(wrapper.find('canvas[data-creature="deathclaw"]').exists()).toBe(true)
+  expect(wrapper.get('img[alt="Deathclaw"]').attributes('src')).toContain(
+    '/assembled/deathclaw.webp'
+  )
+  expect(wrapper.find('canvas[data-creature="bloatfly"]').exists()).toBe(false)
+  expect(wrapper.get('img[alt="Bloatfly"]').exists()).toBe(true)
+})

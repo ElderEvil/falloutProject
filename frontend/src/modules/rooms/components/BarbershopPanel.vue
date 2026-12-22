@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import { hairChoices } from '@fallout/rigby2d/hair'
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
-import { X } from '@lucide/vue'
 import { Input } from '@/core/components/ui/input'
 import RoomPreviewSection from './RoomPreviewSection.vue'
 import { getTrainingRoomCapacity } from '../utils/room'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Badge } from '@/core/components/ui/badge'
 import { Button } from '@/core/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/core/components/ui/card'
@@ -16,16 +16,18 @@ import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import {
   formatIdentityLabel,
   getDwellerDisplayName,
-  isMature,
   isAvailableUnassignedDweller,
-  passesAsHuman,
   type DwellerShort,
 } from '@/modules/dwellers/models/dweller'
+import { exclusionReason } from '@/modules/dwellers/models/eligibility'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import type { Room } from '../models/room'
 import {
   BARBERSHOP_HAIR_COLORS,
   BARBERSHOP_SKIN_TONES,
+  dyeLabels,
+  legendaryHair,
+  type HairCut,
   humanPortraitVariantUrls,
   normalizeHairColor,
   normalizeSkinTone,
@@ -93,19 +95,19 @@ const HAIR_SWATCH_CLASS: Record<string, string> = {
   Brown: 'bg-theme-primary/60',
   Red: 'bg-theme-primary/80',
   Gray: 'bg-theme-primary/30',
+  Violet: 'bg-linear-to-br from-dye-violet to-dye-magenta',
+  Aurora: 'bg-linear-to-br from-dye-blue via-dye-teal to-dye-green',
 }
 
 const swatchClass = (map: Record<string, string>, value: string): string =>
   map[value] ?? 'bg-theme-primary/30'
 
 const barberCandidates = computed(() =>
-  roster.value.filter((dweller) => isMature(dweller) && dweller.status !== 'dead')
+  roster.value.filter((dweller) => !exclusionReason(dweller, 'barbershop-barber'))
 )
 
 const clientCandidates = computed(() =>
-  roster.value.filter(
-    (dweller) => isMature(dweller) && dweller.status !== 'dead' && passesAsHuman(dweller)
-  )
+  roster.value.filter((dweller) => !exclusionReason(dweller, 'barbershop-client'))
 )
 
 const barber = computed(
@@ -138,8 +140,19 @@ const currentHairColor = computed(() =>
 const skinChanged = computed(
   () => !!selectedDweller.value && skinTone.value !== currentSkinTone.value
 )
+const hairCut = ref<HairCut>('none')
+const legend = computed(() => legendaryHair(selectedDweller.value?.thumbnail_url))
+const cutChanged = computed(() => hairCut.value !== (legend.value?.cut ?? 'none'))
+function chooseCut(cut: HairCut) {
+  hairCut.value = cut
+  if (cut !== 'none' && dyeLabels[hairColor.value]) hairColor.value = 'Brown'
+}
+function chooseColor(color: string) {
+  hairCut.value = 'none'
+  hairColor.value = color
+}
 const hairChanged = computed(
-  () => !!selectedDweller.value && hairColor.value !== currentHairColor.value
+  () => !!selectedDweller.value && (cutChanged.value || hairColor.value !== currentHairColor.value)
 )
 const hasAppearanceChange = computed(() => skinChanged.value || hairChanged.value)
 
@@ -159,11 +172,15 @@ const skinToneOptions = computed(() => {
   return [...new Set(source.map((tone) => normalizeSkinTone(tone)))]
 })
 
+const legendaryUrl = computed(() => legend.value?.preview(hairColor.value, hairCut.value))
 const hairColorOptions = computed(() => {
   const source = status.value?.hair_colors?.length
     ? status.value.hair_colors
     : BARBERSHOP_HAIR_COLORS
-  return [...new Set(source.map((color) => normalizeHairColor(color, 'adult')))]
+  return [...new Set(source.map((color) => normalizeHairColor(color, 'adult')))].filter(
+    (color) =>
+      !dyeLabels[color] || (!isElder.value && (isDefaultPortrait.value || legendaryUrl.value))
+  )
 })
 
 const variantUrls = computed(() => {
@@ -184,7 +201,7 @@ function withCacheBust(url: string | null | undefined, version: number): string 
 }
 
 const customPortraitUrl = computed(() =>
-  withCacheBust(selectedDweller.value?.thumbnail_url, portraitVersion.value)
+  withCacheBust(legendaryUrl.value ?? selectedDweller.value?.thumbnail_url, portraitVersion.value)
 )
 
 const previewImageUrl = computed(() =>
@@ -198,6 +215,15 @@ const previewThumbnailUrl = computed(() =>
     ? (variantUrls.value?.thumbnailUrl ?? selectedDweller.value?.thumbnail_url ?? null)
     : customPortraitUrl.value
 )
+
+const previewClient = computed(() => {
+  const client = selectedDweller.value
+  return client &&
+    hairChanged.value &&
+    (legendaryUrl.value || dyeLabels[hairColor.value] || dyeLabels[currentHairColor.value])
+    ? { ...client, thumbnail_url: previewThumbnailUrl.value }
+    : client
+})
 
 const capsSufficient = computed(() => (status.value?.vault_caps ?? 0) >= changeFee.value)
 
@@ -258,6 +284,7 @@ watch(
   () => {
     const dweller = selectedDweller.value
     if (!dweller) return
+    hairCut.value = legend.value?.cut ?? 'none'
     skinTone.value = normalizeSkinTone(dweller.visual_attributes?.skin_tone)
     hairColor.value =
       dweller.age_group === 'elder'
@@ -358,11 +385,11 @@ const slotOptions = computed(() => {
       if (isAvailableUnassignedDweller(entry)) candidates.set(entry.id, entry)
     }
   }
+  const feature = activeSlot.value === 'worker' ? 'barbershop-barber' : 'barbershop-client'
   return [...candidates.values()].filter(
     (entry) =>
-      isMature(entry) &&
-      entry.status !== 'dead' &&
-      (activeSlot.value === 'worker' || (passesAsHuman(entry) && entry.id !== barberId.value)) &&
+      !exclusionReason(entry, feature) &&
+      (activeSlot.value === 'worker' || entry.id !== barberId.value) &&
       getDwellerDisplayName(entry).toLowerCase().includes(search.value.trim().toLowerCase())
   )
 })
@@ -466,6 +493,7 @@ async function handleSave(): Promise<void> {
     const response = await barbershopApi.changeAppearance(props.room.id, dweller.id, {
       skin_tone: skinTone.value,
       hair_color: hairColor.value,
+      ...(cutChanged.value ? { hair_cut: hairCut.value } : {}),
     })
     if (vaultStore.currentSessionGeneration() === generation) {
       vaultStore.applyCaps(vaultId, response.remaining_caps)
@@ -507,6 +535,7 @@ async function handleRegenerate(): Promise<void> {
     const updated = refreshed ?? generated
     filterStore.detailedDwellers[dweller.id] = updated
     patchPortraitSnapshot(dweller.id, updated.thumbnail_url, updated.is_default_portrait)
+    if (!legend.value) hairCut.value = 'none'
     portraitVersion.value += 1
     emit('changed')
   } catch (error) {
@@ -527,7 +556,7 @@ async function handleRegenerate(): Promise<void> {
       :room-units="room.size ?? room.size_min ?? 3"
       :dweller-capacity="1"
       :assigned-dwellers="barber ? [barber] : []"
-      :client-slot="selectedDweller"
+      :client-slot="previewClient"
       :selection-mode="true"
       :assign-enabled="!busy"
       :slot-id-prefix="`barbershop-${room.id}`"
@@ -560,7 +589,7 @@ async function handleRegenerate(): Promise<void> {
           aria-label="Close slot picker"
           :disabled="busy"
           @click="closeSlot()"
-          ><X
+          ><Icon icon="lucide:x"
         /></Button>
       </div>
       <p class="text-xs text-muted-foreground">
@@ -787,10 +816,19 @@ async function handleRegenerate(): Promise<void> {
                 >{{ getDwellerDisplayName(selectedDweller) }}
               </p>
               <p class="text-[0.7rem] text-theme-primary/60">
-                {{ formatIdentityLabel(skinTone) }} skin · {{ formatIdentityLabel(hairColor) }} hair
+                {{ formatIdentityLabel(skinTone) }} skin ·
+                {{
+                  hairCut !== 'none'
+                    ? hairChoices(legend?.sex)[hairCut]
+                    : (dyeLabels[hairColor] ?? formatIdentityLabel(hairColor)) + ' hair'
+                }}
               </p>
               <p v-if="!isDefaultPortrait" class="text-[0.65rem] text-theme-primary/55">
-                Custom portrait preserved when saving.
+                {{
+                  legendaryUrl
+                    ? 'Raider cuts include their own color. Picking a color restores the original cut.'
+                    : 'Custom portrait preserved when saving.'
+                }}
               </p>
             </div>
           </div>
@@ -825,6 +863,33 @@ async function handleRegenerate(): Promise<void> {
               </div>
             </div>
 
+            <div
+              v-if="legend && !isElder"
+              class="flex flex-col gap-2"
+              role="group"
+              aria-label="Haircut"
+            >
+              <h4 class="text-xs font-semibold tracking-wider text-theme-primary/70 uppercase">
+                Haircut
+              </h4>
+              <div class="flex flex-wrap gap-1.5">
+                <Button
+                  v-for="(label, cut) in hairChoices(legend.sex)"
+                  :key="cut"
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  class="border-theme-primary/25 bg-surface-sunken text-xs text-theme-primary hover:bg-theme-primary/10"
+                  :class="{ 'border-theme-primary bg-theme-primary/15': hairCut === cut }"
+                  :aria-pressed="hairCut === cut"
+                  :aria-label="label"
+                  @click="chooseCut(cut)"
+                >
+                  {{ label }}
+                </Button>
+              </div>
+            </div>
+
             <div class="flex flex-col gap-2" role="group" aria-label="Hair color">
               <div class="flex items-center justify-between gap-2">
                 <h4 class="text-xs font-semibold tracking-wider text-theme-primary/70 uppercase">
@@ -843,19 +908,22 @@ async function handleRegenerate(): Promise<void> {
                   variant="outline"
                   size="xs"
                   class="gap-1.5 border-theme-primary/25 bg-surface-sunken text-xs text-theme-primary hover:bg-theme-primary/10"
-                  :class="{ 'border-theme-primary bg-theme-primary/15': hairColor === hair }"
-                  :aria-pressed="hairColor === hair"
+                  :class="{
+                    'border-theme-primary bg-theme-primary/15':
+                      hairCut === 'none' && hairColor === hair,
+                  }"
+                  :aria-pressed="hairCut === 'none' && hairColor === hair"
                   :disabled="isElder"
                   data-testid="barbershop-hair-swatch"
                   :data-value="hair"
-                  @click="hairColor = hair"
+                  @click="chooseColor(hair)"
                 >
                   <span
                     class="h-3 w-3 rounded-full border border-theme-primary/50"
                     :class="swatchClass(HAIR_SWATCH_CLASS, hair)"
                     aria-hidden="true"
                   />
-                  {{ formatIdentityLabel(hair) }}
+                  {{ dyeLabels[hair] ?? formatIdentityLabel(hair) }}
                 </Button>
               </div>
             </div>
@@ -879,7 +947,7 @@ async function handleRegenerate(): Promise<void> {
               </span>
             </div>
             <p v-if="!hasAppearanceChange" class="text-[0.7rem] text-theme-primary/55">
-              Pick a different skin tone or hair color to enable saving.
+              Choose a new look to enable saving.
             </p>
 
             <div class="grid gap-2 md:grid-cols-2">

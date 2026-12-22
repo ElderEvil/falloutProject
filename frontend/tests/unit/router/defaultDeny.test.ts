@@ -62,6 +62,14 @@ describe('default-deny auth guard', () => {
     )
   })
 
+  it('requires a session for the standalone terrain atlas', async () => {
+    const atlas = router.resolve('/terrain-atlas?place=home')
+    expect(atlas.name).toBe('terrain-atlas')
+    expect(await authGuard(normalized(atlas.meta, atlas.path))).toBe('/login')
+    session.isAuthenticated = true
+    expect(await authGuard(normalized(atlas.meta, atlas.path))).toBe(true)
+  })
+
   it('protects a deep link the old opt-in guard would have opened', async () => {
     await router.push('/dweller/fake-id/chat')
 
@@ -70,7 +78,8 @@ describe('default-deny auth guard', () => {
 })
 
 describe('public route inventory', () => {
-  const isDevRoute = (path: string) => path === '/dev' || path.startsWith('/dev/')
+  const isDevRoute = (path: string) =>
+    import.meta.env.DEV && (path === '/dev' || path.startsWith('/dev/'))
 
   it('matches the reviewed list, so a new public route cannot slip in', () => {
     const declared = router

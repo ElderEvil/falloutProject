@@ -46,13 +46,27 @@ class LocationClearStateRead(SQLModel):
     loot_preview: list[LocationLootEntryRead] = []
 
 
-class LocationCaravanStateRead(SQLModel):
-    """What a caravan here would cost and pay, and why it is refused right now (None = available)."""
+class CaravanStockLineRead(SQLModel):
+    """One cart line the visiting merchant would unload: a single SKU and how many of it."""
+
+    item_name: str
+    rarity: str
+    quantity: int
+    unit_value: int
+
+
+class LocationShoppingStateRead(SQLModel):
+    """Who is trading here, what the trip costs and hauls, and why it is refused right now (None = available)."""
 
     material: str
     band: list[int]
     caps_cost: int
     party_cap: int
+    merchant_id: str
+    merchant_name: str
+    merchant_title: str
+    specialty: str
+    stock: list[CaravanStockLineRead] = []
     cooldown_remaining_seconds: int = 0
     cooldown_total_seconds: int = 0
     refusal_reason: str | None = None
@@ -73,7 +87,7 @@ class WastelandLocationRead(SQLModel):
     exploration_id: UUID | None
     created_at: OptionalUTCDateTimeJSON
     clear_state: LocationClearStateRead | None = None
-    caravan: LocationCaravanStateRead | None = None
+    shopping: LocationShoppingStateRead | None = None
     # Static marker purpose the silhouette draws, from the place archetype and row type only —
     # never from action, unlock or dispatch state, so scouting/clearing never redraws it.
     purpose: Literal["clear", "trade", "look", "home"] = "look"
@@ -112,6 +126,10 @@ class WastelandLocationWithDwellers(WastelandLocationRead):
     dwellers: list[DwellerRef]
     is_unlocked: bool = False
     dispatch_in_progress: bool = False
+    #: This vault discovered the place before any other (issue 1908).
+    found_first: bool = False
+    #: The vault number that discovered it first, when that was another vault.
+    first_found_by: int | None = None
 
 
 class VaultMarkerRead(SQLModel):
@@ -133,6 +151,14 @@ class PlayerVaultMarkerRead(SQLModel):
     coord_y: float
     owner_username: str
     is_mine: bool = False
+    #: True when the same predicate the launch path enforces would accept a raid.
+    raidable: bool = False
+    #: The sentence shown beside a disabled raid action; None when the raid is legal.
+    raid_blocked_reason: str | None = None
+    #: "standard" or "survival": the raid sheet words its warning from this.
+    vault_mode: str = "standard"
+    #: The overseer is gone past the tick freeze: a raid here wounds no one (issue 1904).
+    abandoned: bool = False
 
 
 class DiscoveryRoutePoint(SQLModel):
@@ -186,6 +212,16 @@ class CombatZoneMarkerRead(SQLModel):
     enabled: bool
 
 
+class TollboothRead(SQLModel):
+    """A raider tollbooth on a found road: where it stands and the caps its gang asks."""
+
+    id: str
+    coord_x: float
+    coord_y: float
+    tier: int
+    toll: int
+
+
 class VaultMapResponse(SQLModel):
     """Full world-map payload: persisted locations + computed vault markers."""
 
@@ -193,7 +229,10 @@ class VaultMapResponse(SQLModel):
     vault_markers: list[VaultMarkerRead]
     player_vaults: list[PlayerVaultMarkerRead] = []
     discovery_routes: list[DiscoveryRouteRead] = []
+    #: Fog of war: row-major tiles of the world grid, "1" explored, "0" not (issue: one mask for map and routing).
+    explored: str = ""
     place_groups: list[PlaceGroupRead] = []
     expedition_sites: list[ExpeditionSiteMarkerRead] = []
     collectible_sets: list[CollectibleSetProgressRead] = []
     combat_zone: CombatZoneMarkerRead | None = None
+    tollbooths: list[TollboothRead] = []

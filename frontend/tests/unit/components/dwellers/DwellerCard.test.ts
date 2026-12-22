@@ -120,6 +120,23 @@ describe('DwellerCard', () => {
       expect(wrapper.find('.portrait-image').classes()).toContain('grayscale')
       expect(wrapper.find('.dead-portrait-marker').exists()).toBe(true)
     })
+
+    it('uses the classic legendary art when the profile preference is on', async () => {
+      const { useProfileStore } = await import('@/modules/profile/stores/profile')
+      const store = useProfileStore()
+      store.profile = {
+        preferences: { classic_legendary_portraits: true },
+      } as unknown as NonNullable<typeof store.profile>
+
+      const wrapper = mountCard({
+        imageUrl: '/static/legendary_dweller_images/FOS_Dw_Butch.png',
+      })
+
+      expect(wrapper.find('.portrait-image').attributes('src')).toBe(
+        'http://localhost:8000/static/legendary_dweller_images/classic/FOS_Dw_Butch.png'
+      )
+      expect(wrapper.find('.portrait-container').classes()).toContain('default-portrait-frame')
+    })
   })
 
   describe('stats', () => {

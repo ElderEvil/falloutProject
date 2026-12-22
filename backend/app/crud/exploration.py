@@ -103,7 +103,7 @@ class CRUDExploration(CRUDBase[Exploration, ExplorationCreate, ExplorationUpdate
         """True while a party is still out to, or coming back from, the location.
 
         The partial unique index covers ACTIVE only, so a returning party frees the index slot while still
-        occupying the destination — fine for clearing, fatal for a caravan's cooldown.
+        occupying the destination — fine for clearing, fatal for a shopping trip's cooldown.
         """
         result = await db_session.execute(
             select(Exploration.id)

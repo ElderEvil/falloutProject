@@ -6,7 +6,7 @@ from datetime import timedelta
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import IncidentType, NotificationPriority, NotificationType
-from app.core.stream_manager import sse_manager
+from app.core.websocket_manager import manager as connection_manager
 from app.models.incident import Incident, get_incident_definition
 from app.models.incident_event import IncidentEvent
 from app.schemas.incident_sse import IncidentSseEvent
@@ -64,7 +64,7 @@ async def publish_sse(
 ) -> None:
     """Publish a non-critical incident event."""
     try:
-        await sse_manager.publish(
+        await connection_manager.publish_sse(
             incident.vault_id,
             "incidents",
             IncidentSseEvent(

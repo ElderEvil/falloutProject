@@ -10,6 +10,7 @@ export type DwellerRef = components['schemas']['DwellerRef']
 export type PlaceGroup = components['schemas']['PlaceGroupRead']
 export type ExpeditionSiteMarkerRead = components['schemas']['ExpeditionSiteMarkerRead']
 export type CombatZoneMarkerRead = components['schemas']['CombatZoneMarkerRead']
+export type TollboothRead = components['schemas']['TollboothRead']
 export type CollectibleSetProgressRead = components['schemas']['CollectibleSetProgressRead']
 export type WorldSlotRead = components['schemas']['WorldSlotRead']
 export type WorldSnapshotRead = components['schemas']['WorldSnapshotRead']
@@ -31,6 +32,8 @@ export interface ExplorerTrack {
   targetLocationId: string | null
   lastKnown: { coord_x: number; coord_y: number } | null
   dwellerThumbnailUrl?: string | null
+  /** The current leg's planned road path in wire units; empty when the run walks straight. */
+  plannedRoute?: [number, number][]
 }
 
 export type MarkerClickPayload =

@@ -7,15 +7,19 @@ from sqlalchemy import event
 from sqlmodel import select
 
 from app import crud
+from app.core.enums import WorldEventStatus
+from app.core.game_config import game_config
 from app.crud.broadcast import create_broadcast
 from app.models.broadcast import Broadcast
 from app.services import broadcast_service
+from app.services import world_event_service as world_event_service_module
 from app.services.broadcast_service import (
     MAX_REGENERATIONS_PER_DAY,
     get_or_create_daily,
     regenerate,
     vault_stats_from_db,
 )
+from app.services.catalog_service import load_world_weeks
 from app.utils.exceptions import (
     BroadcastRateLimitException,
     RadioRoomRequiredException,
@@ -191,6 +195,17 @@ async def test_prepared_script_has_no_medbay_segment_when_everyone_is_healthy(
     script = await _prepared_script(async_session, vault)
 
     assert "medbay" not in script.lower()
+
+
+async def test_prepared_script_announces_the_running_world_week(async_session, vault, radio_room, monkeypatch):
+    monkeypatch.setattr(game_config.features, "world_events", True)
+    week = load_world_weeks()["RAIDER_WEEK"]
+    row = world_event_service_module._week_row(week, utcnow() - timedelta(days=1))
+    row.status = WorldEventStatus.ACTIVE
+    async_session.add(row)
+    await async_session.commit()
+
+    assert week.title in await _prepared_script(async_session, vault)
 
 
 async def test_regenerate_creates_manual_rows_and_enforces_cap(async_session, vault, radio_room):

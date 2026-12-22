@@ -17,7 +17,7 @@ from uuid import UUID
 from app import crud
 from app.schemas.dweller import DwellerUpdate
 from app.services.catalog_service import load_discovery_names
-from app.services.map_service import map_service
+from app.services.map import bio_registration
 from app.utils.places import GENERIC_ORIGIN_SKIP, normalize_place_name
 
 if TYPE_CHECKING:
@@ -134,7 +134,7 @@ class PregenService:
         bio = _compose_bio(rng, dweller.first_name, origin_place, visited_places)
 
         await crud.dweller.update(db_session, id=dweller.id, obj_in=DwellerUpdate(bio=bio))
-        await map_service.register_bio_places(
+        await bio_registration.register_bio_places(
             db_session=db_session,
             # ORM Dweller declares vault_id nullable; both call sites only pass persisted vault dwellers, but the
             # structural protocol wants non-null.

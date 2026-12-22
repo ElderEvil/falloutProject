@@ -62,6 +62,7 @@ const rootAttrs = computed<Record<string, unknown>>(() => ({
   'aria-expanded': props.ariaExpanded ?? props['aria-expanded'],
   'aria-haspopup': props.ariaHaspopup ?? props['aria-haspopup'],
   'aria-pressed': props.ariaPressed ?? props['aria-pressed'],
+  role: props.role,
   title: props.title,
   onClick: (event: MouseEvent) => emit('click', event),
   class: cn(buttonVariants({ variant: props.variant, size: props.size }), props.class),

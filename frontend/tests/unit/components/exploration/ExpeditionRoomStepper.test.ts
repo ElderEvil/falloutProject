@@ -3,7 +3,7 @@ import { createIconifyMock } from '../../helpers/mocks'
 import { mount } from '@vue/test-utils'
 import ExpeditionRoomStepper from '@/modules/exploration/components/ExpeditionRoomStepper.vue'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 const mountStepper = (props: Record<string, unknown>) => mount(ExpeditionRoomStepper, { props })
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch, type CSSProperties } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { getStaticImageUrl, normalizeImageUrl } from '@/core/utils/image'
 import { MARKER_GLYPH_SIZE, markerTypeMeta, type MarkerType } from '../models/markerTypeMeta'
 import { shapeMeta, type MarkerShape } from '../models/markerShape'
@@ -25,6 +25,8 @@ interface Props {
   cooldown?: boolean
   cleared?: boolean
   salvage?: boolean
+  /** Another player's vault that can be raided now: a small crossed-swords badge, never the main icon. */
+  raidable?: boolean
   exploring?: boolean
   pulse?: boolean
   status?: string
@@ -40,6 +42,8 @@ interface Props {
    * so a smaller marker reads tighter without becoming harder to click.
    */
   bodyScale?: number
+  /** Print the icon straight onto the land, larger and ink-edged; the body then shows only on focus or selection. */
+  printed?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -51,6 +55,7 @@ const props = withDefaults(defineProps<Props>(), {
   cooldown: false,
   cleared: false,
   salvage: false,
+  raidable: false,
   exploring: false,
   pulse: false,
   interactive: true,
@@ -93,7 +98,10 @@ const shouldPulse = computed(
 // Passed to Iconify with an explicit unit: a unitless nested-<svg> width is
 // rejected by Chromium (it then shrink-wraps each icon to its artwork) but
 // honoured by Firefox.
-const glyphSize = computed(() => MARKER_GLYPH_SIZE * props.iconScale * props.bodyScale)
+// A printed icon has no disc around it, so it draws larger to hold the same presence.
+const glyphSize = computed(
+  () => MARKER_GLYPH_SIZE * props.iconScale * props.bodyScale * (isPrinted.value ? 1.6 : 1)
+)
 const glyphSizeCss = computed(() => `${glyphSize.value}px`)
 
 // Every body dimension derives from one factor so disc, rings, badge, portrait
@@ -114,6 +122,7 @@ const bodyShape = computed<MarkerShape>(() =>
 const purposeLabel = computed(() => (props.shape ? shapeMeta(props.shape).label : null))
 const badgeKind = computed(() => {
   if (isLocked.value) return null
+  if (props.raidable) return 'raid'
   if (props.cooldown) return 'cooldown'
   if (props.cleared) return 'cleared'
   return props.salvage ? 'salvage' : null
@@ -146,6 +155,8 @@ watch(portraitUrl, () => {
 const showPortrait = computed(
   () => Boolean(portraitUrl.value) && !isLocked.value && !portraitFailed.value
 )
+// An undisclosed hint keeps its disc and question mark.
+const isPrinted = computed(() => props.printed && !isLocked.value && !showPortrait.value)
 
 const glyphStyle = computed<CSSProperties>(() => ({
   color: !isLocked.value && props.color ? props.color : 'var(--color-theme-primary)',
@@ -156,6 +167,7 @@ const tooltipText = computed(() => {
   const states = [
     props.cooldown ? 'Cooldown' : props.cleared ? 'Cleared' : null,
     props.salvage ? 'Salvage available' : null,
+    props.raidable ? 'Raidable' : null,
     props.status,
   ].filter(Boolean)
   if (!props.shape) {
@@ -182,6 +194,7 @@ const tooltipText = computed(() => {
       'marker-locked': isLocked,
       'marker-cleared': cleared,
       'marker-explorer': type === 'explorer',
+      'marker-printed': isPrinted,
     }"
     :tabindex="interactive ? 0 : undefined"
     :role="interactive ? 'button' : undefined"
@@ -255,6 +268,11 @@ const tooltipText = computed(() => {
         class="marker-badge-mark"
       />
       <path
+        v-else-if="badgeKind === 'raid'"
+        d="M 2.05 -3.35 L 3.35 -2.05 M 3.35 -3.35 L 2.05 -2.05 M 2.1 -2.45 L 2.45 -2.1 M 2.95 -2.1 L 3.3 -2.45"
+        class="marker-badge-mark"
+      />
+      <path
         v-else-if="badgeKind === 'cleared'"
         d="M 2.05 -2.7 L 2.5 -2.25 L 3.35 -3.15"
         class="marker-badge-mark"
@@ -323,6 +341,25 @@ const tooltipText = computed(() => {
   pointer-events: none;
 }
 
+/* Ink edge: a printed icon has to read on any painted terrain without a disc behind it. */
+.marker-printed .marker-glyph {
+  filter: drop-shadow(0 0 0.25px var(--color-terrain-ink))
+    drop-shadow(0 0 0.25px var(--color-terrain-ink)) drop-shadow(0 0 0.4px var(--color-terrain-ink));
+}
+
+/* A printed place is ink on the land: its purpose body appears only when the
+   marker is pointed at, focused or selected. */
+.marker-printed .marker-backing {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.marker-printed:hover .marker-backing,
+.marker-printed:focus-visible .marker-backing,
+.marker-printed.marker-selected .marker-backing {
+  opacity: 1;
+}
+
 /* Look places (landmarks, regions) are open bodies: you read them, you do not raid them. */
 .marker-backing-open {
   fill: none;
@@ -359,6 +396,11 @@ const tooltipText = computed(() => {
   fill: var(--color-surface);
   stroke: var(--color-theme-primary);
   stroke-width: 0.3;
+}
+
+.marker-raid-badge .marker-badge-bg,
+.marker-raid-badge .marker-badge-mark {
+  stroke: var(--color-family-threat);
 }
 
 .marker-badge-mark {

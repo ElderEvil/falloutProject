@@ -90,7 +90,6 @@ async def test_concurrent_creation_serializes_on_vault_row_lock(pg_session_maker
     # after A commits it sees the new population and refuses. The old read-then-insert let both
     # through.
     import asyncio
-    import random
 
     from faker import Faker
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -99,6 +98,7 @@ async def test_concurrent_creation_serializes_on_vault_row_lock(pg_session_maker
     from app.core.config import settings
     from app.schemas.user import UserCreate
     from app.schemas.vault import VaultCreateWithUserID
+    from app.tests.factory.vaults import random_vault_number
 
     engine_a, maker = pg_session_maker
     uri = str(settings.ASYNC_DATABASE_URI)
@@ -115,7 +115,7 @@ async def test_concurrent_creation_serializes_on_vault_row_lock(pg_session_maker
         vault = await root_crud.vault.create(
             db_session=session_a,
             obj_in=VaultCreateWithUserID(
-                number=random.randint(100, 999),
+                number=random_vault_number(100, 999),
                 bottle_caps=100,
                 happiness=50,
                 power=10,

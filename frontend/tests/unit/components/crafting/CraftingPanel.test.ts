@@ -28,7 +28,7 @@ vi.mock('@/modules/crafting/services/craftingService', () => ({
     collectOrder: vi.fn(),
   },
 }))
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<i class="icon" :data-icon="icon" />' })
 )
 
@@ -177,6 +177,34 @@ describe('CraftingPanel', () => {
     expect(wrapper.text()).toContain('AGI 14')
   })
 
+  it('shows the crafted item stats, not just the recipe price', async () => {
+    vi.mocked(craftingService.listRecipes).mockResolvedValue([
+      recipe({ name: '10mm pistol', damage_min: 8, damage_max: 18 }),
+      recipe({
+        name: 'NCR Ranger outfit',
+        item_type: 'outfit',
+        damage_min: null,
+        damage_max: null,
+        special: { perception: 4, charisma: 2 },
+      }),
+      recipe({ name: 'Christmas theme', item_type: 'theme', damage_min: null, damage_max: null }),
+    ])
+    const wrapper = await mountLoaded()
+
+    expect(wrapper.text()).toContain('DMG 8–18')
+    expect(wrapper.text()).toContain('+4 PER · +2 CHA')
+  })
+
+  it('handles a fixed damage value without a range', async () => {
+    vi.mocked(craftingService.listRecipes).mockResolvedValue([
+      recipe({ damage_min: 7, damage_max: 7 }),
+    ])
+    const wrapper = await mountLoaded()
+
+    expect(wrapper.text()).toContain('DMG 7')
+    expect(wrapper.text()).not.toContain('DMG 7–7')
+  })
+
   it('queues an order, refreshes and reports it', async () => {
     const wrapper = await mountLoaded()
 
@@ -188,6 +216,49 @@ describe('CraftingPanel', () => {
     expect(mockPlaySound).toHaveBeenCalledWith('craftStart', 'sfx')
     expect(invalidateVaultProjections).toHaveBeenCalledWith('vault-1')
     expect(wrapper.emitted('crafted')).toHaveLength(1)
+  })
+
+  it('keeps the schematics on screen while the post-craft refresh is in flight', async () => {
+    const wrapper = await mountLoaded()
+    let landRefresh!: (value: unknown[]) => void
+    vi.mocked(craftingService.listRecipes).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          landRefresh = resolve
+        })
+    )
+
+    await findButton(wrapper, 'Start').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Loading schematics')
+    expect(wrapper.text()).toContain('Pipe pistol')
+
+    landRefresh([])
+    await flushPromises()
+  })
+
+  it('shows the queued order before the refresh lands', async () => {
+    const wrapper = await mountLoaded()
+    let landOrders!: (value: unknown[]) => void
+    vi.mocked(craftingService.listOrders).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          landOrders = resolve
+        })
+    )
+    vi.mocked(craftingService.startOrder).mockResolvedValue(
+      order({ id: 'new-1', item_name: 'Pipe pistol', status: 'active' })
+    )
+
+    await findButton(wrapper, 'Start').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Queue')
+    expect(wrapper.text()).toContain('Pipe pistol')
+
+    landOrders([])
+    await flushPromises()
   })
 
   it('surfaces a failed start without emitting crafted', async () => {
@@ -212,6 +283,38 @@ describe('CraftingPanel', () => {
 
     expect(wrapper.text()).toContain('Pipe pistol')
     expect(wrapper.text()).not.toContain('Mechanic jumpsuit')
+  })
+
+  it('lists the queue in bench order and marks waiting orders as queued', async () => {
+    vi.mocked(craftingService.listOrders).mockResolvedValue([
+      order({
+        id: 'waiting',
+        item_name: 'Waiting rifle',
+        started_at: new Date(Date.now() + 120_000).toISOString(),
+        estimated_completion_at: new Date(Date.now() + 180_000).toISOString(),
+      }),
+      order({ id: 'running', item_name: 'Running pistol' }),
+    ])
+    const wrapper = await mountLoaded()
+
+    const text = wrapper.text()
+    expect(text.indexOf('Running pistol')).toBeLessThan(text.indexOf('Waiting rifle'))
+    expect(text).toContain('Queued · starts in 2m')
+  })
+
+  it('keeps a waiting order at zero progress until the bench reaches it', async () => {
+    vi.mocked(craftingService.listOrders).mockResolvedValue([
+      order({
+        id: 'waiting',
+        item_name: 'Waiting rifle',
+        started_at: new Date(Date.now() + 120_000).toISOString(),
+        estimated_completion_at: new Date(Date.now() + 180_000).toISOString(),
+      }),
+    ])
+    const wrapper = await mountLoaded()
+
+    expect(wrapper.find('.queue-ready').exists()).toBe(false)
+    expect(wrapper.text()).toContain('0%')
   })
 
   it('shows the queue with a live progress bar and no Collect before the order finishes', async () => {

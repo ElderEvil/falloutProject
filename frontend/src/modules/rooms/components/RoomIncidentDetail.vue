@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
 import { getIncidentIcon, type Incident } from '@/modules/combat/models/incident'
@@ -139,6 +139,15 @@ const selectedResponders = computed(() =>
     .map((id) => availableResponders.value.find((dweller) => dweller.id === id))
     .filter((dweller): dweller is DwellerShort => Boolean(dweller))
 )
+const trainingNames = computed(() =>
+  selectedResponders.value
+    .filter((d) => d.status === 'training')
+    .map((d) => d.first_name)
+    .join(', ')
+)
+const squadPower = computed(() =>
+  selectedResponders.value.reduce((sum, d) => sum + getCombatPower(d), 0)
+)
 const isSelected = (dwellerId: string) => selectedResponderIds.value.includes(dwellerId)
 const isSelectionFull = computed(
   () => selectedResponderIds.value.length >= remainingRosterSlots.value
@@ -207,6 +216,16 @@ const loadTeam = async (): Promise<void> => {
   }
 }
 
+const retryTeams = async () => {
+  const missing = otherActiveIncidents.value.filter(
+    (i) => !incidentStore.hasLoadedIncidentTeam(i.id)
+  )
+  await Promise.all([
+    loadTeam(),
+    ...missing.map((i) => incidentStore.fetchIncidentTeam(props.vaultId, i.id)),
+  ])
+}
+
 onMounted(loadTeam)
 watch(() => props.incident.id, loadTeam)
 // A poll can remove (or return) candidates under an open selection; keep only
@@ -254,12 +273,13 @@ const sendSelected = async () => {
 
 <template>
   <section class="flex flex-col gap-2 sm:gap-3">
-    <header class="flex items-center gap-2">
+    <header class="flex flex-wrap items-center gap-2">
       <Icon :icon="icon" class="h-6 w-6 shrink-0 text-danger" />
       <h3 class="text-base font-semibold text-terminal-green">{{ threatLabel }}</h3>
     </header>
 
     <IncidentScene
+      :care-vault-id="finishing ? undefined : vaultId"
       :incident="incident"
       :dwellers="dwellers"
       :room-image-url="roomImageUrl ?? null"
@@ -305,6 +325,13 @@ const sendSelected = async () => {
       >
     </div>
 
+    <p v-if="selectedResponders.length" class="flex flex-wrap items-center gap-x-3 text-xs">
+      <strong class="text-theme-primary">+{{ squadPower }} POW</strong>
+      <span>{{ selectedResponders.map((d) => d.first_name).join(', ') }}</span>
+      <span v-if="trainingNames" class="font-bold text-warning"
+        >Training stops for {{ trainingNames }}</span
+      >
+    </p>
     <details
       v-if="availableResponders.length"
       ref="rosterDetails"
@@ -362,6 +389,13 @@ const sendSelected = async () => {
     </details>
     <p v-else-if="!responderTeamsLoaded" role="status" class="text-xs text-terminal-green-dim">
       Waiting for incident teams to load before choosing responders.
+      <Button
+        v-if="teamFetchSettled && !finishing"
+        size="sm"
+        variant="secondary"
+        @click="retryTeams"
+        >Retry</Button
+      >
     </p>
     <p v-else class="text-xs text-terminal-green-dim">
       All available adults are already defending or away.

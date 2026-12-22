@@ -1,5 +1,6 @@
 """Pydantic schemas for relationship management."""
 
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
@@ -8,6 +9,7 @@ from sqlmodel.main import SQLModelConfig
 
 from app.core.enums import RelationshipTypeEnum
 from app.models.relationship import RelationshipBase
+from app.options.ambient import AmbientKind
 
 
 class RelationshipCreate(SQLModel):
@@ -48,6 +50,12 @@ class VaultRelationshipRead(RelationshipRead):
     tension_tier: Literal["friction", "rivalry", "feud"] | None = None
     tension_next_at: int | None = None
     shares_room: bool = False
+    in_living_quarters: bool = False
+    social_blocker: str | None = None
+    ambient_kind: AmbientKind | None = None
+    ambient_last_kind: AmbientKind | None = None
+    ambient_last_at: datetime | None = None
+    ambient_line: str | None = None
 
 
 class CompatibilityScore(SQLModel):
@@ -60,9 +68,3 @@ class CompatibilityScore(SQLModel):
     happiness_score: float
     level_score: float
     proximity_score: float
-
-
-class RelationshipAction(SQLModel):
-    """Action to perform on a relationship."""
-
-    action: str  # 'romance', 'partner', 'break_up'

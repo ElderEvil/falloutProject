@@ -44,7 +44,7 @@
       "item_data": {
         "name": "Nuka-Cola Quantum",
         "item_type": "consumable",
-        "rarity": "common"
+        "rarity": "rare"
       }
     },
     {
@@ -63,7 +63,7 @@
     {
       "reward_type": "CAPS",
       "reward_data": {
-        "amount": 499
+        "amount": 900
       },
       "reward_chance": 1.0
     }

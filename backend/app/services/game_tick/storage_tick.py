@@ -13,6 +13,7 @@ from app.core.game_config import game_config
 from app.crud.notification import notification as notification_crud
 from app.services import storage_maintenance_service as maintenance
 from app.services.notification_service import notification_service
+from app.utils.combat import weapon_average_damage
 from app.utils.item_factory import apply_weapon_catalog
 from app.utils.time import utcnow
 
@@ -49,7 +50,7 @@ async def process_storage_maintenance(
         return {"checked": len(due), "changed": 0}
     workers = await crud.dweller.list_storage_workers(db, vault_id)
     direction, chance = maintenance.trial_odds(maintenance.worker_endurance(workers))
-    changed: list[tuple[int, str]] = []
+    changed: list[tuple[float, str]] = []
     for weapon in due:
         initialized = weapon.last_maintenance_trial_at is not None
         weapon.last_maintenance_trial_at = now
@@ -60,7 +61,7 @@ async def process_storage_maintenance(
         target = maintenance.adjacent(weapon.name, direction)
         if target is not None and maintenance.roll_allowed(weapon, target, direction) and rng() < chance:
             apply_weapon_catalog(weapon, target)
-            changed.append((weapon.damage_min + weapon.damage_max, weapon.name))
+            changed.append((weapon_average_damage(weapon), weapon.name))
     stats["changed"] = len(changed)
     if changed:
         kind = NotificationType.STORAGE_ITEM_UPGRADED if direction > 0 else NotificationType.STORAGE_ITEM_DEGRADED

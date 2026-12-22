@@ -114,6 +114,17 @@ These commands map to their corresponding tools. For example, `vp dev --port 300
 - `fmt.ignorePatterns` excludes standalone CSS and generated API types. Vue embedded styles are
   still formatted. Do not reformat generator output or add a separate Prettier configuration.
 
+## Linting
+
+- Lint config lives in `vite.config.ts` (`lint`) and nowhere else: `vp lint` reads that block, not a
+  side file, so a standalone `oxlint.json` is silently ignored. Keep plugin lists and overrides there.
+- `pnpm run lint` covers `src` and `tests`. Only the `correctness` category fails the gate; the test
+  override keeps two vitest rules as warnings until the suite is migrated, so treat its warning count
+  as a backlog, not a pass.
+- Prefer fixing a finding to suppressing it. When an idiom genuinely is not modelable (a cast that
+  types a mock, a prototype method captured for re-install), use `// oxlint-disable-next-line` with a
+  reason — `--report-unused-disable-directives` fails the run once the suppression stops applying.
+
 ## Application ownership
 
 - Routes are protected by default: `router.beforeEach(authGuard)` sends an anonymous visitor to

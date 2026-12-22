@@ -3,7 +3,7 @@ import { createIconifyMock } from '../../helpers/mocks'
 import { mount } from '@vue/test-utils'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<span class="icon-mock" :data-icon="icon" />' })
 )
 
@@ -147,5 +147,33 @@ describe('DwellerPortrait', () => {
     await wrapper.setProps({ imageUrl: 'example.com/lucy-updated.png' })
 
     expect(wrapper.find('img').attributes('src')).toBe('http://example.com/lucy-updated.png')
+  })
+
+  it('switches a legendary portrait to the classic art when the preference is on', async () => {
+    const { createPinia, setActivePinia } = await import('pinia')
+    const { useProfileStore } = await import('@/modules/profile/stores/profile')
+    setActivePinia(createPinia())
+    const store = useProfileStore()
+    store.profile = {
+      preferences: { classic_legendary_portraits: true },
+    } as unknown as NonNullable<typeof store.profile>
+
+    const wrapper = mountPortrait({
+      thumbnailUrl: '/static/legendary_dweller_images/FOS_Dw_Butch.png',
+    })
+
+    expect(wrapper.find('img').attributes('src')).toBe(
+      'http://localhost:8000/static/legendary_dweller_images/classic/FOS_Dw_Butch.png'
+    )
+    expect(wrapper.find('img').attributes('class')).toContain('default-portrait-zoom')
+
+    store.profile = {
+      preferences: { classic_legendary_portraits: false },
+    } as unknown as NonNullable<typeof store.profile>
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('img').attributes('src')).toBe(
+      'http://localhost:8000/static/legendary_dweller_images/FOS_Dw_Butch.png'
+    )
   })
 })

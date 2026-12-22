@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.14']
+        python-version: ['3.14', '3.15']
         # 3 shards = 115s of recorded test time each. The suite is database-bound, so
         # separate runners (each with its own Postgres) beat extra xdist workers.
         shard: [1, 2, 3]

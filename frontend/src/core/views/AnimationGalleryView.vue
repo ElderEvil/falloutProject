@@ -119,13 +119,11 @@ function resetSequence(preview: Preview) {
 </script>
 
 <template>
-  <div class="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
+  <div class="space-y-8">
     <header class="space-y-3">
-      <h1 class="text-3xl font-bold text-theme-primary">Animation Gallery</h1>
       <p class="max-w-3xl text-sm leading-relaxed text-theme-primary/60">
-        Inspect the character animations used for vault events. Play a sequence, step through it, or
-        select a source pose below. Previews start paused and play once, holding the final pose.
-        Sequence edits stay on this page.
+        Play a sequence, step through it, or select a source pose below. Previews start paused and
+        play once, holding the final pose. Sequence edits stay on this page.
       </p>
       <div class="flex flex-wrap items-center gap-2">
         <span class="mr-2 text-xs text-theme-primary/60">Playback speed</span>

@@ -40,7 +40,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useNow } from '@/core/composables/useNow'
 import { parseUtcMs } from '@/core/utils/time'
 import type { Incident } from '../../models/incident'

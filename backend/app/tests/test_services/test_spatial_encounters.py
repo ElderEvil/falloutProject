@@ -246,17 +246,33 @@ class TestSpatialEncounters:
         # A retreat stays resumable for the journey, so the trail-offered site is still listed.
         assert SITE_ID in await _offered(async_session, exploration.id)
 
-    async def test_spatial_reentry_ignores_vault_cooldown(
-        self, async_session: AsyncSession, vault: Vault, dweller: Dweller
+    @pytest.mark.parametrize("status", [ExpeditionRunStatus.CLEARED, ExpeditionRunStatus.RETREATED])
+    async def test_a_site_another_journey_finished_is_quiet_for_the_whole_vault(
+        self, async_session: AsyncSession, vault: Vault, dweller: Dweller, status
     ):
-        first = await _spatial_run_at_site(async_session, vault, dweller)
-        await _enter(async_session, first.id)
-        await _retreat(async_session, first.id)
+        """One vault cooldown per site (EXPEDITION_SITES_GAPS.md rule 1): a second dweller cannot farm it again."""
         dweller_data = {**create_fake_adult_dweller(), "level": 10, "health": 100, "max_health": 100}
         other = await crud.dweller.create(async_session, obj_in=DwellerCreate(**dweller_data, vault_id=str(vault.id)))
-        second = await _spatial_run_at_site(async_session, vault, other)
-        assert SITE_ID in await _offered(async_session, second.id)
-        await _enter(async_session, second.id)
+        first = await _spatial_run_at_site(async_session, vault, other)
+        await _cleared_run(async_session, first, vault, status=status)
+        second = await _spatial_run_at_site(async_session, vault, dweller)
+
+        assert SITE_ID not in await _offered(async_session, second.id)
+        with pytest.raises(ResourceConflictException, match="quiet after a recent expedition"):
+            await _enter(async_session, second.id)
+
+    async def test_a_site_another_dweller_is_inside_is_closed_to_the_vault(
+        self, async_session: AsyncSession, vault: Vault, dweller: Dweller
+    ):
+        dweller_data = {**create_fake_adult_dweller(), "level": 10, "health": 100, "max_health": 100}
+        other = await crud.dweller.create(async_session, obj_in=DwellerCreate(**dweller_data, vault_id=str(vault.id)))
+        first = await _spatial_run_at_site(async_session, vault, other)
+        await _enter(async_session, first.id)
+        second = await _spatial_run_at_site(async_session, vault, dweller)
+
+        assert SITE_ID not in await _offered(async_session, second.id)
+        with pytest.raises(ResourceConflictException, match="already has an open expedition run"):
+            await _enter(async_session, second.id)
 
     async def test_site_discovery_is_durable_and_not_repeated_on_return(self, async_session, vault, dweller):
         exploration = await _spatial_run_at_site(async_session, vault, dweller)

@@ -1,17 +1,29 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
-import { Bot, PawPrint, Plus, X, ArrowLeftRight } from '@lucide/vue'
+import { computed, nextTick, ref, shallowRef, watchEffect } from 'vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { Input } from '@/core/components/ui/input'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import { getDwellerBodySize } from '@/modules/dwellers/models/dweller'
-import { getCreatureImagePath, getCreatureHoverClass } from '@/core/utils/creatureAssets'
+import {
+  creatureSeed,
+  getCreatureImagePath,
+  getCreatureHoverClass,
+  getCreatureRigKey,
+  raiderLookFor,
+  RAIDER_WEAPONS,
+  type RaiderLook,
+} from '@/core/utils/creatureAssets'
 import { getStaticImageUrl } from '@/core/utils/image'
 import CombatSkillIcon from '@/modules/combat/components/CombatSkillIcon.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
-import type {
-  CombatSkillIcon as SkillIconKey,
-  PlayingCombatAction,
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { arenaRigModel } from '@/modules/dwellers/models/dwellerRig'
+import {
+  combatActorClip,
+  raiderCombatClip,
+  type CombatSkillIcon as SkillIconKey,
+  type PlayingCombatAction,
 } from '@/modules/combat/models/playback'
 import type { ArenaCreature, ArenaRosterEntry } from '../api/arena'
 import { creatureKeyOf, type ArenaSlotFighter, type ArenaTeamSide } from '../models/arena'
@@ -24,6 +36,7 @@ const props = withDefaults(
   defineProps<{
     match: ArenaMatchDraft
     sceneImageUrl?: string | null
+    skillsEnabled?: boolean
     pendingSkills?: Set<string>
     attackingTeam?: 'A' | 'B' | null
     attackingFighterId?: string | null
@@ -34,6 +47,7 @@ const props = withDefaults(
   }>(),
   {
     sceneImageUrl: null,
+    skillsEnabled: true,
     pendingSkills: () => new Set<string>(),
     attackingTeam: null,
     attackingFighterId: null,
@@ -43,6 +57,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ skill: [fighterId: string]; stop: []; assignDwellers: [] }>()
 const state = computed(() => props.match.roomState)
+const showingResult = computed(() => props.match.stage === 'fight' && props.match.isDone)
 const { url: scene, onError: imageFailed } = useFallbackImage(() => [props.sceneImageUrl])
 const search = ref('')
 const fighterPicker = ref<HTMLElement | null>(null)
@@ -81,8 +96,10 @@ const activateSlot = async (side: ArenaTeamSide, index: number) => {
     if (slot) props.match.togglePicker(slot)
   }
   await nextTick()
-  if (props.match.openPicker) fighterPicker.value?.querySelector('input')?.focus()
-  else if (props.match.creaturePickerOpen)
+  if (props.match.openPicker) {
+    fighterPicker.value?.querySelector('input')?.focus({ preventScroll: true })
+    fighterPicker.value?.scrollIntoView?.({ block: 'nearest' })
+  } else if (props.match.creaturePickerOpen)
     opponentPicker.value?.querySelector<HTMLButtonElement>('.picker-option')?.focus()
 }
 const clearSlot = async (side: ArenaTeamSide, index: number, fighter: ArenaSlotFighter) => {
@@ -97,8 +114,22 @@ const clearSlot = async (side: ArenaTeamSide, index: number, fighter: ArenaSlotF
 }
 const imageFor = (fighter: ArenaSlotFighter) =>
   fighter.is_creature || fighter.is_robot
-    ? getStaticImageUrl(getCreatureImagePath(creatureKeyOf(fighter.id)))
+    ? getStaticImageUrl(getCreatureImagePath(creatureKeyOf(fighter.id), creatureSeed(fighter.id)))
     : null
+const raiderLook = (fighter: ArenaSlotFighter): RaiderLook | undefined =>
+  creatureKeyOf(fighter.id) === 'raider' ? raiderLookFor(creatureSeed(fighter.id)) : undefined
+const creatureRigKey = (fighter: ArenaSlotFighter) => getCreatureRigKey(creatureKeyOf(fighter.id))
+const raiderClip = (fighter: ArenaSlotFighter) => {
+  const look = raiderLook(fighter)
+  return look
+    ? raiderCombatClip(
+        props.activeAction,
+        props.combatPhase,
+        fighter.id,
+        RAIDER_WEAPONS[look.variant]
+      )
+    : undefined
+}
 const actionFor = (fighter: ArenaSlotFighter) =>
   fighter.active_skill
     ? {
@@ -121,9 +152,14 @@ const selectDweller = (entry: ArenaRosterEntry) => {
   if (props.match.openPicker) props.match.selectFighter(props.match.openPicker, entry)
   void closePickers()
 }
+const transferNames = computed(() =>
+  props.match.candidates
+    .filter(({ id }) => props.match.newcomers.includes(id))
+    .map(({ name }) => name)
+    .join(', ')
+)
 const assignmentLabel = (entry: ArenaRosterEntry) =>
-  entry.room_id === state.value?.room_id ||
-  props.match.roster.some((dweller) => dweller.id === entry.id)
+  props.match.assignedIds.has(entry.id)
     ? 'In Arena'
     : entry.room_name
       ? `${entry.room_name} → Arena`
@@ -135,6 +171,38 @@ const selectOpponent = (creature: ArenaCreature) => {
 const emptySilhouetteUrl = getStaticImageUrl(
   '/static/dweller_images/base/FOS_Dw_Default_Human_Male.webp'
 )
+const fighterName = (id: string) =>
+  props.match.teamFighters.find((fighter) => fighter.id === id)?.name
+const lastImpact = shallowRef<PlayingCombatAction>()
+watchEffect(() => {
+  if (!props.match.isFighting || props.match.countdown) lastImpact.value = undefined
+  else if (props.combatPhase === 'impact' && props.activeAction)
+    lastImpact.value = props.activeAction
+})
+// Area attacks store a separate journal message for each hit. Keep both amounts visible.
+const areaHit = computed(() => {
+  const action = lastImpact.value?.action
+  if (!state.value || props.combatPhase === 'prepare' || !action || action.targets.length < 2)
+    return null
+  // Match the mirrored Team B meters without mutating the event used by playback.
+  const { team_a, team_b } = state.value
+  const order = [...team_a, ...[...team_b].reverse()].map(({ id }) => id)
+  const targets = [...action.targets].sort(
+    (a, b) => order.indexOf(a.target_id) - order.indexOf(b.target_id)
+  )
+  return { ...action, targets }
+})
+const feedback = computed(() => {
+  if (props.match.countdown) return 'Get ready'
+  const action = props.combatPhase === 'prepare' ? props.activeAction?.action : areaHit.value
+  if (action)
+    return [action.skill || 'Attacking', fighterName(action.actor_id)].filter(Boolean).join(' · ')
+  return (
+    lastImpact.value?.message ||
+    props.skillBurst?.message ||
+    'Tap a ready skill to queue it for the next team turn.'
+  )
+})
 const modeLabel = computed(
   () =>
     props.match.modeOptions.find((option) => option.value === props.match.mode)?.label ?? 'Arena'
@@ -144,7 +212,7 @@ const modeLabel = computed(
 <template>
   <div class="arena-preview-shell relative w-full">
     <nav
-      v-if="state && !match.isFighting"
+      v-if="state && !match.isFighting && !showingResult"
       aria-label="Match mode"
       class="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4"
     >
@@ -170,10 +238,12 @@ const modeLabel = computed(
       </Button>
     </nav>
     <ArenaRing
-      v-if="match.isFighting && state"
+      v-if="state && (match.isFighting || showingResult)"
+      fixed-controls
       :state="state"
       :scene-image-url="sceneImageUrl"
-      :skill-enabled="match.countdown === 0"
+      :skill-enabled="skillsEnabled && match.countdown === 0"
+      :status-label="attackingTeam ? `TEAM ${attackingTeam} · ATTACK` : undefined"
       :pending-skills="pendingSkills"
       :attacking-team="attackingTeam"
       :attacking-fighter-id="attackingFighterId"
@@ -242,8 +312,53 @@ const modeLabel = computed(
                 :aria-label="slotLabel(team.side, index)"
                 @click="activateSlot(team.side, index)"
               >
+                <VaultActor
+                  v-if="raiderLook(fighter)"
+                  :model="raiderLook(fighter)"
+                  :clip="raiderClip(fighter)"
+                  :facing="team.side === 'B' ? 'left' : 'right'"
+                  :label="fighter.name"
+                  variant="fill"
+                >
+                  <img
+                    v-if="imageFor(fighter)"
+                    :src="imageFor(fighter) ?? undefined"
+                    :alt="fighter.name"
+                    class="size-full object-contain drop-shadow-lg"
+                    :class="[
+                      getCreatureHoverClass(creatureKeyOf(fighter.id)),
+                      { '-scale-x-100': team.side === 'A' },
+                    ]"
+                  />
+                  <Icon
+                    v-else
+                    icon="lucide:paw-print"
+                    class="size-12 text-theme-primary"
+                    :class="{ '-scale-x-100': team.side === 'A' }"
+                  />
+                </VaultActor>
+                <VaultActor
+                  v-else-if="creatureRigKey(fighter)"
+                  :model="creatureRigKey(fighter)"
+                  :clip="combatActorClip(activeAction, combatPhase, fighter.id)"
+                  :facing="team.side === 'B' && fighter.is_robot ? 'right' : 'left'"
+                  :label="fighter.name"
+                  variant="fill"
+                >
+                  <img
+                    v-if="imageFor(fighter)"
+                    :src="imageFor(fighter) ?? undefined"
+                    :alt="fighter.name"
+                    class="size-full object-contain drop-shadow-lg"
+                    :class="[
+                      getCreatureHoverClass(creatureKeyOf(fighter.id)),
+                      { '-scale-x-100': team.side === 'B' && fighter.is_robot },
+                    ]"
+                  />
+                  <Icon v-else icon="lucide:paw-print" class="size-12 text-theme-primary" />
+                </VaultActor>
                 <img
-                  v-if="imageFor(fighter)"
+                  v-else-if="imageFor(fighter)"
                   :src="imageFor(fighter) ?? undefined"
                   :alt="fighter.name"
                   class="size-full object-contain drop-shadow-lg"
@@ -252,30 +367,37 @@ const modeLabel = computed(
                     { '-scale-x-100': team.side === 'B' && fighter.is_robot },
                   ]"
                 />
-                <div
+                <VaultActor
                   v-else-if="!fighter.is_creature && !fighter.is_robot"
-                  class="size-full"
-                  :class="{ '-scale-x-100': team.side === 'B' }"
+                  :model="arenaRigModel(fighter)"
+                  :portrait-url="fighter.thumbnail_url ?? fighter.image_url"
+                  :clip="combatActorClip(activeAction, combatPhase, fighter.id)"
+                  :facing="team.side === 'B' ? 'left' : 'right'"
+                  :label="fighter.name"
+                  variant="arena"
                 >
-                  <DwellerPortrait
-                    :image-url="fighter.image_url"
-                    :thumbnail-url="fighter.thumbnail_url"
-                    :alt="fighter.name"
-                    :zoom="false"
-                    image-class="size-full object-contain drop-shadow-lg"
-                    ><template #fallback
-                      ><span
-                        class="arena-dweller-silhouette text-theme-primary/70"
-                        :style="{
-                          '--dweller-silhouette': emptySilhouetteUrl
-                            ? `url('${emptySilhouetteUrl}')`
-                            : 'none',
-                        }" /></template
-                  ></DwellerPortrait>
-                </div>
-                <PawPrint v-else class="size-12 text-theme-primary" />
+                  <div class="size-full" :class="{ '-scale-x-100': team.side === 'B' }">
+                    <DwellerPortrait
+                      :image-url="fighter.image_url"
+                      :thumbnail-url="fighter.thumbnail_url"
+                      :alt="fighter.name"
+                      :zoom="false"
+                      image-class="size-full object-contain drop-shadow-lg"
+                      ><template #fallback
+                        ><span
+                          class="arena-dweller-silhouette text-theme-primary/70"
+                          :style="{
+                            '--dweller-silhouette': emptySilhouetteUrl
+                              ? `url('${emptySilhouetteUrl}')`
+                              : 'none',
+                          }" /></template
+                    ></DwellerPortrait>
+                  </div>
+                </VaultActor>
+                <Icon icon="lucide:paw-print" v-else class="size-12 text-theme-primary" />
                 <CombatPet
                   v-if="fighter.pet && !fighter.is_creature && !fighter.is_robot"
+                  arena
                   :pet="fighter.pet"
                   :owner-name="fighter.name"
                   :facing="team.side === 'B' ? 'left' : 'right'"
@@ -294,7 +416,7 @@ const modeLabel = computed(
                   :aria-label="`Change ${fighter.name}`"
                   :title="`Change ${fighter.name}`"
                   @click="activateSlot(team.side, index)"
-                  ><ArrowLeftRight class="size-3.5"
+                  ><Icon icon="lucide:arrow-left-right" class="size-3.5"
                 /></Button>
                 <Button
                   size="icon-sm"
@@ -303,7 +425,7 @@ const modeLabel = computed(
                   :aria-label="`Remove ${fighter.name} from fight`"
                   :title="`Remove ${fighter.name} from fight`"
                   @click="clearSlot(team.side, index, fighter)"
-                  ><X class="size-3.5"
+                  ><Icon icon="lucide:x" class="size-3.5"
                 /></Button>
               </div>
             </template>
@@ -318,9 +440,11 @@ const modeLabel = computed(
               @click="activateSlot(team.side, index)"
             >
               <span class="relative flex h-32 w-full items-center justify-center sm:h-44"
-                ><Bot
+                ><Icon
+                  icon="lucide:bot"
                   v-if="isOpponent(team.side) && match.mode === 'training'"
-                  class="size-12" /><PawPrint
+                  class="size-12" /><Icon
+                  icon="lucide:paw-print"
                   v-else-if="isOpponent(team.side)"
                   class="size-12" /><span
                   v-else
@@ -330,7 +454,7 @@ const modeLabel = computed(
                     '--dweller-silhouette': emptySilhouetteUrl
                       ? `url('${emptySilhouetteUrl}')`
                       : 'none',
-                  }" /><Plus class="absolute bottom-1 right-1 size-4"
+                  }" /><Icon icon="lucide:plus" class="absolute bottom-1 right-1 size-4"
               /></span>
               <span class="pb-2 text-[9px] font-semibold">{{
                 isOpponent(team.side)
@@ -343,32 +467,30 @@ const modeLabel = computed(
           </div>
         </div>
       </div>
-      <div
-        v-if="match.stage === 'fight' && match.isDone"
-        class="absolute inset-0 z-20 flex items-center justify-center bg-black/80 p-4 text-center"
-      >
-        <div class="result-banner flex flex-col items-center gap-2">
-          <p class="text-sm font-bold text-theme-primary">
-            {{ match.winnerName ? `${match.winnerName} wins!` : 'Match complete' }}
-          </p>
-          <p v-if="match.matchReward" class="max-w-md text-xs text-muted-foreground">
-            {{ match.matchReward }}
-          </p>
-          <div class="flex flex-wrap justify-center gap-2">
-            <Button :disabled="match.isStarting || !match.canStart" @click="match.rematch()">{{
-              match.isStarting ? 'Starting…' : 'FIGHT AGAIN'
-            }}</Button
-            ><Button
-              v-if="match.injuredFighters.length"
-              variant="secondary"
-              :disabled="match.isHealing"
-              @click="match.healInjured()"
-              >HEAL INJURED ({{ match.injuredFighters.length }})</Button
-            ><Button variant="outline" @click="match.setStage('fighters')">CHANGE FIGHTERS</Button>
-          </div>
-        </div>
-      </div>
     </section>
+    <div
+      v-if="showingResult"
+      class="result-banner mt-2 flex flex-col items-center gap-2 text-center"
+    >
+      <p role="status" class="text-sm font-bold text-theme-primary">
+        {{ match.winnerName ? `${match.winnerName} wins!` : 'Match complete' }}
+      </p>
+      <p v-if="match.matchReward" class="max-w-md text-xs text-muted-foreground">
+        {{ match.matchReward }}
+      </p>
+      <div class="flex flex-wrap justify-center gap-2">
+        <Button :disabled="match.isStarting || !match.canStart" @click="match.rematch()">{{
+          match.isStarting ? 'Starting…' : 'FIGHT AGAIN'
+        }}</Button
+        ><Button
+          v-if="match.injuredFighters.length"
+          variant="secondary"
+          :disabled="match.isHealing"
+          @click="match.healInjured()"
+          >HEAL INJURED ({{ match.injuredFighters.length }})</Button
+        ><Button variant="outline" @click="match.setStage('fighters')">CHANGE FIGHTERS</Button>
+      </div>
+    </div>
     <section
       v-if="match.openPicker"
       ref="fighterPicker"
@@ -378,7 +500,8 @@ const modeLabel = computed(
     >
       <div class="mb-2 flex items-center justify-between gap-2">
         <label class="flex flex-1 flex-col gap-1 text-xs text-muted-foreground"
-          >Choose a dweller<Input
+          >Team {{ match.slotKeysA.includes(match.openPicker) ? 'A' : 'B' }} · Choose a
+          dweller<Input
             v-model="search"
             type="search"
             placeholder="Search dwellers…"
@@ -388,7 +511,7 @@ const modeLabel = computed(
           variant="ghost"
           aria-label="Close fighter picker"
           @click="closePickers()"
-          ><X
+          ><Icon icon="lucide:x"
         /></Button>
       </div>
       <div class="grid max-h-64 gap-1 overflow-y-auto sm:grid-cols-2">
@@ -410,7 +533,9 @@ const modeLabel = computed(
           /><span class="flex min-w-0 flex-col"
             ><span class="truncate text-xs">{{ entry.name }}</span
             ><span class="text-[10px] text-muted-foreground"
-              >Lv {{ entry.level }} · {{ entry.health }} / {{ entry.max_health }} HP</span
+              >Lv {{ entry.level }} · {{ entry.health }} / {{ entry.max_health }} HP{{
+                entry.active_skill ? ` · ${entry.active_skill.name}` : ''
+              }}</span
             ><span class="text-[10px] text-theme-primary/80">{{
               assignmentLabel(entry)
             }}</span></span
@@ -435,7 +560,7 @@ const modeLabel = computed(
           variant="ghost"
           aria-label="Close creature picker"
           @click="closePickers()"
-          ><X
+          ><Icon icon="lucide:x"
         /></Button>
       </div>
       <div class="grid max-h-64 gap-1 overflow-y-auto sm:grid-cols-2">
@@ -484,31 +609,48 @@ const modeLabel = computed(
           >{{ preset.name }}</Button
         >
       </div>
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <p role="status" class="text-xs text-muted-foreground">
-          {{ match.canStart ? `${modeLabel} · Teams ready` : match.needsLabel }}
-        </p>
+      <div class="flex items-start justify-between gap-3">
+        <div role="status" class="min-w-0 flex-1 text-xs text-muted-foreground wrap-anywhere">
+          <span v-if="!match.canStart" class="block">{{ match.needsLabel }}</span>
+          <details v-if="transferNames && !match.overCapacity" class="text-warning">
+            <summary class="cursor-pointer py-1">
+              {{ match.newcomers.length }}
+              {{ match.newcomers.length === 1 ? 'dweller' : 'dwellers' }} will move to the Arena on
+              start
+            </summary>
+            {{ transferNames }}
+          </details>
+          <span v-else-if="match.canStart">{{ modeLabel }} · Teams ready</span>
+        </div>
         <Button :disabled="!match.canStart || match.isStarting" @click="match.startFight()">{{
           match.isStarting ? 'Starting…' : 'START FIGHT'
         }}</Button>
       </div>
-      <p
-        v-if="match.candidates.some((entry) => entry.room_id !== state?.room_id)"
-        class="text-[10px] text-muted-foreground"
+    </div>
+    <div v-if="match.isFighting" class="mt-2 flex min-h-12 items-start justify-between gap-2">
+      <div
+        role="status"
+        class="flex min-h-12 min-w-0 items-center gap-2 text-xs"
+        :class="{ 'text-warning': skillBurst }"
       >
-        New fighters move to the Arena when the match starts.
-      </p>
-    </div>
-    <div v-if="match.isFighting" class="mt-2 flex justify-end">
+        <CombatSkillIcon v-if="skillBurst" :icon="skillBurst.icon" class="size-5" />
+        <details v-if="areaHit" :key="lastImpact?.id" class="group min-w-0">
+          <summary class="cursor-pointer">
+            <span
+              class="inline-block max-w-[calc(100%-1.25rem)] truncate align-top group-open:whitespace-normal"
+              >{{ feedback }}</span
+            >
+            <span v-for="hit in areaHit.targets" :key="hit.target_id" class="flex gap-1">
+              <span class="truncate group-open:whitespace-normal">{{
+                fighterName(hit.target_id) ?? 'Opponent'
+              }}</span>
+              <span class="shrink-0 tabular-nums"> −{{ hit.damage }}</span>
+            </span>
+          </summary>
+        </details>
+        <span v-else class="max-h-[3lh] overflow-y-auto wrap-anywhere">{{ feedback }}</span>
+      </div>
       <Button variant="destructive" size="sm" @click="emit('stop')">STOP FIGHT</Button>
-    </div>
-    <div
-      v-if="skillBurst"
-      :key="skillBurst.id"
-      role="status"
-      class="absolute inset-x-4 top-1/2 z-30 flex -translate-y-1/2 items-center justify-center gap-2 rounded border border-warning/40 bg-black/85 px-3 py-2 text-center text-xs font-semibold text-warning"
-    >
-      <CombatSkillIcon :icon="skillBurst.icon" class="size-5" />{{ skillBurst.message }}
     </div>
   </div>
 </template>

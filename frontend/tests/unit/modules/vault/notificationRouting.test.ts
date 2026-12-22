@@ -20,6 +20,14 @@ describe('getNotificationRoute', () => {
       '/vault/vault-1/exploration/exp-1?siteId=red_rocket',
     ],
     [
+      'the stopped explorer for a tollbooth, where the answer is',
+      {
+        notification_type: 'exploration_update',
+        meta_data: { event: 'tollbooth', exploration_id: 'exp-1', booth_id: 'booth-1.00-1.00' },
+      },
+      '/vault/vault-1/exploration/exp-1',
+    ],
+    [
       'a bare exploration update',
       { notification_type: 'exploration_update' },
       '/vault/vault-1/exploration',
@@ -51,11 +59,6 @@ describe('getNotificationRoute', () => {
       '/vault/vault-1/quests',
     ],
     [
-      'a settled duel from its combat notification',
-      { notification_type: 'combat_victory', meta_data: { duel_id: 'duel-1' } },
-      '/vault/vault-1/pvp?duel=duel-1',
-    ],
-    [
       'a settled Combat Zone bout from its combat notification',
       { notification_type: 'combat_victory', meta_data: { combat_zone_match_id: 'cz-1' } },
       '/vault/vault-1/map?combatZoneMatch=cz-1',
@@ -64,6 +67,11 @@ describe('getNotificationRoute', () => {
       'the map for a cleared location',
       { notification_type: 'location_cleared' },
       '/vault/vault-1/map',
+    ],
+    [
+      'the world week for its start and its payout',
+      { notification_type: 'world_event_started' },
+      '/vault/vault-1/world-event',
     ],
     [
       'the map place deep link for a ready location',

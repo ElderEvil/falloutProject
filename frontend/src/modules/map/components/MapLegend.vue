@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { PURPOSE_META } from '../models/markerShape'
+import { VAULT_ICON } from '../models/markerTypeMeta'
 
 const states = [
   { label: 'Unscouted', hint: 'dashed', icon: 'mdi:map-marker-outline' },
   { label: 'Cleared', hint: 'tick', icon: 'mdi:check' },
   { label: 'Cooldown', hint: 'clock', icon: 'mdi:clock-outline' },
+  { label: 'Raidable vault', hint: 'swords', icon: 'mdi:sword-cross' },
   { label: 'Exploring', hint: 'pulse', icon: 'mdi:circle-double' },
 ]
 
 const signals = [
-  { label: 'Vault signal', hint: 'not a target', icon: 'mdi:radioactive' },
+  { label: 'Vault signal', hint: 'not a target', icon: VAULT_ICON },
   { label: 'Expedition site', hint: 'party goal', icon: 'mdi:map-marker-star' },
   { label: 'Party / cluster', hint: 'counted', icon: 'mdi:circle-multiple-outline' },
 ]

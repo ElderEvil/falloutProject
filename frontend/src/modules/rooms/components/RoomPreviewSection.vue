@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import {
   isApprentice,
   orderRoomDwellers,
   type DwellerShort,
 } from '@/modules/dwellers/models/dweller'
 import { getRoomImageUrl, getStaticImageUrl } from '@/core/utils/image'
+import { roomWorkClip } from '@/modules/dwellers/models/roomMotion'
 import { useFallbackImage } from '../composables/useFallbackImage'
 import { RESPONSE_DETAIL_SCENES } from '../models/roomScenes'
 import type { RoomStyleValue } from '../models/room'
@@ -14,6 +15,8 @@ import RoomThemeSelector from './RoomThemeSelector.vue'
 import RoomDwellerSlot from './RoomDwellerSlot.vue'
 
 interface Props {
+  compact?: boolean
+  showTheme?: boolean
   roomName: string
   imageUrl: string | null
   roomImageUrl: string | null
@@ -32,6 +35,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  showTheme: true,
   showApprenticeSlot: false,
   roomUnits: 3,
   assignEnabled: true,
@@ -114,11 +118,11 @@ onMounted(() => {
 <template>
   <section
     class="section room-preview-section room-scene"
-    :class="sceneSizeClass"
+    :class="[sceneSizeClass, { 'standard-scene': compact }]"
     :aria-label="`${roomName} room preview`"
   >
-    <div class="preview-header">
-      <h3 class="section-title">
+    <div v-if="!compact || (roomStyle && showTheme)" class="preview-header">
+      <h3 v-if="!compact" class="section-title">
         <Icon icon="mdi:image-outline" class="h-5 w-5" />
         Room Preview
       </h3>
@@ -171,6 +175,7 @@ onMounted(() => {
                 :assign-enabled="assignEnabled"
                 :selection-mode="selectionMode"
                 :room-name="roomName"
+                :clip="roomWorkClip(roomName)"
                 :slot-id="slotIdPrefix ? `${slotIdPrefix}-worker-${slot}` : undefined"
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"
@@ -192,6 +197,7 @@ onMounted(() => {
                 :assign-enabled="assignEnabled"
                 :selection-mode="selectionMode"
                 :room-name="roomName"
+                clip="sit"
                 :slot-id="slotIdPrefix ? `${slotIdPrefix}-client` : undefined"
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"
@@ -388,5 +394,49 @@ onMounted(() => {
   height: 44.6%;
   align-items: flex-end;
   justify-content: space-evenly;
+}
+
+/* Short landscape: the scene is context, not the main control surface. Keep a
+   compact strip so room stats, dwellers and actions stay reachable. */
+@media (min-width: 768px) and (max-height: 620px) {
+  .room-image-container,
+  .room-scene--wide .room-image-container,
+  .room-scene--wide-native .room-image-container {
+    height: 148px;
+    min-height: 148px;
+    max-height: 148px;
+    aspect-ratio: auto;
+  }
+
+  .room-image-frame,
+  .room-image-frame:not(.has-image),
+  .room-scene--wide .room-image-frame,
+  .room-scene--wide-native .room-image-frame {
+    width: 100%;
+    height: 148px;
+    aspect-ratio: auto;
+  }
+
+  .standard-scene .room-image-container,
+  .standard-scene .room-image-frame {
+    height: 220px;
+    max-height: 220px;
+  }
+
+  .standard-scene.room-scene--small .room-image-frame {
+    width: min(100%, calc(220px * var(--room-image-aspect)));
+  }
+
+  .room-image {
+    object-fit: cover;
+  }
+
+  .preview-header {
+    gap: 0.25rem;
+  }
+
+  .section-title {
+    font-size: 0.75rem;
+  }
 }
 </style>

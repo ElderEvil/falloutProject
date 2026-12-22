@@ -1,0 +1,214 @@
+<script setup lang="ts">
+import { computed, inject, ref, watch } from 'vue'
+import { useElementVisibility, usePreferredReducedMotion } from '@vueuse/core'
+import { isCreatureRigKey, isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
+import { useVisualEffects } from '@/core/composables/useVisualEffects'
+import { combatBeat } from '@/modules/combat/models/playback'
+import type { PlaybackState } from '@fallout/rigby2d/renderer'
+import type { PetLook } from '@fallout/rigby2d/pets'
+import { isMeleeWeapon, type StudyWeapon } from '@fallout/rigby2d/weapons'
+import { companionClip, faceFor, locomotionClip, roomClip } from '../models/roomMotion'
+import { travelRenderers, vaultMotion } from '../composables/useDwellerTravel'
+
+const props = defineProps<{
+  model?: string | PetLook | RaiderLook
+  fighting?: boolean
+  happiness?: number
+  health?: number
+  maxHealth?: number
+  radiation?: number
+  roomName?: string
+  portraitUrl?: string | null
+  weapon?: StudyWeapon
+  clip?: string
+  roomBeat?: PlaybackState['beat']
+  speed?: number
+  facing?: 'left' | 'right'
+  variant?: 'vault' | 'fill' | 'arena'
+  label?: string
+}>()
+const beat = inject(combatBeat, null)
+const motion = inject(vaultMotion, null)
+const visualEffects = motion ? null : useVisualEffects()
+const enabled = computed(() =>
+  motion ? motion.enabled.value : (visualEffects?.livingVault.value ?? false)
+)
+const canvas = ref<HTMLCanvasElement>()
+const visible = useElementVisibility(canvas)
+const reducedMotion = usePreferredReducedMotion()
+const ready = ref(false)
+const isCreature = computed(() => typeof props.model === 'string' && isCreatureRigKey(props.model))
+const modelKey = (model: typeof props.model | undefined) =>
+  !model
+    ? ''
+    : typeof model === 'string'
+      ? isCreatureRigKey(model)
+        ? `creature:${model}`
+        : `body:${model}`
+      : isRaiderLook(model)
+        ? `raider:${model.variant}`
+        : `pet:${model.species}:${model.coat}`
+
+watch(
+  [
+    canvas,
+    visible,
+    () => props.weapon,
+    () => modelKey(props.model),
+    () => reducedMotion.value === 'reduce',
+    enabled,
+    () => props.portraitUrl,
+  ],
+  async ([target, shown, weapon, key, reduced, active, portraitUrl], previous, cleanup) => {
+    const model = props.model
+    if (!target || !shown || !model || reduced || !active) {
+      ready.value = false
+      return
+    }
+    // The same canvas retains its last frame while equipment changes.
+    if (previous[0] !== target || previous[3] !== key) ready.value = false
+    let cancelled = false
+    let stop: (() => void) | undefined
+    cleanup(() => {
+      cancelled = true
+      stop?.()
+    })
+    const owner = target.closest<HTMLElement>('.dweller-avatar') ?? target.parentElement!
+    const pet = typeof model !== 'string' && !isRaiderLook(model) ? model : undefined
+    const creature = typeof model === 'string' && isCreatureRigKey(model) ? model : undefined
+    const pace = () => (motion?.paused.value ? 0 : (motion?.speed.value ?? 1))
+    function state() {
+      const speed = props.speed ?? pace()
+      if (props.clip) {
+        const swing = props.weapon && isMeleeWeapon(props.weapon) ? props.roomBeat : undefined
+        return { speed, clip: props.clip, beat: swing ?? beat?.() }
+      }
+      if (!speed && target?.dataset.clip) return { speed, clip: target.dataset.clip }
+      if (props.fighting) return { speed, clip: pet ? 'Fight_Attack' : 'attack' }
+      // Read the real CSS timeline, including stagger, pause and speed changes.
+      const animations = owner.getAnimations()
+      const wander =
+        animations.find(
+          (animation) =>
+            'animationName' in animation &&
+            String(animation.animationName).includes('dweller-wander')
+        ) ?? animations[0]
+      if (wander?.playState === 'paused' && target?.dataset.clip) {
+        return { speed: 0, clip: target.dataset.clip }
+      }
+      const timing = wander?.effect?.getComputedTiming()
+      const phase = timing?.progress ?? 0
+      const cycle = timing?.currentIteration ?? 0
+      const rawStride = owner.style.getPropertyValue('--wander-stride')
+      const stride = rawStride ? Number(rawStride) : 1
+      const action = roomClip(
+        owner.dataset.activity ?? '',
+        phase,
+        cycle,
+        wander?.playState === 'running' && stride > 0,
+        owner.dataset.ambient,
+        props,
+        props.roomName
+      )
+      const walking = action.startsWith('walk')
+      const clip = pet ? companionClip(pet.species, action, phase, cycle) : action
+      const frameSpeed = walking
+        ? Math.min(1, speed * (pet ? Math.min(1, stride * 1.25) : stride))
+        : speed
+      return { speed: frameSpeed, clip }
+    }
+    try {
+      const { animateVaultActor } = await import('../models/vaultRenderer')
+      if (cancelled) return
+      const withExpression = (playback: PlaybackState) =>
+        typeof model === 'string'
+          ? {
+              ...playback,
+              expression: faceFor(playback.clip, props.happiness, props.fighting),
+            }
+          : playback
+      travelRenderers.set(target, (copy, options) =>
+        animateVaultActor(
+          copy,
+          model,
+          () =>
+            withExpression({
+              clip: props.clip ?? (pet ? 'Walk' : creature ? 'run' : locomotionClip(props)),
+              speed: (props.speed ?? pace()) * (options?.stride ?? 1),
+            }),
+          undefined,
+          undefined,
+          portraitUrl
+        )
+      )
+      stop = animateVaultActor(
+        target,
+        model,
+        () => withExpression(state()),
+        (value) => {
+          if (!cancelled) ready.value = value
+        },
+        weapon,
+        portraitUrl,
+        props.variant === 'arena'
+      )
+      if (!stop) ready.value = false
+    } catch (error) {
+      if (!cancelled) ready.value = false
+      console.warn('Vault animation unavailable', error)
+    }
+  }
+)
+
+const humanoid = computed(
+  () => (typeof props.model === 'string' && !isCreature.value) || isRaiderLook(props.model)
+)
+const flipped = computed(
+  () => !!props.facing && props.facing === (isCreature.value ? 'right' : 'left')
+)
+const canvasClasses = computed(() => {
+  if (props.variant === 'fill' || props.variant === 'arena') {
+    return humanoid.value
+      ? ['pointer-events-none absolute bottom-0 left-1/2 h-full w-auto max-w-none -translate-x-1/2']
+      : ['pointer-events-none absolute inset-0 size-full object-contain']
+  }
+  return [
+    'pointer-events-none absolute bottom-0 max-w-none',
+    humanoid.value ? '-left-1/2 w-[200%]' : 'right-[62%] w-[var(--pet-width,100%)]',
+  ]
+})
+const modelAttrs = computed(() => {
+  const model = props.model
+  if (!model) return {}
+  if (typeof model === 'string')
+    return isCreatureRigKey(model) ? { 'data-creature': model } : { 'data-body': model }
+  if (isRaiderLook(model)) return { 'data-raider': model.variant }
+  return { 'data-pet': model.species }
+})
+</script>
+
+<template>
+  <slot v-if="!ready" />
+  <canvas
+    v-if="model"
+    ref="canvas"
+    width="160"
+    height="160"
+    :role="label ? 'img' : undefined"
+    :aria-label="label"
+    :aria-hidden="ready && label ? undefined : 'true'"
+    v-bind="modelAttrs"
+    :class="[canvasClasses, { invisible: !ready, '-scale-x-100': flipped }]"
+  />
+</template>
+
+<style scoped>
+/* Match the extra drawing space around a melee swing, anchored at the feet. */
+canvas[data-body],
+canvas[data-creature],
+canvas[data-pet],
+canvas[data-raider] {
+  transform-origin: center bottom;
+  transform: scale(var(--frame-scale, 1));
+}
+</style>

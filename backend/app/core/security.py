@@ -69,13 +69,29 @@ def decode_token_subject(
         return subject
 
 
+def _legacy_bcrypt_password(plain_password: str, hashed_password: str) -> str | bytes:
+    """Return what bcrypt actually hashed: it consumes 72 bytes and 5.x raises instead of truncating."""
+    if not BcryptHasher.identify(hashed_password):
+        return plain_password
+    return plain_password.encode()[:72]
+
+
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return password_hash.verify(plain_password, hashed_password)
+    return password_hash.verify(_legacy_bcrypt_password(plain_password, hashed_password), hashed_password)
 
 
 def verify_password_and_update(plain_password: str, hashed_password: str) -> tuple[bool, str | None]:
-    """Verify a password and return a replacement Argon2 hash when a legacy hash is used."""
-    return password_hash.verify_and_update(plain_password, hashed_password)
+    """Verify a password and return a replacement Argon2 hash when a legacy hash is used.
+
+    A bcrypt hash only holds the first 72 bytes, so the upgrade rehashes the full password; letting
+    pwdlib upgrade instead would store Argon2 of the truncated value and lock out the next login.
+    """
+    legacy_password = _legacy_bcrypt_password(plain_password, hashed_password)
+    if isinstance(legacy_password, bytes):
+        if not password_hash.verify(legacy_password, hashed_password):
+            return False, None
+        return True, get_password_hash(plain_password)
+    return password_hash.verify_and_update(legacy_password, hashed_password)
 
 
 def generate_pkce_pair() -> tuple[str, str]:

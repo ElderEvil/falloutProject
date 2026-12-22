@@ -43,12 +43,14 @@ from app.services.combat.arena_participants import (
     dweller_participants,
     participant_out,
     persist_creature_hp,
+    pet_out,
 )
 from app.services.combat.attack_service import resolve_attacks
 from app.services.combat.weapon_skill import MAX_CHARGE
 from app.services.game_tick.tick_results import ArenaEventStats, ArenaRoomStats, ArenaStats
 from app.services.leveling_service import leveling_service
 from app.services.notification_service import NotificationService
+from app.services.room_assignment_policy import calculate_room_capacity
 from app.utils.dweller_availability import DwellerAction, purposeful_action_error
 from app.utils.exceptions import ValidationException
 from app.utils.serialize import serialize_optional_utc_datetime
@@ -423,8 +425,10 @@ class ArenaService:
                     max_health=d.effective_max_health,
                     image_url=d.image_url,
                     thumbnail_url=d.thumbnail_url,
+                    pet=pet_out(d),
                     age_group=d.age_group.value if d.age_group else None,
                     race=(d.visual_attributes or {}).get("race"),
+                    gender=d.gender.value if d.gender else None,
                 )
                 for d in roster
             ],
@@ -437,8 +441,10 @@ class ArenaService:
                     max_health=d.effective_max_health,
                     image_url=d.image_url,
                     thumbnail_url=d.thumbnail_url,
+                    pet=pet_out(d),
                     age_group=d.age_group.value,
                     race=(d.visual_attributes or {}).get("race"),
+                    gender=d.gender.value if d.gender else None,
                     active_skill=active_skill_out(d),
                     room_id=str(d.room_id) if d.room_id else None,
                     room_name=d.room.name if d.room else None,
@@ -580,6 +586,22 @@ class ArenaService:
                 for fighter in fighters
             ):
                 raise ValidationException(detail="Choose healthy, available adult dwellers from this vault")
+
+            # Check capacity before any move: otherwise the last newcomer's move is what discovers the
+            # limit, after earlier newcomers have already been staged into the room.
+            capacity = calculate_room_capacity(room.size if room.size is not None else room.size_min)
+            newcomers_count = sum(1 for fighter in fighters if fighter.room_id != room.id)
+            if capacity > 0:
+                seated = await crud_dweller.count_in_room(db_session, room.id, include_apprentices=True)
+                if seated + newcomers_count > capacity:
+                    raise ValidationException(
+                        detail=(
+                            f"The Arena has {max(capacity - seated, 0)} of {capacity} seats free — this "
+                            f"lineup needs {newcomers_count}. Pick from the Arena roster or remove a seated "
+                            "dweller"
+                        )
+                    )
+
             from app.services.dweller_service import dweller_service
 
             # Move helpers stage writes; start_fight owns the sole commit.
@@ -685,7 +707,7 @@ class ArenaService:
         db_session: AsyncSession,
         seconds_passed: int,
     ) -> dict:
-        """Run one fight round for every fight-ready Arena room across all vaults.
+        """Run one fight round for every fight-ready Arena room across all vaults; idle rooms are not visited.
 
         Own fast cadence via the arena_tick actor, independent of the 60-second vault round. A cross-process advisory
         lock serializes execution: the loser of the race skips the tick.
@@ -693,7 +715,7 @@ class ArenaService:
         async with db_locks.hold_advisory_lock(db_session, "arena-tick") as acquired:
             if not acquired:
                 return self._locked_out()
-            rooms = await room_crud.get_arena_rooms(db_session)
+            rooms = await room_crud.get_arena_rooms_to_tick(db_session)
             result = await self._process_rooms(db_session, rooms, seconds_passed)
             # Drain deferred notifications only after the commit: they describe committed state.
             await db_session.commit()
@@ -716,7 +738,6 @@ class ArenaService:
             if now - state.fight_started_at < timedelta(seconds=game_config.game_loop.arena_countdown_seconds):
                 continue
             state = await arena_state_crud.get_or_create(db_session, room.id)
-            mode = state.mode or ArenaMode.DUEL
             team_a, team_b = await self._teams_from_state(db_session, room, state)
             if not team_a or not team_b:
                 await self._release_fighters(db_session, state)
@@ -841,11 +862,11 @@ class ArenaService:
         # Happiness swing instead of caps: the winning team feels great, the losing one is sour.
         for participant in winner_team:
             if participant.dweller is not None:
-                participant.dweller.happiness = min(100, participant.dweller.happiness + HAPPINESS_WIN)
+                participant.dweller.set_happiness(participant.dweller.effective_happiness + HAPPINESS_WIN)
                 db_session.add(participant.dweller)
         for participant in loser_team:
             if participant.dweller is not None:
-                participant.dweller.happiness = max(10, participant.dweller.happiness - HAPPINESS_LOSE)
+                participant.dweller.set_happiness(participant.dweller.effective_happiness - HAPPINESS_LOSE)
                 db_session.add(participant.dweller)
         winning_dwellers = [participant.dweller for participant in winner_team if participant.dweller is not None]
         reward_messages = []
@@ -877,6 +898,7 @@ class ArenaService:
                 room_id=room.id,
                 round_seq=seq,
                 kind="finish",
+                actor_id=winner.key,
                 message=f"{winner_label} defeated {loser_label}!",
             )
         )
@@ -935,7 +957,7 @@ class ArenaService:
         if vault.arena_morale_awarded_at is not None and now - as_utc(vault.arena_morale_awarded_at) < cooldown:
             return False
         for member in await crud_dweller.get_living_in_vault(db_session, vault.id):
-            member.happiness = min(100, member.happiness + bonus)
+            member.set_happiness(member.effective_happiness + bonus)
             db_session.add(member)
         vault.arena_morale_awarded_at = now
         db_session.add(vault)

@@ -5,6 +5,11 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
+import { loadOfflineIcons } from './core/icons/offline'
+
+// Register the bundled glyphs before the first render: icons resolve locally, and the
+// subset stays out of the critical path as a dynamic chunk.
+await loadOfflineIcons()
 
 const app = createApp(App)
 

@@ -1,12 +1,15 @@
 """CRUD operations for GameState model."""
 
 import logging
+from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlmodel import select
+from sqlalchemy import ColumnElement, update
+from sqlmodel import and_, col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.game_state import GameState
+from app.models.vault import Vault
 from app.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
@@ -67,6 +70,33 @@ class CRUDGameState:
             db_session.add(game_state)
 
     @staticmethod
+    async def touch_owner_activity(
+        db_session: AsyncSession, vault_id: UUID, user_id: UUID, *, every: timedelta
+    ) -> bool:
+        """Stamp the owner's activity at most once per ``every``; never waits on a row the tick holds.
+
+        Only the vault's owner counts: a superuser opening someone else's vault is not its player.
+        """
+        now = utcnow()
+        claimable = (
+            select(GameState.vault_id)
+            .join(Vault, col(Vault.id) == GameState.vault_id)
+            .where(
+                GameState.vault_id == vault_id,
+                Vault.user_id == user_id,
+                col(GameState.last_activity_time) < now - every,
+            )
+            .with_for_update(of=GameState, skip_locked=True)
+        )
+        result = await db_session.execute(
+            update(GameState)
+            .where(col(GameState.vault_id).in_(claimable.scalar_subquery()))
+            .values(last_activity_time=now)
+            .execution_options(synchronize_session=False)
+        )
+        return bool(result.rowcount)
+
+    @staticmethod
     async def record_presence(db_session: AsyncSession, vault_id: UUID) -> GameState:
         """Stamp a visibility-gated vault-view heartbeat for spawn gating."""
         game_state = await CRUDGameState.get_or_create(db_session, vault_id)
@@ -95,6 +125,26 @@ class CRUDGameState:
         await db_session.commit()
         await db_session.refresh(game_state)
         return game_state
+
+    @staticmethod
+    async def get_due(
+        db_session: AsyncSession, *, idle_since: datetime, frozen_since: datetime, idle_tick_before: datetime
+    ) -> list[GameState]:
+        """Active, unpaused states due a tick: the owner was seen after ``idle_since`` (a request or a vault view),
+        or after ``frozen_since`` with the last tick before ``idle_tick_before``."""
+
+        def seen_since(moment: datetime) -> ColumnElement[bool]:
+            return or_(col(GameState.last_activity_time) >= moment, col(GameState.last_presence_at) >= moment)
+
+        query = select(GameState).where(
+            col(GameState.is_active),
+            ~col(GameState.is_paused),
+            or_(
+                seen_since(idle_since),
+                and_(seen_since(frozen_since), col(GameState.last_tick_time) <= idle_tick_before),
+            ),
+        )
+        return list((await db_session.execute(query)).scalars().all())
 
     @staticmethod
     async def get_all_active(db_session: AsyncSession) -> list[GameState]:

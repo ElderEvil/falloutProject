@@ -20,11 +20,16 @@ runtime fix.
 
 ## Online capability baseline and product direction
 
-The map is a **shared-world foundation**, not a multiplayer game mode yet. `WorldLocation` supplies one
-canonical geography for every vault, while `VaultLocationState` keeps fog of war, discoveries, and unlock state
-private to each vault. The Wasteland Journal, exploration routes, bio places, place groups, and fixed NPC vault
-signals are live; no player can currently raid, visit, trade with, rank against, or otherwise affect another
-player's vault through the map.
+The map is a **shared-world foundation** with one cross-vault loop. `WorldLocation` supplies one canonical
+geography for every vault, while `VaultLocationState` keeps fog of war, discoveries, and unlock state private to
+each vault. The Wasteland Journal, exploration routes, bio places, place groups, and fixed NPC vault signals are
+live. Behind `features.vault_diplomacy` (on in production), players can raid another discovered vault from the
+atlas ([Vault Raids](features/PVP_RAIDS.md)) and exchange envoy filings and trade caravans. Nobody can visit
+another vault's interior, trade directly or rank against other players.
+
+As of 2026-12-16, six players were active in the past week. Raids have run once, in the two-account playtest.
+Cross-vault features therefore have to work asynchronously and against offline or abandoned vaults. They
+cannot rely on two players being online together.
 
 The application already has WebSocket and SSE infrastructure for chat, notifications, and vault tick updates,
 but the map has no cross-vault protocol or shared simulation. That is intentional: the tick-based game loop is
@@ -182,7 +187,7 @@ it. The real gaps are group **coverage/fallback** and the absence of a key.
 | Phase | Scope | Notes |
 |---|---|---|
 | **P0** ✅ | Dev-only mockup route `/dev/map-mockup` | Decision gate: fixture data, real `WorldMap`, proposed controls + dweller popover. No production component changes; delete-or-promote after sign-off. |
-| **P1** ✅ | Icon clarity (kill the generic compass) | Shipped: the map wire now sends the **effective** archetype key (`map_service._group_key_for`), so an ungrouped place renders the `wasteland_site` icon instead of the generic `discovery` glyph; the `discovery` fallback icon is now `mdi:map-marker-question`. The `emergent_sites` flag still gates the archetype (narrative-only when off) rather than being removed — the earlier "unconditional" wording was wrong. Group-icon key = the legend's existing SITE TYPES section. |
+| **P1** ✅ | Icon clarity (kill the generic compass) | Shipped: the map wire now sends the **effective** archetype key (`map.reads._group_key_for`), so an ungrouped place renders the `wasteland_site` icon instead of the generic `discovery` glyph; the `discovery` fallback icon is now `mdi:map-marker-question`. The `emergent_sites` flag still gates the archetype (narrative-only when off) rather than being removed — the earlier "unconditional" wording was wrong. Group-icon key = the legend's existing SITE TYPES section. |
 | **P2** ✅ | Dwellers on map, clickable | Shipped: live-explorer markers are interactive and open a `DwellerMarkerPopover` (portrait/status/vitals/task → dweller detail). Server-side explorer projection on `VaultMapResponse` remains an optional follow-up; the client-side join still drives it. |
 | **P3** | Site-type filter | Single-select over `place_groups`; one filter drives map + list + legend together. |
 | **P4** | Discovered/locked filter | Reuses `is_unlocked` and `utils/visibility.ts`; no new rule. |
@@ -199,11 +204,16 @@ models → schemas → CRUD → service → thin-router shape.
 
 ## Deferred multiplayer phases (parked)
 
-Raiding and the social/multiplayer **state** layers remain deferred. The registry they would depend on (formerly
-Phase D.1) is now the **active plan of record** above. Everything below is retained for when that state work is
-revisited; nothing in this section is being implemented now.
+The registry these phases depended on (formerly Phase D.1) is now the **active plan of record** above.
+Raiding shipped through the War Room instead of Phase B (see below). Phases C and D stay parked and retained;
+the 2026-12-16 plan revisits Phase C as fallen-dweller encounters.
 
-### Phase B — async raiding
+### Phase B — async raiding (superseded)
+
+Shipped differently as [Vault Raids](features/PVP_RAIDS.md): there is no `RaidTarget` table. The defending party is
+fixed when the raid launches, the raid resolves in the game tick, and both sides get the result. The rules below
+are the original contract.
+
 
 1. Introduce a stable `RaidTarget` keyed by target vault number plus snapshot version. The snapshot contains
    only raid-relevant rooms, defenses, and eligible dwellers; never query a live vault while resolving combat.

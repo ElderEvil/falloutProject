@@ -13,7 +13,8 @@ if TYPE_CHECKING:
 
 class UserProfileBase(SQLModel):
     bio: str | None = Field(default=None, max_length=500)
-    avatar_url: str | None = Field(default=None, max_length=255)
+    # Signed CDN URLs exceed 255; a truncated URL 404s instead of rendering.
+    avatar_url: str | None = Field(default=None, max_length=2048)
     preferences: dict | None = Field(default=None, sa_column=sa.Column(JSONB))
 
     total_dwellers_created: int = Field(default=0, ge=0)

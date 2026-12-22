@@ -21,10 +21,20 @@ export interface StorageItemsResponse {
 }
 
 export type StorageMaintenance = components['schemas']['StorageMaintenanceRead']
+export type GearPlanWeaponRow = components['schemas']['WeaponPlanRead']
+export type GearPlanOutfitRow = components['schemas']['OutfitPlanRead']
+export type GearPlanResponse = components['schemas']['GearPlanResponse']
 
 export const storageService = {
   async getMaintenance(vaultId: string): Promise<StorageMaintenance> {
     return apiGet<StorageMaintenance>(`/api/v1/storage/vault/${vaultId}/maintenance`)
+  },
+  /**
+   * Get the vault's gear plan: capacity counts plus the top weapon and outfit
+   * allocations, already in plan order.
+   */
+  async fetchGearPlan(vaultId: string): Promise<GearPlanResponse> {
+    return apiGet<GearPlanResponse>(`/api/v1/storage/vault/${vaultId}/gear-plan`)
   },
   /**
    * Get storage space information for a vault

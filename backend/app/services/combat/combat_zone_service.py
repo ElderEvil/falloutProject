@@ -289,6 +289,9 @@ class CombatZoneService:
         if party is not None and party.status != CombatZonePartyStatus.HOME:
             raise ResourceConflictException("This vault already has a party in the Combat Zone.")
 
+        # Lock order: party -> vault -> dweller. Vault before dweller matches the election, raids and
+        # quests; the engine's settlement locks the dweller first but takes the party row before both.
+        vault = self._assert_active_vault(await vault_crud.get_for_update(db_session, vault_id))
         dweller = await combat_zone_crud.get_dweller_for_update(db_session, dweller_id)
         if dweller is None or dweller.is_deleted or dweller.vault_id != vault_id:
             raise NotFoundException("Dweller not found in this vault.")
@@ -306,8 +309,6 @@ class CombatZoneService:
         if await incident_crud.get_active_by_vault(db_session, vault_id):
             raise ResourceConflictException("Resolve the vault incident before sending a party.")
 
-        # Last lock in the send path so it matches the tick's party -> vault order.
-        vault = self._assert_active_vault(await vault_crud.get_for_update(db_session, vault_id))
         fee = game_config.combat_zone.entry_fee_caps
         if vault.bottle_caps < fee:
             raise ValidationException(f"Sending a party requires {fee} bottle caps.")

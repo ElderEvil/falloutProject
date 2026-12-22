@@ -10,7 +10,7 @@ import {
   mountWithDwellerContext,
 } from '../../helpers/dwellerDetailContext'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 const mockLineage = {
   dweller_id: 'self',

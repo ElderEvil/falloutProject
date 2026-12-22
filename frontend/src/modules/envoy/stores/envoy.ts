@@ -1,8 +1,19 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { usePolling } from '@/core/composables/usePolling'
+import { useToast } from '@/core/composables/useToast'
 import { handleStoreError } from '@/core/utils/errorHandler'
-import type { EnvoyConfig, EnvoyFiling, EnvoySignal, Raid, TreatyKind } from '../models/envoy'
+import {
+  guardEstimate,
+  raidLootLabel,
+  type EnvoyConfig,
+  type RaidDefence,
+  type EnvoyFiling,
+  type EnvoySignal,
+  type GuardReport,
+  type Raid,
+  type TreatyKind,
+} from '../models/envoy'
 import { envoyService } from '../services/envoyService'
 
 /** One band sweep every 30 s; the store is the only poll owner for the terminal. */
@@ -20,15 +31,24 @@ function errorStatus(error: unknown): number | null {
   return null
 }
 
-/** incoming hails first, then reachable vaults by distance, then the rest by distance. */
+/** When this pair last filed or answered anything; 0 for a vault never in touch. */
+function lastHeard(signal: EnvoySignal): number {
+  return signal.last_activity ? Date.parse(signal.last_activity) : 0
+}
+
+/** A hail waiting on you first, then whoever was last heard from, then the reachable, then the near. */
 function rank(signal: EnvoySignal): number {
-  if (signal.incoming_hail) return 0
-  return signal.can_hail ? 1 : 2
+  return signal.incoming_hail ? 0 : 1
 }
 
 function compareSignals(first: EnvoySignal, second: EnvoySignal): number {
   const byRank = rank(first) - rank(second)
   if (byRank !== 0) return byRank
+  // Activity outranks distance: an ally you traded with this morning sits above a nearer stranger.
+  const byActivity = lastHeard(second) - lastHeard(first)
+  if (byActivity !== 0) return byActivity
+  const byReach = Number(!first.can_hail) - Number(!second.can_hail)
+  if (byReach !== 0) return byReach
   const firstDistance = first.distance ?? Number.POSITIVE_INFINITY
   const secondDistance = second.distance ?? Number.POSITIVE_INFINITY
   if (firstDistance !== secondDistance) return firstDistance - secondDistance
@@ -36,11 +56,19 @@ function compareSignals(first: EnvoySignal, second: EnvoySignal): number {
 }
 
 export const useEnvoyStore = defineStore('envoy', () => {
+  const defence = ref<RaidDefence | null>(null)
+  const defenceLoading = ref(false)
+  const defenceError = ref<string | null>(null)
+  let defenceVersion = 0
   const signals = ref<EnvoySignal[]>([])
   const filings = ref<EnvoyFiling[]>([])
   const config = ref<EnvoyConfig | null>(null)
   /** This vault's raids in both directions; due raids settle when the list is read. */
   const raids = ref<Raid[]>([])
+  const travelling = computed(() => raids.value.filter((raid) => raid.status === 'TRAVELLING'))
+  let travelOnly = false
+  const guardReport = ref<GuardReport | null>(null)
+  let reportVersion = 0
   const loading = ref(false)
   const refreshing = ref(false)
   const acting = ref(false)
@@ -89,27 +117,39 @@ export const useEnvoyStore = defineStore('envoy', () => {
     return number ? `VAULT ${number}` : `VAULT ${vaultId.slice(0, 8).toUpperCase()}`
   }
 
-  function pendingFilingFrom(vaultId: string): EnvoyFiling | null {
-    return (
-      filings.value.find(
-        (filing) =>
-          filing.incoming &&
-          filing.status === 'PENDING' &&
-          filing.kind === 'HAIL' &&
-          filing.from_vault_id === vaultId
-      ) ?? null
-    )
-  }
-
   function counterpartyOf(filing: EnvoyFiling): string {
     return filing.incoming ? filing.from_vault_id : filing.to_vault_id
   }
 
+  async function loadDefence(): Promise<void> {
+    const vaultId = stateVaultId.value
+    if (!vaultId) return
+    const version = ++defenceVersion
+    defenceLoading.value = true
+    defenceError.value = null
+    try {
+      const preview = await envoyService.defence(vaultId)
+      if (version === defenceVersion) defence.value = preview
+    } catch (error) {
+      if (version === defenceVersion) {
+        defenceError.value = handleStoreError(error, 'Failed to check vault defence', false)
+      }
+    } finally {
+      if (version === defenceVersion) defenceLoading.value = false
+    }
+  }
+
   function clear(): void {
+    defenceVersion += 1
+    defence.value = null
+    defenceLoading.value = false
+    defenceError.value = null
     signals.value = []
     filings.value = []
     config.value = null
     raids.value = []
+    reportVersion++
+    guardReport.value = null
     errorMessage.value = null
     actionError.value = null
     actionErrorStatus.value = null
@@ -135,6 +175,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     // The previous action's guard is now stale, so only this reset can clear it.
     acting.value = false
     sweepQueued = false
+    refreshing.value = false
     loading.value = true
     errorMessage.value = null
     actionError.value = null
@@ -148,6 +189,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
         envoyService.raids(vaultId),
       ])
       if (version !== loadVersion) return false
+      announceSettled(raids.value, nextRaids)
       signals.value = nextSignals
       filings.value = nextFilings
       config.value = nextConfig
@@ -156,14 +198,56 @@ export const useEnvoyStore = defineStore('envoy', () => {
       return true
     } catch (error) {
       if (version === loadVersion)
-        errorMessage.value = handleStoreError(error, 'Failed to load the Envoy Terminal', false)
+        errorMessage.value = handleStoreError(error, 'Failed to reach the radio relay', false)
       return false
     } finally {
       if (version === loadVersion) loading.value = false
     }
   }
 
-  /** Poll sweep: roster and log only; the knobs do not move between deploys. */
+  // Either SSE or the relay poll may see a result first.
+  const announcedRaids = new Set<string>()
+  function announceRaid(vaultId: string, raidId: string, message: string): void {
+    const key = `${vaultId}:${raidId}`
+    if (announcedRaids.has(key)) return
+    announcedRaids.add(key)
+    useToast().info(message)
+  }
+
+  /**
+   * A raid that settled between sweeps is a progression event: the bell carries it, but a
+   * player watching the relay must also be told without opening the bell.
+   */
+  function announceSettled(previous: Raid[], next: Raid[]): void {
+    const wasInField = new Set(
+      previous.filter((raid) => raid.status === 'TRAVELLING').map((raid) => raid.raid_id)
+    )
+    for (const raid of next) {
+      if (raid.status !== 'RESOLVED' || !wasInField.has(raid.raid_id)) continue
+      const won = raid.outcome === (raid.incoming ? 'defender' : 'attacker')
+      const loot = raidLootLabel(raid)
+      const headline = raid.incoming
+        ? won
+          ? `Defence held against Vault ${raid.target_number}`
+          : `Vault ${raid.target_number} raided you`
+        : won
+          ? `Raid on Vault ${raid.target_number} won`
+          : `Raid on Vault ${raid.target_number} lost`
+      const vaultId = raid.incoming ? raid.defender_vault_id : raid.attacker_vault_id
+      announceRaid(vaultId, raid.raid_id, loot ? `${headline} — ${loot}` : headline)
+    }
+  }
+
+  // On the atlas and vault overview only fetch the log when a party drops out of transit.
+  async function readTravel(vaultId: string, version: number): Promise<Raid[]> {
+    const active = await envoyService.activeRaids(vaultId)
+    if (version !== loadVersion) return []
+    const ids = new Set(active.map((raid) => raid.raid_id))
+    return travelling.value.some((raid) => !ids.has(raid.raid_id))
+      ? envoyService.raids(vaultId)
+      : active
+  }
+
   async function refresh(): Promise<void> {
     const vaultId = stateVaultId.value
     if (!vaultId) return
@@ -177,36 +261,58 @@ export const useEnvoyStore = defineStore('envoy', () => {
     refreshing.value = true
     try {
       const [nextSignals, nextFilings, nextRaids] = await Promise.all([
-        envoyService.signals(vaultId),
-        envoyService.log(vaultId),
-        envoyService.raids(vaultId),
+        travelOnly ? null : envoyService.signals(vaultId),
+        travelOnly ? null : envoyService.log(vaultId),
+        travelOnly ? readTravel(vaultId, version) : envoyService.raids(vaultId),
       ])
       if (version !== loadVersion || revision !== logRevision) return
-      signals.value = nextSignals
-      filings.value = nextFilings
+      announceSettled(raids.value, nextRaids)
+      if (nextSignals) signals.value = nextSignals
+      if (nextFilings) filings.value = nextFilings
       raids.value = nextRaids
       errorMessage.value = null
     } catch (error) {
       // Keep the last good sweep on screen; the banner names the failure.
       if (version === loadVersion)
-        errorMessage.value = handleStoreError(error, 'Failed to refresh the Envoy Terminal', false)
+        errorMessage.value = handleStoreError(error, 'Failed to refresh the radio relay', false)
     } finally {
-      refreshing.value = false
-      if (sweepQueued) {
+      if (version === loadVersion) refreshing.value = false
+      if (version === loadVersion && sweepQueued) {
         sweepQueued = false
         void refresh()
       }
     }
   }
 
-  async function hail(targetVaultId: string): Promise<boolean> {
+  /** A report belongs to one opening of the shared raid sheet, never a background sweep. */
+  async function scoutRaid(targetId: string): Promise<void> {
+    const vaultId = stateVaultId.value
+    if (!vaultId) return
+    const version = ++reportVersion
+    guardReport.value = { state: 'checking' }
+    try {
+      const report = await envoyService.scoutRaid(vaultId, targetId)
+      if (version !== reportVersion) return
+      guardReport.value = { state: 'ready', estimate: guardEstimate(report) }
+    } catch (error) {
+      if (version !== reportVersion) return
+      const status = errorStatus(error)
+      const detail = handleStoreError(error, 'Failed to check enemy defences', false)
+      let reason = 'Could not reach the scouts. Try again later.'
+      if (status === 404) reason = 'No report for this vault yet.'
+      if (status === 409) reason = detail
+      guardReport.value = { state: 'unavailable', reason }
+    }
+  }
+
+  async function hail(targetVaultId: string, code?: string): Promise<boolean> {
     const vaultId = stateVaultId.value
     if (!vaultId || acting.value) return false
     const version = loadVersion
     acting.value = true
     clearActionError()
     try {
-      const filing = await envoyService.hail(vaultId, targetVaultId)
+      const filing = await envoyService.hail(vaultId, targetVaultId, code)
       if (version !== loadVersion) return false
       logRevision += 1
       filings.value = [
@@ -281,8 +387,8 @@ export const useEnvoyStore = defineStore('envoy', () => {
       if (version !== loadVersion) return null
       logRevision += 1
       raids.value = [raid, ...raids.value.filter((existing) => existing.raid_id !== raid.raid_id)]
-      // The roster and the news both changed: re-sweep for the field and the log.
-      await refresh()
+      // Only the full terminal needs to re-read relations and filings after declaring war.
+      if (!travelOnly) await refresh()
       return version === loadVersion ? raid : null
     } catch (error) {
       failAction(error, 'Failed to send the raid', version)
@@ -322,9 +428,18 @@ export const useEnvoyStore = defineStore('envoy', () => {
   })
   pausePolling()
 
-  async function start(vaultId: string): Promise<void> {
+  async function start(vaultId: string, mode: 'terminal' | 'travel' = 'terminal'): Promise<void> {
     const token = ++lifecycle
-    await (stateVaultId.value === vaultId ? refresh() : load(vaultId))
+    travelOnly = mode === 'travel'
+    if (travelOnly) {
+      loadVersion++
+      if (stateVaultId.value !== vaultId) clear()
+      stateVaultId.value = vaultId
+      loading.value = refreshing.value = acting.value = sweepQueued = false
+      await refresh()
+    } else {
+      await (stateVaultId.value === vaultId && config.value ? refresh() : load(vaultId))
+    }
     // stop() ran while that first load was in flight: an unmounted view stays silent.
     if (token !== lifecycle) return
     resumePolling()
@@ -340,6 +455,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
    * Both version bumps strand any in-flight load/sweep/action on its guard.
    */
   function clearSession(): void {
+    announcedRaids.clear()
     loadVersion += 1
     logRevision += 1
     stop()
@@ -351,10 +467,17 @@ export const useEnvoyStore = defineStore('envoy', () => {
   }
 
   return {
+    defence,
+    defenceError,
+    defenceLoading,
+    loadDefence,
     signals,
     filings,
     config,
     raids,
+    travelling,
+    guardReport,
+    scoutRaid,
     loading,
     refreshing,
     acting,
@@ -369,7 +492,6 @@ export const useEnvoyStore = defineStore('envoy', () => {
     vaultNumbers,
     vaultLabel,
     counterpartyOf,
-    pendingFilingFrom,
     clear,
     clearActionError,
     load,
@@ -381,6 +503,7 @@ export const useEnvoyStore = defineStore('envoy', () => {
     respond,
     start,
     stop,
+    announceRaid,
     clearSession,
   }
 })

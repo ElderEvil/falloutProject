@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useQuestStore } from '@/modules/progression/stores/quest'
 import { humanizeSlug } from '../models/quest'
 import type { QuestRequirement } from '../models/quest'

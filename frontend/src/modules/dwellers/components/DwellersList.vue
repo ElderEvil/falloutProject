@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, toRef, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import type { DwellerShort, SpecialKey } from '@/modules/dwellers/models/dweller'
 import {
   getCombatPower,

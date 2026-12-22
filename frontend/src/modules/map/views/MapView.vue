@@ -2,18 +2,20 @@
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalStorage } from '@vueuse/core'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import type { AcceptableValue } from 'reka-ui'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useMapStore } from '../stores/map'
 import { useExplorationStore } from '@/modules/exploration/stores/exploration'
+import type { RoutePreview } from '@/modules/exploration/api/exploration'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useVaultStore } from '@/modules/vault/stores/vault'
-import { isMature, type DwellerShort } from '@/modules/dwellers/models/dweller'
+import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import { useGroupColors } from '@/core/composables/useGroupColors'
 import { useToast } from '@/core/composables/useToast'
 import { notifyErrorOnce, getErrorMessage } from '@/core/utils/errorHandler'
+import { computeRemainingSeconds, formatDuration } from '@/core/utils/time'
 import SidePanel from '@/core/components/common/SidePanel.vue'
 import PageContentRail from '@/core/components/common/PageContentRail.vue'
 import PageHeader from '@/core/components/common/PageHeader.vue'
@@ -32,6 +34,13 @@ import WorldMap from '../components/WorldMap.vue'
 import MarkerDetailModal from '../components/MarkerDetailModal.vue'
 import CombatZonePanel from '@/modules/combat-zone/components/CombatZonePanel.vue'
 import VaultInfoModal from '../components/VaultInfoModal.vue'
+import RaidTravelBanner from '@/modules/envoy/components/RaidTravelBanner.vue'
+import { useEnvoyStore } from '@/modules/envoy/stores/envoy'
+import RaidDialog from '@/modules/envoy/components/RaidDialog.vue'
+import { raidLootTerms, type RaidLootTerms } from '@/modules/envoy/models/envoy'
+import { envoyService } from '@/modules/envoy/services/envoyService'
+import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
+import { exclusionReason } from '@/modules/dwellers/models/eligibility'
 import DwellerMarkerPopover from '../components/DwellerMarkerPopover.vue'
 import { useSidePanel } from '@/core/composables/useSidePanel'
 import type {
@@ -43,8 +52,10 @@ import type {
   VaultMarkerRead,
 } from '../models/map'
 import { buildExplorerTracks } from '../utils/explorerTracks'
+import { registryToWire } from '../utils/atlasProjection'
+import { bearingDegrees, formatHeading } from '../utils/bearing'
 import { sortDepartureCandidates } from '../utils/departureOrder'
-import { isReadyToClear } from '../utils/visibility'
+import { isKnownLocation, isReadyToClear, lootDestinations } from '../utils/visibility'
 
 const authStore = useAuthStore()
 const mapStore = useMapStore()
@@ -175,7 +186,9 @@ function openExplorerDetails() {
 // vault adopts it and moves live polling/SSE off the vault being played.
 const showVaultInfo = ref(false)
 const vaultInfoId = ref<string | null>(null)
-const vaultInfoMarker = ref<PlayerVaultMarkerRead | null>(null)
+const vaultInfoMarker = computed(
+  () => mapStore.playerVaults.find((marker) => marker.vault_id === vaultInfoId.value) ?? null
+)
 const vaultInfoLoading = ref(false)
 // Monotonic id for in-flight summary lookups: a slow older request must not
 // clear the loading state of a newer one when it settles.
@@ -194,8 +207,6 @@ async function handleVaultInfo(infoVaultId: string) {
   if (!token || !infoVaultId) return
   const requestId = ++vaultInfoRequest
   vaultInfoId.value = infoVaultId
-  vaultInfoMarker.value =
-    mapStore.playerVaults.find((marker) => marker.vault_id === infoVaultId) ?? null
   showVaultInfo.value = true
   if (findVaultSummary(infoVaultId)) {
     vaultInfoLoading.value = false
@@ -216,9 +227,94 @@ async function handleVaultInfo(infoVaultId: string) {
 function handlePlayerVaultInfo(marker: PlayerVaultMarkerRead) {
   vaultInfoRequest++
   vaultInfoId.value = marker.vault_id
-  vaultInfoMarker.value = marker
   vaultInfoLoading.value = false
   showVaultInfo.value = true
+}
+
+// ── Raid sheet ───────────────────────────────────────────────────────
+// The atlas marker is the only door: find a vault, open its panel, send a party.
+// The launch also declares the war, which the backend does in one transaction.
+const featureFlags = useFeatureFlagsStore()
+const raidTarget = ref<PlayerVaultMarkerRead | null>(null)
+const raidOpen = ref(false)
+const relay = useEnvoyStore()
+const raidPartyLoading = ref(false)
+const raidError = ref<string | null>(null)
+// The filtered roster page is not the raid roster: a search, a status filter or a
+// page in the dweller list hides adults a player is entitled to send. The complete
+// set is what the sheet offers, matching how the Envoy terminal builds its party.
+const raidRoster = computed(() =>
+  dwellerStore.allDwellers.filter((dweller) => !exclusionReason(dweller, 'departure'))
+)
+// The server owns the party cap and the travel time; ask it once instead of
+// letting the sheet invent numbers that the launch would then contradict.
+const raidLimits = ref<{
+  maxParty: number
+  durationMinutes: number
+  loot: RaidLootTerms | null
+} | null>(null)
+
+async function loadRaidLimits(id: string): Promise<void> {
+  if (raidLimits.value) return
+  try {
+    const config = await envoyService.config(id)
+    raidLimits.value = {
+      maxParty: config.raid_party_max,
+      durationMinutes: config.raid_duration_minutes,
+      loot: raidLootTerms(config),
+    }
+  } catch {
+    // The sheet keeps its documented defaults; the launch is still judged by the server.
+  }
+}
+
+async function openRaidFromPanel(): Promise<void> {
+  const marker = vaultInfoMarker.value
+  const id = vaultId.value
+  if (!marker?.raidable || !id) return
+  raidTarget.value = marker
+  void relay.scoutRaid(marker.vault_id)
+  raidError.value = null
+  raidOpen.value = true
+  void loadRaidLimits(id)
+  // The atlas route does not hydrate the vault roster, and a party sheet without
+  // one is a dead end. Load it on demand instead of showing an empty list.
+  if (raidPartyLoading.value || dwellerStore.allDwellersLoadedVaultId === id) return
+  raidPartyLoading.value = true
+  try {
+    await dwellerStore.fetchAllDwellers(id)
+  } finally {
+    if (vaultId.value === id) raidPartyLoading.value = false
+  }
+  // fetchAllDwellers reports failures through the cache, not by throwing, so a
+  // dead request would otherwise leave the sheet empty with nothing said.
+  if (vaultId.value === id && dwellerStore.allDwellersLoadedVaultId !== id)
+    raidError.value = 'Could not load your roster. Close this and try again.'
+}
+
+async function confirmRaid(dwellerIds: string[]): Promise<void> {
+  const target = raidTarget.value
+  const sourceVaultId = vaultId.value
+  if (!target || !sourceVaultId || relay.stateVaultId !== sourceVaultId || relay.acting) return
+  raidError.value = null
+  const raid = await relay.postRaid(target.vault_id, dwellerIds)
+  if (vaultId.value !== sourceVaultId || raidTarget.value !== target) return
+  if (!raid) {
+    raidError.value = relay.actionError
+    return
+  }
+  raidOpen.value = false
+  raidTarget.value = null
+  showVaultInfo.value = false
+  selectedMarkerId.value = null
+  void mapStore
+    .refreshMap(sourceVaultId)
+    .catch((error) => notifyErrorOnce(error, getErrorMessage(error)))
+  const eta = formatDuration(computeRemainingSeconds(raid.resolves_at, Date.now()), {
+    omitZeroHours: true,
+    rounding: 'round',
+  })
+  toast.success(`Raid sent to VAULT ${target.number} — the party is back in ${eta}`)
 }
 
 // Explorer tracking: active runs projected onto the map. Dispatched runs mark
@@ -289,20 +385,56 @@ const readyLocationIds = computed(() => {
     .map((loc) => loc.id)
 })
 
+const lootFilter = ref('all')
+const lootOptions = computed(() => lootDestinations(mapStore.locations, mapStore.collectibleSets))
+watch(lootOptions, (options) => {
+  if (!options.has(lootFilter.value)) lootFilter.value = 'all'
+})
+const matchingLocationIds = computed(() => {
+  const loot = lootOptions.value.get(lootFilter.value)
+  if (!readyOnly.value) return loot ? [...loot] : null
+  return loot ? readyLocationIds.value.filter((id) => loot.has(id)) : readyLocationIds.value
+})
+
 function toggleReadyPlaces() {
   readyOnly.value = !readyOnly.value
 }
 
-const activeMapFilterCount = computed(
-  () => Number(activeSiteType.value !== null) + Number(readyOnly.value)
-)
-
-function clearSiteTypeFilter() {
-  siteTypeFilter.value = null
-}
+const activeFilters = computed(() => {
+  const chips = []
+  if (activeSiteType.value)
+    chips.push({
+      label: activeSiteGroup.value?.label ?? activeSiteType.value,
+      icon: activeSiteGroup.value?.icon ?? 'mdi:filter-outline',
+      action: 'Clear site type filter',
+      clear: () => {
+        siteTypeFilter.value = null
+      },
+    })
+  if (lootFilter.value !== 'all')
+    chips.push({
+      label: lootFilter.value,
+      icon: 'mdi:package-variant-closed-check',
+      action: 'Clear loot filter',
+      clear: () => {
+        lootFilter.value = 'all'
+      },
+    })
+  if (readyOnly.value)
+    chips.push({
+      label: 'Ready to clear',
+      icon: 'mdi:flag-checkered',
+      action: 'Clear ready-to-clear filter',
+      clear: () => {
+        readyOnly.value = false
+      },
+    })
+  return chips
+})
 
 function clearMapFilters() {
   siteTypeFilter.value = null
+  lootFilter.value = 'all'
   readyOnly.value = false
 }
 
@@ -315,6 +447,10 @@ function openExploration(explorationId?: string) {
 }
 
 watch(vaultId, () => {
+  showVaultInfo.value = raidOpen.value = raidPartyLoading.value = false
+  raidTarget.value = null
+  vaultInfoId.value = null
+  lootFilter.value = 'all'
   readyOnly.value = false
 })
 
@@ -377,8 +513,133 @@ async function handleDispatch(payload: {
     )
     showModal.value = false
     await mapStore.refreshMap(vaultId.value)
-    const verb = payload.purpose === 'trade' ? 'caravan sent' : 'dispatch sent'
+    const verb = payload.purpose === 'trade' ? 'shopping trip sent' : 'dispatch sent'
     toast.success(`${location.name} — ${verb}`)
+  } catch (err) {
+    notifyErrorOnce(err, getErrorMessage(err))
+  } finally {
+    isDispatching.value = false
+  }
+}
+
+// The way a dispatch to the open place would go: drawn on the map (under the fog) and timed in the modal.
+// A place with no dispatch (unknown, or no vault placement) simply has no preview, and is never asked for one.
+const routePreview = ref<RoutePreview | null>(null)
+watch(
+  () => {
+    const place = showModal.value ? selectedLocation.value : null
+    return place && isKnownLocation(place) ? place.id : undefined
+  },
+  async (locationId, _previous, onCleanup) => {
+    routePreview.value = null
+    const requestedVaultId = vaultId.value
+    if (!locationId || !requestedVaultId) return
+    // Closing the dialog or picking another place retires this request; a late answer is dropped.
+    let current = true
+    onCleanup(() => (current = false))
+    const preview = await explorationStore
+      .previewRoute(requestedVaultId, locationId)
+      .catch(() => null)
+    if (current && vaultId.value === requestedVaultId) routePreview.value = preview
+  }
+)
+const previewRoutePoints = computed(() =>
+  routePreview.value?.points.map(([x = 0, y = 0]): [number, number] => [
+    registryToWire(x),
+    registryToWire(y),
+  ])
+)
+
+// Solo explorers still heading out can be sent to a clearable point (issue 1840), as often as the player likes.
+const roamers = computed(() =>
+  explorationStore.explorations
+    .filter(
+      (exploration) =>
+        exploration.vault_id === vaultId.value &&
+        exploration.status === 'active' &&
+        !exploration.paused_at &&
+        exploration.pos_x != null &&
+        (explorationStore.explorationPartyMap[exploration.id]?.length ?? 0) <= 1
+    )
+    .map((exploration) => ({
+      explorationId: exploration.id,
+      name: dwellerNames.value.get(exploration.dweller_id) ?? 'Explorer',
+      targetLocationId: exploration.target_location_id ?? null,
+    }))
+)
+
+// Everyone who could head for the selected point, minus whoever already is.
+const redirectCandidates = computed(() =>
+  roamers.value.filter((roamer) => roamer.targetLocationId !== (selectedLocation.value?.id ?? null))
+)
+
+async function handleRedirect(explorationId: string) {
+  const location = selectedLocation.value
+  if (!location || !vaultId.value || isDispatching.value) return
+  isDispatching.value = true
+  try {
+    await explorationStore.redirectExploration(explorationId, { location_id: location.id })
+    showModal.value = false
+    steeringId.value = null
+    await mapStore.refreshMap(vaultId.value)
+    toast.success(`Explorer turned toward ${location.name}`)
+  } catch (err) {
+    notifyErrorOnce(err, getErrorMessage(err))
+  } finally {
+    isDispatching.value = false
+  }
+}
+
+// ── Steering: tap open ground to turn a roaming explorer onto a new heading ──
+// Holds the run, not a track snapshot: the live track gives the current position. Steering ends when
+// the explorer stops qualifying, which includes switching vault (roamers are the current vault's).
+const steeringId = ref<string | null>(null)
+const steeringTrack = computed(
+  () =>
+    explorerTracks.value.find(
+      (track) =>
+        track.explorationId === steeringId.value &&
+        !track.targetLocationId &&
+        roamers.value.some((roamer) => roamer.explorationId === track.explorationId)
+    ) ?? null
+)
+const steerable = computed(() => {
+  const track = selectedExplorer.value
+  return Boolean(
+    track &&
+    !track.targetLocationId &&
+    roamers.value.some((roamer) => roamer.explorationId === track.explorationId)
+  )
+})
+
+function startSteering() {
+  steeringId.value = selectedExplorer.value?.explorationId ?? null
+  closeExplorerPopover()
+}
+
+function onSteerKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') steeringId.value = null
+}
+watch(steeringTrack, (track) => {
+  if (!track) steeringId.value = null
+  if (track) window.addEventListener('keydown', onSteerKeydown)
+  else window.removeEventListener('keydown', onSteerKeydown)
+})
+onUnmounted(() => window.removeEventListener('keydown', onSteerKeydown))
+
+async function onMapPoint(point: { coord_x: number; coord_y: number }) {
+  const track = steeringTrack.value
+  if (!track?.lastKnown || !vaultId.value || isDispatching.value) return
+  const heading = bearingDegrees(
+    { x: track.lastKnown.coord_x, y: track.lastKnown.coord_y },
+    { x: point.coord_x, y: point.coord_y }
+  )
+  isDispatching.value = true
+  try {
+    await explorationStore.redirectExploration(track.explorationId, { heading_degrees: heading })
+    steeringId.value = null
+    await mapStore.refreshMap(vaultId.value)
+    toast.success(`${track.dwellerName || 'Explorer'} turned ${formatHeading(heading)}`)
   } catch (err) {
     notifyErrorOnce(err, getErrorMessage(err))
   } finally {
@@ -414,19 +675,10 @@ const departingDwellerIds = computed(
     )
 )
 
-// Mirror the backend availability policy (app/utils/dweller_availability): a
-// dweller is unavailable when dead or already out (exploring/questing). The
-// status check keeps this correct even when the exploration store is empty or
-// stale, which the loaded-records set alone cannot cover. A dead dweller carries
-// the `dead` status, so listing it here covers `is_dead` too.
-const UNAVAILABLE_DEPARTURE_STATUSES = new Set(['exploring', 'questing', 'dead'])
-
+// The shared departure rule mirrors the server's explore availability; dwellers already
+// committed to a dispatch in flight are held back too.
 function isAvailableForDeparture(dweller: DwellerShort): boolean {
-  return (
-    isMature(dweller) &&
-    !UNAVAILABLE_DEPARTURE_STATUSES.has(dweller.status) &&
-    !departingDwellerIds.value.has(dweller.id)
-  )
+  return !exclusionReason(dweller, 'departure') && !departingDwellerIds.value.has(dweller.id)
 }
 
 const roomNameById = computed(() =>
@@ -459,7 +711,10 @@ function handleMarkerClick(
     }
     // Team dispatch now lives in the details modal; preload the vault supplies
     // and roster so its Send-team section is usable when it opens.
-    if (isReadyToClear(payload.data)) void ensureDispatchData()
+    const { action } = payload.data
+    if (isReadyToClear(payload.data) || action === 'salvage' || action === 'trade') {
+      void ensureDispatchData()
+    }
   } else if (payload.kind === 'site') {
     selectedMarkerId.value = `site-${payload.data.id}`
     clearPlaceQuery()
@@ -583,6 +838,16 @@ const hasNoData = computed(
               </section>
             </template>
             <template #actions>
+              <Button
+                v-if="vaultId && featureFlags.vaultDiplomacy"
+                as-child
+                variant="outline"
+                class="min-h-11"
+              >
+                <RouterLink :to="{ name: 'envoyTerminal', params: { id: vaultId } }">
+                  <Icon icon="mdi:radio-tower" /> Find players
+                </RouterLink>
+              </Button>
               <PageHeaderMetric
                 icon="mdi:account-group"
                 :value="partiesOut"
@@ -603,6 +868,7 @@ const hasNoData = computed(
             </template>
           </PageHeader>
 
+          <RaidTravelBanner v-if="vaultId && featureFlags.vaultDiplomacy" :vault-id="vaultId" />
           <!-- Loading skeleton -->
           <div v-if="mapStore.isLoading" class="map-skeleton">
             <Skeleton class="h-(--map-pane-size) w-full rounded-lg" />
@@ -638,18 +904,35 @@ const hasNoData = computed(
 
           <!-- Destination filters stay with the places index. -->
           <div v-else class="map-stage">
+            <div
+              v-if="steeringTrack"
+              role="status"
+              class="mb-2 flex items-center gap-2 rounded border border-theme-primary/40 bg-surface-raised px-3 py-2 text-sm text-theme-primary"
+            >
+              <Icon icon="mdi:compass-outline" class="size-4 shrink-0" :ariaHidden="true" />
+              <span class="flex-1">
+                Tap open ground to turn {{ steeringTrack.dwellerName || 'the explorer' }} that way,
+                or a known site to send them there.
+              </span>
+              <Button variant="ghost" size="xs" @click="steeringId = null">Cancel</Button>
+            </div>
             <WorldMap
               :locations="mapStore.locations"
               :vault-markers="mapStore.vaultMarkers"
               :player-vaults="mapStore.playerVaults"
+              :raids-enabled="featureFlags.vaultDiplomacy"
+              :travelling="relay.stateVaultId === vaultId ? relay.travelling : []"
               :discovery-routes="mapStore.discoveryRoutes"
               :expedition-sites="mapStore.expeditionSites"
               :combat-zone="mapStore.combatZone"
+              :tollbooths="mapStore.tollbooths"
               :explorer-tracks="explorerTracks"
+              :preview-route="previewRoutePoints ?? null"
               :group-colors="groupColors"
               :fog-disabled="fogDisabled"
               :site-type-filter="activeSiteType"
-              :ready-location-ids="readyOnly ? readyLocationIds : null"
+              :matching-location-ids="matchingLocationIds"
+              :active-filter-count="activeFilters.length"
               :selected-marker-id="selectedMarkerId"
               @update:selected-marker-id="selectedMarkerId = $event"
               @marker-click="handleMarkerClick"
@@ -658,6 +941,7 @@ const hasNoData = computed(
               @dweller-click="onDwellerClick"
               @party-click="openExploration"
               @clear-filters="clearMapFilters"
+              @map-point="onMapPoint"
             >
               <template #filters>
                 <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
@@ -683,6 +967,27 @@ const hasNoData = computed(
                       </SelectGroup>
                     </SelectContent>
                   </Select>
+                  <Select
+                    v-if="lootOptions.size"
+                    :model-value="lootFilter"
+                    @update:model-value="lootFilter = String($event ?? 'all')"
+                  >
+                    <SelectTrigger
+                      aria-label="Filter by possible loot"
+                      size="sm"
+                      class="w-52 max-w-full text-xs"
+                    >
+                      <SelectValue placeholder="All loot" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value="all">All loot</SelectItem>
+                        <SelectItem v-for="[label, ids] in lootOptions" :key="label" :value="label">
+                          {{ label }} ({{ ids.size }})
+                        </SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
                   <Button
                     :variant="readyOnly ? 'default' : 'outline'"
                     size="sm"
@@ -695,46 +1000,25 @@ const hasNoData = computed(
                     Ready to clear
                   </Button>
                   <div
-                    v-if="activeMapFilterCount"
+                    v-if="activeFilters.length"
                     class="flex flex-wrap items-center gap-1.5 sm:ml-auto"
                     aria-live="polite"
                   >
                     <span
-                      v-if="activeSiteType"
+                      v-for="chip in activeFilters"
+                      :key="chip.action"
                       class="inline-flex h-6 items-center gap-1 rounded-full border border-theme-primary/40 bg-surface-sunken pl-2 pr-1 text-xs text-theme-primary"
                     >
-                      <Icon
-                        :icon="activeSiteGroup?.icon ?? 'mdi:filter-outline'"
-                        class="size-3.5"
-                        :ariaHidden="true"
-                      />
-                      {{ activeSiteGroup?.label ?? activeSiteType }}
+                      <Icon :icon="chip.icon" class="size-3.5" :ariaHidden="true" />
+                      {{ chip.label }}
                       <Button
                         variant="ghost"
                         size="icon-xs"
                         type="button"
                         class="inline-flex size-4 items-center justify-center rounded-full text-theme-primary/70 transition-colors hover:bg-theme-primary/20 hover:text-theme-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-theme-primary"
-                        aria-label="Clear site type filter"
-                        title="Clear site type filter"
-                        @click="clearSiteTypeFilter"
-                      >
-                        <Icon icon="mdi:close" class="size-3" :ariaHidden="true" />
-                      </Button>
-                    </span>
-                    <span
-                      v-if="readyOnly"
-                      class="inline-flex h-6 items-center gap-1 rounded-full border border-theme-primary/40 bg-surface-sunken pl-2 pr-1 text-xs text-theme-primary"
-                    >
-                      <Icon icon="mdi:flag-checkered" class="size-3.5" :ariaHidden="true" />
-                      Ready to clear
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        type="button"
-                        class="inline-flex size-4 items-center justify-center rounded-full text-theme-primary/70 transition-colors hover:bg-theme-primary/20 hover:text-theme-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-theme-primary"
-                        aria-label="Clear ready-to-clear filter"
-                        title="Clear ready-to-clear filter"
-                        @click="readyOnly = false"
+                        :aria-label="chip.action"
+                        :title="chip.action"
+                        @click="chip.clear"
                       >
                         <Icon icon="mdi:close" class="size-3" :ariaHidden="true" />
                       </Button>
@@ -767,8 +1051,10 @@ const hasNoData = computed(
             :track="selectedExplorer"
             :x="explorerPos.x"
             :y="explorerPos.y"
+            :steerable="steerable"
             @close="closeExplorerPopover"
             @view-details="openExplorerDetails"
+            @steer="startSteering"
           />
 
           <!-- Detail modal: also hosts the team dispatch menu for clearable points -->
@@ -782,7 +1068,10 @@ const hasNoData = computed(
             :max-stimpaks="vaultMedicalSupplies.stimpaks"
             :max-radaways="vaultMedicalSupplies.radaways"
             :supplies-loading="isPreparingDispatch"
+            :roamers="redirectCandidates"
+            :travel="routePreview"
             @dispatch="handleDispatch"
+            @redirect="handleRedirect"
           />
 
           <CombatZonePanel
@@ -798,6 +1087,30 @@ const hasNoData = computed(
             :vault="vaultInfoVault"
             :marker="vaultInfoMarker"
             :loading="vaultInfoLoading"
+            :raids-enabled="featureFlags.vaultDiplomacy"
+            @radio="
+              (number) =>
+                router.push({
+                  name: 'envoyTerminal',
+                  params: { id: vaultId },
+                  query: { vault: String(number) },
+                })
+            "
+            @raid="openRaidFromPanel"
+          />
+          <RaidDialog
+            v-model:open="raidOpen"
+            :signal="raidTarget"
+            :guard-report="relay.guardReport"
+            :roster="raidRoster"
+            :party-loading="raidPartyLoading"
+            :busy="relay.acting"
+            :error="raidError"
+            :max-party="raidLimits?.maxParty ?? 3"
+            :duration-minutes="raidLimits?.durationMinutes ?? 30"
+            :lethal="raidTarget?.vault_mode === 'survival'"
+            :loot="raidLimits?.loot ?? null"
+            @confirm="confirmRaid"
           />
         </PageContentRail>
       </div>

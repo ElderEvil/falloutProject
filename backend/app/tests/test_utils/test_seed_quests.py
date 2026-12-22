@@ -141,6 +141,31 @@ def test_quest_loader_rejects_invalid_nested_quest_data(tmp_path, file_format):
         load_quest_chain_from_json(str(path))
 
 
+def test_quest_json_accepts_duration_ranges_and_enforces_the_type_cap() -> None:
+    weekly = QuestJSON.model_validate(
+        {"quest_name": "Weekly Range", "quest_type": "repeatable", "duration_minutes": [240, 720]}
+    )
+    assert weekly.duration_range == (240, 720)
+    event = QuestJSON.model_validate({"quest_name": "Event Range", "quest_type": "event", "duration_minutes": [45, 90]})
+    assert event.duration_range == (45, 90)
+
+    for payload in (
+        {"quest_name": "Event Too Long", "quest_type": "event", "duration_minutes": [240, 720]},
+        {"quest_name": "Inverted", "quest_type": "repeatable", "duration_minutes": [720, 240]},
+        {"quest_name": "Too Few", "quest_type": "event", "duration_minutes": [60]},
+    ):
+        with pytest.raises(ValidationError, match="duration_minutes"):
+            QuestJSON.model_validate(payload)
+
+
+@pytest.mark.asyncio
+async def test_seeding_stores_the_midpoint_of_a_duration_range(async_session: AsyncSession, tmp_path: Path) -> None:
+    directory = _seed_one(tmp_path, _quest("Range Weekly", quest_type="repeatable", duration_minutes=[240, 720]))
+    await _seed(async_session, directory)
+    row = await _quest_row(async_session, "Range Weekly")
+    assert row.duration_minutes == 480
+
+
 @pytest.mark.parametrize(
     ("field", "alias"),
     [
@@ -360,8 +385,11 @@ async def test_seed_quests_handles_input_edge_cases(async_session: AsyncSession,
 @pytest.mark.asyncio
 async def test_seed_quests_rollback_on_error(async_session: AsyncSession, tmp_path: Path) -> None:
     quest_dir = _seed_one(tmp_path, _quest())
-    with patch.object(async_session, "commit", side_effect=Exception("Database error")):
-        assert await _seed(async_session, quest_dir) == 0
+    with (
+        patch.object(async_session, "commit", side_effect=Exception("Database error")),
+        pytest.raises(Exception, match="Database error"),
+    ):
+        await _seed(async_session, quest_dir)
     assert len((await async_session.execute(select(Quest))).scalars().all()) == 0
 
 
@@ -462,6 +490,10 @@ def test_quest_gear_rewards_are_catalog_backed() -> None:
         ("almost_human", 4, "harkness"),
         ("climbing_the_ranks", 4, "sarah-lyons"),
         ("a_settler_needs_your_help", 5, "preston-garvey"),
+        ("major_players", 4, "preston-garvey"),
+        ("railroaded", 4, "desdemona"),
+        ("betrayal_of_steel", 4, "paladin-danse"),
+        ("armistice_artifice", 4, "conrad-kellogg"),
     ],
 )
 async def test_wasteland_chains_seed_unlock_and_grant_rewards(
@@ -473,7 +505,7 @@ async def test_wasteland_chains_seed_unlock_and_grant_rewards(
     from app.core.enums import AgeGroupEnum
     from app.models.vault_quest import VaultQuestCompletionLink
     from app.services.progression.quests.availability import quest_availability
-    from app.services.reward_service import reward_service
+    from app.services.rewards import settlement
     from app.utils.item_factory import build_weapon
 
     assert await seed_quests_from_json(async_session) > 0
@@ -497,6 +529,10 @@ async def test_wasteland_chains_seed_unlock_and_grant_rewards(
 
     dweller.age_group = AgeGroupEnum.ADULT
     dweller.level = 50
+    # The authored chains gate on Charisma 5 and Intelligence 5/6; the factory
+    # randomizes SPECIAL, so pin the stats the ladder actually checks.
+    dweller.charisma = max(dweller.charisma, 5)
+    dweller.intelligence = max(dweller.intelligence, 6)
     async_session.add(dweller)
     catalog_weapon = next(weapon for weapon in game_data_store.weapons if weapon.name == "Plasma rifle")
     weapon = build_weapon(catalog_weapon.model_dump(), catalog_weapon.rarity)
@@ -515,7 +551,7 @@ async def test_wasteland_chains_seed_unlock_and_grant_rewards(
         available = await quest_availability(async_session, vault.id, quest, has_office=True)
         assert available.available, available.lock_reason
         assert all(reward.reward_chance == 1.0 for reward in quest.quest_rewards)
-        grants = await reward_service.process_quest_rewards(async_session, vault.id, quest)
+        grants = await settlement.process_quest_rewards(async_session, vault.id, quest)
         assert len(grants) == len(quest.quest_rewards)
         assert all(grant["amount"] > 0 for grant in grants if "amount" in grant)
         async_session.add(VaultQuestCompletionLink(vault_id=vault.id, quest_id=quest.id, is_completed=True))

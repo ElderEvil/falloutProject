@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onScopeDispose, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Card } from '@/core/components/ui/card'
 import { storeToRefs } from 'pinia'
 import { useStorageStore } from '../stores/storage'

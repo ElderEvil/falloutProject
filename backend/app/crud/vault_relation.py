@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import and_, or_, update
+from sqlalchemy import or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -76,26 +76,6 @@ class CRUDVaultRelation:
         )
         if for_update:
             query = query.with_for_update()
-        return (await db_session.execute(query)).scalars().all()
-
-    async def list_with(
-        self, db_session: AsyncSession, *, vault_id: UUID, other_vault_ids: Sequence[UUID]
-    ) -> Sequence[VaultRelation]:
-        """This vault's relations to a batch of vaults in one query, so a market page costs one read."""
-        if not other_vault_ids:
-            return []
-        query = select(VaultRelation).where(
-            or_(
-                and_(
-                    VaultRelation.vault_a_id == vault_id,
-                    VaultRelation.vault_b_id.in_(other_vault_ids),
-                ),
-                and_(
-                    VaultRelation.vault_b_id == vault_id,
-                    VaultRelation.vault_a_id.in_(other_vault_ids),
-                ),
-            )
-        )
         return (await db_session.execute(query)).scalars().all()
 
     async def lapse_expired_ceasefires(

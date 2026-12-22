@@ -1,0 +1,153 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { defineComponent, nextTick, provide, ref } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { vaultMotion } from '@/modules/dwellers/composables/useDwellerTravel'
+
+const animateVaultActor = vi.hoisted(() => vi.fn())
+vi.mock('@/modules/dwellers/models/vaultRenderer', () => ({ animateVaultActor }))
+
+class VisibleObserver {
+  constructor(private callback: IntersectionObserverCallback) {}
+  observe(target: Element) {
+    this.callback(
+      [{ isIntersecting: true, time: 0, target } as unknown as IntersectionObserverEntry],
+      this as unknown as IntersectionObserver
+    )
+  }
+  unobserve() {}
+  disconnect() {}
+  takeRecords() {
+    return []
+  }
+  root = null
+  rootMargin = ''
+  thresholds = []
+}
+
+const stop = vi.fn()
+
+beforeEach(() => {
+  vi.stubGlobal('IntersectionObserver', VisibleObserver)
+  animateVaultActor.mockReset()
+  animateVaultActor.mockImplementation(() => {
+    stop.mockReset()
+    return stop
+  })
+  stop.mockReset()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function mountActor(options: { provideMotion?: boolean; model?: string; clip?: string } = {}) {
+  const Host = defineComponent({
+    components: { VaultActor },
+    setup() {
+      if (options.provideMotion) {
+        provide(vaultMotion, {
+          enabled: ref(true),
+          paused: ref(false),
+          speed: ref(1),
+        })
+      }
+      return { model: options.model ?? 'piper', clip: options.clip }
+    },
+    template:
+      '<VaultActor :model="model" :clip="clip" label="Piper"><span data-fallback>Portrait</span></VaultActor>',
+  })
+  return mount(Host, { attachTo: document.body })
+}
+
+async function settle() {
+  await flushPromises()
+  await nextTick()
+  await flushPromises()
+  await nextTick()
+}
+
+describe('VaultActor', () => {
+  it('keeps the static fallback and does not load a rig when Living Vault is off', async () => {
+    localStorage.setItem('visual-effects:living-vault-choice', 'false')
+    const wrapper = mountActor()
+    await settle()
+
+    expect(animateVaultActor).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-fallback]').exists()).toBe(true)
+    expect(wrapper.find('canvas[data-body]').attributes('data-clip')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('lets the lab motion provider override the stored preference', async () => {
+    localStorage.setItem('visual-effects:living-vault-choice', 'false')
+    const wrapper = mountActor({ provideMotion: true })
+    await settle()
+
+    expect(animateVaultActor).toHaveBeenCalledTimes(1)
+    const [canvas, model, , ready] = animateVaultActor.mock.calls[0]!
+    expect(canvas).toBeInstanceOf(HTMLCanvasElement)
+    expect(model).toBe('piper')
+    ready(true)
+    await nextTick()
+    expect(wrapper.find('[data-fallback]').exists()).toBe(false)
+    wrapper.unmount()
+    expect(stop).toHaveBeenCalled()
+  })
+
+  it('drives a rigged creature and keeps the static fallback until the stage is ready', async () => {
+    localStorage.setItem('visual-effects:living-vault-choice', 'false')
+    const wrapper = mountActor({
+      provideMotion: true,
+      model: 'feral-ghoul',
+      clip: 'attack',
+    })
+    await settle()
+
+    expect(animateVaultActor).toHaveBeenCalledTimes(1)
+    const [, model, state, ready] = animateVaultActor.mock.calls[0]!
+    expect(model).toBe('feral-ghoul')
+    expect(state().clip).toBe('attack')
+    expect(wrapper.find('[data-fallback]').exists()).toBe(true)
+    expect(wrapper.find('canvas[data-creature="feral-ghoul"]').attributes('aria-hidden')).toBe(
+      'true'
+    )
+    ready(true)
+    await nextTick()
+    expect(wrapper.find('[data-fallback]').exists()).toBe(false)
+    expect(
+      wrapper.find('canvas[data-creature="feral-ghoul"]').attributes('aria-hidden')
+    ).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('leaves generated creatures on the static fallback when they have no rig', async () => {
+    localStorage.setItem('visual-effects:living-vault-choice', 'false')
+    const wrapper = mountActor({ provideMotion: true, model: 'yao-guai' })
+    await settle()
+
+    expect(wrapper.find('[data-fallback]').exists()).toBe(true)
+    expect(wrapper.find('canvas[data-creature]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+it('keeps the last visible frame while the same actor equips a weapon', async () => {
+  const wrapper = mount(VaultActor, {
+    attachTo: document.body,
+    props: { model: 'piper' },
+    slots: { default: 'Portrait' },
+    global: {
+      provide: { [vaultMotion]: { enabled: ref(true), paused: ref(false), speed: ref(1) } },
+    },
+  })
+  await settle()
+  animateVaultActor.mock.calls[0]![3](true)
+  await wrapper.setProps({ weapon: 'laserPistol' })
+  await settle()
+  expect(wrapper.text()).not.toContain('Portrait')
+  await wrapper.setProps({ model: 'amata' })
+  await settle()
+  expect(wrapper.text()).toContain('Portrait')
+  wrapper.unmount()
+})

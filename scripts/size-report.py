@@ -14,7 +14,7 @@ Counting rules (keep these stable so runs stay comparable):
 - backend migrations: ``backend/app/alembic/**/*.py`` (handwritten, reported separately because the
   89k backend figure in issue #1469 is production + migrations).
 - backend tests: ``backend/app/tests/**/*.py``.
-- frontend production: ``frontend/src/**/*.{ts,vue,css}`` excluding generated files.
+- frontend production: ``frontend/src/`` and ``frontend/packages/*/src/`` TypeScript, Vue and CSS, excluding generated files.
 - frontend generated: files named ``*.generated.*`` under ``frontend/src`` (the OpenAPI types).
 - frontend tests: ``frontend/tests/**/*.{ts,vue}``.
 - catalog data: ``backend/app/data/**/*.{json,yaml,yml,csv,sql}`` and
@@ -189,7 +189,11 @@ def category_paths(paths: Iterable[str]) -> dict[str, list[str]]:
     frontend = [
         p
         for p in paths
-        if p.startswith("frontend/src/") and p.endswith((".ts", ".vue", ".css"))
+        if (
+            p.startswith("frontend/src/")
+            or (p.startswith("frontend/packages/") and "/src/" in p)
+        )
+        and p.endswith((".ts", ".vue", ".css"))
     ]
     return {
         BACKEND_PRODUCTION: [

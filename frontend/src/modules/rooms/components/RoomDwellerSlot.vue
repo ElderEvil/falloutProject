@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
-import { PersonStanding } from '@lucide/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import {
   getAbilityConfig,
@@ -12,6 +11,8 @@ import {
 import { getStaticImageUrl } from '@/core/utils/image'
 import DwellerNameBadge from '@/modules/dwellers/components/DwellerNameBadge.vue'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 
 const props = withDefaults(
@@ -22,8 +23,9 @@ const props = withDefaults(
     selectionMode?: boolean
     slotId?: string
     roomName?: string
+    clip?: string
   }>(),
-  { kind: 'worker', assignEnabled: true, selectionMode: false, roomName: 'room' }
+  { kind: 'worker', assignEnabled: true, selectionMode: false, roomName: 'room', clip: 'idle' }
 )
 const emit = defineEmits<{ activate: [id: string]; unassign: [id: string]; assign: [] }>()
 const name = computed(() => getDwellerDisplayName(props.dweller))
@@ -83,8 +85,33 @@ const activate = () => {
         :aria-label="buttonLabel"
         @click="activate"
       >
+        <template v-if="dweller && dwellerRigModel(dweller)">
+          <VaultActor
+            :model="dwellerRigModel(dweller)"
+            :portrait-url="dweller.thumbnail_url"
+            :clip="clip"
+            facing="right"
+            :label="name"
+            variant="fill"
+          >
+            <DwellerPortrait
+              :thumbnail-url="dweller.thumbnail_url"
+              :alt="name"
+              image-class="scene-dweller-portrait h-full w-full"
+              prefer-thumbnail
+              :zoom="false"
+            >
+              <template #fallback
+                ><Icon
+                  icon="lucide:person-standing"
+                  class="scene-dweller-icon text-theme-primary"
+                  :ariaHidden="true"
+              /></template>
+            </DwellerPortrait>
+          </VaultActor>
+        </template>
         <DwellerPortrait
-          v-if="dweller"
+          v-else-if="dweller"
           :thumbnail-url="dweller.thumbnail_url"
           :alt="name"
           image-class="scene-dweller-portrait h-full w-full"
@@ -92,7 +119,10 @@ const activate = () => {
           :zoom="false"
         >
           <template #fallback
-            ><PersonStanding class="scene-dweller-icon text-theme-primary" aria-hidden="true"
+            ><Icon
+              icon="lucide:person-standing"
+              class="scene-dweller-icon text-theme-primary"
+              :ariaHidden="true"
           /></template>
         </DwellerPortrait>
         <template v-else>

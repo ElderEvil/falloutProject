@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
 import { createIconifyMock, createToastMock } from '../../helpers/mocks'
+import { createExploration } from '../../helpers/explorationFixtures'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
@@ -15,7 +16,7 @@ import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 
 // Mock Iconify
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 // Mock useToast
 const mockToast = createToastMock()
@@ -104,7 +105,7 @@ describe('WastelandPanel', () => {
       routes: [{ path: '/vault/:id', component: { template: '<div />' } }],
     })
 
-    router.push('/vault/test-vault-id')
+    await router.push('/vault/test-vault-id')
     await router.isReady()
   })
 
@@ -128,6 +129,25 @@ describe('WastelandPanel', () => {
         interval: ACTIVE_EXPLORATIONS_REFRESH_MS,
         immediate: false,
       })
+      wrapper.unmount()
+    })
+
+    it('links to a paused encounter and offers only completion after expiry', async () => {
+      const run = createExploration({ paused_at: '2026-01-01T01:00:00Z' })
+      explorationStore.activeExplorations = { [run.id]: run }
+      const wrapper = mountPanel({ ActiveExplorationList: false })
+      await flushPromises()
+      const card = wrapper.get('.explorer-card')
+      expect(card.text()).not.toContain('Recall')
+      expect(card.get('a').attributes('href')).toBe(
+        '/vault/test-vault-id/exploration/exploration-1'
+      )
+      explorationStore.activeExplorations[run.id] = createExploration({
+        start_time: new Date(Date.now() - 9 * 3600000).toISOString(),
+      })
+      await nextTick()
+      expect(card.text()).toContain('Complete')
+      expect(card.text()).not.toContain('Recall')
       wrapper.unmount()
     })
 
@@ -156,9 +176,9 @@ describe('WastelandPanel', () => {
       await drop(wrapper, { firstName: 'Test' })
       await flushPromises()
 
-      expect(wrapper.findComponent({ name: 'ExplorationDurationModal' }).props('allowRadaway')).toBe(
-        false
-      )
+      expect(
+        wrapper.findComponent({ name: 'ExplorationDurationModal' }).props('allowRadaway')
+      ).toBe(false)
     })
 
     it('opens the duration modal on drop-dweller', async () => {
@@ -210,6 +230,69 @@ describe('WastelandPanel', () => {
 
       expect(mockToast.error).toHaveBeenCalledWith('Failed to send dweller to wasteland')
     })
+  })
+
+  it('names an explorer who is missing from the short roster', async () => {
+    explorationStore.activeExplorations = {
+      'exploration-9': {
+        id: 'exploration-9',
+        dweller_id: 'dweller-9',
+        status: 'active',
+        duration: 4,
+        start_time: new Date().toISOString(),
+        total_distance: 3,
+        loot_collected: [],
+        total_caps_found: 0,
+        enemies_encountered: 0,
+      } as never,
+    }
+    // The overview's roster never contains explorers (they are away), so only the
+    // detailed map can supply the name and portrait.
+    dwellerStore.dwellers = []
+    dwellerStore.detailedDwellers = {
+      'dweller-9': {
+        id: 'dweller-9',
+        first_name: 'Nora',
+        last_name: 'Quinn',
+        image_url: '/static/dweller_images/nora.png',
+        thumbnail_url: '/static/dweller_thumbnails/nora.png',
+        health: 80,
+        max_health: 100,
+        radiation: 0,
+      } as never,
+    }
+
+    const wrapper = mountPanel({ ActiveExplorationList: false })
+    await flushPromises()
+
+    const card = wrapper.find('.explorer-card')
+    expect(card.text()).toContain('Nora Quinn')
+    const portrait = card.find('img')
+    expect(portrait.attributes('alt')).toBe('Nora Quinn')
+    expect(portrait.attributes('src')).toContain('/static/dweller_images/nora.png')
+  })
+
+  it('falls back to a plain Dweller label when neither record is loaded', async () => {
+    explorationStore.activeExplorations = {
+      'exploration-9': {
+        id: 'exploration-9',
+        dweller_id: 'missing',
+        status: 'active',
+        duration: 4,
+        start_time: new Date().toISOString(),
+        total_distance: 0,
+        loot_collected: [],
+        total_caps_found: 0,
+        enemies_encountered: 0,
+      } as never,
+    }
+    dwellerStore.dwellers = []
+    dwellerStore.detailedDwellers = {}
+
+    const wrapper = mountPanel({ ActiveExplorationList: false })
+    await flushPromises()
+
+    expect(wrapper.find('.explorer-card').text()).toContain('Dweller')
   })
 
   it('does not reopen a manually acknowledged completion report from its SSE event', async () => {

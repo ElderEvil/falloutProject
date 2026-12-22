@@ -6,12 +6,14 @@ import logging
 import math
 from typing import TYPE_CHECKING
 
+from sqlalchemy import func
 from sqlalchemy import update as sa_update
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import col, func, select
+from sqlmodel import col, select
 
 from app.core.enums import DwellerLocationRelationEnum, LocationTypeEnum, PlaceKindEnum
 from app.models.dweller import Dweller
+from app.models.vault import Vault
 from app.models.world_location import DwellerLocation, VaultLocationState, WorldLocation
 from app.utils.place_groups import group_for_place_name
 from app.utils.places import collision_nudge, normalize_place_name, schematic_coords
@@ -21,8 +23,6 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from sqlmodel.ext.asyncio.session import AsyncSession
-
-    from app.models.vault import Vault
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,13 @@ class CRUDWorldLocation:
             select(WorldLocation)
             .where(WorldLocation.source == "seed", WorldLocation.kind == PlaceKindEnum.PLACE)
             .order_by(WorldLocation.normalized_name)
+        )
+        return list(result.scalars().all())
+
+    async def list_registry(self, db_session: AsyncSession) -> list[WorldLocation]:
+        """Every registry place, in a stable order (a world's anchors are built from it)."""
+        result = await db_session.execute(
+            select(WorldLocation).order_by(WorldLocation.normalized_name, WorldLocation.id)
         )
         return list(result.scalars().all())
 
@@ -319,6 +326,23 @@ class CRUDWorldLocation:
         )
         return [(float(coord_x), float(coord_y)) for coord_x, coord_y in result.all()]
 
+    async def list_visited_coords_for_user(
+        self, db_session: AsyncSession, *, user_id: UUID
+    ) -> list[tuple[float, float]]:
+        """Places any dweller of any vault this user owns has visited; found is a user fact, not a vault one."""
+        result = await db_session.execute(
+            select(WorldLocation.coord_x, WorldLocation.coord_y)
+            .join(DwellerLocation, DwellerLocation.location_id == WorldLocation.id)
+            .join(Dweller, Dweller.id == DwellerLocation.dweller_id)
+            .join(Vault, Vault.id == Dweller.vault_id)
+            .where(
+                Vault.user_id == user_id,
+                DwellerLocation.relation == DwellerLocationRelationEnum.VISITED,
+            )
+            .distinct()
+        )
+        return [(float(coord_x), float(coord_y)) for coord_x, coord_y in result.all()]
+
     async def get_elapsed_reclears(
         self, db_session: AsyncSession, now: datetime
     ) -> list[tuple[WorldLocation, VaultLocationState]]:
@@ -451,19 +475,6 @@ class CRUDWorldLocation:
         result = await db_session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def get_visited_counts(self, db_session: AsyncSession, dweller_ids: list[UUID]) -> dict[UUID, int]:
-        """Count VISITED locations per dweller in one grouped query."""
-        if not dweller_ids:
-            return {}
-        query = (
-            select(DwellerLocation.dweller_id, func.count())
-            .where(col(DwellerLocation.dweller_id).in_(dweller_ids))
-            .where(DwellerLocation.relation == DwellerLocationRelationEnum.VISITED)
-            .group_by(DwellerLocation.dweller_id)
-        )
-        result = await db_session.execute(query)
-        return {row[0]: row[1] for row in result.all()}
-
     async def link_dweller(
         self,
         db_session: AsyncSession,
@@ -533,6 +544,36 @@ class CRUDWorldLocation:
         else:
             await db_session.refresh(link)
             return link
+
+    async def first_finders(self, db_session: AsyncSession, location_ids: list[UUID]) -> dict[UUID, tuple[UUID, int]]:
+        """``location_id -> (vault_id, vault number)`` of the earliest live vault to discover each place.
+
+        Only explorer discoveries count: bio origin/visited rows arrive with recruits, not exploration.
+        """
+        if not location_ids:
+            return {}
+        rank = (
+            func.row_number()
+            .over(
+                partition_by=VaultLocationState.location_id,
+                order_by=(VaultLocationState.created_at, VaultLocationState.vault_id),
+            )
+            .label("rank")
+        )
+        finds = (
+            select(VaultLocationState.location_id, Vault.id.label("vault_id"), Vault.number, rank)
+            .join(Vault, Vault.id == VaultLocationState.vault_id)
+            .where(
+                col(VaultLocationState.location_id).in_(location_ids),
+                VaultLocationState.type == LocationTypeEnum.DISCOVERY,
+                ~col(Vault.is_deleted),
+            )
+            .subquery()
+        )
+        rows = await db_session.execute(
+            select(finds.c.location_id, finds.c.vault_id, finds.c.number).where(finds.c.rank == 1)
+        )
+        return {row.location_id: (row.vault_id, row.number) for row in rows}
 
     async def get_dweller_refs(
         self, db_session: AsyncSession, vault_id: UUID, location_ids: list[UUID]

@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from app.cli import simulate_incidents as sim_cli
 from app.cli.main import cli
+from app.cli.simulate_common import run_sweep
 from app.cli.simulate_incidents import IncidentConfig, IncidentSimulator
 from app.core.enums import HazardTeam, IncidentType, VaultModeEnum
 from app.services.combat.incident_sim import DefenderProfile, IncidentOutcome, SimDefender
@@ -147,7 +148,7 @@ def test_empty_real_roster_stays_empty():
 
 
 def test_population_sweep_changes_actual_starting_population():
-    results = sim_cli.run_parameter_sweep("starting_dwellers", IncidentConfig(spawn_chance_per_hour=0), 1, 1)
+    results = run_sweep(sim_cli.SCENARIO, "starting_dwellers", IncidentConfig(spawn_chance_per_hour=0), 1, 1)
     assert [result["pop_curve"][0] for result in results] == sim_cli.SWEEP_RANGES["starting_dwellers"]
 
 

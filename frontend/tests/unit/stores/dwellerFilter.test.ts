@@ -71,8 +71,17 @@ function deferred<T = unknown>() {
   return { promise, resolve, reject }
 }
 
+const getApi = vi.mocked(axios.get)
 const ids = (rows: { id?: string }[]) => rows.map((row) => row.id)
-const calledUrl = (index = 0) => vi.mocked(axios.get).mock.calls[index][0] as string
+const calledUrl = (index = 0) => getApi.mock.calls[index][0] as string
+/** Queue the next GET response body. */
+const nextGet = (data: unknown) => getApi.mockResolvedValueOnce({ data } as never)
+/** Queue one GET that stays pending until released. */
+const queued = () => {
+  const request = deferred<{ data: unknown }>()
+  getApi.mockReturnValueOnce(request.promise as never)
+  return request
+}
 
 describe('DwellerFilter Store', () => {
   let store: ReturnType<typeof useDwellerFilterStore>
@@ -104,22 +113,21 @@ describe('DwellerFilter Store', () => {
 
   describe('identity filters', () => {
     it('passes race and faction to the backend and omits them when set to all', async () => {
-      vi.mocked(axios.get).mockResolvedValue({ data: [] } as never)
+      const fetchIdentity = () =>
+        store.fetchDwellersByVault('vault-1', {
+          race: store.filterRace,
+          faction: store.filterFaction,
+        })
+      getApi.mockResolvedValue({ data: [] } as never)
       store.setFilterRace('ghoul')
       store.setFilterFaction('children_of_atom')
-      await store.fetchDwellersByVault('vault-1', {
-        race: store.filterRace,
-        faction: store.filterFaction,
-      })
+      await fetchIdentity()
       expect(calledUrl()).toBe(
         '/api/v1/dwellers/vault/vault-1/?race=ghoul&faction=children_of_atom'
       )
       store.setFilterRace('all')
       store.setFilterFaction('all')
-      await store.fetchDwellersByVault('vault-1', {
-        race: store.filterRace,
-        faction: store.filterFaction,
-      })
+      await fetchIdentity()
       expect(calledUrl(1)).toBe('/api/v1/dwellers/vault/vault-1/')
     })
 
@@ -141,9 +149,9 @@ describe('DwellerFilter Store', () => {
   describe('fetchDwellersByVault', () => {
     it('discards a roster response for a vault that is no longer active', async () => {
       useVaultStore().activeVaultId = 'vault-2'
-      vi.mocked(axios.get).mockResolvedValue({ data: [dweller('v1-dweller')] } as never)
-      store.dwellers = [dweller('v2-dweller')]
+      getApi.mockResolvedValue({ data: [dweller('v1-dweller')] } as never)
 
+      store.dwellers = [dweller('v2-dweller')]
       await store.fetchDwellersByVault('vault-1')
       expect(store.dwellers).toEqual([dweller('v2-dweller')])
     })
@@ -153,51 +161,41 @@ describe('DwellerFilter Store', () => {
         dweller('d1', { first_name: 'John', level: 5, happiness: 75 }),
         dweller('d2', { first_name: 'Jane', status: 'working', level: 3, happiness: 80 }),
       ]
-      vi.mocked(axios.get).mockResolvedValueOnce({ data: mockDwellers })
+      getApi.mockResolvedValueOnce({ data: mockDwellers })
 
       await store.fetchDwellersByVault('vault-1')
-      expect(axios.get).toHaveBeenCalledWith('/api/v1/dwellers/vault/vault-1/')
+      expect(getApi).toHaveBeenCalledWith('/api/v1/dwellers/vault/vault-1/')
       expect(store.dwellers).toEqual(mockDwellers)
       expect(store.isLoading).toBe(false)
-      vi.mocked(axios.get).mockRejectedValueOnce(new Error('Network error'))
+
+      getApi.mockRejectedValueOnce(new Error('Network error'))
       await store.fetchDwellersByVault('vault-1')
       expect(store.isLoading).toBe(false)
     })
 
     it('keeps a cached detail in step with roster refreshes', async () => {
-      store.detailedDwellers['d1'] = dweller('d1', {
-        room_id: 'room-a',
-        room: { id: 'room-a', name: 'Lobby' },
-      })
-
-      vi.mocked(axios.get).mockResolvedValueOnce({
-        data: [dweller('d1', { status: 'exploring', room_id: null })],
-      })
-      await store.fetchDwellersByVault('vault-1')
-      expect(store.detailedDwellers['d1']).toMatchObject({
+      const inRoomA = dweller('d1', { room_id: 'room-a', room: { id: 'room-a', name: 'Lobby' } })
+      const refresh = async (row: Record<string, unknown>) => {
+        getApi.mockResolvedValueOnce({ data: [dweller('d1', row)] })
+        await store.fetchDwellersByVault('vault-1')
+        return store.detailedDwellers['d1']
+      }
+      store.detailedDwellers['d1'] = inRoomA
+      expect(await refresh({ status: 'exploring', room_id: null })).toMatchObject({
         status: 'exploring',
         room: null,
         room_id: null,
       })
       // Room B is not loaded: room_id must move and the stale room A must not linger.
-      store.detailedDwellers['d1'] = dweller('d1', {
-        room_id: 'room-a',
-        room: { id: 'room-a', name: 'Lobby' },
-      })
-      vi.mocked(axios.get).mockResolvedValueOnce({
-        data: [dweller('d1', { room_id: 'room-b' })],
-      })
-      await store.fetchDwellersByVault('vault-1')
-      expect(store.detailedDwellers['d1']).toMatchObject({ room_id: 'room-b', room: null })
+      store.detailedDwellers['d1'] = inRoomA
+      expect(await refresh({ room_id: 'room-b' })).toMatchObject({ room_id: 'room-b', room: null })
       // A later refresh clears the assignment; the guard must not skip it just
       // because both resolved rooms are null.
-      vi.mocked(axios.get).mockResolvedValueOnce({ data: [dweller('d1', { room_id: null })] })
-      await store.fetchDwellersByVault('vault-1')
-      expect(store.detailedDwellers['d1']).toMatchObject({ room_id: null, room: null })
+      expect(await refresh({ room_id: null })).toMatchObject({ room_id: null, room: null })
     })
 
     it('passes filter parameters as a query string and omits default values', async () => {
-      vi.mocked(axios.get).mockResolvedValue({ data: [] })
+      getApi.mockResolvedValue({ data: [] })
 
       await store.fetchDwellersByVault('vault-1', {
         status: 'working',
@@ -210,6 +208,7 @@ describe('DwellerFilter Store', () => {
       expect(url).toContain('sort_by=level')
       expect(url).toContain('order=desc')
       expect(url).toContain('limit=20')
+
       await store.fetchDwellersByVault('vault-1', { status: 'all', ageGroup: 'all' })
       expect(calledUrl(1)).not.toContain('status=')
       expect(calledUrl(1)).not.toContain('age_group=')
@@ -218,9 +217,7 @@ describe('DwellerFilter Store', () => {
     it('should ignore a stale response after filter inputs change', async () => {
       const first = deferred<{ data: unknown }>()
       const freshData = [dweller('working', { first_name: 'Fresh', status: 'working' })]
-      vi.mocked(axios.get)
-        .mockReturnValueOnce(first.promise as never)
-        .mockResolvedValueOnce({ data: freshData })
+      getApi.mockReturnValueOnce(first.promise as never).mockResolvedValueOnce({ data: freshData })
 
       const firstRequest = store.fetchDwellersByVault('vault-1', { status: 'idle' })
       const secondRequest = store.fetchDwellersByVault('vault-1', { status: 'working' })
@@ -236,11 +233,11 @@ describe('DwellerFilter Store', () => {
     it('rejects an off-vault roster read before it clears the loaded roster', async () => {
       useVaultStore().activeVaultId = 'vault-b'
       const local = [dweller('local', { room_id: 'room-b', status: 'working' })]
+
       store.allDwellers = local
       store.allDwellersLoadedVaultId = 'vault-b'
-
       await store.fetchAllDwellers('vault-a')
-      expect(vi.mocked(axios.get)).not.toHaveBeenCalled()
+      expect(getApi).not.toHaveBeenCalled()
       expect(store.allDwellersLoadedVaultId).toBe('vault-b')
       expect(store.allDwellers).toEqual(local)
     })
@@ -248,8 +245,8 @@ describe('DwellerFilter Store', () => {
     it('accepts the filtered response after access-token rotation in the same session', async () => {
       const auth = useAuthStore()
       auth.token = 'token-a'
-      const { promise, resolve } = Promise.withResolvers<{ data: unknown[] }>()
-      vi.mocked(axios.get).mockReturnValueOnce(promise)
+      const { resolve } = queued()
+
       const pending = store.fetchDwellersByVault('vault-1', 'token-a')
       auth.token = 'refreshed-token'
       resolve({ data: [{ id: 'current' }] })
@@ -260,10 +257,9 @@ describe('DwellerFilter Store', () => {
     it('clears the filtered roster and ignores a pending response after a session change', async () => {
       const auth = useAuthStore()
       auth.token = 'token-a'
-      vi.mocked(axios.get).mockResolvedValueOnce({ data: [{ id: 'private' }] })
+      getApi.mockResolvedValueOnce({ data: [{ id: 'private' }] })
       await store.fetchDwellersByVault('vault-1', 'token-a')
-      const { promise, resolve } = Promise.withResolvers<{ data: unknown[] }>()
-      vi.mocked(axios.get).mockReturnValueOnce(promise)
+      const { resolve } = queued()
       const pending = store.fetchDwellersByVault('vault-1', 'token-a')
       auth.sessionGeneration++
       expect(store.dwellers).toEqual([])
@@ -276,8 +272,7 @@ describe('DwellerFilter Store', () => {
       'keeps each caller error policy when the first strict flag is %s',
       async (firstStrict) => {
         const failure = new Error('Roster unavailable')
-        const pending = deferred<{ data: unknown }>()
-        vi.mocked(axios.get).mockReturnValueOnce(pending.promise as never)
+        const pending = queued()
         const first = store.fetchAllDwellers('vault-1', firstStrict)
         const second = store.fetchAllDwellers('vault-1', !firstStrict)
         const results = Promise.allSettled([first, second])
@@ -286,45 +281,46 @@ describe('DwellerFilter Store', () => {
         expect(settled.map((result) => result.status)).toEqual(
           firstStrict ? ['rejected', 'fulfilled'] : ['fulfilled', 'rejected']
         )
-        expect(axios.get).toHaveBeenCalledTimes(1)
+        expect(getApi).toHaveBeenCalledTimes(1)
         expect(handleStoreError).toHaveBeenCalledTimes(1)
       }
     )
 
     it('lets a fresh same-vault load supersede an older shared request', async () => {
       const old = deferred<{ data: unknown }>()
-      vi.mocked(axios.get)
+      getApi
         .mockReturnValueOnce(old.promise as never)
         .mockResolvedValueOnce({ data: [{ id: 'fresh' }] })
+
       const oldRequest = store.fetchAllDwellers('vault-1')
       const fresh = store.fetchAllDwellers('vault-1', false, true)
       old.resolve({ data: [{ id: 'stale' }] })
       await Promise.all([oldRequest, fresh])
-      expect(axios.get).toHaveBeenCalledTimes(2)
+      expect(getApi).toHaveBeenCalledTimes(2)
       expect(ids(store.allDwellers)).toEqual(['fresh'])
     })
 
     it('does not share a pending roster across sessions', async () => {
       const old = deferred<{ data: unknown }>()
-      vi.mocked(axios.get)
+      getApi
         .mockReturnValueOnce(old.promise as never)
         .mockResolvedValueOnce({ data: [{ id: 'current-account' }] })
       const auth = useAuthStore()
       const oldRequest = store.fetchAllDwellers('vault-1')
       auth.sessionGeneration += 1
       const current = store.fetchAllDwellers('vault-1')
+
       old.resolve({ data: [{ id: 'previous-account' }] })
       await Promise.all([oldRequest, current])
-      expect(axios.get).toHaveBeenCalledTimes(2)
+      expect(getApi).toHaveBeenCalledTimes(2)
       expect(ids(store.allDwellers)).toEqual(['current-account'])
     })
 
     it('clears the loaded marker and rejects stale strict loads after logout', async () => {
       const auth = useAuthStore()
-      vi.mocked(axios.get).mockResolvedValueOnce({ data: [{ id: 'private' }] })
+      getApi.mockResolvedValueOnce({ data: [{ id: 'private' }] })
       await store.fetchAllDwellers('vault-1')
-      const pending = deferred<{ data: unknown }>()
-      vi.mocked(axios.get).mockReturnValueOnce(pending.promise as never)
+      const pending = queued()
       const request = store.fetchAllDwellers('vault-1', true)
       const settled = Promise.allSettled([request])
       auth.sessionGeneration += 1
@@ -336,35 +332,32 @@ describe('DwellerFilter Store', () => {
 
     it('requests complete pages from skip=0 until a short page arrives', async () => {
       const mockDwellers = [dweller('d1', { first_name: 'John' })]
-      vi.mocked(axios.get).mockResolvedValueOnce({ data: mockDwellers })
-
+      getApi.mockResolvedValueOnce({ data: mockDwellers })
       await store.fetchAllDwellers('vault-1')
       const url = calledUrl()
       expect(url).toContain('/api/v1/dwellers/vault/vault-1/')
       expect(url).toContain('skip=0')
       expect(url).toContain(`limit=${ALL_DWELLERS_FETCH_LIMIT}`)
       expect(store.allDwellers).toEqual(mockDwellers)
-
       const fullPage = roster(ALL_DWELLERS_FETCH_LIMIT)
       const tail = [dweller('tail', { first_name: 'Last' })]
-      vi.mocked(axios.get)
-        .mockReset()
-        .mockResolvedValueOnce({ data: fullPage })
-        .mockResolvedValueOnce({ data: tail })
+      getApi.mockReset()
+      nextGet(fullPage)
+      nextGet(tail)
       await store.fetchAllDwellers('vault-1')
-      expect(vi.mocked(axios.get)).toHaveBeenCalledTimes(2)
+      expect(getApi).toHaveBeenCalledTimes(2)
       expect(calledUrl(1)).toContain(`skip=${ALL_DWELLERS_FETCH_LIMIT}`)
       expect(store.allDwellers).toHaveLength(ALL_DWELLERS_FETCH_LIMIT + 1)
       expect(store.allDwellers.at(-1)).toEqual(tail[0])
     })
 
     it('should clear allDwellers before loading', async () => {
-      const request = deferred<{ data: unknown }>()
-      vi.mocked(axios.get).mockReturnValueOnce(request.promise as never)
+      const request = queued()
 
       // Seed with stale data from a previous vault
       store.allDwellers = [dweller('old', { first_name: 'Old' })]
       const promise = store.fetchAllDwellers('vault-1')
+
       // Cleared before the response resolves
       expect(store.allDwellers).toEqual([])
       request.resolve({ data: [dweller('new', { first_name: 'New' })] })
@@ -374,11 +367,9 @@ describe('DwellerFilter Store', () => {
 
     it('keeps the loaded roster visible while a same-vault refresh is in flight', async () => {
       useVaultStore().activeVaultId = 'vault-1'
-      const request = deferred<{ data: unknown }>()
-      vi.mocked(axios.get).mockReturnValueOnce(request.promise as never)
+      const request = queued()
       store.allDwellers = [dweller('d1', { room_id: 'room-1' })]
       store.allDwellersLoadedVaultId = 'vault-1'
-
       const pending = store.fetchAllDwellers('vault-1', false, true)
       expect(store.allDwellers).toEqual([dweller('d1', { room_id: 'room-1' })])
       expect(store.allDwellersLoadedVaultId).toBe('vault-1')
@@ -388,29 +379,26 @@ describe('DwellerFilter Store', () => {
     })
 
     it('shares one request between concurrent same-vault loads', async () => {
-      const request = deferred<{ data: unknown }>()
+      const request = queued()
       const data = [dweller('shared', { first_name: 'Shared' })]
-      vi.mocked(axios.get).mockReturnValueOnce(request.promise as never)
 
       const firstPromise = store.fetchAllDwellers('vault-1', true)
       const secondPromise = store.fetchAllDwellers('vault-1', true)
       request.resolve({ data })
       await Promise.all([firstPromise, secondPromise])
-      expect(vi.mocked(axios.get)).toHaveBeenCalledTimes(1)
+      expect(getApi).toHaveBeenCalledTimes(1)
       expect(store.allDwellers).toEqual(data)
     })
 
     it('should ignore a response for a different vault than the current one', async () => {
-      const first = deferred<{ data: unknown }>()
+      const first = queued()
       const vault2Data = [dweller('v2', { first_name: 'Vault2' })]
-      vi.mocked(axios.get)
-        .mockReturnValueOnce(first.promise as never)
-        .mockResolvedValueOnce({ data: vault2Data })
-
+      getApi.mockResolvedValueOnce({ data: vault2Data })
       const vault1Promise = store.fetchAllDwellers('vault-1')
       const vault2Promise = store.fetchAllDwellers('vault-2')
       await vault2Promise
       expect(store.allDwellers).toEqual(vault2Data)
+
       // Vault-1 response arrives late; must not overwrite vault-2 data
       first.resolve({ data: [dweller('v1', { first_name: 'Vault1' })] })
       await vault1Promise
@@ -418,10 +406,11 @@ describe('DwellerFilter Store', () => {
     })
 
     it('should preserve cleared state when the request fails', async () => {
-      vi.mocked(axios.get).mockRejectedValueOnce(new Error('Network error'))
+      getApi.mockRejectedValueOnce(new Error('Network error'))
 
       store.allDwellers = [dweller('old', { first_name: 'Old' })]
       await store.fetchAllDwellers('vault-1')
+
       // Cleared state preserved — stale data not restored on failure
       expect(store.allDwellers).toEqual([])
     })
@@ -430,7 +419,6 @@ describe('DwellerFilter Store', () => {
   it('patches the page and the roster, leaving other dwellers alone', () => {
     store.dwellers = [dweller('a', { room_id: 'old' }), dweller('b', { room_id: 'keep' })]
     store.allDwellers = [...store.dwellers, dweller('c', { room_id: 'old' })]
-
     store.patchDwellerProjections((d) => (d.room_id === 'old' ? { ...d, room_id: 'new' } : d))
 
     expect(store.dwellers.map((d) => d.room_id)).toEqual(['new', 'keep'])
@@ -440,14 +428,9 @@ describe('DwellerFilter Store', () => {
   describe('refreshDwellerProjections', () => {
     it('refreshes the page and forces the roster past a read already in flight', async () => {
       useVaultStore().activeVaultId = 'vault-1'
-      const sharedRead = deferred<{ data: unknown }>()
-      vi.mocked(axios.get)
-        .mockReturnValueOnce(sharedRead.promise as never)
-        .mockResolvedValueOnce({ data: [dweller('page', { room_id: 'room-b' })] })
-        .mockResolvedValueOnce({
-          data: [dweller('roster', { status: 'exploring', room_id: null })],
-        })
-
+      const sharedRead = queued()
+      getApi.mockResolvedValueOnce({ data: [dweller('page', { room_id: 'room-b' })] })
+      nextGet([dweller('roster', { status: 'exploring', room_id: null })])
       const readOnly = store.fetchAllDwellers('vault-1')
       await store.refreshDwellerProjections('vault-1')
       sharedRead.resolve({ data: [dweller('stale', { status: 'idle', room_id: 'room-a' })] })
@@ -455,7 +438,7 @@ describe('DwellerFilter Store', () => {
 
       // The read-only roster call and the forced one both ran: the mutation did not
       // join a response that started before the write.
-      expect(vi.mocked(axios.get)).toHaveBeenCalledTimes(3)
+      expect(getApi).toHaveBeenCalledTimes(3)
       expect(ids(store.dwellers)).toEqual(['page'])
       expect(ids(store.allDwellers)).toEqual(['roster'])
       expect(console.warn).not.toHaveBeenCalled()
@@ -463,14 +446,12 @@ describe('DwellerFilter Store', () => {
 
     it('never rejects when one projection fails, and the other still lands', async () => {
       useVaultStore().activeVaultId = 'vault-1'
-      vi.mocked(axios.get)
+      getApi
         .mockRejectedValueOnce(new Error('page down'))
         .mockResolvedValueOnce({ data: [dweller('roster-only')] })
-
       await expect(store.refreshDwellerProjections('vault-1')).resolves.toBeUndefined()
       expect(ids(store.allDwellers)).toEqual(['roster-only'])
-
-      vi.mocked(axios.get)
+      getApi
         .mockResolvedValueOnce({ data: [dweller('page-only')] })
         .mockRejectedValueOnce(new Error('roster down'))
 
@@ -481,7 +462,8 @@ describe('DwellerFilter Store', () => {
 
     it('skips both fetches when there is no vault id', async () => {
       await store.refreshDwellerProjections('')
-      expect(vi.mocked(axios.get)).not.toHaveBeenCalled()
+
+      expect(getApi).not.toHaveBeenCalled()
     })
   })
 
@@ -489,23 +471,21 @@ describe('DwellerFilter Store', () => {
     it("does not reuse a previous account's cached dweller", async () => {
       const authStore = useAuthStore()
       authStore.user = { id: 'user-a', username: 'Alice' }
-      vi.mocked(axios.get).mockResolvedValueOnce({ data: { id: UUID, first_name: 'Private' } })
+      getApi.mockResolvedValueOnce({ data: { id: UUID, first_name: 'Private' } })
       await store.fetchDwellerDetails(UUID)
-
       authStore.user = { id: 'user-b', username: 'Bob' }
-      vi.mocked(axios.get).mockRejectedValueOnce(new Error('Forbidden'))
+      getApi.mockRejectedValueOnce(new Error('Forbidden'))
       const result = await store.fetchDwellerDetails(UUID)
       expect(result).toBeNull()
       expect(store.detailedDwellers[UUID]).toBeUndefined()
-      expect(axios.get).toHaveBeenCalledTimes(2)
+      expect(getApi).toHaveBeenCalledTimes(2)
     })
 
     it('discards a detail request that finishes after the account changes', async () => {
       const authStore = useAuthStore()
-      const request = deferred<{ data: { id: string; first_name: string } }>()
-      vi.mocked(axios.get).mockReturnValueOnce(request.promise as never)
-
+      const request = queued()
       authStore.user = { id: 'user-a', username: 'Alice' }
+
       const pending = store.fetchDwellerDetails(UUID)
       authStore.user = { id: 'user-b', username: 'Bob' }
       request.resolve({ data: { id: UUID, first_name: 'Private' } })
@@ -515,25 +495,25 @@ describe('DwellerFilter Store', () => {
 
     it('caches a dweller detail, serves it from cache, and refetches when forced', async () => {
       const mockDweller = { id: 'd1', first_name: 'John', last_name: 'Doe', strength: 5 }
-      vi.mocked(axios.get).mockResolvedValue({ data: mockDweller })
+      getApi.mockResolvedValue({ data: mockDweller })
 
       const result = await store.fetchDwellerDetails(UUID)
       expect(result).toEqual(mockDweller)
       expect(store.detailedDwellers[UUID]).toEqual(mockDweller)
 
-      vi.mocked(axios.get).mockClear()
+      getApi.mockClear()
       const cached = await store.fetchDwellerDetails(UUID)
-      expect(axios.get).not.toHaveBeenCalled()
+      expect(getApi).not.toHaveBeenCalled()
       expect(cached).toEqual(mockDweller)
-
       await store.fetchDwellerDetails(UUID, true)
-      expect(axios.get).toHaveBeenCalledTimes(1)
+      expect(getApi).toHaveBeenCalledTimes(1)
     })
 
     it('should return null for invalid UUID', async () => {
       const result = await store.fetchDwellerDetails('not-a-uuid')
+
       expect(result).toBeNull()
-      expect(axios.get).not.toHaveBeenCalled()
+      expect(getApi).not.toHaveBeenCalled()
     })
   })
 
@@ -543,8 +523,8 @@ describe('DwellerFilter Store', () => {
         dweller('d1', { first_name: 'A' }),
         dweller('d2', { first_name: 'B', status: 'working' }),
       ]
-      expect(store.filteredAndSortedDwellers).toHaveLength(2)
 
+      expect(store.filteredAndSortedDwellers).toHaveLength(2)
       store.filterStatus = 'working'
       expect(ids(store.filteredAndSortedDwellers)).toEqual(['d2'])
     })
@@ -584,7 +564,6 @@ describe('DwellerFilter Store', () => {
         store.dwellers = rows
         store.sortBy = sortBy as typeof store.sortBy
         store.sortDirection = direction
-
         expect(ids(store.filteredAndSortedDwellers)).toEqual(expected)
       }
     )
@@ -598,13 +577,11 @@ describe('DwellerFilter Store', () => {
       store.filterFocus = 'needs_care'
       store.sortBy = 'health'
       store.sortDirection = 'asc'
-
       expect(ids(store.filteredAndSortedDwellers)).toEqual([
         'low-percent',
         'mid-percent',
         'high-percent',
       ])
-
       store.dwellers = [
         dweller('tie-b', { health: 40, max_health: 100, radiation: 0 }),
         dweller('tie-a', { health: 40, max_health: 100, radiation: 0 }),
@@ -616,6 +593,7 @@ describe('DwellerFilter Store', () => {
       store.dwellers = [dweller('has', { strength: 5 }), dweller('missing')]
       store.setSortBy('strength')
       store.setSortDirection('asc')
+
       expect(ids(store.filteredAndSortedDwellers)).toEqual(['missing', 'has'])
     })
   })
@@ -637,7 +615,6 @@ describe('DwellerFilter Store', () => {
       store.allDwellers = rosterWithFacets
       store.dwellers = [{ id: 'only-idle', status: 'idle' }] as never
       store.filterStatus = 'idle'
-
       const { all, byStatus } = store.countByStatus({
         ageGroup: 'all',
         race: 'all',
@@ -649,7 +626,6 @@ describe('DwellerFilter Store', () => {
 
     it('narrows counts by the non-status filters it is given', () => {
       store.allDwellers = rosterWithFacets
-
       const { all, byStatus } = store.countByStatus({
         ageGroup: 'adult',
         race: 'ghoul',
@@ -661,8 +637,8 @@ describe('DwellerFilter Store', () => {
 
     it('ignores a faction filter while the faction switch is off', () => {
       useFeatureFlagsStore().factionMechanics = false
-      store.allDwellers = rosterWithFacets
 
+      store.allDwellers = rosterWithFacets
       const { all } = store.countByStatus({
         ageGroup: 'all',
         race: 'all',
@@ -696,7 +672,6 @@ describe('DwellerFilter Store', () => {
 
     it('counts every gender, rarity and race from allDwellers', () => {
       store.allDwellers = facetRoster
-
       const genders = store.countByGender({ ...all })
       expect(genders.all).toBe(3)
       expect(genders.byGender).toMatchObject({ male: 2, female: 1 })
@@ -710,8 +685,8 @@ describe('DwellerFilter Store', () => {
 
     it('respects the status and age facets while ignoring each facet itself', () => {
       store.allDwellers = facetRoster
-
       const genders = store.countByGender({ ...all, status: 'idle', ageGroup: 'adult' })
+
       expect(genders.all).toBe(1)
       expect(genders.byGender).toMatchObject({ male: 1, female: 0 })
       const rarities = store.countByRarity({ ...all, status: 'idle', ageGroup: 'adult' })
@@ -724,6 +699,7 @@ describe('DwellerFilter Store', () => {
   describe('lookups', () => {
     it('should return status for existing dweller and null for a missing one', () => {
       store.dwellers = [{ id: 'd1', status: 'working' } as never]
+
       expect(store.getDwellerStatus('d1')).toBe('working')
       expect(store.getDwellerStatus('nonexistent')).toBeNull()
     })
@@ -746,7 +722,6 @@ describe('DwellerFilter Store', () => {
       store.setFilterRarity('legendary')
       store.setFilterRace('ghoul')
       store.setFilterFaction('children_of_atom')
-
       store.setFilterStatus('dead')
       expect(store.filterAgeGroup).toBe('all')
       expect(store.filterGender).toBe('all')
@@ -762,19 +737,15 @@ describe('DwellerFilter Store', () => {
       ['setSortBy', 'sortBy', 'level'],
       ['setSortDirection', 'sortDirection', 'desc'],
       ['setViewMode', 'viewMode', 'grid'],
+      ['setViewMode', 'viewMode', 'table'],
     ] as const)('%s updates %s', (setter, field, value) => {
       store[setter](value as never)
-      expect(store[field]).toBe(value)
-    })
 
-    it('setViewMode accepts the table mode', () => {
-      store.setViewMode('table')
-      expect(store.viewMode).toBe('table')
+      expect(store[field]).toBe(value)
     })
 
     it('toggles columns in catalog order and never hides the last one', () => {
       expect(store.tableColumns).not.toContain('rarity')
-
       store.toggleTableColumn('rarity')
       expect(store.tableColumns).toContain('rarity')
       store.toggleTableColumn('level')
@@ -789,6 +760,7 @@ describe('DwellerFilter Store', () => {
 
     it('applyTablePreset replaces the visible columns and resetTableColumns restores defaults', () => {
       store.applyTablePreset('vitals')
+
       expect(store.tableColumns).toEqual(['portrait', 'name', 'status', 'health', 'happiness'])
       store.resetTableColumns()
       expect(store.tableColumns).toEqual(DEFAULT_TABLE_COLUMNS)
@@ -796,39 +768,37 @@ describe('DwellerFilter Store', () => {
 
     it('ignores an unknown preset', () => {
       const before = [...store.tableColumns]
+
       store.applyTablePreset('does-not-exist')
       expect(store.tableColumns).toEqual(before)
     })
   })
 
   describe('applyDwellerTick', () => {
-    const rosterEntry = {
-      id: 'd1',
+    const rosterEntry = dweller('d1', {
       first_name: 'John',
-      last_name: 'Doe',
       health: 10,
       max_health: 100,
       radiation: 0,
-      happiness: 50,
-      level: 1,
       experience: 0,
-      status: 'idle',
-      room_id: null,
       visual_attributes: { race: 'human' },
-    }
+    })
+
+    /** Feed one tick for the active vault. */
+    const tick = (snapshots: DwellerTickSnapshot[], vaultId = 'vault-1') =>
+      store.applyDwellerTick(vaultId, snapshots, 'token')
+
+    beforeEach(() => {
+      useVaultStore().activeVaultId = 'vault-1'
+    })
 
     it('patches every cache while preserving immutable roster fields', () => {
-      useVaultStore().activeVaultId = 'vault-1'
       store.dwellers = [{ ...rosterEntry }] as never
       store.allDwellers = [{ ...rosterEntry }] as never
       store.allDwellersLoadedVaultId = 'vault-1'
       store.detailedDwellers = { d1: { ...rosterEntry, room: null } as never }
 
-      store.applyDwellerTick(
-        'vault-1',
-        [tickSnapshot({ health: 90, level: 4, experience: 12, status: 'working' })],
-        'token'
-      )
+      tick([tickSnapshot({ health: 90, level: 4, experience: 12, status: 'working' })])
       const patched = {
         health: 90,
         max_health: 100,
@@ -848,62 +818,54 @@ describe('DwellerFilter Store', () => {
     })
 
     it('resolves the detail room from the room store and clears it on a null room_id', () => {
-      useVaultStore().activeVaultId = 'vault-1'
       const roomStore = useRoomStore()
       roomStore.rooms = [{ id: 'room-1', name: 'Power Plant' }] as never
+
       store.detailedDwellers = {
         d1: { id: 'd1', first_name: 'John', room: { id: 'old', name: 'Old' } } as never,
       }
-
-      store.applyDwellerTick('vault-1', [tickSnapshot({ room_id: 'room-1' })], 'token')
+      tick([tickSnapshot({ room_id: 'room-1' })])
       expect(store.detailedDwellers.d1?.room).toEqual(roomStore.rooms[0])
-      store.applyDwellerTick('vault-1', [tickSnapshot({ room_id: null })], 'token')
+      tick([tickSnapshot({ room_id: null })])
       expect(store.detailedDwellers.d1?.room).toBeNull()
     })
 
     it('ignores a tick for a vault that is not active', () => {
       useVaultStore().activeVaultId = 'vault-2'
+
       store.dwellers = [{ id: 'd1', health: 10 }] as never
       store.allDwellers = [{ id: 'd1', health: 10 }] as never
       store.allDwellersLoadedVaultId = 'vault-1'
       store.detailedDwellers = { d1: { id: 'd1', health: 10 } as never }
-
-      store.applyDwellerTick('vault-1', [tickSnapshot({ health: 90 })], 'token')
+      tick([tickSnapshot({ health: 90 })])
       expect(store.dwellers[0]).toMatchObject({ health: 10 })
       expect(store.allDwellers[0]).toMatchObject({ health: 10 })
       expect(store.detailedDwellers.d1).toMatchObject({ health: 10 })
     })
 
     it('patches only the filtered page before the full roster loads', () => {
-      useVaultStore().activeVaultId = 'vault-1'
       store.dwellers = [
         { id: 'd1', health: 10 },
         { id: 'd2', health: 10 },
       ] as never
       store.allDwellers = [{ id: 'd1', health: 10 }] as never
       store.allDwellersLoadedVaultId = null
-
-      store.applyDwellerTick(
-        'vault-1',
-        [tickSnapshot({ id: 'd1' }), tickSnapshot({ id: 'new', health: 40 })],
-        'token'
-      )
+      tick([tickSnapshot({ id: 'd1' }), tickSnapshot({ id: 'new', health: 40 })])
       expect(ids(store.dwellers)).toEqual(['d1', 'd2'])
       expect(store.dwellers[0]).toMatchObject({ health: 90 })
       expect(store.dwellers[1]).toMatchObject({ health: 10 })
       expect(ids(store.allDwellers)).toEqual(['d1'])
       expect(store.allDwellers[0]).toMatchObject({ health: 10 })
-      expect(vi.mocked(axios.get)).not.toHaveBeenCalled()
+      expect(getApi).not.toHaveBeenCalled()
     })
 
     it('drops ids absent from the snapshot from every cache when the roster is loaded', () => {
-      useVaultStore().activeVaultId = 'vault-1'
       store.dwellers = [{ id: 'd1' }, { id: 'gone' }] as never
       store.allDwellers = [{ id: 'd1' }, { id: 'gone' }] as never
       store.allDwellersLoadedVaultId = 'vault-1'
       store.detailedDwellers = { d1: { id: 'd1' } as never, gone: { id: 'gone' } as never }
+      tick([tickSnapshot({ id: 'd1' })])
 
-      store.applyDwellerTick('vault-1', [tickSnapshot({ id: 'd1' })], 'token')
       expect(ids(store.dwellers)).toEqual(['d1'])
       expect(ids(store.allDwellers)).toEqual(['d1'])
       expect(store.detailedDwellers.gone).toBeUndefined()
@@ -911,9 +873,8 @@ describe('DwellerFilter Store', () => {
     })
 
     it('refreshes both lists once when a tick adds an id, sharing the roster fetch', async () => {
-      useVaultStore().activeVaultId = 'vault-1'
       const rosterRequest = deferred<unknown>()
-      vi.mocked(axios.get).mockImplementation(((url: string) =>
+      getApi.mockImplementation(((url: string) =>
         String(url).includes('limit=1000')
           ? rosterRequest.promise
           : Promise.resolve({ data: [] })) as never)
@@ -921,17 +882,11 @@ describe('DwellerFilter Store', () => {
       store.allDwellers = [{ id: 'd1' }] as never
       store.allDwellersLoadedVaultId = 'vault-1'
       const rosterCalls = () =>
-        vi.mocked(axios.get).mock.calls.filter(([url]) => String(url).includes('limit=1000'))
-      const tickWithNewId = () =>
-        store.applyDwellerTick(
-          'vault-1',
-          [tickSnapshot({ id: 'd1' }), tickSnapshot({ id: 'new' })],
-          'token'
-        )
-
+        getApi.mock.calls.filter(([url]) => String(url).includes('limit=1000'))
+      const tickWithNewId = () => tick([tickSnapshot({ id: 'd1' }), tickSnapshot({ id: 'new' })])
       tickWithNewId()
-      await vi.waitFor(() => expect(vi.mocked(axios.get)).toHaveBeenCalledTimes(2))
-      const urls = vi.mocked(axios.get).mock.calls.map((call) => call[0] as string)
+      await vi.waitFor(() => expect(getApi).toHaveBeenCalledTimes(2))
+      const urls = getApi.mock.calls.map((call) => call[0] as string)
       expect(urls.some((url) => url.includes('limit='))).toBe(true)
       expect(urls.some((url) => !url.includes('limit='))).toBe(true)
       expect(store.detailedDwellers.new).toBeUndefined()
@@ -943,27 +898,22 @@ describe('DwellerFilter Store', () => {
     })
 
     it('reapplies a tick that lands during an ordinary filtered fetch', async () => {
-      useVaultStore().activeVaultId = 'vault-1'
-      const page = deferred<unknown>()
-      vi.mocked(axios.get).mockReturnValueOnce(page.promise as never)
-      store.dwellers = [{ id: 'd1', health: 10 }] as never
+      const page = queued()
 
+      store.dwellers = [{ id: 'd1', health: 10 }] as never
       const request = store.fetchDwellersByVault('vault-1')
-      store.applyDwellerTick('vault-1', [tickSnapshot({ id: 'd1', health: 30 })], 'token')
+      tick([tickSnapshot({ id: 'd1', health: 30 })])
       page.resolve({ data: [{ id: 'd1', first_name: 'John', health: 10 }] })
       await request
       expect(store.dwellers[0]).toMatchObject({ health: 30 })
     })
 
     it('removes a dweller restored by an older full-roster response', async () => {
-      useVaultStore().activeVaultId = 'vault-1'
-      const all = deferred<unknown>()
-      vi.mocked(axios.get).mockReturnValueOnce(all.promise as never)
+      const all = queued()
       store.allDwellers = [{ id: 'd1' }, { id: 'd2' }] as never
       store.allDwellersLoadedVaultId = 'vault-1'
-
       const request = store.fetchAllDwellers('vault-1', false, true)
-      store.applyDwellerTick('vault-1', [tickSnapshot({ id: 'd1' })], 'token')
+      tick([tickSnapshot({ id: 'd1' })])
       all.resolve({
         data: [
           { id: 'd1', first_name: 'A' },
@@ -975,33 +925,24 @@ describe('DwellerFilter Store', () => {
     })
 
     it('refreshes the filtered page when a tick changes filter membership', async () => {
-      useVaultStore().activeVaultId = 'vault-1'
-      vi.mocked(axios.get).mockResolvedValue({ data: [{ id: 'd1', status: 'working' }] } as never)
+      getApi.mockResolvedValue({ data: [{ id: 'd1', status: 'working' }] } as never)
+
       store.filterStatus = 'idle'
       store.dwellers = [{ id: 'd1', status: 'idle', health: 100 }] as never
       store.allDwellers = [{ id: 'd1', status: 'idle' }] as never
       store.allDwellersLoadedVaultId = 'vault-1'
-
-      store.applyDwellerTick('vault-1', [tickSnapshot({ id: 'd1', status: 'working' })], 'token')
-      await vi.waitFor(() => expect(vi.mocked(axios.get)).toHaveBeenCalledTimes(1))
+      tick([tickSnapshot({ id: 'd1', status: 'working' })])
+      await vi.waitFor(() => expect(getApi).toHaveBeenCalledTimes(1))
     })
 
     it('reapplies a newer tick over a slower full-roster refresh', async () => {
-      useVaultStore().activeVaultId = 'vault-1'
-      vi.mocked(axios.get).mockResolvedValue({
-        data: [{ id: 'd1', first_name: 'John', health: 10 }],
-      } as never)
+      getApi.mockResolvedValue({ data: [{ id: 'd1', first_name: 'John', health: 10 }] } as never)
       store.dwellers = [{ id: 'd1', health: 10 }] as never
       store.allDwellers = [{ id: 'd1', health: 10 }] as never
       store.allDwellersLoadedVaultId = 'vault-1'
-
-      store.applyDwellerTick(
-        'vault-1',
-        [tickSnapshot({ id: 'd1', health: 20 }), tickSnapshot({ id: 'new' })],
-        'token'
-      )
-      store.applyDwellerTick('vault-1', [tickSnapshot({ id: 'd1', health: 30 })], 'token')
-      await vi.waitFor(() => expect(vi.mocked(axios.get)).toHaveBeenCalledTimes(2))
+      tick([tickSnapshot({ id: 'd1', health: 20 }), tickSnapshot({ id: 'new' })])
+      tick([tickSnapshot({ id: 'd1', health: 30 })])
+      await vi.waitFor(() => expect(getApi).toHaveBeenCalledTimes(2))
       await vi.waitFor(() => {
         expect(store.dwellers.find((d) => d.id === 'd1')?.health).toBe(30)
         expect(store.allDwellers.find((d) => d.id === 'd1')?.health).toBe(30)

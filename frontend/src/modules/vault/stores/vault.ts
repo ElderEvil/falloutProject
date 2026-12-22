@@ -8,6 +8,7 @@ import { useSse } from '@/core/composables/useEventStream'
 import { getAuthToken } from '@/core/utils/authToken'
 import { useToast } from '@/core/composables/useToast'
 import { useStorageStore } from '@/modules/storage/stores/storage'
+import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 import { refreshNukaColaCount } from '@/modules/vault/composables/useNukaColaCount'
 import type { DwellerTickSnapshot } from '@/modules/dwellers/models/dweller'
 import type { components } from '@/core/types/api.generated'
@@ -46,6 +47,8 @@ interface GameTickUpdate {
     resources?: ResourceTickUpdate
     crafting?: CraftingTickUpdate
     dweller_snapshot?: DwellerTickSnapshot[]
+    /** Vault 99 or 66 committed a vote this tick. */
+    election?: boolean
   }
 }
 
@@ -56,6 +59,8 @@ export const useVaultStore = defineStore('vault', () => {
   // State
   const vaults = ref<VaultWithNumbers[]>([])
   const scenarioOptions = ref<VaultScenarioOption[]>([])
+  // Numbers a seeded wasteland signal owns; the picker refuses them up front.
+  const reservedNumbers = ref<number[]>([])
   const selectedVaultId = useLocalStorage<string | null>('selectedVaultId', null)
   const loadedVaults = ref<Record<string, VaultWithNumbers>>({})
   const resourceRates = ref<Record<string, ResourceRates>>({})
@@ -138,6 +143,18 @@ export const useVaultStore = defineStore('vault', () => {
       return true
     } catch (error) {
       handleStoreError(error, 'Failed to fetch scenario options')
+      return false
+    }
+  }
+
+  async function fetchReservedNumbers(): Promise<boolean> {
+    try {
+      const numbers = await vaultApi.getReservedNumbers()
+      reservedNumbers.value = Array.isArray(numbers) ? numbers : []
+      return true
+    } catch (error) {
+      // The create path still refuses a reserved number; the picker just cannot warn early.
+      handleStoreError(error, 'Failed to fetch reserved vault numbers', false)
       return false
     }
   }
@@ -414,6 +431,8 @@ export const useVaultStore = defineStore('vault', () => {
         const tickData = (evt.data as { results?: GameTickUpdate } | null | undefined)?.results
         if (!tickData) return
         if (tickData.vault_id && tickData.vault_id !== vaultId) return
+        // A vote refreshes the board whatever the player's notification preferences.
+        if (tickData.updates?.election) usePetitionBoardStore().refreshIfCurrent(vaultId)
         const resourceUpdate = tickData.updates?.resources
         const vault = loadedVaults.value[vaultId]
         if (resourceUpdate && vault) {
@@ -500,6 +519,7 @@ export const useVaultStore = defineStore('vault', () => {
     // State
     vaults,
     scenarioOptions,
+    reservedNumbers,
     selectedVaultId,
     loadedVaults,
     resourceRates,
@@ -514,6 +534,7 @@ export const useVaultStore = defineStore('vault', () => {
     // Actions
     fetchVaults,
     fetchScenarioOptions,
+    fetchReservedNumbers,
     createVault,
     deleteVault,
     ensureVaultLoaded,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import PageNavigation from '@/core/components/common/PageNavigation.vue'
 import PageHeader from '@/core/components/common/PageHeader.vue'

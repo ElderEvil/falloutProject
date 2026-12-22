@@ -1,0 +1,58 @@
+import { expect, it } from 'vite-plus/test'
+import { liftSchedule, travelRoute } from '@/modules/dwellers/utils/travelRoute'
+
+const box = (x: number, y = 0) => ({ left: x - 10, top: y - 10, width: 20, height: 20 })
+
+it('walks directly along one floor at 230 pixels per second', () => {
+  const route = travelRoute(box(0), box(230), 100)
+  expect(route.points).toHaveLength(2)
+  expect(route.duration).toBe(1000)
+})
+
+it.each([
+  [0, 200],
+  [200, 0],
+])('rides the shaft between %i and %i', (x, end) => {
+  const route = travelRoute(box(x), box(end, 145), 100)
+  expect(route.points.map((p) => [p.x, p.y, p.ride])).toEqual([
+    [x, 0, false],
+    [100, 0, true],
+    [100, 145, false],
+    [end, 145, false],
+  ])
+  expect(route.points[0]!.face).toBe(Math.sign(end - x))
+  expect(route.duration).toBeCloseTo(1000 + 200000 / 230)
+})
+
+it('skips empty legs at the shaft and caps long trips proportionally', () => {
+  expect(travelRoute(box(50), box(50, 145), 50).points.map((p) => p.offset)).toEqual([0, 1])
+  const route = travelRoute(box(0), box(4600, 1450), 2300)
+  expect(route.duration).toBe(4000)
+  expect(route.points.map((p) => p.offset)).toEqual([0, 1 / 3, 2 / 3, 1])
+})
+
+it('keeps feet on the same floor when a crowded room scales down its residents', () => {
+  const route = travelRoute(
+    { ...box(0), top: 0, height: 80 },
+    { ...box(230), top: 50, height: 30 },
+    100
+  )
+  expect(route.points.map((p) => p.y)).toEqual([40, 40])
+  expect(route.duration).toBe(1000)
+})
+
+it('times the ride and each floor lamp the car passes, upward or downward', () => {
+  const down = travelRoute(box(0), box(200, 290), 100).points
+  const ride = { board: down[1]!.offset, alight: down[2]!.offset }
+  const mid = (ride.board + ride.alight) / 2
+  const lift = liftSchedule(down, [290, 0, 145])!
+  expect([lift.board, lift.alight]).toEqual([ride.board, ride.alight])
+  ;[ride.board, mid, ride.alight].forEach((at, i) => expect(lift.lamps[i]).toBeCloseTo(at))
+  // Riding up passes the same floors in reverse; the lamp order still follows time.
+  const up = travelRoute(box(200, 290), box(0), 100).points
+  const back = liftSchedule(up, [0, 145, 290])!
+  expect(back.lamps[0]).toBe(back.board)
+  expect(back.lamps.at(-1)).toBeCloseTo(back.alight)
+  // Walking along one floor never takes the lift.
+  expect(liftSchedule(travelRoute(box(0), box(230), 100).points, [0])).toBeNull()
+})

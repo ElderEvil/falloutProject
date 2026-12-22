@@ -2,6 +2,7 @@
 
 import logging
 import random
+from collections.abc import Mapping
 from datetime import timedelta
 from uuid import UUID
 
@@ -89,10 +90,16 @@ async def should_spawn_incident(
     return random.random() < spawn_chance
 
 
-def roll_incident_type(population: int, mode: str) -> IncidentType:
-    """Pick a spawn type from the balance weights this population and mode qualify for."""
+def roll_incident_type(
+    population: int, mode: str, multipliers: Mapping[IncidentType, float] | None = None
+) -> IncidentType:
+    """Pick a spawn type from the balance weights this population and mode qualify for.
+
+    A world week's multipliers only reshape that mix: a threat the vault is too small for stays out.
+    """
     weights = game_config.incident.get_spawn_weights(population, mode)
-    return random.choices(list(weights), weights=list(weights.values()), k=1)[0]
+    scaled = [weight * (multipliers or {}).get(incident_type, 1) for incident_type, weight in weights.items()]
+    return random.choices(list(weights), weights=scaled, k=1)[0]
 
 
 async def spawn_incident(
@@ -136,8 +143,11 @@ async def spawn_incident(
         if active_types:
             incident_type = next(iter(active_types))
         else:
+            from app.services.world_event_service import world_event_service
+
             population = await crud_dweller.count_living_in_vault(db_session, vault_id)
-            incident_type = roll_incident_type(population, vault.vault_mode)
+            week = await world_event_service.active_week(db_session)
+            incident_type = roll_incident_type(population, vault.vault_mode, week.spawn_multipliers if week else None)
 
     # If type specified but vault has different type, don't spawn
     if active_types and incident_type not in active_types:
@@ -216,16 +226,18 @@ async def activate_incident(
         target_room.name,
         vault.id,
     )
-    if hazard_team_for(incident.type):
-        from app.services.hazard_team_service import hazard_team_service
-
-        if await hazard_team_service.dispatch_to_incident(db_session, incident):
-            await db_session.commit()
-
+    # The incident is already live, so a failed dispatch must not hide it: notify first, and publish the spawn
+    # (which makes clients refetch dweller positions) after the dispatch whether or not it succeeded.
     await incident_publishing.notify_spawn(db_session, incident, target_room.name, incident_name, incident.difficulty)
-    await incident_publishing.publish_sse(
-        incident, "incident_spawned", room_name=target_room.name, is_paused=auto_paused
-    )
+    try:
+        if hazard_team_for(incident.type):
+            from app.services.hazard_team_service import hazard_team_service
+
+            await hazard_team_service.dispatch_to_incident(db_session, incident)
+    finally:
+        await incident_publishing.publish_sse(
+            incident, "incident_spawned", room_name=target_room.name, is_paused=auto_paused
+        )
 
 
 async def select_spawn_room(
@@ -298,12 +310,22 @@ async def spread_incident(db_session: AsyncSession, incident: Incident) -> bool:
         coord_y=current_room.coordinate_y,
     )
 
-    # Filter out rooms that already have incidents
-    adjacent_rooms = [room for room in all_adjacent_rooms if room.id not in rooms_with_incidents]
+    # Filter out rooms that already have incidents, and rooms this incident already spread into: a repeat room is
+    # not a spread, so it must not look like growth.
+    adjacent_rooms = [
+        room
+        for room in all_adjacent_rooms
+        if room.id not in rooms_with_incidents and str(room.id) not in incident.rooms_affected
+    ]
 
     if adjacent_rooms:
         # Pick a random adjacent room
         new_room = random.choice(adjacent_rooms)
+
+        # Claim the room first: ``spread_to_room`` is a no-op (False) when the room is already on the ledger, and a
+        # refused spread must not leave a freshly spawned incident behind.
+        if not incident.spread_to_room(str(new_room.id)):
+            return False
 
         # Create a new incident in the adjacent room with the SAME type, capped at the model's max difficulty so it
         # can't snowball on repeat spreads.
@@ -316,8 +338,7 @@ async def spread_incident(db_session: AsyncSession, incident: Incident) -> bool:
             duration=game_config.incident.spread_duration,
         )
 
-        # Update original incident spread tracking
-        incident.spread_to_room(str(new_room.id))
+        # Persist the claimed spread on the original incident
         db_session.add(incident)
         incident_publishing.record_event(db_session, incident, "spread", f"Spread to {new_room.name}.")
         spread_vault = await vault_crud.get(db_session, incident.vault_id)

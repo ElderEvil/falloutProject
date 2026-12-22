@@ -16,6 +16,8 @@
       import RoomDetailModal from '../../../src/modules/rooms/components/RoomDetailModal.vue'
       import { useAuthStore } from '../../../src/modules/auth/stores/auth'
       import { useDwellerStore } from '../../../src/modules/dwellers/stores/dweller'
+      import { loadOfflineIcons } from '../../../src/core/icons/offline'
+      await loadOfflineIcons()
       const pinia = createPinia()
       const router = createRouter({
         history: createMemoryHistory(),

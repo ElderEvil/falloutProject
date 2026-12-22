@@ -95,7 +95,7 @@ class ExitRequestService:
         vault_penalty = game_config.exit_request.vault_refusal_happiness_penalty
 
         for member in await dweller_crud.get_living_in_vault(db_session, vault.id):
-            member.happiness = max(10, member.happiness - vault_penalty)
+            member.set_happiness(member.effective_happiness - vault_penalty)
 
         dweller.exit_requested_at = None
         vault.last_exit_request_at = utcnow()

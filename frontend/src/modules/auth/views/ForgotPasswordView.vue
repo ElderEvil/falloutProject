@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { apiPost } from '@/core/utils/api'
 import { getErrorMessage } from '@/core/utils/errorHandler'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import AuthTerminalField from '../components/AuthTerminalField.vue'
 import AuthTerminalFrame from '../components/AuthTerminalFrame.vue'

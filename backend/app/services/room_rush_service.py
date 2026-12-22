@@ -398,7 +398,7 @@ class RoomRushService:
         # Retail spreads the change over ~30s; this repo has no temporary-happiness
         # buff system, so the delta is applied immediately and documented as a deviation.
         for worker in workers:
-            worker.happiness = max(_HAPPINESS_FLOOR, min(_HAPPINESS_CEILING, worker.happiness + delta))
+            worker.set_happiness(worker.effective_happiness + delta)
             db_session.add(worker)
         await db_session.flush()
 

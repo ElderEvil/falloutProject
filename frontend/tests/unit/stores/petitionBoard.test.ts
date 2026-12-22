@@ -110,3 +110,51 @@ describe('petition board seat offers', () => {
     expect(store.seatOffer).toEqual({ vaultId: 'vault-1', dwellerId: 'dweller-2', name: 'Hank' })
   })
 })
+
+
+describe('petition board event refresh', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+  })
+
+  it('refreshes the current loaded board', async () => {
+    const store = usePetitionBoardStore()
+    getBoard.mockResolvedValue(seated)
+    await store.fetchBoard('vault-a')
+
+    store.refreshIfCurrent('vault-a')
+
+    expect(getBoard).toHaveBeenCalledTimes(2)
+    expect(getBoard).toHaveBeenLastCalledWith('vault-a')
+    await Promise.resolve()
+  })
+
+  it('does not let a cached other vault supersede an in-flight read', async () => {
+    const store = usePetitionBoardStore()
+    getBoard.mockResolvedValueOnce(seated)
+    await store.fetchBoard('vault-a')
+
+    const pendingB = deferred<PetitionBoard>()
+    getBoard.mockReturnValueOnce(pendingB.promise)
+    const loadingB = store.fetchBoard('vault-b')
+    expect(getBoard).toHaveBeenCalledTimes(2)
+
+    store.refreshIfCurrent('vault-a')
+
+    expect(getBoard).toHaveBeenCalledTimes(2)
+    pendingB.resolve(vacant)
+    await loadingB
+    expect(store.boardFor('vault-b')).toEqual(vacant)
+    expect(store.boardFailedFor('vault-b')).toBe(false)
+    expect(store.boardFor('vault-a')).toBeNull()
+  })
+
+  it('does nothing while the current vault has no loaded board', () => {
+    const store = usePetitionBoardStore()
+
+    store.refreshIfCurrent('vault-a')
+
+    expect(getBoard).not.toHaveBeenCalled()
+  })
+})

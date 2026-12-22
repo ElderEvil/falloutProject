@@ -44,3 +44,6 @@ src/core/types/api.generated.ts
 # Coverage
 coverage.json
 .vitest/
+
+# Staged Android release artifacts (scripts/CI only)
+android-out/

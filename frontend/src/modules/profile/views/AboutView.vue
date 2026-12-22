@@ -50,7 +50,7 @@ onMounted(async () => {
   >
     <div class="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 lg:py-10">
       <PageHeader
-        title="About Fallout Shelter"
+        title="About Fallout Project"
         icon="mdi:information-outline"
         subtitle="A vault management game about caring for dwellers, keeping resources balanced, and exploring the wasteland."
       >

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useRoomStore } from '../stores/room'
 import { getRoomSegmentCount } from '../utils/room'
 import { isRadioRoom } from '../models/roomParts'
@@ -162,6 +162,9 @@ const onboardingAnchor = computed(() =>
         <p v-if="!isLocked && !canAfford" class="room-shortfall" role="status">
           <Icon icon="mdi:alert-circle-outline" class="w-4 h-4" />
           <span>Need {{ capsShortfall }} more caps</span>
+        </p>
+        <p v-if="!isLocked && !canAfford" class="text-xs text-theme-primary opacity-80">
+          Sell stored items or destroy a room for a refund.
         </p>
       </div>
     </div>

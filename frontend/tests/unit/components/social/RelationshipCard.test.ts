@@ -1,12 +1,14 @@
+import { createPinia } from 'pinia'
 import { describe, it, expect, vi } from 'vite-plus/test'
 import { createIconifyMock } from '../../helpers/mocks'
 import { mount } from '@vue/test-utils'
 import { defineComponent } from 'vue'
+import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import RelationshipCard from '@/modules/social/components/relationships/RelationshipCard.vue'
 import { makeDweller } from '../../helpers/dwellerFixtures'
 
 // Mock Iconify
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 const dweller1 = {
   id: 'd1',
@@ -27,8 +29,6 @@ const dweller2 = {
   gender: 'male',
   charisma: 10,
 }
-
-type CardProps = InstanceType<typeof RelationshipCard>['$props']
 
 const relationship = (overrides: Record<string, unknown> = {}) => ({
   id: '1',
@@ -115,6 +115,7 @@ describe('RelationshipCard', () => {
         'Same race',
         'Charisma 8',
         '20 hearts until romance',
+        '~7m',
       ],
       [],
     ],
@@ -143,11 +144,45 @@ describe('RelationshipCard', () => {
     for (const text of absent) expect(wrapper.text()).not.toContain(text)
   })
 
+  it('offers a joint move for separated adults without forecasting a falling bond', async () => {
+    const wrapper = mountCard({
+      relationship: {
+        in_living_quarters: false,
+        shares_room: false,
+        bond_change_per_tick: -1,
+        bond_tick_seconds: 60,
+      },
+      dweller1: { age_group: 'adult', status: 'idle' },
+      dweller2: { age_group: 'adult', status: 'working' },
+    })
+    expect(wrapper.text()).toContain('Apart')
+    expect(wrapper.text()).not.toContain('~')
+    await actionableButton(wrapper, 'Move together')!.trigger('click')
+    expect(wrapper.findComponent(RelationshipCard).emitted('move-together')).toHaveLength(1)
+  })
+
+  it('names the actual blocker and keeps an away dweller out of the move picker', () => {
+    const wrapper = mountCard({
+      relationship: {
+        relationship_type: 'romantic',
+        affinity: 80,
+        can_make_partners: false,
+        social_blocker: 'Alice already has a partner',
+        in_living_quarters: false,
+      },
+      dweller1: { age_group: 'adult', status: 'exploring' },
+      dweller2: { age_group: 'adult', status: 'working' },
+    })
+    expect(wrapper.text()).toContain('Alice already has a partner')
+    expect(actionableButton(wrapper, 'Move together')).toBeFalsy()
+  })
+
   it('renders a rivalry with hostility and discomfort reasons', () => {
     const wrapper = mountCard({
       relationship: {
         relationship_type: 'rival',
         affinity: -42,
+        conception_potential: 'possible',
         bond_change_per_tick: -1,
         bond_tick_seconds: 60,
         discomfort_severity: 'strong',
@@ -161,6 +196,7 @@ describe('RelationshipCard', () => {
     expect(wrapper.text()).toContain('Feral ghoul unease')
     expect(wrapper.text()).toContain('Drifting apart')
     expect(wrapper.text()).not.toContain('Romance')
+    expect(wrapper.text()).not.toContain('Living Quarters')
   })
 
   it.each([
@@ -270,16 +306,26 @@ describe('RelationshipCard', () => {
       {
         attrs: {
           relationship: relationship(),
-          dweller1: { ...dweller1, thumbnail_url: '/static/alice.png' },
+          dweller1: {
+            ...dweller1,
+            thumbnail_url: '/static/alice.png',
+            status: 'dead',
+            visual_attributes: { race: 'super_mutant' },
+          },
           dweller2,
         },
-        global: { stubs: { DwellerGenderBadge: true } },
+        global: { plugins: [createPinia()], stubs: { DwellerGenderBadge: true } },
       }
     )
 
     const frames = wrapper.findAll('.dweller-portrait-frame')
     expect(frames).toHaveLength(2)
     expect(frames[0].find('img').exists()).toBe(true)
+    expect(frames[0].getComponent(DwellerPortrait).props()).toMatchObject({
+      scale: 1.18,
+      dead: true,
+    })
+    expect(frames[1].getComponent(DwellerPortrait).props('fallbackIcon')).toBe('mdi:account-circle')
     expect(frames[1].find('[role="img"]').exists()).toBe(true)
   })
 
@@ -321,16 +367,27 @@ describe('RelationshipCard', () => {
     ])('offers Marry to partners at %i affinity: %s', (affinity, offered) => {
       const wrapper = mountCard({ relationship: { relationship_type: 'partner', affinity } })
 
-      if (offered) expect(wrapper.text()).toContain('Marry')
-      else expect(wrapper.text()).not.toContain('Marry')
+      expect(Boolean(actionableButton(wrapper, 'Marry'))).toBe(offered)
+    })
+
+    it('offers romance to friends at the threshold', async () => {
+      const wrapper = mountCard({ relationship: { relationship_type: 'friend', affinity: 70 } })
+      await actionableButton(wrapper, 'Romance')!.trigger('click')
+      expect(wrapper.findComponent(RelationshipCard).emitted('initiate-romance')).toHaveLength(1)
+    })
+
+    it('explains the remaining gap after a romantic pair loses affinity', () => {
+      const wrapper = mountCard({ relationship: { relationship_type: 'romantic', affinity: 65 } })
+      expect(wrapper.text()).toContain('5 hearts until partnership')
+      expect(actionableButton(wrapper, 'Partner')).toBeFalsy()
     })
 
     it.each([
-      [false, 'Already committed'],
-      [true, undefined],
+      [false, 'Check availability or existing partners'],
+      [true, 'Ready to become partners'],
     ] as const)(
       'sets the Partner action availability for can_make_partners=%s',
-      (can_make_partners, title) => {
+      (can_make_partners, hint) => {
         const wrapper = mountCard({
           relationship: { relationship_type: 'romantic', affinity: 75, can_make_partners },
         })
@@ -338,7 +395,8 @@ describe('RelationshipCard', () => {
         const partnerButton = actionableButton(wrapper, 'Partner')
         expect(partnerButton).toBeDefined()
         expect(partnerButton!.attributes('disabled') !== undefined).toBe(!can_make_partners)
-        if (title) expect(partnerButton!.attributes('title')).toContain(title)
+        expect(wrapper.text()).toContain(hint)
+        expect(wrapper.text().includes('Ready to become partners')).toBe(can_make_partners)
       }
     )
 

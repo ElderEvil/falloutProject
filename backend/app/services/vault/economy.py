@@ -32,6 +32,37 @@ logger = logging.getLogger(__name__)
 
 resource_manager = ResourceManager()
 
+# Vault fields a production room's capacity raises. ENDURANCE splits across all three base resources
+# because ``resource_manager._apply_room_production`` prices its output that way.
+_PRODUCTION_CAPACITY_FIELDS: dict[SPECIALEnum, tuple[str, ...]] = {
+    SPECIALEnum.STRENGTH: ("power_max",),
+    SPECIALEnum.AGILITY: ("food_max",),
+    SPECIALEnum.PERCEPTION: ("water_max",),
+    SPECIALEnum.INTELLIGENCE: (),
+    SPECIALEnum.ENDURANCE: ("power_max", "food_max", "water_max"),
+}
+
+
+def production_capacity_fields(ability: SPECIALEnum | None) -> tuple[str, ...]:
+    """Vault fields a production room's capacity raises; an unknown ability is unplaceable."""
+    fields = _PRODUCTION_CAPACITY_FIELDS.get(ability) if ability is not None else None
+    if fields is None:
+        msg = f"Invalid room ability: {ability}"
+        raise ValueError(msg)
+    return fields
+
+
+def _capacity_shares(capacity: int | None, count: int) -> list[int | None]:
+    """Split a capacity over ``count`` fields, the remainder going to the first ones.
+
+    An upgrade's ``previous_capacity`` splits identically, so the replacement swaps like for like and a
+    destroy subtracts exactly what the build added.
+    """
+    if capacity is None or count <= 0:
+        return [None] * count
+    share, remainder = divmod(capacity, count)
+    return [share + 1 if index < remainder else share for index in range(count)]
+
 
 async def update_vault_resources(db_session: AsyncSession, vault_id: UUID) -> Vault:
     """Update vault resources and settle diplomacy upkeep in one transaction."""
@@ -191,29 +222,16 @@ async def handle_production_room(
     commit: bool = True,
 ) -> None:
     """Handle production room capacity updates."""
-    if room_obj.ability not in (
-        SPECIALEnum.STRENGTH,
-        SPECIALEnum.AGILITY,
-        SPECIALEnum.PERCEPTION,
-        SPECIALEnum.INTELLIGENCE,
-    ):
-        msg = f"Invalid room ability: {room_obj.ability}"
-        raise ValueError(msg)
+    fields = production_capacity_fields(room_obj.ability)
+    shares = _capacity_shares(room_obj.capacity, len(fields))
+    previous_shares = _capacity_shares(previous_capacity, len(fields))
 
-    resource_map = {
-        SPECIALEnum.STRENGTH: ("power_max", vault_obj.power_max),
-        SPECIALEnum.AGILITY: ("food_max", vault_obj.food_max),
-        SPECIALEnum.PERCEPTION: ("water_max", vault_obj.water_max),
-        SPECIALEnum.INTELLIGENCE: (None, None),
-    }
-
-    field, current = resource_map[room_obj.ability]
-
-    if field:
-        new_capacity = calculate_new_capacity(action, current, room_obj.capacity, previous_capacity)
+    for field, share, previous in zip(fields, shares, previous_shares, strict=True):
+        new_capacity = calculate_new_capacity(action, getattr(vault_obj, field), share, previous)
         await vault_crud.update(db_session=db_session, id=vault_obj.id, obj_in={field: new_capacity}, commit=False)
-        if commit:
-            await db_session.commit()
+
+    if fields and commit:
+        await db_session.commit()
 
 
 async def handle_capacity_room(

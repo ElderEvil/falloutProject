@@ -1,8 +1,9 @@
 """Exploration schemas for wasteland expeditions."""
 
+from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from sqlmodel import SQLModel
 
 from app.core.enums import ExplorationPurpose, ExplorationStatus
@@ -33,6 +34,24 @@ class ExplorationUpdate(SQLModel):
     total_distance: int | None = None
     total_caps_found: int | None = None
     enemies_encountered: int | None = None
+
+
+class PendingTollRead(SQLModel):
+    """The tollbooth a run is stopped at: where, the caps asked, and when it detours on its own."""
+
+    id: str
+    x: float
+    y: float
+    tier: int
+    toll: int
+    deadline: str
+
+
+class TollboothAnswerRequest(SQLModel):
+    """The player's answer to a tollbooth stop, naming the booth so a replayed answer cannot settle a later one."""
+
+    booth_id: str
+    choice: Literal["pay", "fight", "detour"]
 
 
 class ExplorationRead(ExplorationBase):
@@ -79,10 +98,21 @@ class ExplorationRead(ExplorationBase):
     pos_x: float | None = None
     pos_y: float | None = None
     trail: list[dict] = Field(default_factory=list)
+    # The current leg's planned road path in registry space, [[x, y, hours from the leg's start], ...];
+    # null walks the straight heading.
+    route: list[list[float]] | None = None
     position_as_of: OptionalUTCDateTimeJSON = None
+
+    @field_validator("trail", mode="before")
+    @classmethod
+    def _legacy_trail(cls, value: list[dict] | None) -> list[dict]:
+        """Rows written before the trail column carry NULL, not []."""
+        return [] if value is None else value
 
     # Encounter pause timestamp; NULL while the journey clock is running.
     paused_at: OptionalUTCDateTimeJSON = None
+    # Set while the run waits at a road tollbooth for the player's answer.
+    pending_toll: PendingTollRead | None = None
 
 
 class ExplorationReadShort(SQLModel):
@@ -115,6 +145,11 @@ class ExplorationReadShort(SQLModel):
     # Authoritative registry position for spatial runs (map markers); null on legacy runs.
     pos_x: float | None = None
     pos_y: float | None = None
+    # The current leg's planned road path in registry space, [[x, y, hours from the leg's start], ...];
+    # null walks the straight heading.
+    route: list[list[float]] | None = None
+    # Set while the run waits at a road tollbooth; the explorer card offers the answer.
+    pending_toll: PendingTollRead | None = None
 
 
 class ExplorationPartyMemberRead(SQLModel):
@@ -183,6 +218,13 @@ class ExplorationSendRequest(SQLModel):
         return self
 
 
+class ExplorationRedirectRequest(SQLModel):
+    """Steer a solo explorer: toward a known clearable map point (issue 1840), or a roamer onto a heading."""
+
+    location_id: UUID | None = None
+    heading_degrees: float | None = None
+
+
 class ExpeditionDispatchRequest(SQLModel):
     """Dispatch a party to a map point: clear a site, or trade with a settlement."""
 
@@ -191,12 +233,6 @@ class ExpeditionDispatchRequest(SQLModel):
     stimpaks: int = Field(default=0, ge=0, le=25, description="Number of Stimpaks to bring")
     radaways: int = Field(default=0, ge=0, le=25, description="Number of Radaways to bring")
     purpose: ExplorationPurpose = Field(default=ExplorationPurpose.CLEAR, description="clear or trade")
-
-
-class ExplorationRecallRequest(SQLModel):
-    """Schema for recalling a dweller from wasteland."""
-
-    exploration_id: UUID
 
 
 class ExplorationCompleteResponse(SQLModel):
@@ -214,6 +250,17 @@ class PendingOverflowRead(SQLModel):
     exploration_id: UUID
     dweller_id: UUID
     unclaimed_loot: list[dict]
+
+
+class RoutePreview(SQLModel):
+    """The way a leg to a known place would go: registry [x, y] waypoints and its travel hours."""
+
+    points: list[list[float]]
+    hours: int
+    on_road: bool
+    #: Ids of the found tollbooths the route passes, in walking order, and the caps they ask together.
+    tollbooths: list[str] = []
+    toll: int = 0
 
 
 class HeadingSuggestion(SQLModel):

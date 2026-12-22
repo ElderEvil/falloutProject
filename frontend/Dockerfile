@@ -1,9 +1,10 @@
-FROM node:26.13.1-alpine AS build-stage
+FROM node:26.15.1-alpine AS build-stage
 WORKDIR /app
 
 RUN npm install -g pnpm@11.9.0
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY packages/rigby2d/package.json packages/rigby2d/
 RUN --mount=type=cache,target=/pnpm-store \
     pnpm install --frozen-lockfile --store-dir=/pnpm-store
 

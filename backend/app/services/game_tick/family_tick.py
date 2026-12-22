@@ -5,6 +5,7 @@ intercepting.
 """
 
 import logging
+from collections.abc import Collection, Mapping
 from datetime import timedelta
 from types import ModuleType
 from typing import TYPE_CHECKING
@@ -13,11 +14,13 @@ from uuid import UUID
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.enums import PARTNER_LINKED_STAGES, RelationshipTypeEnum
+from app.core.config import settings
+from app.core.enums import RelationshipTypeEnum
 from app.core.game_config import game_config
 from app.crud import dweller as crud_dweller
 from app.crud.notification import notification as notification_crud
 from app.crud.relationship import relationship_crud as crud_relationship
+from app.crud.social_event import canonical_pair, social_event_crud
 from app.crud.vault import vault as vault_crud
 from app.models.dweller import Dweller
 from app.models.game_state import GameState
@@ -39,9 +42,32 @@ from app.utils.exceptions import NoLivingSpaceError
 from app.utils.time import as_utc, utcnow
 
 if TYPE_CHECKING:
+    from app.models.social_event import SocialEvent
     from app.services.game_loop_service import GameLoopService
 
 logger = logging.getLogger(__name__)
+
+# The journal sweep runs once per this many vault ticks; journal rows are weekly-pruned, not per-tick pruned.
+_SOCIAL_SWEEP_EVERY_N_VAULT_TICKS = 100
+_social_sweep_state = {"countdown": _SOCIAL_SWEEP_EVERY_N_VAULT_TICKS}
+
+
+def social_sweep_due() -> bool:
+    """True on every Nth vault tick, so the journal sweep is cadence-gated, not per-tick."""
+    _social_sweep_state["countdown"] -= 1
+    if _social_sweep_state["countdown"] > 0:
+        return False
+    _social_sweep_state["countdown"] = _SOCIAL_SWEEP_EVERY_N_VAULT_TICKS
+    return True
+
+
+async def sweep_old_social_events(db_session: AsyncSession) -> int:
+    """Delete one bounded batch of journal rows older than ``SOCIAL_EVENT_RETENTION_DAYS``."""
+    cutoff = utcnow() - timedelta(days=settings.SOCIAL_EVENT_RETENTION_DAYS)
+    rows = await social_event_crud.get_older_than(db_session, cutoff, settings.CLEANUP_BATCH_SIZE)
+    for row in rows:
+        await db_session.delete(row)
+    return len(rows)
 
 
 async def process_events(
@@ -158,8 +184,11 @@ async def update_pair_affinity(
     dweller2: Dweller,
     relationships_map: dict[tuple[UUID, UUID], Relationship],
     new_relationships: list[tuple[Relationship, int]],
+    *,
+    ambient_changes: list[tuple[UUID, UUID, int, Relationship]] | None = None,
+    ticks: int = 1,
 ) -> int:
-    """Update affinity for a pair of dwellers, creating relationship if needed."""
+    """Update affinity for a pair of dwellers, creating relationship if needed; ``ticks`` rounds' worth at once."""
     from app.services.relationship_service import affinity_change, relationship_service
 
     if (
@@ -179,14 +208,14 @@ async def update_pair_affinity(
             relationship_type=RelationshipTypeEnum.ACQUAINTANCE,
             affinity=0,
         )
-        new_relationships.append((relationship, affinity_change(dweller1, dweller2)))
+        new_relationships.append((relationship, affinity_change(dweller1, dweller2) * ticks))
         relationships_map[key] = relationship
         relationships_map[dweller2.id, dweller1.id] = relationship
         return 0
 
     if any(new_relationship is relationship for new_relationship, _ in new_relationships):
         return 0
-    change = affinity_change(dweller1, dweller2)
+    change = affinity_change(dweller1, dweller2) * ticks
     if change > 0:
         await relationship_service.increase_affinity(
             db_session,
@@ -205,6 +234,8 @@ async def update_pair_affinity(
             relationship=relationship,
             commit=False,
         )
+    if ambient_changes is not None:
+        ambient_changes.append((dweller1.id, dweller2.id, change, relationship))
     return 1
 
 
@@ -240,7 +271,13 @@ async def create_new_relationships(db_session: AsyncSession, new_relationships: 
     return len(new_relationships)
 
 
-async def notify_open_petition(db_session: AsyncSession, vault_id: UUID) -> bool:
+async def notify_open_petition(
+    db_session: AsyncSession,
+    vault_id: UUID,
+    *,
+    pairs: Collection[Relationship] | None = None,
+    dwellers: Mapping[UUID, Dweller] | None = None,
+) -> bool:
     """Open one PETITION_OPENED notification for a derived case, at most once per cooldown.
 
     The newest notification of this type is the idempotency guard: no flag column, and no
@@ -250,7 +287,9 @@ async def notify_open_petition(db_session: AsyncSession, vault_id: UUID) -> bool
     from app.services.notification_service import NotificationService
     from app.services.petition_service import petition_service
 
-    case = next(iter(await petition_service.get_open_cases(db_session, vault_id, limit=1)), None)
+    case = next(
+        iter(await petition_service.get_open_cases(db_session, vault_id, limit=1, pairs=pairs, dwellers=dwellers)), None
+    )
     if case is None:
         return False
     last_notified = await notification_crud.latest_for_vault(
@@ -276,10 +315,87 @@ async def notify_open_petition(db_session: AsyncSession, vault_id: UUID) -> bool
     return True
 
 
+async def record_ambient_events(
+    db_session: AsyncSession,
+    vault_id: UUID,
+    ambient_changes: list[tuple[UUID, UUID, int, Relationship]],
+    last_events: dict[tuple[UUID, UUID], "SocialEvent"],
+    dwellers_by_id: dict[UUID, Dweller],
+) -> int:
+    """Journal the ambient kind of pairs whose affinity moved, edge-triggered: a row only when the kind changed."""
+    from app.options.ambient import ambient_kind
+
+    written = 0
+    for dweller1_id, dweller2_id, change, relationship in ambient_changes:
+        kind = ambient_kind(
+            delta=change,
+            relationship_type=relationship.relationship_type,
+            affinity=relationship.affinity,
+            shares_room=True,
+        )
+        pair = canonical_pair(dweller1_id, dweller2_id)
+        last = last_events.get(pair)
+        if (last is None and kind is None) or (last is not None and last.kind == kind):
+            continue
+        dweller1 = dwellers_by_id.get(dweller1_id)
+        last_events[pair] = await social_event_crud.create(
+            db_session,
+            vault_id=vault_id,
+            dweller_1_id=pair[0],
+            dweller_2_id=pair[1],
+            kind=kind,
+            delta=change,
+            affinity_after=relationship.affinity,
+            room_id=dweller1.room_id if dweller1 else None,
+        )
+        written += 1
+    return written
+
+
+async def record_apart_transitions(
+    db_session: AsyncSession,
+    vault_id: UUID,
+    relationships_map: dict[tuple[UUID, UUID], Relationship],
+    processed_pairs: set[tuple[UUID, UUID]],
+    last_events: dict[tuple[UUID, UUID], "SocialEvent"],
+) -> int:
+    """One-shot ``kind=None`` journal row for pairs that left co-location.
+
+    Independent of the decay filters (RIVAL/EX freeze, affinity floor): the read path
+    reports ``ambient_kind=None`` for every apart pair, so the journal closes the last
+    event for any pair no longer sharing a room.
+    """
+
+    written = 0
+    seen: set[tuple[UUID, UUID]] = set()
+    for (first_id, second_id), relationship in relationships_map.items():
+        pair = canonical_pair(first_id, second_id)
+        # ``processed_pairs`` is sorted by UUID ordering, ``canonical_pair`` by string.
+        if pair in seen or pair in processed_pairs or (pair[1], pair[0]) in processed_pairs:
+            continue
+        seen.add(pair)
+        last = last_events.get(pair)
+        if last is None or last.kind is None:
+            continue
+        last_events[pair] = await social_event_crud.create(
+            db_session,
+            vault_id=vault_id,
+            dweller_1_id=pair[0],
+            dweller_2_id=pair[1],
+            kind=None,
+            delta=0,
+            affinity_after=relationship.affinity,
+        )
+        written += 1
+    return written
+
+
 async def update_room_relationships(
-    service: "GameLoopService", db_session: AsyncSession, vault_id: UUID
+    service: "GameLoopService", db_session: AsyncSession, vault_id: UUID, *, ticks: int = 1
 ) -> RelationshipsStats:
     """Update relationship affinity: living-quarters pairs change, apart pairs decay.
+
+    ``ticks`` is how many 1-minute rounds this pass stands for: an idle vault ticks sparsely but drifts as far.
 
     Relationship helpers are reached through ``service`` so patches on the
     ``GameLoopService`` instance keep intercepting (existing test contract).
@@ -289,6 +405,18 @@ async def update_room_relationships(
     try:
         living_dwellers = await crud_dweller.get_living_in_vault(db_session, vault_id)
         dwellers_by_id = {dweller.id: dweller for dweller in living_dwellers}
+
+        # Ambient journal: the last event per pair is read once per tick, never per pair.
+        ambient_changes: list[tuple[UUID, UUID, int, Relationship]] = []
+        last_events = (
+            await social_event_crud.get_latest_by_vault(db_session, vault_id)
+            if settings.SOCIAL_EVENTS_ENABLED
+            else None
+        )
+        if last_events is not None and social_sweep_due():
+            swept = await sweep_old_social_events(db_session)
+            if swept:
+                stats["social_events_swept"] = swept
 
         # Co-located affinity applies only to pairs sharing Living Quarters.
         lq_dwellers = await crud_dweller.get_living_quarters_dwellers(db_session, vault_id)
@@ -317,16 +445,35 @@ async def update_room_relationships(
             for i, dweller1 in enumerate(room_dweller_list):
                 for dweller2 in room_dweller_list[i + 1 :]:
                     updated = await service._update_pair_affinity(
-                        db_session, dweller1, dweller2, relationships_map, new_relationships
+                        db_session,
+                        dweller1,
+                        dweller2,
+                        relationships_map,
+                        new_relationships,
+                        ambient_changes=ambient_changes if last_events is not None else None,
+                        ticks=ticks,
                     )
                     stats["relationships_updated"] += updated
 
         stats["relationships_updated"] += await service._create_new_relationships(db_session, new_relationships)
+        if last_events is not None:
+            stats["social_events"] = await record_ambient_events(
+                db_session, vault_id, ambient_changes, last_events, dwellers_by_id
+            )
         stats["relationships_updated"] += await service._update_apart_relationships(
-            db_session, processed_pairs, relationships_map, dwellers_by_id
+            db_session, processed_pairs, relationships_map, dwellers_by_id, ticks=ticks
         )
-        notified = await notify_open_petition(db_session, vault_id)
-        if notified or stats["relationships_updated"]:
+        if last_events is not None:
+            stats["social_events"] = stats.get("social_events", 0) + await record_apart_transitions(
+                db_session, vault_id, relationships_map, processed_pairs, last_events
+            )
+        notified = await notify_open_petition(
+            db_session,
+            vault_id,
+            pairs=list({rel.id: rel for rel in relationships_map.values()}.values()),
+            dwellers=dwellers_by_id,
+        )
+        if notified or stats["relationships_updated"] or stats.get("social_events") or stats.get("social_events_swept"):
             await db_session.commit()
             from app.services.notification_service import NotificationService
 
@@ -337,7 +484,7 @@ async def update_room_relationships(
         if vault is not None:
             from app.services.petition_service import petition_service
 
-            stats["neglect"] = await petition_service.tick_neglect(db_session, vault)
+            stats["neglect"] = await petition_service.tick_neglect(db_session, vault, dwellers=dwellers_by_id)
 
     except SQLAlchemyError as e:
         await recover_session(db_session)
@@ -353,17 +500,15 @@ async def update_apart_relationships(
     processed_pairs: set[tuple[UUID, UUID]],
     relationships_map: dict[tuple[UUID, UUID], Relationship],
     dwellers_by_id: dict[UUID, Dweller],
+    *,
+    ticks: int = 1,
 ) -> int:
-    """Decay affinity for established pairs that did not share a room this tick.
+    """Decay affinity for established pairs that did not share a room this tick (``ticks`` rounds' worth).
 
     Pairs with a dead member are frozen (living fetch); RIVAL and EX pairs freeze too — their dynamics play out
     through co-location, not distance.
     """
-    from app.services.relationship_service import relationship_service
-
-    decay = game_config.relationship.apart_affinity_decay_per_tick
-    if decay <= 0:
-        return 0
+    from app.services.relationship_service import apart_decay, relationship_service
 
     updated = 0
     for (first_id, second_id), relationship in relationships_map.items():
@@ -372,18 +517,12 @@ async def update_apart_relationships(
         sorted_pair = sorted((relationship.dweller_1_id, relationship.dweller_2_id))
         if (sorted_pair[0], sorted_pair[1]) in processed_pairs:
             continue
-        if relationship.relationship_type in {RelationshipTypeEnum.RIVAL, RelationshipTypeEnum.EX}:
-            continue
         dweller1 = dwellers_by_id.get(relationship.dweller_1_id)
         dweller2 = dwellers_by_id.get(relationship.dweller_2_id)
         if dweller1 is None or dweller2 is None:
             continue
-        if (
-            purposeful_action_error(dweller1, DwellerAction.SOCIAL) is not None
-            or purposeful_action_error(dweller2, DwellerAction.SOCIAL) is not None
-        ):
-            continue
-        if relationship.affinity <= (0 if relationship.relationship_type in PARTNER_LINKED_STAGES else -100):
+        decay = apart_decay(relationship, dweller1, dweller2) * ticks
+        if decay <= 0:
             continue
         await relationship_service.decrease_affinity(
             db_session,
@@ -473,7 +612,8 @@ async def process_breeding(
 ) -> BreedingStats:
     """Process relationships and breeding for a vault."""
     # Update relationship affinity
-    relationship_stats = await service._update_room_relationships(db_session, vault_id)
+    ticks = max(1, seconds_passed // game_config.game_loop.tick_interval)
+    relationship_stats = await service._update_room_relationships(db_session, vault_id, ticks=ticks)
 
     # Process pregnancies and births
     pregnancy_stats = await service._process_pregnancies_and_births(db_session, vault_id)

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from sqlmodel import SQLModel
 
 from app.core.profile_preferences import validate_profile_preferences
@@ -16,9 +16,15 @@ class ProfileRead(UserProfileBase):
     updated_at: UTCDateTimeJSON
 
 
+class AvatarImportRequest(SQLModel):
+    url: str = Field(min_length=1, max_length=2048)
+
+
 class ProfileUpdate(SQLModel):
     bio: str | None = None
-    avatar_url: str | None = None
+    # Host policy lives in user_service.update_profile: it needs the stored value to tell a
+    # genuine change from ProfileEditor.vue resending the current one.
+    avatar_url: str | None = Field(default=None, max_length=2048)
     preferences: dict | None = None
 
     @field_validator("preferences")
@@ -28,6 +34,11 @@ class ProfileUpdate(SQLModel):
             validate_profile_preferences(preferences)
             if "pause_on_incident" in preferences and type(preferences["pause_on_incident"]) is not bool:
                 raise ValueError("pause_on_incident must be a boolean")
+            if (
+                "classic_legendary_portraits" in preferences
+                and type(preferences["classic_legendary_portraits"]) is not bool
+            ):
+                raise ValueError("classic_legendary_portraits must be a boolean")
         return preferences
 
 

@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { incidentApi } from '../api/incident'
-import { IncidentStatus, getIncidentSound } from '../models/incident'
+import { getVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
+import { IncidentStatus, getIncidentSound, getIncidentParticipants } from '../models/incident'
 import type {
   Incident,
   IncidentAftermath,
@@ -74,6 +75,10 @@ export const useIncidentStore = defineStore('incident', () => {
     aftermaths.value.delete(roomId)
   }
 
+  // The rolling journal contains separate hit, assignment and reward entries.
+  const recordedRounds = (incident: Incident) =>
+    incident.events.filter((event) => event.kind === 'turn').length
+
   const recordAftermath = (
     incident: Incident,
     outcome: IncidentOutcome,
@@ -92,7 +97,10 @@ export const useIncidentStore = defineStore('incident', () => {
       unclaimed: incident.unclaimed_loot ?? [],
       enemiesDefeated: incident.enemies_defeated,
       damageDealt: incident.damage_dealt,
-      rounds: incident.events.length,
+      rounds: recordedRounds(incident),
+      helperIds: getIncidentTeam(incident.id)
+        .filter((member) => ['assigned', 'dispatched'].includes(member.status))
+        .map((member) => member.dweller_id),
       scene: incident,
       sceneLoading: true,
     })
@@ -134,7 +142,7 @@ export const useIncidentStore = defineStore('incident', () => {
       entry.loot = incident.loot
       entry.enemiesDefeated = incident.enemies_defeated
       entry.damageDealt = incident.damage_dealt
-      entry.rounds = incident.events.length
+      entry.rounds = recordedRounds(incident)
       entry.experienceEarned = incident.loot?.experience ?? entry.experienceEarned
       // A resolution frame that never arrived leaves the outcome unknown, but the record still knows it.
       const settled = outcomeForStatus(incident.status)
@@ -292,11 +300,18 @@ export const useIncidentStore = defineStore('incident', () => {
 
   const hasLoadedIncidentTeam = (incidentId: string): boolean => incidentTeams.value.has(incidentId)
 
+  const roster = computed(getVaultRoster)
   const totalResponderCount = computed(() =>
-    activeIncidentIds.value.reduce(
-      (total, id) => total + (incidentTeams.value.get(id)?.length ?? 0),
-      0
-    )
+    activeIncidentIds.value.reduce((total, id) => {
+      const incident = incidents.value.get(id)
+      const team = getIncidentTeam(id)
+      return (
+        total +
+        (incident
+          ? getIncidentParticipants(incident.room_id, roster.value, team).length
+          : team.length)
+      )
+    }, 0)
   )
 
   async function fetchIncidentTeam(vaultId: string, incidentId: string): Promise<void> {
@@ -322,7 +337,7 @@ export const useIncidentStore = defineStore('incident', () => {
       const result = await incidentApi.assignResponders(vaultId, incidentId, dwellerIds)
       await fetchIncidents(vaultId, token)
       await fetchIncidentTeam(vaultId, incidentId)
-      await filterStore.fetchDwellersByVault(vaultId)
+      await filterStore.refreshDwellerProjections(vaultId)
       const assignedIds = new Set(result.assigned_dweller_ids)
       const skippedIds = dwellerIds.filter((id) => !assignedIds.has(id))
       if (skippedIds.length) {
@@ -428,10 +443,12 @@ export const useIncidentStore = defineStore('incident', () => {
               announcedResolutions.add(resolvedId)
               activeIncidentIds.value = activeIncidentIds.value.filter((id) => id !== resolvedId)
               incidents.value.delete(resolvedId)
-              incidentTeams.value.delete(resolvedId)
               appliedDetailOrders.delete(resolvedId)
             }
-            if (!isFirstNotice) break
+            if (!isFirstNotice) {
+              if (resolvedId) incidentTeams.value.delete(resolvedId)
+              break
+            }
             const capsEarned = typeof data.caps_earned === 'number' ? data.caps_earned : 0
             const experienceEarned =
               typeof data.experience_earned === 'number' ? data.experience_earned : 0
@@ -444,6 +461,7 @@ export const useIncidentStore = defineStore('incident', () => {
               )
               void refreshAftermathOverflow(vaultId, resolvedId)
             }
+            if (resolvedId) incidentTeams.value.delete(resolvedId)
             if (data.success === true) {
               playResolutionCue(resolvedId, 'victory')
               showSuccess(

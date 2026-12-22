@@ -12,6 +12,7 @@ from pathlib import Path
 from app.core.enums import SPECIAL_STATS, ExpeditionSceneId
 from app.schemas.expedition import EnemySpec, ExpeditionSiteList, SiteDefinition, TriviaRaider
 from app.schemas.exploration_event import EnemySchema
+from app.schemas.world_event import WorldWeek
 from app.services.combat import incident_math
 from app.utils.exceptions import ValidationException
 
@@ -25,11 +26,19 @@ SITE_ENEMY_POOLS: dict[ExpeditionSceneId, frozenset[str]] = {
         {"giant-radscorpion", "night-stalker", "raider", "super-mutant", "mole-rat-pack", "bloatfly"}
     ),
     ExpeditionSceneId.SUPERMARKET_INTERIOR: frozenset({"raider", "feral-ghoul", "radroach-swarm"}),
-    ExpeditionSceneId.SUBWAY_STATION: frozenset({"feral-ghoul", "radroach-swarm", "mole-rat-pack"}),
+    ExpeditionSceneId.SUBWAY_STATION: frozenset(
+        {"feral-ghoul", "radroach-swarm", "mole-rat-pack", "glowing-ghoul", "glowing-radroach"}
+    ),
     ExpeditionSceneId.AMUSEMENT_PARK: frozenset({"raider", "feral-ghoul", "radroach-swarm", "mole-rat-pack"}),
-    ExpeditionSceneId.ARCTIC_RESEARCH_STATION: frozenset({"raider", "feral-ghoul"}),
-    ExpeditionSceneId.GLOOMWATER_BOG: frozenset({"mole-rat-pack", "radroach-swarm", "bloatfly", "feral-ghoul"}),
-    ExpeditionSceneId.GLOOMWATER_BOG_NIGHT: frozenset({"feral-ghoul", "night-stalker", "mole-rat-pack"}),
+    ExpeditionSceneId.ARCTIC_RESEARCH_STATION: frozenset(
+        {"raider", "feral-ghoul", "glowing-ghoul", "glowing-radroach"}
+    ),
+    ExpeditionSceneId.GLOOMWATER_BOG: frozenset(
+        {"mole-rat-pack", "radroach-swarm", "bloatfly", "feral-ghoul", "glowing-ghoul", "glowing-radroach"}
+    ),
+    ExpeditionSceneId.GLOOMWATER_BOG_NIGHT: frozenset(
+        {"feral-ghoul", "night-stalker", "mole-rat-pack", "glowing-ghoul", "glowing-radroach"}
+    ),
     ExpeditionSceneId.OUTSKIRTS_INTERCHANGE: frozenset({"raider", "feral-ghoul", "super-mutant"}),
     ExpeditionSceneId.RED_ROCKET: frozenset({"raider", "feral-ghoul", "radroach-swarm"}),
     ExpeditionSceneId.RAIDER_TOLLBOOTH: frozenset({"raider", "feral-ghoul", "radroach-swarm"}),
@@ -88,6 +97,7 @@ def list_arena_creatures() -> list[dict]:
         ("Training Eyebot", 30, 20),
         ("Training Mr. Handy", 20, 30),
         ("Training Protectron", 10, 60),
+        ("Training Securitron", 25, 90),
     ):
         creatures.append({"key": _creature_key(name), "name": name, "power": power, "max_hp": hp, "is_robot": True})
     return creatures
@@ -236,6 +246,13 @@ def load_themes() -> list[dict]:
 
     with themes_file.open() as f:
         return json.load(f)
+
+
+@lru_cache(maxsize=1)
+def load_world_weeks() -> dict[str, WorldWeek]:
+    """The "Week of ..." world-event rotation, keyed by week key; validated so a typo fails at load."""
+    with (VAULT_DIR / "world_weeks.json").open() as f:
+        return {week.key: week for week in map(WorldWeek.model_validate, json.load(f))}
 
 
 @lru_cache(maxsize=1)

@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
+from app.core.enums import NotificationType
 from app.crud.broadcast import (
     clear_audio_keys,
     count_trigger_on_date,
@@ -24,7 +25,8 @@ from app.schemas.broadcast import BroadcastRead
 from app.services.elevenlabs_service import get_elevenlabs_tts_service
 from app.services.openrouter_tts_service import get_openrouter_tts_service
 from app.services.room_assignment_policy import vault_placement_guard
-from app.services.storage.factory import get_storage_client
+from app.services.storage import get_storage_client
+from app.services.world_event_service import world_event_service
 from app.utils.broadcast_script import build_daily_script
 from app.utils.exceptions import (
     BroadcastRateLimitException,
@@ -36,6 +38,13 @@ from app.utils.exceptions import (
 from app.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
+
+# Types the daily script never reads aloud; the query drops them so they cannot crowd the page.
+_NON_HEADLINE_NOTIFICATIONS = (
+    NotificationType.COMBAT_STARTED,
+    NotificationType.TRAINING_COMPLETE,
+    NotificationType.WORLD_EVENT_STARTED,
+)
 
 # Rate limit: max regenerations per vault per UTC day
 MAX_REGENERATIONS_PER_DAY = 3
@@ -211,7 +220,11 @@ async def _recent_notifications(db: AsyncSession, vault_id: UUID) -> list[dict[s
     except Exception:
         logger.warning("Death notifications lookup failed for vault %s", vault_id, exc_info=True)
         deaths = []
-    rows = await crud.notification.get_recent_for_vault(db, vault_id, limit=5)
+    # The noise types are filtered in the query, not downstream: twelve training rounds must not
+    # push a birth out of a page of twelve rows.
+    rows = await crud.notification.get_recent_for_vault(
+        db, vault_id, limit=12, exclude_types=_NON_HEADLINE_NOTIFICATIONS
+    )
     seen: set[UUID] = set()
     merged: list[Notification] = []
     for row in [*deaths, *rows]:
@@ -297,6 +310,7 @@ async def _prepare(
         rad_sick=rad_sick,
         vault_number=data.get("number"),
         variant_seed=variant_seed,
+        world_week=await world_event_service.active_week(db),
     )
 
     audio_key, audio_url = await _render_audio(script, today)

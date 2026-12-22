@@ -1,9 +1,15 @@
 import type { components } from '@/core/types/api.generated'
-import { getPetStats } from '@/core/models/items'
+import type { PetLook } from '@fallout/rigby2d/pets'
+import petLooks from '@fallout/rigby2d/pet-looks'
 
 // Pet types derived from the generated API schema — never hand-defined.
 export type Pet = components['schemas']['PetRead']
-export type PetEffect = components['schemas']['PetEffectRead']
+
+// Square pet rig frame as a fraction of the owner's height.
+export const combatPetHeight = 0.35
+export const groundPetScale = (species: PetLook['species']) => (species === 'dog' ? 1.85 : 1.3)
+export const vaultPetHeight = (species: PetLook['species']) =>
+  species === 'dog' || species === 'cat' ? combatPetHeight * groundPetScale(species) : 0.5
 
 /** Named parrots use their breed artwork; retain hovering for missing-image fallbacks. */
 export function isFlyingPet(pet: Pick<Pet, 'name' | 'image_url'>): boolean {
@@ -13,17 +19,75 @@ export function isFlyingPet(pet: Pick<Pet, 'name' | 'image_url'>): boolean {
   )
 }
 
-export interface PetBonus {
-  label: string
-  value: string
+function isPetSpecies(value: string): value is PetLook['species'] {
+  return ['cat', 'dog', 'macaw', 'mini-deathclaw', 'rollerbrain', 'drone'].includes(value)
+}
+function normalisePetName(value: string): string {
+  let decoded = value
+  try {
+    decoded = decodeURIComponent(value)
+  } catch {
+    // Keep malformed URLs searchable by their raw spelling.
+  }
+  return decoded
+    .toLowerCase()
+    .replace(/^fos /, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
 }
 
-/**
- * Concise bonus chips for a pet's catalog-resolved effect: SPECIAL ints,
- * `+N max HP`, and the fractional fields as `+X%`. Zero-valued effects are
- * omitted so a neutral pet renders no chips. Formatting lives in
- * `core/models/items.getPetStats` so storage cards and pet cards agree.
- */
-export function getPetBonuses(effect: PetEffect): PetBonus[] {
-  return getPetStats(effect).map(({ label, value }) => ({ label, value: String(value) }))
+// PetRead has no breed field. Named pets share the catalog's breed image.
+// The generated table comes from the APK's PetPiece metadata, so every breed
+// maps to its own coat instead of a rough colour approximation.
+const looks = new Map<string, PetLook>()
+for (const [species, data] of Object.entries(petLooks)) {
+  if (!isPetSpecies(species)) continue
+  for (const [alias, coat] of Object.entries(data.aliases)) {
+    if (alias === 'default') continue
+    looks.set(alias, { species, coat })
+  }
+}
+
+export function vaultPet(pet: Pick<Pet, 'name' | 'image_url'>) {
+  const file = pet.image_url?.split(/[?#]/)[0]?.split('/').pop() ?? ''
+  const breed = normalisePetName(file.replace(/\.[^.]+$/, ''))
+  return looks.get(breed) ?? looks.get(normalisePetName(pet.name))
+}
+
+// Frame at contact (30 fps) and forward reach in the rig's 460-unit viewport.
+// Keep this small so selecting a replay doesn't load the skeletal tracks.
+const strikes = {
+  dog: [
+    [18, 160],
+    [31, 165],
+    [24, 223],
+  ],
+  cat: [
+    [35, 79],
+    [38, 172],
+    [31, 226],
+  ],
+  macaw: [
+    [18, 291],
+    [17, 148],
+    [20, 171],
+  ],
+  rollerbrain: [
+    [19, 332],
+    [31, 378],
+    [23, 375],
+  ],
+  drone: [[19, 0]],
+} as const
+
+export function petStrike(species: PetLook['species'], seed: number) {
+  if (species === 'mini-deathclaw') return
+  const variants = strikes[species]
+  const index = Math.abs(seed) % variants.length
+  const [frame, x] = variants[index]
+  return {
+    clip: ['Fight_Attack', 'Fight_Attack_02', 'Fight_Attack_03'][index],
+    contact: frame / 30,
+    reach: x / 460,
+  }
 }

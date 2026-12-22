@@ -1,7 +1,8 @@
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from uuid import UUID
 
 import pytest
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
@@ -109,6 +110,25 @@ async def test_fire_spawn_dispatches_active_team(async_session, room_with_dwelle
     assert all(member.status == DISPATCHED_STATUS for member in members)
 
 
+async def test_spawn_announces_the_incident_even_when_dispatch_fails(async_session, room_with_dwellers):
+    room, vault = room_with_dwellers["room"], room_with_dwellers["vault"]
+    await _posted_team(async_session, vault, room_with_dwellers["dwellers"])
+
+    with (
+        patch("app.services.combat.incident_spawning.random.choice", return_value=room),
+        patch.object(
+            hazard_team_service, "dispatch_to_incident", new_callable=AsyncMock, side_effect=SQLAlchemyError("boom")
+        ),
+        patch("app.services.combat.incident_publishing.notify_spawn", new_callable=AsyncMock) as notify,
+        patch("app.services.combat.incident_publishing.publish_sse", new_callable=AsyncMock) as publish,
+        pytest.raises(SQLAlchemyError, match="boom"),
+    ):
+        await incident_service.spawn_incident(async_session, vault.id, IncidentType.FIRE)
+
+    notify.assert_awaited_once()
+    publish.assert_awaited_once()
+
+
 async def test_dispatch_ignores_non_hazard_incidents_and_teams_without_active_members(
     async_session, room_with_dwellers
 ):
@@ -150,6 +170,64 @@ async def test_dispatch_respects_responder_cap(async_session, room_with_dwellers
     members = await crud.team_crud.get_incident_team(async_session, incident.id, vault.id)
     assert len(members) == MAX_INCIDENT_RESPONDERS
     assert all(member.status == "assigned" for member in members)
+
+
+async def test_dispatch_propagates_commit_failure(async_session, room_with_dwellers):
+    vault, dwellers = room_with_dwellers["vault"], room_with_dwellers["dwellers"]
+    await _posted_team(async_session, vault, dwellers)
+    incident = await _fire_incident(async_session, vault, room_with_dwellers["room"])
+    incident_id, vault_id = incident.id, vault.id
+    original_rooms = [(dweller, dweller.room_id) for dweller in dwellers]
+
+    with (
+        patch.object(async_session, "commit", side_effect=SQLAlchemyError("commit failed")),
+        pytest.raises(SQLAlchemyError, match="commit failed"),
+    ):
+        await hazard_team_service.dispatch_to_incident(async_session, incident)
+    await async_session.rollback()
+    for dweller, room_id in original_rooms:
+        await async_session.refresh(dweller)
+        assert dweller.room_id == room_id
+    assert await crud.team_crud.get_incident_team(async_session, incident_id, vault_id) == []
+
+
+async def test_dispatch_propagates_db_failure_during_move(async_session, room_with_dwellers):
+    vault, dwellers = room_with_dwellers["vault"], room_with_dwellers["dwellers"]
+    await _posted_team(async_session, vault, dwellers)
+    incident = await _fire_incident(async_session, vault, room_with_dwellers["room"])
+
+    with (
+        patch.object(
+            dweller_service, "update_dweller", new_callable=AsyncMock, side_effect=SQLAlchemyError("move failed")
+        ),
+        pytest.raises(SQLAlchemyError, match="move failed"),
+    ):
+        await hazard_team_service.dispatch_to_incident(async_session, incident)
+
+
+async def test_dispatch_keeps_result_and_roster_honest_when_one_move_fails(async_session, room_with_dwellers):
+    vault, dwellers = room_with_dwellers["vault"], room_with_dwellers["dwellers"]
+    await _posted_team(async_session, vault, dwellers)
+    incident = await _fire_incident(async_session, vault, room_with_dwellers["room"])
+    failed_id = dwellers[0].id
+    real_update = dweller_service.update_dweller
+
+    async def flaky_update(session, dweller_id, data, **kwargs):
+        if dweller_id == failed_id:
+            raise RuntimeError("move failed")
+        return await real_update(session, dweller_id, data, **kwargs)
+
+    with patch.object(dweller_service, "update_dweller", new=flaky_update):
+        dispatched = await hazard_team_service.dispatch_to_incident(async_session, incident)
+
+    expected = sorted(d.id for d in dwellers[1:])
+    assert sorted(dispatched) == expected
+    assert sorted(await _team_ids(async_session, incident, vault)) == expected
+    events = await crud.incident_crud.get_recent_events(async_session, incident.id)
+    dispatch_event = next(event for event in events if event.kind == "responders_dispatched")
+    assert dispatch_event.message == f"{len(expected)} hazard-team responder(s) dispatched."
+    await async_session.refresh(dwellers[0])
+    assert dwellers[0].room_id != incident.room_id
 
 
 @pytest.mark.parametrize(("health", "status"), [(0, DwellerStatusEnum.IDLE), (100, DwellerStatusEnum.FIGHTING)])

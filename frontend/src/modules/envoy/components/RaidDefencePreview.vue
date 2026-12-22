@@ -1,0 +1,69 @@
+<script setup lang="ts">
+import { watch } from 'vue'
+import { storeToRefs } from 'pinia'
+import { Button } from '@/core/components/ui/button'
+import { raidXpTerms } from '../models/envoy'
+import { useEnvoyStore } from '../stores/envoy'
+
+const store = useEnvoyStore()
+const { defence, defenceLoading, defenceError } = storeToRefs(store)
+
+// A departure or return can change the guard roster. Reuse the relay's existing sweep.
+watch(
+  () =>
+    store.raids
+      .filter((raid) => raid.status === 'TRAVELLING')
+      .map((raid) => raid.raid_id)
+      .join(),
+  () => void store.loadDefence(),
+  { immediate: true }
+)
+</script>
+
+<template>
+  <section
+    aria-labelledby="defence-title"
+    class="mb-5 rounded-md border border-theme-primary/35 bg-theme-primary/5 p-4"
+  >
+    <div class="flex items-center justify-between gap-2">
+      <h2 id="defence-title" class="text-sm font-bold tracking-wider">VAULT DEFENCE</h2>
+      <Button size="sm" variant="outline" :disabled="defenceLoading" @click="store.loadDefence()">
+        {{ defenceLoading ? 'Checking…' : 'Check again' }}
+      </Button>
+    </div>
+    <div aria-live="polite" class="mt-2 text-sm">
+      <p v-if="defenceError" class="text-warning">Defence unavailable. {{ defenceError }}</p>
+      <p v-else-if="defenceLoading">Checking guard assignments…</p>
+      <template v-else-if="defence?.guards.length">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-3">
+          <span
+            >{{ defence.room_name }} · {{ defence.guards.length }}
+            {{ defence.guards.length === 1 ? 'guard' : 'guards' }}</span
+          >
+          <strong class="tabular-nums">{{ defence.total_power }} total power</strong>
+        </div>
+        <ul class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <li
+            v-for="guard in defence.guards"
+            :key="guard.dweller_id"
+            class="flex items-center justify-between gap-3 border-l-2 border-theme-primary/50 bg-theme-primary/5 px-3 py-2"
+          >
+            <span class="break-all">{{ guard.name }}</span>
+            <span class="shrink-0 font-bold tabular-nums">{{ guard.power }} power</span>
+          </li>
+        </ul>
+      </template>
+      <p v-else-if="defence" class="text-warning">
+        No guards available. Assign an adult dweller to the Vault Door.
+      </p>
+    </div>
+    <p v-if="defence?.guards.length && store.config?.raid_base_xp" class="mt-3 text-sm">
+      {{ raidXpTerms(store.config.raid_base_xp, store.config.raid_win_xp) }}
+    </p>
+    <p class="mt-3 text-xs text-theme-primary/75">
+      Door guards defend first. If the door is empty, the first staffed room takes over. Guards and
+      their power are fixed at launch. Damage applies to current HP, so healing guards before the
+      raid arrives can save them.
+    </p>
+  </section>
+</template>

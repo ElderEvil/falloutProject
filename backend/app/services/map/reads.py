@@ -1,7 +1,6 @@
 """Map reads: location detail and full world-map assembly.
 
-Public operations are called through ``MapService`` in ``app.services.map_service``;
-the description/clear-state/group-key helpers shape persisted rows into the wire
+The description/clear-state/group-key helpers shape persisted rows into the wire
 contract, and site markers project the expedition catalog onto the map.
 """
 
@@ -15,25 +14,30 @@ from app.core.enums import LocationTypeEnum
 from app.core.game_config import game_config
 from app.crud.combat_zone import combat_zone_crud
 from app.crud.exploration import exploration as exploration_crud
+from app.crud.raid import raid as raid_crud
 from app.crud.vault_slot import vault_slot as vault_slot_crud
 from app.crud.world_location import world_location as wl_crud
 from app.models.exploration import IN_PROGRESS_STATUSES
 from app.models.world_location import VaultLocationState, WorldLocation
 from app.schemas.wasteland_location import (
+    CaravanStockLineRead,
     CombatZoneMarkerRead,
+    DiscoveryRouteRead,
     DwellerRef,
     ExpeditionSiteMarkerRead,
-    LocationCaravanStateRead,
     LocationClearStateRead,
     LocationLootEntryRead,
+    LocationShoppingStateRead,
     PlaceGroupRead,
     PlayerVaultMarkerRead,
+    TollboothRead,
     VaultMapResponse,
     VaultMarkerRead,
     WastelandLocationWithDwellers,
 )
 from app.services.catalog_service import load_expedition_sites
 from app.services.collectible_service import collectible_service
+from app.services.exploration.caravan_merchants import merchant_for, stock_for
 from app.services.exploration.site_offers import (
     SiteBlockState,
     journey_offer_context,
@@ -47,6 +51,7 @@ from app.utils.encounter import profile_for
 from app.utils.place_groups import effective_place_group, load_place_groups, location_xp_for, trade_entry, trade_terms
 from app.utils.place_loot import loot_table
 from app.utils.places import WORLD_SCALE
+from app.utils.pvp_targets import is_abandoned, raid_block_reason
 from app.utils.time import utcnow
 from app.utils.vault_slots import slot_coords
 
@@ -112,7 +117,7 @@ def _loot_preview(loot_key: str | None) -> list[LocationLootEntryRead]:
     ]
 
 
-def _caravan_for(
+def _shopping_for(
     state: VaultLocationState,
     location: WorldLocation,
     *,
@@ -120,35 +125,50 @@ def _caravan_for(
     busy: bool,
     has_slot: bool,
     now: datetime,
-) -> LocationCaravanStateRead | None:
-    """The caravan offer for a tradeable place, with the single reason it is refused (None = ready).
+) -> LocationShoppingStateRead | None:
+    """The shopping-trip offer for a tradeable place, with the single reason it is refused (None = ready).
 
     Shopfront for the service's own rule: a refusal here is the message ``dispatch`` would raise, so the
-    map never dangles a button the write path rejects.
+    map never dangles a button the write path rejects. The merchant and its stock come from the same
+    ``(place, shopping_available_at)`` window ``settle_shopping`` reads, so the offer is the delivery.
     """
     entry = trade_entry(location.name)
     fee, cooldown_hours = trade_terms(effective_place_group(location.group_key, location.kind))
     if entry is None or fee == 0:
         return None
+    merchant = merchant_for(location.name, state.shopping_available_at)
     remaining = 0
-    if state.caravan_available_at is not None:
-        remaining = max(0, int((state.caravan_available_at - now).total_seconds()))
+    if state.shopping_available_at is not None:
+        remaining = max(0, int((state.shopping_available_at - now).total_seconds()))
     refusal = (
         "Not known to the vault"
         if not unlocked
         else "A party is already on its way"
         if busy
-        else "No caravan ready yet"
+        else "No shopping trip ready yet"
         if remaining
         else "Vault has no map placement"
         if not has_slot
         else None
     )
-    return LocationCaravanStateRead(
+    return LocationShoppingStateRead(
         material=entry["material"],
         band=entry["band"],
         caps_cost=fee,
         party_cap=game_config.exploration.dispatch.max_party_size,
+        merchant_id=merchant.id,
+        merchant_name=merchant.name,
+        merchant_title=merchant.title,
+        specialty=merchant.specialty,
+        stock=[
+            CaravanStockLineRead(
+                item_name=line.item_name,
+                rarity=line.rarity,
+                quantity=line.quantity,
+                unit_value=line.unit_value,
+            )
+            for line in stock_for(location.name, state.shopping_available_at, entry)
+        ],
         cooldown_remaining_seconds=remaining,
         cooldown_total_seconds=cooldown_hours * 3600,
         refusal_reason=refusal,
@@ -161,7 +181,7 @@ def _action_for(
     *,
     unlocked: bool,
     busy: bool = False,
-    caravan: LocationCaravanStateRead | None = None,
+    shopping: LocationShoppingStateRead | None = None,
 ) -> Literal["clear", "salvage", "trade", "none"]:
     """What the map offers at this point: clear, a salvage, trade, or nothing.
 
@@ -172,7 +192,7 @@ def _action_for(
     included — offers nothing ever again. The collectible feature flag keeps inert places inert
     while the content is switched off.
     """
-    if caravan is not None and caravan.refusal_reason is None:
+    if shopping is not None and shopping.refusal_reason is None:
         return "trade"
     if not unlocked:
         return "none"
@@ -187,8 +207,8 @@ def _action_for(
     return "none"
 
 
-# Trade is a property of the archetype, not of caravan availability: these two groups are the
-# market destinations, so their markers keep the trade shape whether or not a caravan is present.
+# Trade is a property of the archetype, not of a trip's availability: these two groups are the
+# market destinations, so their markers keep the trade shape whether or not a party can be sent.
 _TRADE_PURPOSE_GROUPS = frozenset({"settlement", "city"})
 
 
@@ -249,7 +269,7 @@ async def get_location_detail(
     ]
     location_unlocked = any(r.is_unlocked for r in dweller_refs)
     busy = await exploration_crud.has_active_dispatch_to(db_session, vault_id=vault.id, location_id=state.location_id)
-    caravan = _caravan_for(
+    shopping = _shopping_for(
         state,
         location,
         unlocked=location_unlocked,
@@ -276,9 +296,9 @@ async def get_location_detail(
         is_unlocked=location_unlocked,
         dispatch_in_progress=busy,
         clear_state=_clear_state_for(state, location),
-        caravan=caravan,
+        shopping=shopping,
         purpose=_purpose_for(state.type, location),
-        action=_action_for(state, location, unlocked=location_unlocked, busy=busy, caravan=caravan),
+        action=_action_for(state, location, unlocked=location_unlocked, busy=busy, shopping=shopping),
     )
 
 
@@ -299,6 +319,7 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
         db_session, vault_id=vault.id, statuses=IN_PROGRESS_STATUSES
     )
     has_slot = await vault_slot_crud.get_by_vault(db_session, vault.id) is not None
+    first_finders = await wl_crud.first_finders(db_session, location_ids)
     now = utcnow()
 
     locations: list[WastelandLocationWithDwellers] = []
@@ -321,7 +342,7 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
         if unlocked_only and state.type != LocationTypeEnum.HOME_VAULT and not location_unlocked:
             continue
 
-        caravan = _caravan_for(
+        shopping = _shopping_for(
             state,
             location,
             unlocked=location_unlocked,
@@ -329,9 +350,12 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
             has_slot=has_slot,
             now=now,
         )
+        finder_id, finder_number = first_finders.get(state.location_id, (None, None))
         locations.append(
             WastelandLocationWithDwellers(
                 id=state.location_id,
+                found_first=finder_id == vault.id,
+                first_found_by=finder_number if finder_id not in (None, vault.id) else None,
                 name=location.name,
                 normalized_name=location.normalized_name,
                 type=state.type,
@@ -346,9 +370,9 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
                 is_unlocked=location_unlocked,
                 dispatch_in_progress=busy,
                 clear_state=_clear_state_for(state, location),
-                caravan=caravan,
+                shopping=shopping,
                 purpose=_purpose_for(state.type, location),
-                action=_action_for(state, location, unlocked=location_unlocked, busy=busy, caravan=caravan),
+                action=_action_for(state, location, unlocked=location_unlocked, busy=busy, shopping=shopping),
             )
         )
 
@@ -366,20 +390,67 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
     ]
 
     discovery_routes = await discovery.get_discovery_routes(db_session, vault.id)
+    explored, tiles = await _explored(db_session, locations, discovery_routes)
+    tolls = game_config.exploration.road_tolls
+    tollbooths = [
+        TollboothRead(
+            id=booth.id,
+            coord_x=round(booth.point[0] * WORLD_SCALE, 1),
+            coord_y=round(booth.point[1] * WORLD_SCALE, 1),
+            tier=booth.tier,
+            toll=tolls[booth.tier - 1],
+        )
+        for booth in await discovery.visible_tollbooths(db_session, explored, tiles)
+    ]
 
     # --- real player vaults on the shared atlas (discoverable by all users) ---
+    # The raid flag comes from the same predicate the launch path applies, so the atlas never
+    # offers a raid the service would refuse.
+    now = utcnow()
     slot_rows = await vault_slot_crud.list_markers(db_session)
-    player_vaults = [
-        PlayerVaultMarkerRead(
-            vault_id=slot_vault_id,
-            number=number,
-            coord_x=round(slot_coords(slot_index)[0] * WORLD_SCALE, 1),
-            coord_y=round(slot_coords(slot_index)[1] * WORLD_SCALE, 1),
-            owner_username=owner_username or "Unknown",
-            is_mine=slot_user_id == vault.user_id,
+    # Viewer-side rails are per-vault, not per-marker: read them once.
+    viewer_has_active_raid = await raid_crud.has_active_for_attacker(db_session, vault.id)
+    viewer_last_raid_at = await raid_crud.last_launched_at(db_session, vault.id)
+    active_defenders = await raid_crud.active_defenders(db_session)
+    player_vaults = []
+    for row in slot_rows:
+        reason = raid_block_reason(
+            now=now,
+            viewer_vault_id=vault.id,
+            viewer_owner_id=vault.user_id,
+            viewer_mode=vault.vault_mode,
+            target_vault_id=row["vault_id"],
+            target_mode=row["vault_mode"],
+            target_owner_id=row["user_id"],
+            target_scenario_key=row["scenario_key"],
+            target_incidents_disabled=row["incidents_disabled"],
+            target_created_at=row["created_at"],
+            target_dweller_count=row["dweller_count"] or 0,
+            target_has_incoming_raid=row["vault_id"] in active_defenders,
+            target_shielded_until=row["shielded_until"],
+            new_vault_hours=game_config.diplomacy.raid_new_vault_hours,
+            min_dwellers=game_config.diplomacy.raid_min_dwellers,
+            viewer_has_active_raid=viewer_has_active_raid,
+            viewer_last_raid_at=viewer_last_raid_at,
+            raid_cooldown_hours=game_config.diplomacy.raid_cooldown_hours,
         )
-        for slot_index, slot_vault_id, number, slot_user_id, owner_username in slot_rows
-    ]
+        presence = row["last_presence_at"]
+        activity = row["last_activity_time"]
+        last_seen = activity if presence is None or activity is None else max(activity, presence)
+        player_vaults.append(
+            PlayerVaultMarkerRead(
+                vault_id=row["vault_id"],
+                number=row["number"],
+                coord_x=round(slot_coords(row["slot_index"])[0] * WORLD_SCALE, 1),
+                coord_y=round(slot_coords(row["slot_index"])[1] * WORLD_SCALE, 1),
+                owner_username=row["username"] or "Unknown",
+                is_mine=row["user_id"] == vault.user_id,
+                raidable=reason is None,
+                raid_blocked_reason=reason,
+                vault_mode=row["vault_mode"],
+                abandoned=is_abandoned(last_seen, now=now, frozen_after_days=game_config.game_loop.frozen_after_days),
+            )
+        )
 
     expedition_sites = await _expedition_site_markers(db_session, vault)
     combat_zone_poi = await combat_zone_crud.get_poi(db_session)
@@ -397,7 +468,15 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
         )
     # Dark feature: the catalog and its progress are not advertised while collectibles are off.
     collectible_sets = (
-        await collectible_service.set_progress(db_session, vault_id=vault.id)
+        await collectible_service.set_progress(
+            db_session,
+            vault_id=vault.id,
+            discovered={
+                loc.normalized_name: loc.id
+                for loc in locations
+                if loc.is_unlocked and loc.type != LocationTypeEnum.HOME_VAULT
+            },
+        )
         if game_config.features.collectibles
         else []
     )
@@ -407,11 +486,34 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
         vault_markers=vault_markers,
         player_vaults=player_vaults,
         discovery_routes=discovery_routes,
+        explored="".join("1" if tile else "0" for tile in explored),
         place_groups=[PlaceGroupRead(**group) for group in load_place_groups()],
         expedition_sites=expedition_sites,
         collectible_sets=collectible_sets,
         combat_zone=combat_zone,
+        tollbooths=tollbooths,
     )
+
+
+async def _explored(
+    db_session: AsyncSession,
+    locations: list[WastelandLocationWithDwellers],
+    discovery_routes: list[DiscoveryRouteRead],
+) -> tuple[bytearray, int]:
+    """The vault's fog mask, row-major tiles, and the grid's tiles per side, from the payload it ships with."""
+    home = next((loc for loc in locations if loc.type == LocationTypeEnum.HOME_VAULT), None)
+    tiles = await discovery.grid_tiles(db_session)
+    mask = discovery.explored_from(
+        tiles,
+        home=(home.coord_x, home.coord_y) if home is not None else None,
+        known=[
+            (loc.coord_x, loc.coord_y)
+            for loc in locations
+            if loc.type == LocationTypeEnum.HOME_VAULT or loc.is_unlocked
+        ],
+        routes=discovery_routes,
+    )
+    return mask, tiles
 
 
 def _site_marker(

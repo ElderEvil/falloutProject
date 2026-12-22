@@ -40,12 +40,12 @@ const fit = computed(() => {
 })
 const showFloor = ref(false)
 const screenTransform = computed(() => {
-  if (!layout.value.screen) return
+  if (!layout.value.screen) return undefined
   const [x, y, w, h, skew = 0] = layout.value.screen
   return `translate(${x} ${y}) skewX(${skew}) scale(${w / 98} ${h / 72}) translate(-218 -574)`
 })
 const arcTransform = computed(() => {
-  if (!layout.value.terminals) return
+  if (!layout.value.terminals) return undefined
   const [left, right, y] = layout.value.terminals
   return `translate(${left} ${y}) scale(${(right - left) / 323}) translate(-468 -292)`
 })

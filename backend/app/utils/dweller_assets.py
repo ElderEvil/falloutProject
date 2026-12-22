@@ -27,7 +27,8 @@ AGE_VARIANT_SUBDIRS = {
 NON_HUMAN_VARIANT_SUBDIR = f"{VARIANT_SUBDIR}/non_human"
 
 HUMAN_PORTRAIT_SKIN_TONES = ("Pale", "Tan", "Brown", "Ebony")
-HUMAN_PORTRAIT_HAIR_COLORS = ("Blonde", "Brunette", "Black", "Brown", "Red", "Gray")
+HAIR_DYES = ("violet", "aurora")
+HUMAN_PORTRAIT_HAIR_COLORS = ("Blonde", "Brunette", "Black", "Brown", "Red", "Gray", *map(str.title, HAIR_DYES))
 # Children and teens have no grey-haired set; grey falls back to the same age/skin in brown.
 AGE_PORTRAIT_HAIR_COLORS = ("Blonde", "Brunette", "Black", "Brown", "Red")
 ELDER_HAIR_COLORS = ("Gray",)
@@ -178,6 +179,12 @@ def _normalize_age(age_group: Any) -> str:
     return value if value in AGE_VARIANT_SUBDIRS else "adult"
 
 
+def portrait_skin(value: Any) -> str:
+    key = (_as_str(value) or "").strip().casefold()
+    key = _SKIN_ALIASES.get(key, key)
+    return key if key in _CANONICAL_SKINS else "pale"
+
+
 def _human_variant(
     age_group: Any,
     gender: str | None,
@@ -189,9 +196,7 @@ def _human_variant(
     skin_value = (_as_str(skin_tone) or "").strip().casefold()
     hair_value = (_as_str(hair_color) or "").strip().casefold()
     if age != "adult":
-        skin_value = _SKIN_ALIASES.get(skin_value, skin_value)
-        if skin_value not in _CANONICAL_SKINS:
-            skin_value = "pale"
+        skin_value = portrait_skin(skin_value)
     if age == "elder":
         hair_value = "gray"
     elif age != "adult" and not hair_value:
@@ -223,6 +228,13 @@ def default_dweller_image_urls(
     variation_seed: Any = None,
 ) -> tuple[str | None, str | None]:
     race_value, gender_value, state_value = _normalize(race, gender, state_of_being)
+    # Gen-3 customers use the same gradient portraits as the human Barbershop preview.
+    if (
+        race_value == RaceOption.SYNTH.value
+        and state_value == "gen_3"
+        and (_as_str(hair_color) or "").casefold() in HAIR_DYES
+    ):
+        race_value = RaceOption.HUMAN.value
     if race_value == RaceOption.HUMAN.value:
         variant = _human_variant(age_group, gender_value, skin_tone, hair_color)
         if variant is not None:

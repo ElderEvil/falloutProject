@@ -7,7 +7,7 @@
     "quest_objective": "Find the cook.",
     "quest_type": "event",
     "quest_category": "exploration",
-    "duration_minutes": 60,
+    "duration_minutes": [45, 90],
     "quest_requirements": [
       {"requirement_type": "level", "requirement_data": {"level": 10}, "is_mandatory": true},
       {"requirement_type": "item", "requirement_data": {"item_name": "Pilgrim outfit"}, "is_mandatory": true}
@@ -35,7 +35,7 @@
     "quest_objective": "Search for the Door Buster.",
     "quest_type": "event",
     "quest_category": "exploration",
-    "duration_minutes": 60,
+    "duration_minutes": [45, 90],
     "quest_requirements": [
       {"requirement_type": "level", "requirement_data": {"level": 10}, "is_mandatory": true},
       {"requirement_type": "attack", "requirement_data": {"attack": 3}, "is_mandatory": true}
@@ -64,7 +64,7 @@
     "quest_objective": "Kill the Raider Boss.",
     "quest_type": "event",
     "quest_category": "combat",
-    "duration_minutes": 60,
+    "duration_minutes": [45, 90],
     "quest_requirements": [
       {"requirement_type": "level", "requirement_data": {"level": 18}, "is_mandatory": true},
       {"requirement_type": "item", "requirement_data": {"item_name": "Ghost costume"}, "is_mandatory": true}
@@ -92,7 +92,7 @@
     "quest_objective": "Scare off the Raider Boss.",
     "quest_type": "event",
     "quest_category": "exploration",
-    "duration_minutes": 60,
+    "duration_minutes": [45, 90],
     "quest_requirements": [
       {"requirement_type": "level", "requirement_data": {"level": 18}, "is_mandatory": true},
       {"requirement_type": "item", "requirement_data": {"item_name": "Ghost costume"}, "is_mandatory": true}
@@ -115,7 +115,7 @@
     "quest_objective": "Kill the Raider Boss.",
     "quest_type": "event",
     "quest_category": "combat",
-    "duration_minutes": 60,
+    "duration_minutes": [45, 90],
     "quest_requirements": [
       {"requirement_type": "level", "requirement_data": {"level": 18}, "is_mandatory": true},
       {"requirement_type": "item", "requirement_data": {"item_name": "Ghost costume"}, "is_mandatory": true}
@@ -133,7 +133,7 @@
         "reward_chance": 1.0,
         "item_data": {"name": "Combat shotgun", "item_type": "weapon", "rarity": "rare"}
       },
-      {"reward_type": "CAPS", "reward_data": {"amount": 3000}, "reward_chance": 1.0}
+      {"reward_type": "CAPS", "reward_data": {"amount": 1200}, "reward_chance": 1.0}
     ]
   },
   {
@@ -147,7 +147,7 @@
     ],
     "quest_type": "event",
     "quest_category": "combat",
-    "duration_minutes": 60,
+    "duration_minutes": [45, 90],
     "quest_requirements": [
       {"requirement_type": "level", "requirement_data": {"level": 13}, "is_mandatory": true},
       {"requirement_type": "attack", "requirement_data": {"attack": 5}, "is_mandatory": true}
@@ -187,7 +187,7 @@
     "quest_objective": "Rescue the lost Wasteland Settlers.",
     "quest_type": "event",
     "quest_category": "exploration",
-    "duration_minutes": 60,
+    "duration_minutes": [45, 90],
     "quest_requirements": [
       {"requirement_type": "level", "requirement_data": {"level": 19}, "is_mandatory": true},
       {"requirement_type": "stat", "requirement_data": {"stat": "perception", "value": 5}, "is_mandatory": true}

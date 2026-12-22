@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import random
+from datetime import timedelta
 from types import ModuleType
 from uuid import UUID
 
@@ -12,8 +13,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.game_config import game_config
-from app.core.stream_manager import sse_manager
 from app.core.tick_profiling import tick_phase
+from app.core.websocket_manager import manager as connection_manager
 from app.crud import game_state_crud
 from app.crud.dweller import dweller as dweller_crud
 from app.crud.incident import incident_crud
@@ -23,8 +24,9 @@ from app.models.game_state import GameState
 from app.models.relationship import Relationship
 from app.models.vault import Vault
 from app.options.pet_modifiers import pet_effect_for_name
+from app.services import election_service
 from app.services.combat.arena_service import arena_service
-from app.services.game_tick import crafting_tick, dwellers_tick, family_tick, radio_tick, storage_tick
+from app.services.game_tick import crafting_tick, dwellers_tick, family_tick, radio_tick, seeking_tick, storage_tick
 from app.services.game_tick.guard import recover_session
 from app.services.game_tick.tick_results import (
     AgeStats,
@@ -110,15 +112,18 @@ class GameLoopService:
             else:
                 stats["errors"] += 1
 
-        # Raid settlement is vault-independent and must not wait for an Envoy visit or the
-        # diplomacy flag. It runs on its own session so a failed raid cannot poison a vault tick.
-        try:
-            async with session_maker() as raid_session:
-                resolved_raids = await raid_service.resolve_due(raid_session)
-                if resolved_raids:
-                    self.logger.info("Settled %s war raid(s)", resolved_raids)
-        except Exception:
-            self.logger.exception("Raid settlement failed; will retry next tick")
+        # War raids are diplomacy content: while the feature ships dark, do not spend a
+        # query per tick (or settle raids) for a surface no player can reach.
+        if game_config.features.vault_diplomacy:
+            # Raid settlement is vault-independent and must not wait for an Envoy visit.
+            # It runs on its own session so a failed raid cannot poison a vault tick.
+            try:
+                async with session_maker() as raid_session:
+                    resolved_raids = await raid_service.resolve_due(raid_session)
+                    if resolved_raids:
+                        self.logger.info("Settled %s war raid(s)", resolved_raids)
+            except Exception:
+                self.logger.exception("Raid settlement failed; will retry next tick")
 
         if unexpected:
             for vault_id, exc in unexpected[1:]:
@@ -180,12 +185,16 @@ class GameLoopService:
                 )
                 dry_seconds = resource_events.dry_seconds
                 with tick_phase("resources.persist"):
-                    await vault_crud.update(db_session, vault_id, resource_update)
+                    # commit=False keeps the vault row in this transaction: the resource window, the tick boundary and
+                    # the dispatch marker then become durable together. A retry after the commit is a no-op, and a
+                    # failure before it replays the interval without having banked the production from it.
+                    await vault_crud.update(db_session, vault_id, resource_update, commit=False)
 
-                    # Advance the tick boundary in the same transaction as the resource update: a retried tick
-                    # recomputes seconds_passed from this boundary instead of reapplying the same production window
-                    # and duplicating events.
                     game_state.update_tick(seconds_passed)
+                    if tick_id is not None:
+                        game_state.recent_tick_ids = [*(game_state.recent_tick_ids or []), tick_id][
+                            -MAX_RECENT_TICK_IDS:
+                        ]
                     db_session.add(game_state)
                     await db_session.commit()
 
@@ -227,6 +236,15 @@ class GameLoopService:
                 dry_seconds=dry_seconds,
             )
 
+        # Room-seeking runs between dwellers and happiness so a same-tick move is visible to the
+        # co-location grouping and the ambient journal.
+        with tick_phase("seeking"):
+            results["updates"]["seeking"] = await seeking_tick.process_seeking(db_session, vault_id)
+            # The seeking moves flush into the shared tick transaction; a later recoverable phase
+            # (storage, vitals, arena) rolls that back and would silently undo them. Commit here,
+            # as radio does, and let finish_seeking apply cooldowns only once the commit succeeds.
+            await seeking_tick.finish_seeking(db_session, vault_id)
+
         with tick_phase("apprenticeships"):
             results["updates"]["apprenticeships"] = await self._process_apprenticeships(db_session, vault_id)
 
@@ -256,6 +274,15 @@ class GameLoopService:
             # The radio stages recruitment without committing and the payload already
             # reports it; commit so the best-effort sampler below cannot undo that.
             await db_session.commit()
+
+        # Vaults 99 and 66; commits on its own under the vault row lock, so a retried tick never re-votes.
+        try:
+            with tick_phase("election"):
+                results["updates"]["election"] = await election_service.hold_due_vote(db_session, vault_id)
+        except SQLAlchemyError:
+            await recover_session(db_session)
+            self.logger.exception("Vault vote failed for vault %s", vault_id)
+            game_state = await self._get_or_create_game_state(db_session, vault_id)
 
         # Best-effort sampling: a vitals failure must never abort the tick or reach its SSE payload.
         try:
@@ -321,10 +348,14 @@ class GameLoopService:
             self.logger.exception("Failed to build dweller snapshot for vault %s", vault_id)
             snapshot_ok = False
 
+        with tick_phase("tick_commit"):
+            await db_session.commit()
+
+        # After the commit: a client that refetches on this event must read the tick's state, not the pre-commit one.
         if snapshot_ok:
             try:
                 with tick_phase("sse"):
-                    await sse_manager.publish(
+                    await connection_manager.publish_sse(
                         vault_id,
                         "game_ticks",
                         {
@@ -337,20 +368,16 @@ class GameLoopService:
             except Exception:
                 self.logger.exception(f"Failed to publish SSE tick for vault {vault_id}")
 
-        if tick_id is not None:
-            with tick_phase("completion_marker"):
-                game_state.recent_tick_ids = [*(game_state.recent_tick_ids or []), tick_id][-MAX_RECENT_TICK_IDS:]
-                db_session.add(game_state)
-                await db_session.commit()
-
-        # Production workers call process_vault_tick, not process_game_tick: settle this
-        # vault's due raids here so a raid cannot wait for an Envoy visit or the flag.
-        try:
-            with tick_phase("raids"):
-                await raid_service.resolve_due_for_vault(db_session, vault_id)
-        except Exception:
-            await recover_session(db_session)
-            self.logger.exception("Raid settlement failed for vault %s", vault_id)
+        # Production workers call process_vault_tick, not process_game_tick, so settle this
+        # vault's due raids here while diplomacy is live. While it ships dark there is no
+        # reachable raid and the per-tick lookup is pure cost.
+        if game_config.features.vault_diplomacy:
+            try:
+                with tick_phase("raids"):
+                    await raid_service.resolve_due_for_vault(db_session, vault_id)
+            except Exception:
+                await recover_session(db_session)
+                self.logger.exception("Raid settlement failed for vault %s", vault_id)
 
         return results
 
@@ -371,17 +398,34 @@ class GameLoopService:
         game_state = await game_state_crud.get_or_create(db_session, vault_id)
         from app import crud
 
-        # Share the maintenance storage lock before adjusting per-item clocks.
+        # Share the maintenance storage lock before adjusting per-item clocks, and take the vault
+        # row lock that start_order holds: schedule changes and bench scheduling must not race.
+        # NO KEY UPDATE, not FOR UPDATE: the shift below inserts rows with an FK to the vault, and a
+        # plain FOR UPDATE would fight the storage tick's FOR KEY SHARE and deadlock the resume.
+        await crud.vault.lock_for_no_key_update(db_session, vault_id)
         await crud.storage.get_storage_by_vault_for_update(db_session, vault_id)
         await db_session.refresh(game_state, with_for_update=True)
         if game_state.is_paused and game_state.paused_at:
+            from app.crud.training import training as training_crud
+
             resumed_at = utcnow()
-            await crud.weapon.shift_trial_clocks(db_session, vault_id, resumed_at - game_state.paused_at, resumed_at)
+            paused_for = resumed_at - game_state.paused_at
+            # Every timed subsystem defers by the same span; a frozen clock must finish nothing.
+            await crud.weapon.shift_trial_clocks(db_session, vault_id, paused_for, resumed_at)
+            await crud.crafting_order.shift_completion_clocks(db_session, vault_id, paused_for, resumed_at)
+            await training_crud.shift_completion_clocks(db_session, vault_id, paused_for, resumed_at)
             for incident in await incident_crud.get_active_by_vault(db_session, vault_id):
                 paused_since = max(game_state.paused_at, incident.start_time)
                 if resumed_at > paused_since:
                     incident.start_time += resumed_at - paused_since
-                    db_session.add(incident)
+                # The spread clock is clipped to its own start so a pre-pause spread keeps its remaining window.
+                if incident.last_spread_time is not None:
+                    spread_since = max(game_state.paused_at, incident.last_spread_time)
+                    if resumed_at > spread_since:
+                        incident.last_spread_time += resumed_at - spread_since
+                db_session.add(incident)
+            # The election term is game time too: a paused ballot must not come due on resume.
+            await election_service.shift_election_clock(db_session, vault_id, paused_for)
         game_state = await game_state_crud.resume(db_session, vault_id)
         self.logger.info(f"Vault {vault_id} resumed")
         return game_state
@@ -403,9 +447,21 @@ class GameLoopService:
         }
 
     async def _get_active_vaults(self, db_session: AsyncSession) -> list[Vault]:
-        """Get all vaults that should be processed this tick."""
-        # First get all active game states
-        active_game_states = await game_state_crud.get_all_active(db_session)
+        """Vaults due a tick: every round while played, every idle_tick_interval while idle, none once abandoned.
+
+        An idle tick covers its elapsed time (seconds_passed); an abandoned vault resumes on the owner's return with
+        the max_offline_catchup cap, like any other absence.
+        """
+        config = game_config.game_loop
+        now = utcnow()
+        # Half a round of slack: last_tick_time is stamped a moment after dispatch.
+        idle_tick_before = now - timedelta(seconds=config.idle_tick_interval - config.tick_interval // 2)
+        active_game_states = await game_state_crud.get_due(
+            db_session,
+            idle_since=now - timedelta(hours=config.idle_after_hours),
+            frozen_since=now - timedelta(days=config.frozen_after_days),
+            idle_tick_before=idle_tick_before,
+        )
         if not active_game_states:
             return []
 
@@ -515,10 +571,19 @@ class GameLoopService:
         dweller2: Dweller,
         relationships_map: dict[tuple[UUID, UUID], Relationship],
         new_relationships: list[tuple[Relationship, int]],
+        *,
+        ambient_changes: list[tuple[UUID, UUID, int, Relationship]] | None = None,
+        ticks: int = 1,
     ) -> int:
         """Update affinity for a pair of dwellers, creating relationship if needed."""
         return await family_tick.update_pair_affinity(
-            db_session, dweller1, dweller2, relationships_map, new_relationships
+            db_session,
+            dweller1,
+            dweller2,
+            relationships_map,
+            new_relationships,
+            ambient_changes=ambient_changes,
+            ticks=ticks,
         )
 
     async def _create_new_relationships(
@@ -527,9 +592,11 @@ class GameLoopService:
         """Bulk create new relationships and update their affinity."""
         return await family_tick.create_new_relationships(db_session, new_relationships)
 
-    async def _update_room_relationships(self, db_session: AsyncSession, vault_id: UUID) -> RelationshipsStats:
+    async def _update_room_relationships(
+        self, db_session: AsyncSession, vault_id: UUID, *, ticks: int = 1
+    ) -> RelationshipsStats:
         """Update relationship affinity for dwellers sharing living quarters."""
-        return await family_tick.update_room_relationships(self, db_session, vault_id)
+        return await family_tick.update_room_relationships(self, db_session, vault_id, ticks=ticks)
 
     async def _update_apart_relationships(
         self,
@@ -537,10 +604,12 @@ class GameLoopService:
         processed_pairs: set[tuple[UUID, UUID]],
         relationships_map: dict[tuple[UUID, UUID], Relationship],
         dwellers_by_id: dict[UUID, Dweller],
+        *,
+        ticks: int = 1,
     ) -> int:
         """Decay affinity for pairs that did not share a room this tick."""
         return await family_tick.update_apart_relationships(
-            db_session, processed_pairs, relationships_map, dwellers_by_id
+            db_session, processed_pairs, relationships_map, dwellers_by_id, ticks=ticks
         )
 
     async def _process_pregnancies_and_births(self, db_session: AsyncSession, vault_id: UUID) -> PregnancyStats:

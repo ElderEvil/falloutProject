@@ -348,13 +348,7 @@ class TestChatServiceErrorHandling:
         dweller_id = uuid4() if missing else chat_dweller.id
         events = await _events(async_session, other_user, dweller_id)
         assert len(events) == 1
-        assert events[0] == ChatStreamError(
-            detail=(
-                str(ResourceNotFoundException(Dweller, dweller_id))
-                if missing
-                else "The user doesn't have enough privileges"
-            )
-        )
+        assert events[0] == ChatStreamError(detail=str(ResourceNotFoundException(Dweller, dweller_id)))
 
     @pytest.mark.parametrize("as_admin", [False, True])
     async def test_stream_response_streams_structured_output_deltas(

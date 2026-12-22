@@ -40,7 +40,7 @@ export default mergeConfig(
         provider: 'v8',
         reporter: ['text', 'json', 'json-summary', 'html'],
         reportsDirectory: './coverage',
-        include: ['src/**/*.ts', 'src/**/*.vue'],
+        include: ['src/**/*.ts', 'src/**/*.vue', 'packages/rigby2d/src/**/*.ts'],
         exclude: [
           'src/**/*.d.ts',
           'src/**/__tests__/**',

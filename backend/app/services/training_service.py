@@ -7,9 +7,10 @@ from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.enums import DwellerStatusEnum, RoomTypeEnum, TrainingStatus
+from app.core.enums import AgeGroupEnum, DwellerStatusEnum, RoomTypeEnum, TrainingStatus
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
+from app.crud import game_state_crud
 from app.crud import training as training_crud
 from app.crud.dweller import dweller as dweller_crud
 from app.crud.room import room as room_crud
@@ -50,10 +51,13 @@ class TrainingService:
         self.logger = logging.getLogger(__name__)
 
     @staticmethod
-    def calculate_training_duration(current_stat: int, room_tier: int = 1) -> int:
+    def calculate_training_duration(
+        current_stat: int, room_tier: int = 1, age_group: AgeGroupEnum | None = None
+    ) -> int:
         """Calculate training duration in seconds.
 
-        Base 7200s (2h) + 30min per current stat level; room tier scales it: T2 = 75%, T3 = 60%.
+        Base 7200s (2h) + 30min per current stat level; room tier scales it: T2 = 75%, T3 = 60%;
+        elders take 1.5x the normal duration.
         """
         base_duration = game_config.training.base_duration_seconds
         per_level_increase = game_config.training.per_level_increase_seconds
@@ -62,6 +66,9 @@ class TrainingService:
 
         tier_multiplier = game_config.training.get_tier_multiplier(room_tier)
         duration *= tier_multiplier
+
+        if age_group is AgeGroupEnum.ELDER:
+            duration *= game_config.training.elder_duration_multiplier
 
         return int(duration)
 
@@ -76,7 +83,7 @@ class TrainingService:
 
         # Youth focus play, not SPECIAL drills: training is maturity-gated like equipment; apprenticeship is the
         # separate youth learning path. Elders are mature adults.
-        if error := purposeful_action_error(dweller, DwellerAction.TRAIN):
+        if purposeful_action_error(dweller, DwellerAction.TRAIN):
             if not dweller.is_mature:
                 return (
                     False,
@@ -91,14 +98,19 @@ class TrainingService:
         if dweller.status not in (DwellerStatusEnum.IDLE, DwellerStatusEnum.TRAINING):
             return False, f"Dweller is {dweller.status} and cannot train"
 
+        reason = await self.room_refusal(db_session, dweller, room)
+        return (False, reason) if reason else (True, "Can start training")
+
+    async def room_refusal(self, db_session: AsyncSession, dweller: Dweller, room: Room) -> str | None:
+        """Why this training room cannot take this adult, whatever they are doing now; None when it can."""
         if not room.ability:
-            return False, "Training room has no assigned SPECIAL stat"
+            return "Training room has no assigned SPECIAL stat"
 
         stat_to_train = room.ability
         current_stat_value = SPECIALModel.get_stat(dweller, stat_to_train)
 
         if current_stat_value >= game_config.training.special_stat_max:
-            return False, f"{stat_to_train.value} is already at maximum ({game_config.training.special_stat_max})"
+            return f"{stat_to_train.value} is already at maximum ({game_config.training.special_stat_max})"
 
         active_trainees = await training_crud.training.get_active_by_room(db_session, room.id)
         effective_capacity = room.capacity
@@ -106,9 +118,26 @@ class TrainingService:
             # Calculate capacity based on room size: size/3*2 (minimum 1)
             effective_capacity = max(calculate_room_capacity(room.size), 1)
         if effective_capacity is not None and len(active_trainees) >= effective_capacity:
-            return False, "Training room is at full capacity"
+            return "Training room is at full capacity"
+        return None
 
-        return True, "Can start training"
+    async def resume_stranded(self, db_session: AsyncSession, vault_id: UUID) -> int:
+        """Give each stranded adult trainee a session, or release them when the room cannot train them.
+
+        Staged for the caller's commit. Heals postings made before every move into a training room started one.
+        """
+        from app.schemas.dweller import DwellerUpdate
+
+        stranded = await training_crud.training.get_stranded_trainees(db_session, vault_id)
+        for dweller in stranded:
+            room = await room_crud.get_or_none(db_session, dweller.room_id) if dweller.room_id else None
+            if room is not None and (await self.can_start_training(db_session, dweller, room))[0]:
+                await self.start_training(db_session, dweller.id, room.id, commit=False)
+            else:
+                await dweller_crud.update(
+                    db_session, dweller.id, DwellerUpdate(status=DwellerStatusEnum.IDLE, room_id=None), commit=False
+                )
+        return len(stranded)
 
     async def start_training(
         self,
@@ -136,6 +165,12 @@ class TrainingService:
         # checks touch the foreign room and before the dweller's room_id is rewritten.
         if room.vault_id != dweller.vault_id:
             raise InvalidVaultTransferException(detail="A dweller can only train in a room within their own vault.")
+
+        # A move into a training room already starts the session; a client that follows it with start is retrying, not
+        # asking for a second round. Same room returns the live session; another room still needs the move path.
+        active = await training_crud.training.get_active_by_dweller(db_session, dweller_id)
+        if active is not None and active.room_id == room_id:
+            return active
 
         can_train, reason = await self.can_start_training(db_session, dweller, room)
         if not can_train:
@@ -172,7 +207,7 @@ class TrainingService:
             raise VaultOperationException(detail="Training requires a room stat and a dweller in a vault")
         current_stat = SPECIALModel.get_stat(dweller, room.ability)
         speed_bonus = min(pet_modifiers_for(dweller).training_speed_pct, MAX_PCT_BONUS)
-        duration = int(self.calculate_training_duration(current_stat, room.tier) * (1 - speed_bonus))
+        duration = int(self.calculate_training_duration(current_stat, room.tier, dweller.age_group) * (1 - speed_bonus))
         now = utcnow()
         return Training(
             dweller_id=dweller.id,
@@ -242,8 +277,15 @@ class TrainingService:
     ) -> Training:
         """Update training progress based on elapsed time.
         Auto-completes training if duration has elapsed.
+
+        A paused vault freezes its clock, so the row is returned untouched: no completion, no progress
+        write and no commit. The resume sweep shifts the deadlines of the rounds still active.
         """
         if not training.is_active():
+            return training
+
+        game_state = await game_state_crud.get_by_vault_id(db_session, training.vault_id)
+        if game_state is not None and game_state.is_paused:
             return training
 
         now = utcnow()

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, provide, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import BackButton from '@/core/components/common/BackButton.vue'
 import TerminalLoadingState from '@/core/components/common/TerminalLoadingState.vue'
 import { Button } from '@/core/components/ui/button'

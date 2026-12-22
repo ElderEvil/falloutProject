@@ -19,19 +19,6 @@ export interface Pregnancy {
   updated_at?: string
 }
 
-/** Progress snapshot of a pregnancy, without audit timestamps. */
-export interface PregnancyProgress {
-  id: string
-  mother_id: string
-  father_id: string
-  status: PregnancyStatus
-  conceived_at: string
-  due_at: string
-  progress_percentage: number
-  time_remaining_seconds: number
-  is_due: boolean
-}
-
 /** A newborn born during delivery. */
 export interface DeliveredChild {
   id: string

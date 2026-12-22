@@ -22,8 +22,10 @@ jobs:
 
     steps:
       - name: Validate confirmation
+        env:
+          CONFIRM: ${{ inputs.confirm }}
         run: |
-          if [ "${{ inputs.confirm }}" != "open" ]; then
+          if [ "$CONFIRM" != "open" ]; then
             echo "::error::Set confirm=open to re-apply the public ingress"
             exit 1
           fi

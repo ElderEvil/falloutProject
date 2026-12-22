@@ -2,7 +2,6 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Row, RowMapping
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel, col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -15,6 +14,20 @@ class CRUDBase[ModelType: SQLModel, CreateSchemaType: (SQLModel | None), UpdateS
 
     def __init__(self, model: type[ModelType]):
         self.model = model
+
+    async def image_urls_by_name(self, db_session: AsyncSession, names: Sequence[str]) -> dict[str, str | None]:
+        """Catalogue art for the named rows, keyed by name.
+
+        Callers that store only a SKU name (the caravan cart) need the picture without
+        loading the whole row; the SQL stays here so services do not query directly.
+        """
+        wanted = {str(name) for name in names}
+        if not wanted:
+            return {}
+        rows = await db_session.execute(
+            select(self.model.name, self.model.image_url).where(self.model.name.in_(wanted))
+        )
+        return {str(name): image_url for name, image_url in rows.all()}
 
     async def get(self, db_session: AsyncSession, id: int | UUID, include_deleted: bool = False) -> ModelType:
         """Get one item by ID; raises ResourceNotFoundException when absent. Soft-deleted rows are
@@ -214,19 +227,3 @@ class CRUDBase[ModelType: SQLModel, CreateSchemaType: (SQLModel | None), UpdateS
         else:
             await db_session.flush()
         return obj
-
-    async def get_deleted(
-        self, db_session: AsyncSession, skip: int = 0, limit: int = 100
-    ) -> Sequence[Row[Any] | RowMapping | Any]:
-        if not hasattr(self.model, "is_deleted"):
-            return []
-
-        query = (
-            select(self.model)
-            .where(col(self.model.is_deleted))
-            .offset(skip)
-            .limit(limit)
-            .order_by(col(self.model.deleted_at).desc())
-        )
-        response = await db_session.execute(query)
-        return response.scalars().all()

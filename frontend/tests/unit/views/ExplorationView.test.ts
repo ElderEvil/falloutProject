@@ -22,7 +22,7 @@ import {
 
 vi.mock('vue-router', () => createRouterMock({ params: { id: 'vault-123' } }))
 
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<span class="icon-mock" />', props: [] })
 )
 

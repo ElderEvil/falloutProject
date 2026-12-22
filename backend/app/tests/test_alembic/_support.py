@@ -23,11 +23,10 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 
-VERSIONS = Path(__file__).resolve().parents[2] / "alembic/versions"
 BASELINE_VERSIONS = Path(__file__).resolve().parents[2] / "alembic/baseline_versions"
 
 
-def migration_path(name: str, directory: Path = VERSIONS) -> Path:
+def migration_path(name: str, directory: Path = BASELINE_VERSIONS) -> Path:
     """Resolve a version filename, or a bare revision, to its single file."""
     if name.endswith(".py"):
         return directory / name
@@ -36,7 +35,7 @@ def migration_path(name: str, directory: Path = VERSIONS) -> Path:
     return matches[0]
 
 
-def load_migration(name: str, module_name: str, directory: Path = VERSIONS) -> ModuleType:
+def load_migration(name: str, module_name: str, directory: Path = BASELINE_VERSIONS) -> ModuleType:
     path = migration_path(name, directory)
     spec = importlib.util.spec_from_file_location(module_name, path)
     assert spec is not None
@@ -192,7 +191,7 @@ async def _delete_tracked_rows(engine, rows: list[tuple[str, object]]) -> None:
     vaults = [row_id for table, row_id in rows if table == "vault"]
     async with engine.begin() as connection:
         # `notification` holds a RESTRICT foreign key to both `user` and `dweller`, so it goes
-        # first; vaults then cascade their dwellers, duels and notifications.
+        # first; vaults then cascade their dwellers and notifications.
         if users:
             await connection.execute(sa.text("DELETE FROM notification WHERE user_id = ANY(:ids)"), {"ids": users})
         if vaults:
@@ -210,8 +209,10 @@ def _worker_database_name() -> str | None:
 
 async def _sentinel_counts(engine) -> dict[str, int]:
     async with engine.connect() as connection:
-        return {
-            # Table names come from the frozen LEAK_SENTINELS tuple, never from input.
-            table: (await connection.execute(sa.text(f'SELECT count(*) FROM "{table}"'))).scalar_one()  # ruff: ignore[hardcoded-sql-expression]
-            for table in LEAK_SENTINELS
-        }
+        # Table names come from the frozen LEAK_SENTINELS tuple, never from input, so the
+        # identifier is safe to hand to SQLAlchemy's table construct.
+        counts = {}
+        for table in LEAK_SENTINELS:
+            query = sa.select(sa.func.count()).select_from(sa.table(table))
+            counts[table] = (await connection.execute(query)).scalar_one()
+        return counts

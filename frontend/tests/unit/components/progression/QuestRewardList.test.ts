@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import QuestRewardList from '@/modules/progression/components/QuestRewardList.vue'
 
 const rewards = [

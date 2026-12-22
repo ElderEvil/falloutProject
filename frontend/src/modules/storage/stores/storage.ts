@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { handleStoreError } from '@/core/utils/errorHandler'
 import {
   storageService,
+  type GearPlanResponse,
   type StorageItemsResponse,
   type StorageMaintenance,
 } from '../services/storageService'
@@ -19,6 +20,7 @@ export const useStorageStore = defineStore('storage', () => {
   })
   const space = ref<components['schemas']['StorageSpaceResponse'] | null>(null)
   const maintenance = ref<StorageMaintenance | null>(null)
+  const gearPlan = ref<GearPlanResponse | null>(null)
   const isLoading = ref(false)
   const maintenanceMode = computed(() => {
     const mode = maintenance.value?.mode ?? 'disabled'
@@ -32,6 +34,7 @@ export const useStorageStore = defineStore('storage', () => {
     return `${maintenanceMode.value} · ${(value.hourly_chance * 100).toFixed(1)}% / ${interval}`
   })
   let sequence = 0
+  let planSequence = 0
   const consumers = new Set<symbol>()
 
   async function refresh(id: string): Promise<'loaded' | 'stale' | 'error'> {
@@ -40,6 +43,7 @@ export const useStorageStore = defineStore('storage', () => {
       items.value = { weapons: [], outfits: [], junk: [], items: [], pets: [] }
       space.value = null
       maintenance.value = null
+      gearPlan.value = null
     }
     vaultId.value = id
     isLoading.value = true
@@ -53,6 +57,8 @@ export const useStorageStore = defineStore('storage', () => {
       space.value = nextSpace
       items.value = nextItems
       maintenance.value = nextMaintenance
+      // Keep the optional plan honest after a sale without making it a dependency.
+      if (gearPlan.value) void loadGearPlan(id)
       return 'loaded'
     } catch (error) {
       if (request === sequence) {
@@ -63,6 +69,20 @@ export const useStorageStore = defineStore('storage', () => {
       return 'stale'
     } finally {
       if (request === sequence) isLoading.value = false
+    }
+  }
+
+  /**
+   * Load the optional gear plan. Failures stay silent: the bar is a hint, not a
+   * feature the view depends on.
+   */
+  async function loadGearPlan(id: string): Promise<void> {
+    const request = ++planSequence
+    try {
+      const next = await storageService.fetchGearPlan(id)
+      if (request === planSequence) gearPlan.value = next
+    } catch {
+      if (request === planSequence) gearPlan.value = null
     }
   }
 
@@ -80,10 +100,12 @@ export const useStorageStore = defineStore('storage', () => {
 
   function reset() {
     sequence++
+    planSequence++
     vaultId.value = null
     items.value = { weapons: [], outfits: [], junk: [], items: [], pets: [] }
     space.value = null
     maintenance.value = null
+    gearPlan.value = null
     isLoading.value = false
   }
 
@@ -95,10 +117,12 @@ export const useStorageStore = defineStore('storage', () => {
     items,
     space,
     maintenance,
+    gearPlan,
     isLoading,
     maintenanceLabel,
     maintenanceMode,
     refresh,
     refreshIfActive,
+    loadGearPlan,
   }
 })

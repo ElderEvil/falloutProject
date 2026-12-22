@@ -50,4 +50,4 @@ async def test_collectibles_endpoint_rejects_a_foreign_dweller(
     dweller = await _dweller_in(async_session, vault.id)
     await async_session.commit()
     response = await async_client.get(f"/dwellers/{dweller.id}/collectibles", headers=normal_user_token_headers)
-    assert response.status_code == 403
+    assert response.status_code == 404

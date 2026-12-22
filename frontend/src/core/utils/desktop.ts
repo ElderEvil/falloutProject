@@ -3,6 +3,14 @@ import { handleStoreError } from '@/core/utils/errorHandler'
 
 export const isDesktop = () => isTauri()
 
+/**
+ * True only on a real desktop shell. Android and iOS are Tauri too, but neither one has
+ * the desktop plugin set (the updater is a desktop-only dependency), so anything that
+ * talks to those plugins must gate on this instead of `isDesktop`.
+ */
+export const isDesktopShell = () =>
+  isTauri() && !/\b(?:Android|iPhone|iPad|iPod)\b/i.test(navigator.userAgent)
+
 export async function openExternalUrl(url: string): Promise<void> {
   try {
     if (!['http:', 'https:'].includes(new URL(url).protocol)) return
@@ -14,25 +22,6 @@ export async function openExternalUrl(url: string): Promise<void> {
     }
   } catch (error) {
     handleStoreError(error, 'Unable to open external link')
-  }
-}
-
-export async function notifyDesktop(
-  notification: { title: string; message: string },
-  ownsSession: () => boolean
-): Promise<void> {
-  if (!isDesktop() || document.visibilityState !== 'hidden' || !ownsSession()) return
-  try {
-    const { isPermissionGranted, sendNotification } =
-      await import('@tauri-apps/plugin-notification')
-    if (!(await isPermissionGranted())) return
-    const { resolveResource } = await import('@tauri-apps/api/path')
-    const icon = await resolveResource('notification-icon.png')
-    if (document.visibilityState !== 'hidden' || !ownsSession()) return
-    sendNotification({ title: notification.title, body: notification.message, icon })
-  } catch (error) {
-    // OS delivery is optional; the existing bell/toast delivery must keep working.
-    handleStoreError(error, 'Unable to send desktop notification', false)
   }
 }
 

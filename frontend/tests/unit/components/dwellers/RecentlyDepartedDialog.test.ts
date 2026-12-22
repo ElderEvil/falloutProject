@@ -6,7 +6,7 @@ import { createIconifyMock } from '../../helpers/mocks'
 const getDeletedDwellers = vi.hoisted(() => vi.fn())
 
 vi.mock('@/modules/dwellers/api/management', () => ({ getDeletedDwellers }))
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 vi.mock('@/core/components/common/TerminalModal.vue', () => ({
   default: {
     props: ['open', 'title'],

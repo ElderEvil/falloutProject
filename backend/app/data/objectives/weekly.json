@@ -1,7 +1,7 @@
 [
   {
     "challenge": "Collect 2000 Caps",
-    "reward": "200 caps",
+    "reward": "300 caps",
     "category": "weekly",
     "objective_type": "collect",
     "target_entity": {"resource_type": "caps"},
@@ -10,7 +10,7 @@
   },
   {
     "challenge": "Collect 3000 Caps",
-    "reward": "300 caps",
+    "reward": "400 caps",
     "category": "weekly",
     "objective_type": "collect",
     "target_entity": {"resource_type": "caps"},
@@ -19,7 +19,7 @@
   },
   {
     "challenge": "Collect 5000 Caps",
-    "reward": "500 caps",
+    "reward": "600 caps",
     "category": "weekly",
     "objective_type": "collect",
     "target_entity": {"resource_type": "caps"},
@@ -28,7 +28,7 @@
   },
   {
     "challenge": "Collect 1000 Food",
-    "reward": "100 caps",
+    "reward": "300 caps",
     "category": "weekly",
     "objective_type": "collect",
     "target_entity": {"resource_type": "food", "production_only": true},
@@ -37,7 +37,7 @@
   },
   {
     "challenge": "Collect 2000 Food",
-    "reward": "200 caps",
+    "reward": "400 caps",
     "category": "weekly",
     "objective_type": "collect",
     "target_entity": {"resource_type": "food", "production_only": true},
@@ -46,7 +46,7 @@
   },
   {
     "challenge": "Collect 1000 Water",
-    "reward": "100 caps",
+    "reward": "300 caps",
     "category": "weekly",
     "objective_type": "collect",
     "target_entity": {"resource_type": "water", "production_only": true},
@@ -55,7 +55,7 @@
   },
   {
     "challenge": "Collect 2000 Water",
-    "reward": "200 caps",
+    "reward": "400 caps",
     "category": "weekly",
     "objective_type": "collect",
     "target_entity": {"resource_type": "water", "production_only": true},
@@ -64,7 +64,7 @@
   },
   {
     "challenge": "Collect 1000 Power",
-    "reward": "100 caps",
+    "reward": "300 caps",
     "category": "weekly",
     "objective_type": "collect",
     "target_entity": {"resource_type": "power", "production_only": true},
@@ -73,7 +73,7 @@
   },
   {
     "challenge": "Collect 2000 Power",
-    "reward": "200 caps",
+    "reward": "400 caps",
     "category": "weekly",
     "objective_type": "collect",
     "target_entity": {"resource_type": "power", "production_only": true},
@@ -82,7 +82,7 @@
   },
   {
     "challenge": "Build 5 Rooms",
-    "reward": "125 caps",
+    "reward": "300 caps",
     "category": "weekly",
     "objective_type": "build",
     "target_entity": {"room_type": "*"},
@@ -91,7 +91,7 @@
   },
   {
     "challenge": "Build 7 Rooms",
-    "reward": "175 caps",
+    "reward": "400 caps",
     "category": "weekly",
     "objective_type": "build",
     "target_entity": {"room_type": "*"},
@@ -100,7 +100,7 @@
   },
   {
     "challenge": "Build 10 Rooms",
-    "reward": "250 caps",
+    "reward": "550 caps",
     "category": "weekly",
     "objective_type": "build",
     "target_entity": {"room_type": "*"},
@@ -109,7 +109,7 @@
   },
   {
     "challenge": "Assign 5 Dwellers",
-    "reward": "100 caps",
+    "reward": "300 caps",
     "category": "weekly",
     "objective_type": "assign",
     "target_entity": {"distinct_dwellers": true},
@@ -118,7 +118,7 @@
   },
   {
     "challenge": "Assign 8 Dwellers",
-    "reward": "160 caps",
+    "reward": "400 caps",
     "category": "weekly",
     "objective_type": "assign",
     "target_entity": {"distinct_dwellers": true},
@@ -127,7 +127,7 @@
   },
   {
     "challenge": "Assign 10 Dwellers",
-    "reward": "200 caps",
+    "reward": "500 caps",
     "category": "weekly",
     "objective_type": "assign",
     "target_entity": {"distinct_dwellers": true},
@@ -136,7 +136,7 @@
   },
   {
     "challenge": "Correctly Assign 5 Dwellers",
-    "reward": "125 caps",
+    "reward": "450 caps",
     "category": "weekly",
     "objective_type": "assign_correct",
     "target_entity": {"distinct_dwellers": true},
@@ -145,7 +145,7 @@
   },
   {
     "challenge": "Correctly Assign 8 Dwellers",
-    "reward": "200 caps",
+    "reward": "600 caps",
     "category": "weekly",
     "objective_type": "assign_correct",
     "target_entity": {"distinct_dwellers": true},
@@ -154,7 +154,7 @@
   },
   {
     "challenge": "Train 3 Dwellers",
-    "reward": "150 caps",
+    "reward": "350 caps",
     "category": "weekly",
     "objective_type": "train",
     "target_entity": {"distinct_dwellers": true},
@@ -163,7 +163,7 @@
   },
   {
     "challenge": "Train 5 Dwellers",
-    "reward": "250 caps",
+    "reward": "550 caps",
     "category": "weekly",
     "objective_type": "train",
     "target_entity": {"distinct_dwellers": true},
@@ -172,7 +172,7 @@
   },
   {
     "challenge": "Level up 2 Dwellers to Lv.5",
-    "reward": "150 caps",
+    "reward": "350 caps",
     "category": "weekly",
     "objective_type": "level_up",
     "target_entity": {"min_level": 5, "distinct_dwellers": true},
@@ -181,7 +181,7 @@
   },
   {
     "challenge": "Level up 3 Dwellers to Lv.5",
-    "reward": "225 caps",
+    "reward": "500 caps",
     "category": "weekly",
     "objective_type": "level_up",
     "target_entity": {"min_level": 5, "distinct_dwellers": true},
@@ -190,7 +190,7 @@
   },
   {
     "challenge": "Level up 2 Dwellers to Lv.10",
-    "reward": "150 caps",
+    "reward": "450 caps",
     "category": "weekly",
     "objective_type": "level_up",
     "target_entity": {"min_level": 10, "distinct_dwellers": true},
@@ -199,7 +199,7 @@
   },
   {
     "challenge": "Reach 30 Dwellers",
-    "reward": "300 caps",
+    "reward": "600 caps",
     "category": "weekly",
     "objective_type": "reach",
     "target_entity": {"reach_type": "dweller_count"},
@@ -208,7 +208,7 @@
   },
   {
     "challenge": "Complete 2 Quests",
-    "reward": "200 caps",
+    "reward": "500 caps",
     "category": "weekly",
     "objective_type": "expedition",
     "target_entity": {},
@@ -217,7 +217,7 @@
   },
   {
     "challenge": "Complete 3 Quests",
-    "reward": "300 caps",
+    "reward": "700 caps",
     "category": "weekly",
     "objective_type": "expedition",
     "target_entity": {},
@@ -226,7 +226,7 @@
   },
   {
     "challenge": "Complete 1 Main Quest",
-    "reward": "150 caps",
+    "reward": "600 caps",
     "category": "weekly",
     "objective_type": "expedition",
     "target_entity": {"quest_type": "main"},
@@ -235,7 +235,7 @@
   },
   {
     "challenge": "Salvage 6 Adhesive",
-    "reward": "150 caps",
+    "reward": "350 caps",
     "category": "weekly",
     "objective_type": "collect",
     "target_entity": {"item_type": "junk", "junk_type": "adhesive", "source": "wasteland"},
@@ -244,7 +244,7 @@
   },
   {
     "challenge": "Recover 4 Circuitry",
-    "reward": "150 caps",
+    "reward": "350 caps",
     "category": "weekly",
     "objective_type": "collect",
     "target_entity": {"item_type": "junk", "junk_type": "circuitry", "source": "wasteland"},

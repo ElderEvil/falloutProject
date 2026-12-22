@@ -2,6 +2,1153 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.175.0 (2026-12-22)
+
+### Features
+
+* **combat:** improve incident response and melee movement in rooms and Arena ([#2028](https://github.com/ElderEvil/falloutProject/issues/2028)) 2c81172
+
+## 3.174.0 (2026-12-22)
+
+### Features
+
+* **dwellers:** extract remaining controller states and add child rigs ([#2030](https://github.com/ElderEvil/falloutProject/issues/2030)) f6d8eff
+
+## 3.173.0 (2026-12-22)
+
+### Features
+
+* **vault:** preview experimental starts and review vault rules before creation ([#2031](https://github.com/ElderEvil/falloutProject/issues/2031)) c1fcab3
+
+## 3.172.0 (2026-12-22)
+
+### Features
+
+* **map:** soften painted biome boundaries with seeded colour blending ([#1974](https://github.com/ElderEvil/falloutProject/issues/1974)) 5615f29
+
+## 3.171.0 (2026-12-22)
+
+### Features
+
+* **dwellers:** extract and wire remaining combat clips ([#2029](https://github.com/ElderEvil/falloutProject/issues/2029)) b1336c1
+
+## 3.170.0 (2026-12-22)
+
+### Features
+
+* **dwellers:** wire room work and status locomotion clips ([#2027](https://github.com/ElderEvil/falloutProject/issues/2027)) 890f5b7
+
+## 3.169.0 (2026-12-22)
+
+### Features
+
+* **dwellers:** assemble all APK presets and wire dweller rig mapping ([#2025](https://github.com/ElderEvil/falloutProject/issues/2025)) 192a4c2
+
+## 3.168.0 (2026-12-22)
+
+### Features
+
+* improve family management and expedition decisions ([#2026](https://github.com/ElderEvil/falloutProject/issues/2026)) 8b285a5
+
+## 3.167.0 (2026-12-22)
+
+### Features
+
+* **ui:** streamline vault dialogs, wasteland dispatch and dweller chat ([#2024](https://github.com/ElderEvil/falloutProject/issues/2024)) a065b43
+
+## 3.166.0 (2026-12-22)
+
+### Features
+
+* **audio:** match music and combat cues to game events ([#2023](https://github.com/ElderEvil/falloutProject/issues/2023)) 56930ae
+
+## 3.165.0 (2026-12-22)
+
+### Features
+
+* **dwellers:** offer legendary raider haircuts in the Barbershop ([#2022](https://github.com/ElderEvil/falloutProject/issues/2022)) fdf7290
+
+## 3.164.0 (2026-12-22)
+
+### Features
+
+* **dwellers:** map room work animations into vault detail cards ([#2021](https://github.com/ElderEvil/falloutProject/issues/2021)) 809d928
+* **map:** add faction sites, caravans and Cypress Swamp to the terra… ([#2020](https://github.com/ElderEvil/falloutProject/issues/2020)) 561b571
+
+## 3.163.0 (2026-12-22)
+
+### Features
+
+* **rooms:** arm legendary defenders and show up to three raiders ([#2019](https://github.com/ElderEvil/falloutProject/issues/2019)) 5dd5456
+
+## 3.162.0 (2026-12-22)
+
+### Features
+
+* **creatures:** expand dweller motion library and add securitron ([#2018](https://github.com/ElderEvil/falloutProject/issues/2018)) 9bb0262
+
+## 3.161.1 (2026-12-22)
+
+### Bug Fixes
+
+* **rooms:** keep incident defenders visible and sharpen arena fighters ([#2017](https://github.com/ElderEvil/falloutProject/issues/2017)) 90fa3ec
+
+## 3.161.0 (2026-12-22)
+
+### Features
+
+* **envoy:** simplify the radio relay to three tabs ([#2009](https://github.com/ElderEvil/falloutProject/issues/2009)) 55b27eb
+
+## 3.160.0 (2026-12-21)
+
+### Features
+
+* add Nuka Violet and Rad Aurora hair dyes to the Barbershop ([#2014](https://github.com/ElderEvil/falloutProject/issues/2014)) 86c65fa
+
+## 3.159.1 (2026-12-21)
+
+### Bug Fixes
+
+* **dwellers:** keep hair inside all helmets ([#2016](https://github.com/ElderEvil/falloutProject/issues/2016)) 3c2e8cd
+
+## 3.159.0 (2026-12-21)
+
+### Features
+
+* **creatures:** animate creatures with extracted APK rigs ([#2015](https://github.com/ElderEvil/falloutProject/issues/2015)) 6a5f7cb
+
+## 3.158.0 (2026-12-21)
+
+### Features
+
+* **animation:** align vault creature strikes and restore pet proportions 4cc74f1
+* **animation:** align vault creature strikes and restore pet proportions ([#2013](https://github.com/ElderEvil/falloutProject/issues/2013)) cbaffb2
+
+### Bug Fixes
+
+* **dwellers:** return room assignment on dweller detail a4c1059
+* **dwellers:** return room assignment on dweller detail ([#2006](https://github.com/ElderEvil/falloutProject/issues/2006)) 18bb873
+
+## 3.157.0 (2026-12-21)
+
+### Features
+
+* **map:** ship the signed-in terrain atlas and standalone world editor ([#2012](https://github.com/ElderEvil/falloutProject/issues/2012)) 4a9b495
+
+## 3.156.0 (2026-12-21)
+
+### Features
+
+* **animation:** coordinate vault firefights and give legendary dwellers expressive routines ([#2011](https://github.com/ElderEvil/falloutProject/issues/2011)) 2d6726f
+
+## 3.155.0 (2026-12-21)
+
+### Features
+
+* **animation:** add Living Vault routines and arena victory and defeat poses ([#2008](https://github.com/ElderEvil/falloutProject/issues/2008)) 6c9c4e7
+
+## 3.154.0 (2026-12-21)
+
+### Features
+
+* **arena:** keep melee fighters engaged and show weapons, pets and skill targets ([#2007](https://github.com/ElderEvil/falloutProject/issues/2007)) 605b316
+
+## 3.153.4 (2026-12-21)
+
+### Code Refactoring
+
+* **animation:** extract Rigby2D into a private frontend workspace package ([#2004](https://github.com/ElderEvil/falloutProject/issues/2004)) 34aaf9c
+
+## 3.153.3 (2026-12-21)
+
+### Bug Fixes
+
+* **rooms:** spend and refund caps under the vault row lock ([#2003](https://github.com/ElderEvil/falloutProject/issues/2003)) 90bea1b
+
+## 3.153.2 (2026-12-21)
+
+### Bug Fixes
+
+* **combat:** avoid repeated clip exports in outfit tests ([#2001](https://github.com/ElderEvil/falloutProject/issues/2001)) ba39040
+
+## 3.153.1 (2026-12-21)
+
+### Bug Fixes
+
+* **items:** reject cross-vault equip and equipped-item sell/scrap ([#2000](https://github.com/ElderEvil/falloutProject/issues/2000)) fa8e9bf, closes #1967 #1968
+
+## 3.153.0 (2026-12-21)
+
+### Features
+
+* **combat:** animate weapon attacks and streamline Arena fights ([#1999](https://github.com/ElderEvil/falloutProject/issues/1999)) a5f0563
+
+## 3.152.1 (2026-12-21)
+
+### Bug Fixes
+
+* **ai:** bill portrait generation against the monthly quota ([#1997](https://github.com/ElderEvil/falloutProject/issues/1997)) 27919e1
+* **ai:** bill portrait generation against the monthly quota ([#1998](https://github.com/ElderEvil/falloutProject/issues/1998)) 976afc6
+* **auth:** remove password change from PUT /users/me ([#1996](https://github.com/ElderEvil/falloutProject/issues/1996)) 504009e, closes #1995
+
+## 3.152.0 (2026-12-21)
+
+### Features
+
+* **dwellers:** complete the rare roster and add Liam Binet ([#1994](https://github.com/ElderEvil/falloutProject/issues/1994)) aafd313
+* **dwellers:** refresh the legendary dweller portraits ([#1978](https://github.com/ElderEvil/falloutProject/issues/1978)) f3c3cac
+* **dwellers:** roll out Rigby2D dweller, pet and raider animation ([#1993](https://github.com/ElderEvil/falloutProject/issues/1993)) f779280
+* **map:** highways tunnel through thin ranges (road recipe v7) ([#1975](https://github.com/ElderEvil/falloutProject/issues/1975)) bbb6f12
+* **rooms:** corridor reservation that converts in place ([#1839](https://github.com/ElderEvil/falloutProject/issues/1839)) ([#1992](https://github.com/ElderEvil/falloutProject/issues/1992)) 8c82064
+
+## 3.151.0 (2026-12-21)
+
+### Features
+
+* **map:** add blueprint-guided 3D terrain atlas prototype ([#1983](https://github.com/ElderEvil/falloutProject/issues/1983)) 9a2623f
+
+## 3.150.0 (2026-12-21)
+
+### Features
+
+* **ui:** storage search/filter/sort and roster name search ([#1982](https://github.com/ElderEvil/falloutProject/issues/1982)) e0af478
+
+## 3.149.0 (2026-12-20)
+
+### Features
+
+* **map:** roads leave the map edge and keep to valleys (road recipe v6) ([#1972](https://github.com/ElderEvil/falloutProject/issues/1972)) c929f6a
+* **map:** vary painted wasteland tones with seeded rust and ochre patches ([#1971](https://github.com/ElderEvil/falloutProject/issues/1971)) a17471d
+* **map:** vaults are marked with a gear ([#1973](https://github.com/ElderEvil/falloutProject/issues/1973)) adeaab9
+
+### Bug Fixes
+
+* **map:** bridges stand out: wider deck, pale parapets ([#1970](https://github.com/ElderEvil/falloutProject/issues/1970)) bcb31db
+* **map:** no route preview, and no error toast, for a place the vault doesn't know ([#1969](https://github.com/ElderEvil/falloutProject/issues/1969)) 30fb0e7
+
+## 3.148.0 (2026-12-20)
+
+### Features
+
+* **map:** bridges where roads cross rivers ([#1966](https://github.com/ElderEvil/falloutProject/issues/1966)) d432b5e
+* **raids:** a weaker guard still gets raided, for a smaller cut ([#1964](https://github.com/ElderEvil/falloutProject/issues/1964)) f0b2a14
+
+## 3.147.2 (2026-12-20)
+
+### Bug Fixes
+
+* **training:** make a same-room start idempotent ([#1965](https://github.com/ElderEvil/falloutProject/issues/1965)) b090773
+
+## 3.147.1 (2026-12-19)
+
+### Bug Fixes
+
+* **training:** every move into a training room starts a session; heal stranded trainees ([#1963](https://github.com/ElderEvil/falloutProject/issues/1963)) 6056f70
+
+## 3.147.0 (2026-12-19)
+
+### Features
+
+* **map:** denser, grade-aware roads painted into the plate (road recipe v5) ([#1962](https://github.com/ElderEvil/falloutProject/issues/1962)) 6d6d24d
+
+### Code Refactoring
+
+* radio crew lookups, radio rate naming, one departure rule; deflake caravan test ([#1961](https://github.com/ElderEvil/falloutProject/issues/1961)) f242014, closes #1959
+
+## 3.146.0 (2026-12-19)
+
+### Features
+
+* **dev:** target-aware actions and articulated hands for the dweller rig ([#1938](https://github.com/ElderEvil/falloutProject/issues/1938)) 1ef2d13
+* **dwellers:** put barbershop, raids, combat zone and chat on the eligibility layer ([#1958](https://github.com/ElderEvil/falloutProject/issues/1958)) 300c03b, closes #1683
+* **quests:** duration ranges with party-strength resolution ([#1957](https://github.com/ElderEvil/falloutProject/issues/1957)) 57d26d1, closes #1873
+* **radio:** saturating happiness top-up toward a contentment floor ([#1959](https://github.com/ElderEvil/falloutProject/issues/1959)) 1016735, closes #1483
+
+### Bug Fixes
+
+* **backend:** stop masking dispatch and seeding failures ([#1956](https://github.com/ElderEvil/falloutProject/issues/1956)) 633ebe3, closes #1499
+
+## 3.145.0 (2026-12-19)
+
+### Features
+
+* **map:** realistic rivers with varied width, meanders and clean junctions ([#1955](https://github.com/ElderEvil/falloutProject/issues/1955)) af282e1
+
+## 3.144.0 (2026-12-18)
+
+### Features
+
+* **map:** unified Material Design place icons and a calmer place modal ([#1954](https://github.com/ElderEvil/falloutProject/issues/1954)) 7441fd3
+
+## 3.143.0 (2026-12-18)
+
+### Features
+
+* **map:** vault markers keep the vault icon with a raid badge; tidier place modal ([#1953](https://github.com/ElderEvil/falloutProject/issues/1953)) 6a93716
+
+## 3.142.0 (2026-12-18)
+
+### Features
+
+* **map:** illustrated plates for both worlds, inked place pictograms, misty fog and gold roads ([#1949](https://github.com/ElderEvil/falloutProject/issues/1949)) 30eca26
+
+## 3.141.0 (2026-12-18)
+
+### Features
+
+* **map:** world generator v2 with elevation, mountains, rivers and highways between major places ([#1950](https://github.com/ElderEvil/falloutProject/issues/1950)) 9ca45ea
+
+## 3.140.1 (2026-12-18)
+
+### Bug Fixes
+
+* **rewards:** stimpak grants report ITEM_COLLECTED again ([#1948](https://github.com/ElderEvil/falloutProject/issues/1948)) df4f1d0
+
+## 3.140.0 (2026-12-18)
+
+### Features
+
+* **map:** answer road tollbooths from a toast and the explorer, and see them on the atlas ([#1947](https://github.com/ElderEvil/falloutProject/issues/1947)) 770f7af
+
+## 3.139.0 (2026-12-18)
+
+### Features
+
+* **map:** routed explorers stop at road tollbooths to pay, fight or detour ([#1946](https://github.com/ElderEvil/falloutProject/issues/1946)) 9b468c1
+
+## 3.138.1 (2026-12-18)
+
+### Bug Fixes
+
+* **exploration:** a site another journey finished stays quiet for the whole vault ([#1944](https://github.com/ElderEvil/falloutProject/issues/1944)) 4caac6f
+
+## 3.138.0 (2026-12-18)
+
+### Features
+
+* **map:** place raider tollbooths on found roads and show them on the atlas and route previews ([#1945](https://github.com/ElderEvil/falloutProject/issues/1945)) 4d111f0
+
+## 3.137.0 (2026-12-17)
+
+### Features
+
+* **map:** draw road routes and preview a dispatch's way and hours ([#1943](https://github.com/ElderEvil/falloutProject/issues/1943)) d3556d6
+
+## 3.136.0 (2026-12-17)
+
+### Features
+
+* **map:** roaming explorers follow found roads farther on the same deadline ([#1942](https://github.com/ElderEvil/falloutProject/issues/1942)) d7520eb
+
+## 3.135.0 (2026-12-17)
+
+### Features
+
+* **map:** dispatched and redirected explorers take found roads at half time ([#1941](https://github.com/ElderEvil/falloutProject/issues/1941)) 4b361d8
+
+## 3.134.1 (2026-12-17)
+
+### Code Refactoring
+
+* **map:** derive the fog of war on the backend and serve it with the vault map ([#1940](https://github.com/ElderEvil/falloutProject/issues/1940)) 3e0184e
+
+## 3.134.0 (2026-12-17)
+
+### Features
+
+* **map:** steer a roaming explorer from the map, as often as you like ([#1939](https://github.com/ElderEvil/falloutProject/issues/1939)) 19c0726
+
+## 3.133.0 (2026-12-17)
+
+### Features
+
+* **radio:** name the running world week in the daily broadcast; give world events their own icon ([#1937](https://github.com/ElderEvil/falloutProject/issues/1937)) f107256
+
+### Bug Fixes
+
+* **raids:** refuse same-owner targets in atlas, launch and recon ([#1935](https://github.com/ElderEvil/falloutProject/issues/1935)) c8734db, closes #1927
+* **vault:** keep walking dwellers at grid level, under modals and banners ([#1936](https://github.com/ElderEvil/falloutProject/issues/1936)) 266ee0c
+
+## 3.132.1 (2026-12-17)
+
+### Bug Fixes
+
+* **locks:** lock the vault before the dweller in Combat Zone send ([#1934](https://github.com/ElderEvil/falloutProject/issues/1934)) f4d5010, closes #1932
+
+## 3.132.0 (2026-12-17)
+
+### Features
+
+* **overseer:** Vaults 66 and 99, governed collectively and by an elected Overseer ([#1929](https://github.com/ElderEvil/falloutProject/issues/1929)) 32c19fe, closes #1928
+
+## 3.131.0 (2026-12-16)
+
+### Features
+
+* **world-events:** rotating "Week of ..." world events with bane, boon and shared bounty ([#1926](https://github.com/ElderEvil/falloutProject/issues/1926)) 275b6b4
+
+## 3.130.0 (2026-12-16)
+
+### Features
+
+* **preferences:** let players choose the living vault's pace ([#1925](https://github.com/ElderEvil/falloutProject/issues/1925)) d248d43
+
+### Bug Fixes
+
+* **stream:** deliver tick-driven stream events from the worker to browsers ([#1924](https://github.com/ElderEvil/falloutProject/issues/1924)) e93a2ec
+
+## 3.129.1 (2026-12-16)
+
+### Bug Fixes
+
+* **dwellers:** living vault: lift walks land on the floor, and the vault door opens slowly ([#1923](https://github.com/ElderEvil/falloutProject/issues/1923)) d79878a
+
+## 3.129.0 (2026-12-16)
+
+### Features
+
+* **dwellers:** living vault: riders vanish into the lift and shaft lamps track the car ([#1922](https://github.com/ElderEvil/falloutProject/issues/1922)) 82d361d
+
+## 3.128.0 (2026-12-16)
+
+### Features
+
+* **dwellers:** living vault: incidents play out inside the room ([#1921](https://github.com/ElderEvil/falloutProject/issues/1921)) 5869372
+
+## 3.127.1 (2026-12-16)
+
+### Bug Fixes
+
+* **vault:** let the living vault's on default reach returning players ([#1920](https://github.com/ElderEvil/falloutProject/issues/1920)) f88dbaa
+
+## 3.127.0 (2026-12-16)
+
+### Features
+
+* **dwellers:** living vault: dwellers walk the vault as full, correctly sized figures ([#1919](https://github.com/ElderEvil/falloutProject/issues/1919)) 4cd1e89
+
+## 3.126.0 (2026-12-16)
+
+### Features
+
+* **dev:** one shell for the /dev pages, grouped index and linkable scenarios ([#1918](https://github.com/ElderEvil/falloutProject/issues/1918)) f98976a
+
+## 3.125.0 (2026-12-16)
+
+### Features
+
+* **vault:** living-vault prototype: dwellers wander their rooms and walk to a new one ([#1917](https://github.com/ElderEvil/falloutProject/issues/1917)) 06f79a2
+
+## 3.124.0 (2026-12-16)
+
+### Features
+
+* **rooms:** show room relationships on the room detail and keep one dweller order ([#1915](https://github.com/ElderEvil/falloutProject/issues/1915)) 409a3f8
+
+## 3.123.0 (2026-12-16)
+
+### Features
+
+* **notifications:** fold level-ups into one unread digest and keep only unread rows in the bell ([#1913](https://github.com/ElderEvil/falloutProject/issues/1913)) 238f3bd
+
+### Bug Fixes
+
+* **game:** count any owner request as vault activity, not only the overview's state read ([#1912](https://github.com/ElderEvil/falloutProject/issues/1912)) e28b4cd
+* **social:** show a room pair's mood as a tinted speech mark instead of truncated text ([#1914](https://github.com/ElderEvil/falloutProject/issues/1914)) 8d4ae8b
+
+## 3.122.1 (2026-12-16)
+
+### Bug Fixes
+
+* **ui:** move Invite visitor to the user menu and hide an empty Recently departed ([#1911](https://github.com/ElderEvil/falloutProject/issues/1911)) 5c43268
+
+## 3.122.0 (2026-12-16)
+
+### Features
+
+* **exploration:** explorers meet other vaults' fallen dwellers in the wasteland ([#1907](https://github.com/ElderEvil/falloutProject/issues/1907)) b7ae877
+* **exploration:** let the site discovery toast open the offered site ([#1902](https://github.com/ElderEvil/falloutProject/issues/1902)) 5cf31d0
+* **exploration:** redirect a roaming explorer to a discovered clearable point ([#1903](https://github.com/ElderEvil/falloutProject/issues/1903)) 8102931
+* **map:** credit the first vault to find a shared place ([#1909](https://github.com/ElderEvil/falloutProject/issues/1909)) b8817f0
+* **raids:** an abandoned vault loses the raid but not its guards ([#1905](https://github.com/ElderEvil/falloutProject/issues/1905)) 7db38d5
+
+### Bug Fixes
+
+* **quests:** show the danger rating as a header badge, not beside the start button ([#1910](https://github.com/ElderEvil/falloutProject/issues/1910)) 0e25cd3
+
+### Performance Improvements
+
+* **map:** read each world version's geography once per process ([#1900](https://github.com/ElderEvil/falloutProject/issues/1900)) 8745aaf
+
+### Documentation
+
+* **map:** record that raids shipped and the map is no longer single-player ([#1901](https://github.com/ElderEvil/falloutProject/issues/1901)) dae9815
+
+## 3.121.5 (2026-12-16)
+
+### Bug Fixes
+
+* **security:** close the vault id oracle and burn guest passes once ([#1852](https://github.com/ElderEvil/falloutProject/issues/1852)) 7e3f16d
+
+## 3.121.4 (2026-12-16)
+
+### Bug Fixes
+
+* **exploration:** default a legacy NULL trail to an empty list ([#1895](https://github.com/ElderEvil/falloutProject/issues/1895)) 4e66c16, closes #1893
+* **rooms:** point a player short on caps at selling and demolition ([#1892](https://github.com/ElderEvil/falloutProject/issues/1892)) 497f003
+
+## 3.121.3 (2026-12-16)
+
+### Performance Improvements
+
+* **tick:** tick idle vaults every 15 minutes and freeze vaults abandoned for a week ([#1899](https://github.com/ElderEvil/falloutProject/issues/1899)) 4715546
+
+## 3.121.2 (2026-12-16)
+
+### Performance Improvements
+
+* **tick:** build the petition board from the roster the breeding pass already loaded ([#1898](https://github.com/ElderEvil/falloutProject/issues/1898)) 90ca376
+* **worker:** run three Dramatiq processes with a pool of three per thread ([#1897](https://github.com/ElderEvil/falloutProject/issues/1897)) e85b7ef
+
+## 3.121.1 (2026-12-16)
+
+### Performance Improvements
+
+* **tick:** skip idle vaults and arena rooms in the 2-second fast ticks ([#1894](https://github.com/ElderEvil/falloutProject/issues/1894)) ca5be37
+
+## 3.121.0 (2026-12-16)
+
+### Features
+
+* **quests:** rate daily combat quests by danger; harder ones run longer and pay better 7adc35b
+* **quests:** rate daily combat quests by danger; harder ones run longer and pay better ([#1891](https://github.com/ElderEvil/falloutProject/issues/1891)) 50343ed, closes #1889
+
+## 3.120.1 (2026-12-15)
+
+### Bug Fixes
+
+* **quests:** toast a failed quest arrival instead of leaving it bell-only ([#1890](https://github.com/ElderEvil/falloutProject/issues/1890)) 616b3a2, closes #1605 #1879
+
+## 3.120.0 (2026-12-15)
+
+### Features
+
+* **quests:** show the party's outlook before a combat quest starts ([#1889](https://github.com/ElderEvil/falloutProject/issues/1889)) b40b9b6
+
+## 3.119.0 (2026-12-15)
+
+### Features
+
+* **quests:** tell a short scene when a quest party comes home ([#1884](https://github.com/ElderEvil/falloutProject/issues/1884)) 55c0668
+
+### Documentation
+
+* archive the finished 3.0 UTC migration and AI layer records ([#1886](https://github.com/ElderEvil/falloutProject/issues/1886)) 524a712
+
+## 3.118.2 (2026-12-15)
+
+### Bug Fixes
+
+* **tests:** wait for the websocket handler's session before closing 8dce852
+* **tests:** wait for the websocket handler's session before closing ([#1881](https://github.com/ElderEvil/falloutProject/issues/1881)) ae42006, closes #1867
+* **worker:** declare every dramatiq actor to return None 333ac8f
+* **worker:** declare every dramatiq actor to return None ([#1882](https://github.com/ElderEvil/falloutProject/issues/1882)) b2c5291
+
+### Documentation
+
+* **agents:** refresh the size figures the intake policy quotes 285d012
+* **agents:** refresh the size figures the intake policy quotes ([#1883](https://github.com/ElderEvil/falloutProject/issues/1883)) 6fe1607
+
+## 3.118.1 (2026-12-15)
+
+### Bug Fixes
+
+* **social:** stop the voice-lines actor returning its count ([#1880](https://github.com/ElderEvil/falloutProject/issues/1880)) 13d2256
+
+## 3.118.0 (2026-12-15)
+
+### Features
+
+* **quests:** give every quest a 5% baseline chance to fail 2495936
+* **quests:** give every quest a 5% baseline chance to fail ([#1879](https://github.com/ElderEvil/falloutProject/issues/1879)) 5b4b4cb
+
+## 3.117.1 (2026-12-15)
+
+### Bug Fixes
+
+* **tests:** pin quest durations to real speed in the test settings ([#1877](https://github.com/ElderEvil/falloutProject/issues/1877)) 44bd0d9
+
+## 3.117.0 (2026-12-15)
+
+### Features
+
+* **dwellers:** tell the player when every room is full ([#1876](https://github.com/ElderEvil/falloutProject/issues/1876)) c65c588
+
+## 3.116.0 (2026-12-15)
+
+### Features
+
+* **game-loop:** report seeking counts on the per-vault tick line ([#1874](https://github.com/ElderEvil/falloutProject/issues/1874)) 11256a6
+
+## 3.115.1 (2026-12-15)
+
+### Bug Fixes
+
+* **social:** rank seekers only into rooms they may occupy 55b329e
+* **social:** seek company, not the emptiest room e442f48
+* **social:** seek company, not the emptiest room ([#1867](https://github.com/ElderEvil/falloutProject/issues/1867)) 0129c20, closes #1860 #1863
+
+## 3.115.0 (2026-12-15)
+
+### Features
+
+* **ambient:** tier 3 — LLM dweller-voice milestone lines ([#1865](https://github.com/ElderEvil/falloutProject/issues/1865)) aebc8dd, closes #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864 #1864
+
+## 3.114.0 (2026-12-14)
+
+### Features
+
+* **social:** tier 2 — dweller room-seeking phase + socialization bubbles ([#1862](https://github.com/ElderEvil/falloutProject/issues/1862)) 5ae2ac0, closes #1860
+
+## 3.113.0 (2026-12-14)
+
+### Features
+
+* **social:** surface last-seen ambient cues on relationship cards ([#1859](https://github.com/ElderEvil/falloutProject/issues/1859)) af6b62e, closes #1855
+
+## 3.112.0 (2026-12-14)
+
+### Features
+
+* **social:** ambient social tier 1 — persisted event journal ([#1856](https://github.com/ElderEvil/falloutProject/issues/1856)) 60997d4, closes #1855
+
+## 3.111.0 (2026-12-14)
+
+### Features
+
+* **social:** ambient social interactions — tier 0 read-side projection ([#1853](https://github.com/ElderEvil/falloutProject/issues/1853)) 8884567, closes #1851 #1851 #1851
+
+### Documentation
+
+* **plans:** triage the five suggestions from [#1834](https://github.com/ElderEvil/falloutProject/issues/1834) ([#1843](https://github.com/ElderEvil/falloutProject/issues/1843)) 9c28c3d, closes 1838-#1842
+
+## 3.110.1 (2026-12-13)
+
+### Bug Fixes
+
+* **rooms:** start the Rush theme on activation, not on the odds dialog ([#1844](https://github.com/ElderEvil/falloutProject/issues/1844)) 70fc8e3
+
+## 3.110.0 (2026-12-13)
+
+### Features
+
+* **envoy:** find friends by name, vault number or private radio code ([#1833](https://github.com/ElderEvil/falloutProject/issues/1833)) 3c038d0
+
+## 3.109.2 (2026-12-13)
+
+### Bug Fixes
+
+* **rooms:** release the crew when a staffed room is destroyed ([#1837](https://github.com/ElderEvil/falloutProject/issues/1837)) 3dd6728
+
+## 3.109.1 (2026-12-13)
+
+### Bug Fixes
+
+* **arena:** refuse a lineup the Arena has no free seat for ([#1836](https://github.com/ElderEvil/falloutProject/issues/1836)) 0bfe12d, closes #1832
+
+## 3.109.0 (2026-12-12)
+
+### Features
+
+* **envoy:** exchange voice holotapes through the radio relay ([#1831](https://github.com/ElderEvil/falloutProject/issues/1831)) 7a4d794
+
+## 3.108.0 (2026-12-12)
+
+### Features
+
+* **vault:** invite signed-in guests on a read-only vault tour cede8d0
+* **vault:** invite signed-in guests on a read-only vault tour ([#1830](https://github.com/ElderEvil/falloutProject/issues/1830)) 5435faa
+
+### Bug Fixes
+
+* **vault:** share the public visit URL from installed clients d9b0b5f
+
+### Performance Improvements
+
+* **vault:** load the deletion dialog only when requested 00d084f
+
+## 3.107.0 (2026-12-12)
+
+### Features
+
+* **map:** find missing collectibles and filter discovered sites by loot 4aad745
+* **map:** find missing collectibles and filter discovered sites by loot ([#1829](https://github.com/ElderEvil/falloutProject/issues/1829)) 3ac46a6
+
+### Bug Fixes
+
+* **map:** keep panel links usable after dragging the map 9c5cc3f
+* **map:** make the loot filter removable and cover collectible destinations 39735b9
+
+## 3.106.0 (2026-12-12)
+
+### Features
+
+* **raids:** give survivors on both sides combat XP and double it for a win 2302ba8
+* **raids:** reward surviving raiders and guards with XP and double it for a win ([#1828](https://github.com/ElderEvil/falloutProject/issues/1828)) a176934, closes #1827
+
+### Bug Fixes
+
+* **raids:** save level notices with XP and announce rewards outside the relay 81c7eee
+
+## 3.105.1 (2026-12-12)
+
+### Bug Fixes
+
+* **raids:** keep replay controls visible and reveal casualties at the end 0de6708
+* **raids:** keep replay controls visible and reveal casualties at the end ([#1827](https://github.com/ElderEvil/falloutProject/issues/1827)) c5c6c75
+
+## 3.105.0 (2026-12-12)
+
+### Features
+
+* **map:** jump to explorers, discovered vaults and uncleared sites ([#1825](https://github.com/ElderEvil/falloutProject/issues/1825)) ddffe39
+* **raids:** estimate enemy guard strength before launch ([#1824](https://github.com/ElderEvil/falloutProject/issues/1824)) fb02c97
+* **raids:** preview vault guards and their strength before a raid ([#1822](https://github.com/ElderEvil/falloutProject/issues/1822)) cab01cc
+* **raids:** search the party roster and keep launch controls visible on phones ([#1823](https://github.com/ElderEvil/falloutProject/issues/1823)) 86d82cc
+* **raids:** show injured survivors and link to their care controls ([#1826](https://github.com/ElderEvil/falloutProject/issues/1826)) 29fdfa1
+
+## 3.104.0 (2026-12-12)
+
+### Features
+
+* **raids:** track parties on the atlas and prevent overlapping attacks ([#1821](https://github.com/ElderEvil/falloutProject/issues/1821)) 2d3f1fc
+
+## 3.103.1 (2026-12-12)
+
+### Bug Fixes
+
+* **envoy:** make the lethal gate an alert the keyboard lands on 0d93737, closes #1819 #1817
+* **envoy:** make the lethal gate an alert the keyboard lands on ([#1820](https://github.com/ElderEvil/falloutProject/issues/1820)) 1dcc0f6, closes #1819 #1817
+
+## 3.103.0 (2026-12-12)
+
+### Features
+
+* **raids:** settle the loot rules, gate the lethal launch, and let both sides watch the fight ([#1817](https://github.com/ElderEvil/falloutProject/issues/1817)) 03ff31e, closes #1809
+
+### Documentation
+
+* **deploy:** explain why the traefik forwarded-header block renders no flag ([#1818](https://github.com/ElderEvil/falloutProject/issues/1818)) be98eb8
+
+## 3.102.7 (2026-12-12)
+
+### Bug Fixes
+
+* **icon:** centre the app icon artwork in its canvas ([#1815](https://github.com/ElderEvil/falloutProject/issues/1815)) 753bb7c
+
+## 3.102.6 (2026-12-11)
+
+## 3.102.5 (2026-12-11)
+
+### Bug Fixes
+
+* **raids:** settle the playtest feedback on messages, order, replay and counters ([#1811](https://github.com/ElderEvil/falloutProject/issues/1811)) 4038a70
+
+## 3.102.4 (2026-12-11)
+
+## 3.102.3 (2026-12-11)
+
+### Bug Fixes
+
+* **quests:** put caps rewards on a progression band ([#1802](https://github.com/ElderEvil/falloutProject/issues/1802)) b9b1c22
+
+## 3.102.2 (2026-12-11)
+
+### Bug Fixes
+
+* **rewards:** one rarity per authored item ([#1805](https://github.com/ElderEvil/falloutProject/issues/1805)) 48a4bd7
+
+## 3.102.1 (2026-12-11)
+
+### Bug Fixes
+
+* **rewards:** one lunchbox type, always legendary ([#1803](https://github.com/ElderEvil/falloutProject/issues/1803)) 35bf4f4
+
+## 3.102.0 (2026-12-11)
+
+### Features
+
+* **envoy:** make standing pay, and call the ladder by its plain names ([#1801](https://github.com/ElderEvil/falloutProject/issues/1801)) 26d7d3f
+
+## 3.101.0 (2026-12-11)
+
+### Features
+
+* **caravan:** discovery-scoped envoy signals and a terminal built around the visit ([#1798](https://github.com/ElderEvil/falloutProject/issues/1798)) 288973b
+
+## 3.100.3 (2026-12-11)
+
+### Bug Fixes
+
+* **android:** declare the microphone permissions voice chat needs ([#1796](https://github.com/ElderEvil/falloutProject/issues/1796)) 0a61e22
+* **chat:** make voice transcription configurable and stop hiding its failures ([#1797](https://github.com/ElderEvil/falloutProject/issues/1797)) 681c779
+* **vaults:** refuse a reserved vault number before the player submits ([#1799](https://github.com/ElderEvil/falloutProject/issues/1799)) fbd5433
+
+## 3.100.2 (2026-12-11)
+
+### Bug Fixes
+
+* **rewards:** keep a chem grant inside the 15-unit ceiling 731fbec
+
+## 3.100.1 (2026-12-11)
+
+### Bug Fixes
+
+* **exploration:** carry a chem cart the vault cannot store, sell only the surplus ([#1787](https://github.com/ElderEvil/falloutProject/issues/1787)) 78dbfc7
+
+## 3.100.0 (2026-12-11)
+
+### Features
+
+* **android:** deliver local notifications while the app is alive ([#1788](https://github.com/ElderEvil/falloutProject/issues/1788)) 16bf49a
+
+## 3.99.0 (2026-12-11)
+
+### Features
+
+* **pvp:** raid action on the atlas vault panel ([#1790](https://github.com/ElderEvil/falloutProject/issues/1790)) ce1a81a
+
+## 3.98.0 (2026-12-11)
+
+### Features
+
+* **pvp:** raid loop backend — one rail predicate, launch, loot (ships dark) ([#1789](https://github.com/ElderEvil/falloutProject/issues/1789)) aa9488e
+
+## 3.97.0 (2026-12-10)
+
+### Features
+
+* **caravan:** the traders come to the vault ([#1784](https://github.com/ElderEvil/falloutProject/issues/1784)) 346c8fa
+
+## 3.96.1 (2026-12-10)
+
+### Bug Fixes
+
+* **auth:** use a focused layout without the global navbar ([#1785](https://github.com/ElderEvil/falloutProject/issues/1785)) 4281565
+
+## 3.96.0 (2026-12-10)
+
+### Features
+
+* **quests:** Synthetic Identity season questlines ([#1782](https://github.com/ElderEvil/falloutProject/issues/1782)) e503209
+
+## 3.95.1 (2026-12-10)
+
+### Bug Fixes
+
+* **android:** give the publish job an explicit repo ([#1783](https://github.com/ElderEvil/falloutProject/issues/1783)) 7a16ce8
+
+## 3.95.0 (2026-12-10)
+
+### Features
+
+* **android:** sign release APKs and publish them for in-place updates ([#1779](https://github.com/ElderEvil/falloutProject/issues/1779)) fa60c9b
+
+## 3.94.3 (2026-12-10)
+
+### Bug Fixes
+
+* **game-tick:** settle war raids only while diplomacy is live ([#1780](https://github.com/ElderEvil/falloutProject/issues/1780)) cbc1823
+
+## 3.94.2 (2026-12-10)
+
+### Bug Fixes
+
+* **gameplay:** carry fractional happiness, take one population snapshot, keep the legendary pool ([#1774](https://github.com/ElderEvil/falloutProject/issues/1774)) de0096b
+* **storage:** stack only items that are indistinguishable ([#1775](https://github.com/ElderEvil/falloutProject/issues/1775)) 1a19667
+
+## 3.94.1 (2026-12-10)
+
+### Bug Fixes
+
+* **rooms:** format the room stat total so float noise never renders ([#1778](https://github.com/ElderEvil/falloutProject/issues/1778)) d9a47c5
+
+## 3.94.0 (2026-12-10)
+
+### Features
+
+* **storage:** show spare gear as two plans instead of a ranking ([#1777](https://github.com/ElderEvil/falloutProject/issues/1777)) 492599e
+
+## 3.93.0 (2026-12-10)
+
+### Features
+
+* **storage:** allocate spare gear as a plan instead of ranking items ([#1776](https://github.com/ElderEvil/falloutProject/issues/1776)) c1251cb
+
+## 3.92.0 (2026-12-09)
+
+### Features
+
+* **storage:** surface unassigned gear that would improve a dweller ([#1773](https://github.com/ElderEvil/falloutProject/issues/1773)) 3f53422
+
+## 3.91.0 (2026-12-09)
+
+### Features
+
+* **storage:** suggest which dweller benefits most from each unassigned item ([#1772](https://github.com/ElderEvil/falloutProject/issues/1772)) ec7493b
+
+## 3.90.0 (2026-12-09)
+
+### Features
+
+* **dwellers:** rank outfits by the stat of the room the dweller works ([#1771](https://github.com/ElderEvil/falloutProject/issues/1771)) cee05ec
+
+## 3.89.0 (2026-12-09)
+
+### Features
+
+* **combat:** ghouls regenerate from radiation in irradiating incidents ([#1769](https://github.com/ElderEvil/falloutProject/issues/1769)) d3dd7bc
+
+## 3.88.0 (2026-12-09)
+
+### Features
+
+* **ui:** refresh the app icon in black and green ([#1764](https://github.com/ElderEvil/falloutProject/issues/1764)) 46b86c6
+
+### Reverts
+
+* ghoul glow payoff in irradiated power posts ([#1767](https://github.com/ElderEvil/falloutProject/issues/1767)) ae34ec8, closes #1766
+
+## 3.87.1 (2026-12-09)
+
+### Bug Fixes
+
+* **desktop:** surface the update prompt and format release notes ([#1763](https://github.com/ElderEvil/falloutProject/issues/1763)) c7ee6cf, closes #1760
+
+## 3.87.0 (2026-12-09)
+
+### Features
+
+* **balance:** ghouls gain glow output in irradiated power posts ([#1766](https://github.com/ElderEvil/falloutProject/issues/1766)) ffbeb02
+
+## 3.86.0 (2026-12-09)
+
+### Features
+
+* **balance:** elders train slower, decline in health, and rarity buys longevity ([#1762](https://github.com/ElderEvil/falloutProject/issues/1762)) fdb2fea, closes #1761
+
+## 3.85.0 (2026-12-09)
+
+### Features
+
+* **android:** make the unassigned dwellers tray usable on landscape phones ([#1755](https://github.com/ElderEvil/falloutProject/issues/1755)) 7a44cc2
+
+## 3.84.1 (2026-12-09)
+
+### Bug Fixes
+
+* **release:** resolve update manifest URLs against the published asset names ([#1760](https://github.com/ElderEvil/falloutProject/issues/1760)) ef3c864
+
+## 3.84.0 (2026-12-09)
+
+### Features
+
+* **desktop:** sign and auto-update packaged builds from releases ([#1759](https://github.com/ElderEvil/falloutProject/issues/1759)) d05d197
+
+## 3.83.4 (2026-12-09)
+
+### Bug Fixes
+
+* **gameplay:** a graduating apprentice cannot overfill its production room ([#1758](https://github.com/ElderEvil/falloutProject/issues/1758)) 6afe382, closes #1752
+
+## 3.83.3 (2026-12-09)
+
+### Bug Fixes
+
+* **seeding:** seed a room to its worker cap instead of one past it ([#1757](https://github.com/ElderEvil/falloutProject/issues/1757)) 44dd60a
+
+## 3.83.2 (2026-12-09)
+
+### Bug Fixes
+
+* **gameplay:** a room asks for the action it models, so a behemoth can be housed ([#1756](https://github.com/ElderEvil/falloutProject/issues/1756)) ffd2f29
+
+## 3.83.1 (2026-12-09)
+
+### Bug Fixes
+
+* **balance:** a promoting mutant gets the behemoth body's health ([#1754](https://github.com/ElderEvil/falloutProject/issues/1754)) 8cf3624
+
+## 3.83.0 (2026-12-08)
+
+### Features
+
+* **balance:** give mutants and behemoths a body, not a human's numbers ([#1753](https://github.com/ElderEvil/falloutProject/issues/1753)) 0416e80, closes #1750
+
+## 3.82.5 (2026-12-08)
+
+### Bug Fixes
+
+* **ui:** fill the navbar portrait frame ([#1749](https://github.com/ElderEvil/falloutProject/issues/1749)) 7c19db8
+
+## 3.82.4 (2026-12-08)
+
+### Bug Fixes
+
+* **progression:** make reward toasts player-facing ([#1748](https://github.com/ElderEvil/falloutProject/issues/1748)) be9824e
+
+## 3.82.3 (2026-12-08)
+
+### Bug Fixes
+
+* **map:** bundle the glyphs the API names, and never render a blank marker ([#1747](https://github.com/ElderEvil/falloutProject/issues/1747)) 580eb17, closes #1739
+* **ui:** label an idle dweller in the party picker ([#1746](https://github.com/ElderEvil/falloutProject/issues/1746)) 3613e57
+
+## 3.82.2 (2026-12-08)
+
+### Code Refactoring
+
+* **dwellers:** one eligibility predicate over the whole roster ([#1745](https://github.com/ElderEvil/falloutProject/issues/1745)) b001675
+
+## 3.82.1 (2026-12-08)
+
+### Bug Fixes
+
+* **game-loop:** price catch-up slices with the happiness decay would have produced ([#1744](https://github.com/ElderEvil/falloutProject/issues/1744)) 862ef25
+
+## 3.82.0 (2026-12-07)
+
+### Features
+
+* **frontend:** show who a dweller is in the party picker and the wasteland ([#1742](https://github.com/ElderEvil/falloutProject/issues/1742)) dfd9a69
+
+## 3.81.1 (2026-12-07)
+
+### Bug Fixes
+
+* **gameplay:** bound petition rulings and order the vault lock first ([#1741](https://github.com/ElderEvil/falloutProject/issues/1741)) 88ada94
+
+## 3.81.0 (2026-12-07)
+
+### Features
+
+* **encounters:** add glowing ghoul and radroach enemies ([#1726](https://github.com/ElderEvil/falloutProject/issues/1726)) 53dbe1c
+
+## 3.80.0 (2026-12-07)
+
+### Features
+
+* **frontend:** ship icons offline and drop @lucide/vue ([#1739](https://github.com/ElderEvil/falloutProject/issues/1739)) 05a579f
+
+## 3.79.1 (2026-12-07)
+
+### Bug Fixes
+
+* **auth:** verify legacy bcrypt passwords past 72 bytes before upgrading ([#1734](https://github.com/ElderEvil/falloutProject/issues/1734)) 68dfdd6
+
+## 3.79.0 (2026-12-06)
+
+### Features
+
+* **profile:** ingest avatar URLs into RustFS and reject external hosts ([#1724](https://github.com/ElderEvil/falloutProject/issues/1724)) aab2408
+
+## 3.78.5 (2026-12-06)
+
+### Bug Fixes
+
+* **crafting:** keep the queue spaced across a pause and lock the vault first ([#1723](https://github.com/ElderEvil/falloutProject/issues/1723)) 896c722
+
+## 3.78.4 (2026-12-06)
+
+### Bug Fixes
+
+* **crafting:** run the workshop queue in sequence and refresh it in place ([#1722](https://github.com/ElderEvil/falloutProject/issues/1722)) 3819315
+
+## 3.78.3 (2026-12-06)
+
+### Bug Fixes
+
+* workshop materials, crafted-item stats, overflow bulk sale, training headlines ([#1721](https://github.com/ElderEvil/falloutProject/issues/1721)) 54d1213
+
+## 3.78.2 (2026-12-05)
+
+### Code Refactoring
+
+* **cli:** share one simulation harness across the three simulators ([#1720](https://github.com/ElderEvil/falloutProject/issues/1720)) 58ab7e1, closes #1708
+* **frontend:** share the envoy dispatch dialog and the happiness dashboard derivation ([#1719](https://github.com/ElderEvil/falloutProject/issues/1719)) 3c08a06
+
+## 3.78.1 (2026-12-05)
+
+### Bug Fixes
+
+* **dwellers:** clamp the ageless RadAway offload to medical capacity ([#1705](https://github.com/ElderEvil/falloutProject/issues/1705)) ([#1709](https://github.com/ElderEvil/falloutProject/issues/1709)) fd17b42
+
+## 3.78.0 (2026-12-05)
+
+### Features
+
+* **android:** first Tauri Android build and landscape layout pass ([#1688](https://github.com/ElderEvil/falloutProject/issues/1688)) 7713b8a
+
+### Bug Fixes
+
+* **dwellers:** keep player appearance edits from writing progression ([#1692](https://github.com/ElderEvil/falloutProject/issues/1692)) bb90e73
+
+## 3.77.9 (2026-12-05)
+
+### Bug Fixes
+
+* **incident:** spread once per escalation window, not per round ([#1704](https://github.com/ElderEvil/falloutProject/issues/1704)) ([#1716](https://github.com/ElderEvil/falloutProject/issues/1716)) 726fa34
+* **vault:** freeze crafting and training deadlines across a pause ([#1703](https://github.com/ElderEvil/falloutProject/issues/1703)) ([#1715](https://github.com/ElderEvil/falloutProject/issues/1715)) 6015acb
+
+### Code Refactoring
+
+* drop pass-through service facades, share combat/happiness/semver helpers ([#1708](https://github.com/ElderEvil/falloutProject/issues/1708)) ([#1718](https://github.com/ElderEvil/falloutProject/issues/1718)) 5dfa36c
+
+## 3.77.8 (2026-12-05)
+
+### Bug Fixes
+
+* **game-loop:** commit the dispatch marker with the tick boundary ([#1701](https://github.com/ElderEvil/falloutProject/issues/1701)) ([#1714](https://github.com/ElderEvil/falloutProject/issues/1714)) 488b6a3
+* **game-loop:** scale work XP to the catch-up window ([#1706](https://github.com/ElderEvil/falloutProject/issues/1706)) ([#1717](https://github.com/ElderEvil/falloutProject/issues/1717)) d116fe3
+* **resources:** keep stored medical supplies when their producer is gone ([#1702](https://github.com/ElderEvil/falloutProject/issues/1702)) ([#1712](https://github.com/ElderEvil/falloutProject/issues/1712)) 1dd72a4
+* **vault:** place ENDURANCE production rooms and validate ability before charging ([#1700](https://github.com/ElderEvil/falloutProject/issues/1700)) ([#1713](https://github.com/ElderEvil/falloutProject/issues/1713)) 4c0d88e
+
+## 3.77.7 (2026-12-05)
+
+### Bug Fixes
+
+* **vault:** reject server-derived fields on the player vault PUT ([#1699](https://github.com/ElderEvil/falloutProject/issues/1699)) ([#1711](https://github.com/ElderEvil/falloutProject/issues/1711)) eda7489
+
+## 3.77.6 (2026-12-05)
+
+### Bug Fixes
+
+* **combat:** derive synthetic defender health from the shared level rule ([#1707](https://github.com/ElderEvil/falloutProject/issues/1707)) ([#1710](https://github.com/ElderEvil/falloutProject/issues/1710)) 9a49d8d
+
+## 3.77.5 (2026-12-05)
+
+### Bug Fixes
+
+* **vault:** name the way out inside the room picker ([#1698](https://github.com/ElderEvil/falloutProject/issues/1698)) fe43d1f
+
+## 3.77.4 (2026-12-05)
+
+### Bug Fixes
+
+* **vault:** keep the way out of build mode in the fixed control bar ([#1696](https://github.com/ElderEvil/falloutProject/issues/1696)) f36c37b
+
+## 3.77.3 (2026-12-05)
+
+### Bug Fixes
+
+* **exploration:** name the item type in loot rows so a sale is unambiguous ([#1695](https://github.com/ElderEvil/falloutProject/issues/1695)) a797c5d
+
+### Continuous Integration
+
+* **deploy:** warn instead of failing when the AI provider balance is empty ([#1694](https://github.com/ElderEvil/falloutProject/issues/1694)) d974387
+
+## 3.77.2 (2026-12-05)
+
 ## 3.77.1 (2026-12-04)
 
 ### Bug Fixes

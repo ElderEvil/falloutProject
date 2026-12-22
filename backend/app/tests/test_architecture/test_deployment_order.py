@@ -56,13 +56,15 @@ def test_legacy_init_container_lookup_failure_fails_the_deploy(tmp_path: Path) -
     assert "No run-migrations init container" not in result.stdout
 
 
-def test_migration_job_adopts_legacy_database_only_in_maintenance() -> None:
+def test_migration_job_verifies_the_database_before_upgrading() -> None:
     workflow = WORKFLOW.read_text()
     migration = workflow[workflow.index('container["command"]') : workflow.index('for key in ("args"')]
     assert "prepare --database" in migration
-    assert "inputs.maintenance_mode" in migration
-    assert "ADOPT=" in migration
-    assert "--apply" in migration
+    assert "uv run alembic upgrade head" in migration
+    assert "current --check-heads" in migration
+    # The baseline is folded, so no database is ever adopted: a refusal, not a stamp.
+    assert "ADOPT=" not in migration
+    assert "--apply" not in migration
     assert workflow.index("baseline_tools prepare") < workflow.index("uv run alembic upgrade head")
 
 
@@ -151,7 +153,6 @@ def test_maintenance_backup_verification_and_failure_recovery(tmp_path: Path, sc
     script = textwrap.dedent(block.split("<< 'SHELL'\n", 1)[1].split("          SHELL\n", 1)[0])
     for expression, value in {
         "inputs.run_migrations": "true",
-        "inputs.image_tag": "v1.2.3",
         "inputs.public_traffic_gate": "false",
         "github.run_id": "885",
         "github.run_attempt": "1",
@@ -242,6 +243,8 @@ def test_maintenance_backup_verification_and_failure_recovery(tmp_path: Path, sc
             "TMPDIR": str(pod_tmp),
             "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
             "POSTGRES_USER": "postgres",
+            # The workflow hands the tag to the remote shell as `IMAGE_TAG=... bash -s`.
+            "IMAGE_TAG": "v1.2.3",
             "BACKUP_TEST_SCENARIO": scenario,
             "BACKUP_TEST_LOG": str(log),
             "BACKUP_TEST_TIMEOUT": shutil.which("timeout") or "timeout",

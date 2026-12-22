@@ -1,14 +1,18 @@
-import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vite-plus/test'
 import { createIconifyMock, createToastMock } from '../../helpers/mocks'
 import { mount, flushPromises } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import UnassignedDwellers from '@/modules/dwellers/components/UnassignedDwellers.vue'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useAuthStore } from '@/modules/auth/stores/auth'
+import { useRoomStore } from '@/modules/rooms/stores/room'
+import { useVaultStore } from '@/modules/vault/stores/vault'
 import { makeDweller } from '../../helpers/dwellerFixtures'
+import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
 
 // Mock Iconify
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 // Mock components
 vi.mock('@/modules/dwellers/components/stats/DwellerStatusBadge.vue', () => ({
@@ -41,6 +45,43 @@ const mockToast = createToastMock()
 vi.mock('@/core/composables/useToast', () => ({
   useToast: () => mockToast,
 }))
+
+afterEach(() => {
+  useDwellerTapMove().clear()
+})
+
+const touchClick = (element: Element) => {
+  const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+  Object.defineProperty(event, 'pointerType', { value: 'touch' })
+  element.dispatchEvent(event)
+}
+
+// Pretend the viewport matches a media query. The component reads the same queries
+// through useMediaQuery; the returned callback restores the previous matcher so one
+// test cannot leak viewport state into the next.
+const mockMediaQuery = (matches: (query: string) => boolean) => {
+  const originalMatchMedia = window.matchMedia
+  window.matchMedia = ((query: string) => ({
+    matches: matches(query),
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia
+  return () => {
+    window.matchMedia = originalMatchMedia
+  }
+}
+
+// Landscape phone: short viewport and a coarse primary pointer.
+const mockCompactViewport = () =>
+  mockMediaQuery((query) => query.includes('max-height') || query.includes('pointer: coarse'))
+
+// Short desktop window: dense layout, but a mouse still has to drag.
+const mockShortFinePointerViewport = () => mockMediaQuery((query) => query.includes('max-height'))
 
 const mockDweller = makeDweller({
   id: 'dweller-1',
@@ -94,6 +135,67 @@ describe('UnassignedDwellers', () => {
     await chip!.trigger('click')
   }
 
+  it('selects a dweller on tap for touch assignment', async () => {
+    const wrapper = mountPanel([mockDweller])
+
+    touchClick(wrapper.get('.dweller-card').element)
+    await nextTick()
+
+    expect(wrapper.find('.dweller-card--selected').exists()).toBe(true)
+    // Desktop keeps the tray open so several dwellers can be picked in a row.
+    expect(isOpen(wrapper)).toBe(true)
+  })
+
+  it('leaves a mouse click to the page even where the hardware reports touch', async () => {
+    // A touchscreen laptop reports coarse-pointer hardware; the click still has
+    // to be judged by its own source, or the mouse would start picking dwellers
+    // up and the next room click would move them instead of opening the room.
+    const originalMatchMedia = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('pointer: coarse'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+
+    try {
+      const wrapper = mountPanel([mockDweller])
+      const card = wrapper.get('.dweller-card').element
+      const container = wrapper.get('.dweller-grid-container').element
+      const bubbled = vi.fn()
+      container.addEventListener('click', bubbled)
+
+      const mouseClick = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+      Object.defineProperty(mouseClick, 'pointerType', { value: 'mouse' })
+      card.dispatchEvent(mouseClick)
+      await nextTick()
+
+      expect(wrapper.find('.dweller-card--selected').exists()).toBe(false)
+      expect(bubbled).toHaveBeenCalledTimes(1)
+
+      // The same hardware still selects when the activation itself was a touch.
+      touchClick(card)
+      await nextTick()
+      expect(wrapper.find('.dweller-card--selected').exists()).toBe(true)
+
+      container.removeEventListener('click', bubbled)
+    } finally {
+      window.matchMedia = originalMatchMedia
+    }
+  })
+
+  it('selects a dweller from the keyboard', async () => {
+    const wrapper = mountPanel([mockDweller])
+
+    await wrapper.get('.dweller-card').trigger('keydown', { key: 'Enter' })
+
+    expect(wrapper.find('.dweller-card--selected').exists()).toBe(true)
+  })
+
   describe('rendering', () => {
     it('renders the panel header and description', () => {
       const wrapper = mountPanel()
@@ -138,9 +240,131 @@ describe('UnassignedDwellers', () => {
       expect(wrapper.text()).toContain('Jane Smith')
       expect(wrapper.find('.count-badge').text()).toBe('3')
     })
+
+    it('shows the filtered count against the total when a filter narrows the tray', async () => {
+      const legendary = makeDweller({
+        id: 'legendary-1',
+        first_name: 'Ada',
+        rarity: 'legendary',
+      })
+      const common = makeDweller({ id: 'common-1', first_name: 'Ben', rarity: 'common' })
+      const wrapper = mountPanel([legendary, common])
+
+      expect(wrapper.get('.count-badge').text()).toBe('2')
+
+      await clickChip(wrapper, 'Legendary')
+
+      expect(wrapper.findAll('.dweller-card')).toHaveLength(1)
+      expect(wrapper.get('.count-badge').text()).toBe('1 / 2')
+    })
+  })
+
+  describe('compact layout', () => {
+    it('switches to the touch hint and hides the drag handle on short or coarse viewports', () => {
+      const restore = mockCompactViewport()
+      try {
+        const wrapper = mountPanel([mockDweller])
+
+        expect(wrapper.text()).toContain('Tap a dweller, then a room to assign')
+        expect(wrapper.text()).not.toContain('Drag dwellers here to unassign them from rooms')
+        expect(wrapper.find('.drag-indicator').exists()).toBe(false)
+      } finally {
+        restore()
+      }
+    })
+
+    it('shows a check on the selected card and hides the drag handle', async () => {
+      const restore = mockCompactViewport()
+      try {
+        const wrapper = mountPanel([mockDweller])
+
+        expect(wrapper.find('.selected-check').exists()).toBe(false)
+
+        touchClick(wrapper.get('.dweller-card').element)
+        await nextTick()
+
+        expect(wrapper.find('.selected-check').exists()).toBe(true)
+      } finally {
+        restore()
+      }
+    })
+
+    it('folds the tray after a tap so the room grid comes back on screen', async () => {
+      const restore = mockCompactViewport()
+      try {
+        const wrapper = mountPanel([mockDweller])
+        expect(isOpen(wrapper)).toBe(true)
+
+        touchClick(wrapper.get('.dweller-card').element)
+        await nextTick()
+
+        expect(isOpen(wrapper)).toBe(false)
+        expect(useDwellerTapMove().selected.value?.id).toBe(mockDweller.id)
+      } finally {
+        restore()
+      }
+    })
+
+    it('keeps the drag handle and desktop hint on fine-pointer viewports', () => {
+      const wrapper = mountPanel([mockDweller])
+
+      expect(wrapper.text()).toContain('Drag dwellers here to unassign them from rooms')
+      expect(wrapper.find('.drag-indicator').exists()).toBe(true)
+    })
+
+    it('keeps drag affordances in a short fine-pointer window', () => {
+      const restore = mockShortFinePointerViewport()
+      try {
+        const wrapper = mountPanel([mockDweller])
+
+        // The tray is dense, but a mouse cannot tap-select, so the drag copy and
+        // handle have to stay.
+        expect(wrapper.text()).toContain('Drag dwellers here to unassign them from rooms')
+        expect(wrapper.find('.drag-indicator').exists()).toBe(true)
+      } finally {
+        restore()
+      }
+    })
+
+    it('keeps the tray open for keyboard selection in a short fine-pointer window', async () => {
+      const restore = mockShortFinePointerViewport()
+      try {
+        const wrapper = mountPanel([mockDweller])
+
+        await wrapper.get('.dweller-card').trigger('keydown', { key: 'Enter' })
+
+        expect(isOpen(wrapper)).toBe(true)
+        expect(wrapper.find('.selected-check').exists()).toBe(true)
+      } finally {
+        restore()
+      }
+    })
   })
 
   describe('roster source', () => {
+    it('renders exactly the assignable roster, in the shared name order', () => {
+      const wrapper = mountPanel([
+        makeDweller({ id: 'd1', first_name: 'Ada', last_name: 'Vance', status: 'idle' }),
+        makeDweller({ id: 'd2', first_name: 'Ben', last_name: 'Ware', status: 'working' }),
+        makeDweller({ id: 'd3', first_name: 'Cy', last_name: 'Jones', status: 'questing' }),
+        makeDweller({ id: 'd4', first_name: 'Dee', last_name: 'Moss', room_id: 'room-1' }),
+        makeDweller({
+          id: 'd5',
+          first_name: 'Eli',
+          last_name: 'Booker',
+          age_group: 'child',
+          status: 'idle',
+        }),
+      ])
+
+      expect(wrapper.findAll('.dweller-name').map((name) => name.text())).toEqual([
+        'Ada Vance',
+        'Ben Ware',
+        'Eli Booker',
+      ])
+      expect(wrapper.get('.count-badge').text()).toBe('3')
+    })
+
     it('keeps non-human dwellers when the filtered page omits them', () => {
       const human = { ...mockDweller, id: 'human-1', first_name: 'Sarah' }
       const ghoul = {
@@ -165,6 +389,37 @@ describe('UnassignedDwellers', () => {
       expect(wrapper.text()).toContain('Cooper')
       expect(wrapper.text()).toContain('Sarah')
       expect(wrapper.get('.count-badge').text()).toBe('2')
+    })
+  })
+
+  describe('full vault hint', () => {
+    const quarters = { id: 'quarters', name: 'Living Quarters', size: 3, size_min: 3 }
+    const worker = (id: string) => makeDweller({ id, first_name: id, room_id: 'quarters' })
+
+    // Slot counts are only trusted from the whole vault's roster.
+    const mountVault = (dwellers: any[], { complete = true } = {}) => {
+      useRoomStore().rooms = [quarters] as any
+      useVaultStore().activeVaultId = 'vault-1'
+      dwellerStore.allDwellersLoadedVaultId = complete ? 'vault-1' : null
+      return mountPanel(dwellers)
+    }
+
+    it('tells the player to build when no room has a free slot', () => {
+      const wrapper = mountVault([mockDweller, worker('w1'), worker('w2')])
+
+      expect(wrapper.text()).toContain('Every room is full')
+    })
+
+    it('stays quiet while a room still has a free slot', () => {
+      const wrapper = mountVault([mockDweller, worker('w1')])
+
+      expect(wrapper.text()).not.toContain('Every room is full')
+    })
+
+    it('stays quiet when only a filtered page of the roster is loaded', () => {
+      const wrapper = mountVault([mockDweller, worker('w1'), worker('w2')], { complete: false })
+
+      expect(wrapper.text()).not.toContain('Every room is full')
     })
   })
 

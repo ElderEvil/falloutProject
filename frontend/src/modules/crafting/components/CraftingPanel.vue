@@ -2,7 +2,7 @@
 import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useConfirmDialog } from '@vueuse/core'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import type { AcceptableValue } from 'reka-ui'
 import { Button } from '@/core/components/ui/button'
 import { Card } from '@/core/components/ui/card'
@@ -51,6 +51,9 @@ const { playSound } = useSound()
 const recipes = ref<CraftingRecipe[]>([])
 const orders = ref<CraftingOrder[]>([])
 const isLoading = ref(false)
+// A silent refresh re-reads the panel without hiding it: the schematics stay on screen while the
+// fresh numbers arrive, so queueing an order no longer blanks the workshop for a round trip.
+const isRefreshing = ref(false)
 const busyKey = ref<string | null>(null)
 const now = useNow(1000)
 let loadSequence = 0
@@ -126,14 +129,29 @@ function materialsLabel(recipe: CraftingRecipe): string {
     .map(([material, needed]) => `${needed} ${material}`)
     .join(' · ')
 }
+
+/** "DMG 8–18" for weapons, "+4 PER · +2 CHA" for outfits; null when the item grants nothing. */
+function itemStatsLabel(recipe: CraftingRecipe): string | null {
+  if (recipe.damage_min != null && recipe.damage_max != null) {
+    return recipe.damage_min === recipe.damage_max
+      ? `DMG ${recipe.damage_min}`
+      : `DMG ${recipe.damage_min}–${recipe.damage_max}`
+  }
+  const bonuses = Object.entries(recipe.special ?? {})
+  if (bonuses.length === 0) return null
+  return bonuses.map(([stat, amount]) => `+${amount} ${statMeta(stat).label}`).join(' · ')
+}
 const craftableCount = computed(() => recipes.value.filter((recipe) => recipe.can_craft).length)
 const queue = computed(() =>
-  orders.value.filter(
-    (order) =>
-      order.status !== 'collected' &&
-      order.status !== 'cancelled' &&
-      order.item_type === props.itemType
-  )
+  orders.value
+    .filter(
+      (order) =>
+        order.status !== 'collected' &&
+        order.status !== 'cancelled' &&
+        order.item_type === props.itemType
+    )
+    // The bench works the queue in order, so the list reads oldest-first.
+    .sort((left, right) => parseUtcMs(left.started_at) - parseUtcMs(right.started_at))
 )
 
 function remainingSeconds(order: CraftingOrder): number {
@@ -143,10 +161,18 @@ function remainingSeconds(order: CraftingOrder): number {
 
 function remainingLabel(order: CraftingOrder): string {
   if (order.status === 'completed') return 'Ready to collect'
+  const wait = benchWaitSeconds(order)
+  if (wait > 0) return `Queued · starts in ${wait >= 60 ? `${Math.round(wait / 60)}m` : `${wait}s`}`
   const seconds = remainingSeconds(order)
   if (seconds <= 0) return 'Waiting for the vault clock…'
   if (seconds >= 60) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`
   return `${seconds}s`
+}
+
+/** Seconds until this order's turn on the bench; zero once it is the one being worked on. */
+function benchWaitSeconds(order: CraftingOrder): number {
+  if (order.status !== 'active') return 0
+  return Math.max(0, Math.ceil((parseUtcMs(order.started_at) - now.value) / 1000))
 }
 
 // Live bar so the queue visibly fills between ticks, matching the training cards.
@@ -158,10 +184,11 @@ function progressPercent(order: CraftingOrder): number {
   return Math.min(100, Math.max(order.progress * 100, live))
 }
 
-async function loadAll() {
+async function loadAll({ silent = false }: { silent?: boolean } = {}) {
   if (!props.vaultId) return
   const sequence = ++loadSequence
-  isLoading.value = true
+  if (silent) isRefreshing.value = true
+  else isLoading.value = true
   try {
     const [loadedRecipes, loadedOrders] = await Promise.all([
       craftingService.listRecipes(props.vaultId, props.itemType),
@@ -176,7 +203,10 @@ async function loadAll() {
     recipes.value = []
     orders.value = []
   } finally {
-    if (sequence === loadSequence) isLoading.value = false
+    if (sequence === loadSequence) {
+      isLoading.value = false
+      isRefreshing.value = false
+    }
   }
 }
 
@@ -190,7 +220,9 @@ async function handleStart(recipe: CraftingRecipe) {
     toast.success(
       `Queued ${order.item_name} (${order.junk_spent} materials, ${order.caps_spent} caps)`
     )
-    await loadAll()
+    // Show the order at once; the refresh only reconciles materials and the queue behind it.
+    orders.value = [...orders.value, order]
+    void loadAll({ silent: true })
     // Junk, caps and the materials summary moved; the panel may have no listener.
     void invalidateVaultProjections(vaultId)
     emit('crafted')
@@ -224,7 +256,8 @@ async function handleCancel(order: CraftingOrder) {
   try {
     await craftingService.cancelOrder(vaultId, order.id)
     toast.success(`Cancelled ${order.item_name}; materials refunded.`)
-    await loadAll()
+    orders.value = orders.value.filter((entry) => entry.id !== order.id)
+    void loadAll({ silent: true })
     // Cancelling emits nothing to a parent, so the refund is re-read here.
     void invalidateVaultProjections(vaultId)
   } catch (error) {
@@ -242,7 +275,8 @@ async function handleCollect(order: CraftingOrder) {
     const result = await craftingService.collectOrder(vaultId, order.id)
     playSound('success', 'ui')
     toast.success(`Crafted ${result.name}`)
-    await loadAll()
+    orders.value = orders.value.filter((entry) => entry.id !== order.id)
+    void loadAll({ silent: true })
     // The finished item landed in storage; used space and the item list changed.
     void invalidateVaultProjections(vaultId)
     emit('crafted')
@@ -262,13 +296,20 @@ usePolling(
       queue.value.some((order) => remainingSeconds(order) === 0 && order.status === 'active')
     ) {
       lastRecheck = Date.now()
-      return loadAll()
+      return loadAll({ silent: true })
     }
   },
   { interval: 1000, immediate: false }
 )
 
-watch(() => [props.vaultId, props.itemType, props.crewKey], loadAll)
+watch(
+  () => [props.vaultId, props.itemType, props.crewKey],
+  () => {
+    // A different workshop must not keep the previous type's schematics on screen while it loads.
+    recipes.value = []
+    void loadAll()
+  }
+)
 </script>
 
 <template>
@@ -278,7 +319,11 @@ watch(() => [props.vaultId, props.itemType, props.crewKey], loadAll)
       <span class="text-xs font-semibold uppercase tracking-wider text-theme-primary">
         {{ workshopLabel }}
       </span>
-      <span class="ml-auto text-xs text-theme-accent/80">
+      <span class="ml-auto flex items-center gap-1.5 text-xs text-theme-accent/80">
+        <span v-if="isRefreshing" role="status" class="flex items-center">
+          <Icon icon="mdi:loading" class="h-3.5 w-3.5 animate-spin" />
+          <span class="sr-only">Refreshing schematics</span>
+        </span>
         {{ craftableCount }}/{{ recipes.length }} craftable
       </span>
     </div>
@@ -417,6 +462,14 @@ watch(() => [props.vaultId, props.itemType, props.crewKey], loadAll)
                 {{ recipe.name }}
               </span>
               <span class="recipe-meta">{{ recipe.rarity }}</span>
+              <!-- The crafted stats, not just the recipe price: damage for gear, SPECIAL bonuses for outfits. -->
+              <span
+                v-if="itemStatsLabel(recipe)"
+                class="recipe-meta text-theme-accent/90"
+                :title="recipe.value != null ? `Value ${recipe.value} caps` : undefined"
+              >
+                {{ itemStatsLabel(recipe) }}
+              </span>
               <span v-if="isOwned(recipe)" class="recipe-meta text-theme-accent">Crafted</span>
             </div>
             <div class="recipe-details">
@@ -429,17 +482,22 @@ watch(() => [props.vaultId, props.itemType, props.crewKey], loadAll)
                     <TooltipContent>{{ junkTypeMeta(junkType).label }}</TooltipContent>
                   </Tooltip>
                 </span>
-                <span
-                  v-for="(needed, material) in recipe.junk_materials"
-                  :key="material"
-                  class="flex shrink-0 items-center gap-1"
-                  :class="{
-                    'text-danger/80': (recipe.available_junk[material] ?? 0) < needed,
-                  }"
-                >
-                  <Icon icon="mdi:wrench" class="h-4 w-4" />
-                  {{ recipe.available_junk[material] ?? 0 }}/{{ needed }} {{ material }}
-                </span>
+                <Tooltip v-for="(needed, material) in recipe.junk_materials" :key="material">
+                  <TooltipTrigger as-child>
+                    <span
+                      class="flex shrink-0 items-center gap-1"
+                      :class="{
+                        'text-danger/80': (recipe.available_junk[material] ?? 0) < needed,
+                      }"
+                    >
+                      <Icon icon="mdi:wrench" class="h-4 w-4" />
+                      {{ recipe.available_junk[material] ?? 0 }}/{{ needed }} {{ material }}
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {{ needed }} {{ material }} needed — higher-rarity junk counts too
+                  </TooltipContent>
+                </Tooltip>
               </span>
               <span class="recipe-speed">
                 <span class="flex shrink-0 items-center gap-1 text-theme-accent/80">
@@ -496,8 +554,9 @@ watch(() => [props.vaultId, props.itemType, props.crewKey], loadAll)
       </p>
 
       <p class="mt-2 text-[0.7rem] text-theme-primary/50">
-        Materials come from scrapping gear and wasteland salvage. Dwellers working the workshop
-        finish orders faster. Locked schematics are learned by scrapping the matching item.
+        Materials come from scrapping gear and wasteland salvage; higher-rarity junk also fills a
+        cheaper slot. Dwellers working the workshop finish orders faster. Legendary schematics are
+        learned by scrapping the matching item.
       </p>
     </template>
   </Card>

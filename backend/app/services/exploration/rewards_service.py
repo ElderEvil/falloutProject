@@ -1,13 +1,14 @@
 """Rewards application for completed explorations."""
 
 import logging
-from typing import Any, TypedDict
+from typing import Any, NamedTuple, TypedDict
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import ExplorationPurpose
 from app.core.event_bus import GameEvent, event_bus
+from app.core.game_config import game_config
 from app.crud import dweller as dweller_crud
 from app.crud import exploration as crud_exploration
 from app.crud import outfit as crud_outfit
@@ -16,10 +17,12 @@ from app.crud import storage as crud_storage
 from app.crud import vault as crud_vault
 from app.crud import weapon as crud_weapon
 from app.crud.team import team_crud
+from app.models.dweller import Dweller
 from app.models.exploration import Exploration
 from app.models.outfit import Outfit
 from app.models.weapon import Weapon
 from app.options.pet_modifiers import MAX_PCT_BONUS, pet_modifiers_for
+from app.options.races import can_use_radaway
 from app.schemas.exploration import PendingOverflowRead
 from app.schemas.exploration_event import RewardsSchema
 from app.services.collectible_service import collectible_service
@@ -27,6 +30,7 @@ from app.services.exploration.locking import lock_exploration_with_vault_claim
 from app.services.exploration.rewards_calculator import rewards_calculator
 from app.services.loot_overflow_service import loot_overflow_service
 from app.services.resource_manager_service import compute_medical_capacity
+from app.services.rewards.resources import carry_medication
 from app.services.vault_service import vault_service
 from app.utils.collectibles import EXPEDITION_LOOT_PCT
 from app.utils.exceptions import ValidationException
@@ -35,6 +39,14 @@ from app.utils.objective_constants import WASTELAND_LOOT_SOURCE
 logger = logging.getLogger(__name__)
 
 _PENDING_REWARD_EVENTS = "pending_exploration_reward_events"
+
+
+class ChemSettlement(NamedTuple):
+    """What the surplus ladder did: caps the buyer paid, and chems the party carried that nobody stored."""
+
+    caps: int
+    stimpaks_carried: int
+    radaways_carried: int
 
 
 class TransferResult(TypedDict):
@@ -287,6 +299,39 @@ class RewardsService:
             )
         return value, unclaimed
 
+    async def sell_unclaimed_bulk(self, db_session: AsyncSession, exploration_id: UUID) -> tuple[int, list[dict]]:
+        """Sell every junk entry and every common-rarity weapon/outfit for caps.
+
+        Rare and legendary gear stays held so a full vault can clear clutter without losing it. Needs no storage
+        space; empty or legacy lists are a no-op.
+        """
+        exploration, unclaimed = await self._load_unclaimed(db_session, exploration_id)
+        indexes = [
+            index
+            for index, loot_item in enumerate(unclaimed)
+            if loot_overflow_service.qualifies_for_bulk_sale(loot_item)
+        ]
+        # Sell from the back so each popped index still points at the entry the player saw.
+        total = 0
+        for index in reversed(indexes):
+            value, unclaimed = await loot_overflow_service.settle_sell_decision(
+                db_session,
+                unclaimed,
+                index,
+                owner=Exploration,
+                owner_id=exploration.id,
+                vault_id=exploration.vault_id,
+            )
+            total += value
+        exploration.unclaimed_loot = unclaimed
+        db_session.add(exploration)
+        await db_session.commit()
+        if total > 0:
+            await event_bus.emit(
+                GameEvent.RESOURCE_COLLECTED, exploration.vault_id, {"resource_type": "caps", "amount": total}
+            )
+        return total, unclaimed
+
     async def _grant_member_xp(
         self,
         db_session: AsyncSession,
@@ -297,7 +342,7 @@ class RewardsService:
         commit: bool = False,
     ) -> int:
         """Grant exploration XP to one living member, settling any level-up."""
-        # A caravan pays no XP at all, not even the distance XP the spatial ticker accrues (issue 1493).
+        # A shopping trip pays no XP at all, not even the distance XP the spatial ticker accrues (issue 1493).
         if exploration.purpose == ExplorationPurpose.TRADE:
             return 0
         from app.services.leveling_service import leveling_service
@@ -318,6 +363,60 @@ class RewardsService:
                 commit=commit,
             )
         return experience
+
+    async def _settle_surplus_chems(
+        self, db_session: AsyncSession, exploration: Exploration, *, stimpaks: int, radaways: int
+    ) -> ChemSettlement:
+        """Send the chems the vault cannot store home on the party, then sell what nobody can carry.
+
+        A Medbay needs population 14, so a young vault is Doc Hoff's customer rather than a refusal: the party
+        that fetched the cart walks in with it. Only what no returning dweller can hold is sold, and the
+        journey log records one line so a cart bought with caps never simply vanishes.
+        """
+        if stimpaks <= 0 and radaways <= 0:
+            return ChemSettlement(0, 0, 0)
+        party = await self._returning_party(db_session, exploration)
+        carried_stimpaks = (await carry_medication(db_session, party, "stimpack", stimpaks)).placed
+        carried_radaways = (
+            await carry_medication(
+                db_session, [member for member in party if can_use_radaway(member)], "radaway", radaways
+            )
+        ).placed
+        carried = carried_stimpaks + carried_radaways
+        sold = stimpaks + radaways - carried
+        caps = 0
+        if sold:
+            vault = await crud_vault.get(db_session, exploration.vault_id)
+            caps = await vault_service.deposit_caps(
+                db_session=db_session,
+                vault_obj=vault,
+                amount=sold * game_config.exploration.shopping.chem_buyback_value,
+                commit=False,
+                emit_event=False,
+            )
+            self._queue_event(
+                db_session,
+                GameEvent.RESOURCE_COLLECTED,
+                exploration.vault_id,
+                {"resource_type": "caps", "amount": caps},
+            )
+        exploration.add_event(
+            event_type="dispatch",
+            description=f"No vault room for {stimpaks + radaways} chems: {carried} carried home"
+            + (f", {sold} sold for {caps} caps." if sold else "."),
+            loot={"outcome": "trade", "caps": caps, "items": []},
+        )
+        db_session.add(exploration)
+        # The wallet and the journey log already show these caps; the returned total must agree with them.
+        return ChemSettlement(caps, carried_stimpaks, carried_radaways)
+
+    async def _returning_party(self, db_session: AsyncSession, exploration: Exploration) -> list[Dweller]:
+        """The dwellers who actually walk home: the whole team or the single anchor, the dead excluded."""
+        if exploration.team_id is not None:
+            members = await team_crud.get_exploration_team_dwellers(db_session, exploration.id)
+            return [member for member in members if not member.is_dead]
+        anchor = await dweller_crud.get(db_session, exploration.dweller_id)
+        return [anchor] if anchor is not None and not anchor.is_dead else []
 
     async def apply_rewards(
         self,
@@ -383,33 +482,43 @@ class RewardsService:
                 capacity = compute_medical_capacity(rooms)
                 before_stimpacks = storage_obj.stimpack or 0
                 before_radaways = storage_obj.radaway or 0
-                storage_obj.stimpack = min(
-                    before_stimpacks + exploration.stimpaks,
-                    capacity.get("stimpack", 99999),
+                # Cap the deposit, not the stock: a vault holding supplies above a shrunken cap keeps them.
+                storage_obj.stimpack = before_stimpacks + min(
+                    exploration.stimpaks, max(0, capacity.get("stimpack", 99999) - before_stimpacks)
                 )
-                storage_obj.radaway = min(
-                    before_radaways + exploration.radaways,
-                    capacity.get("radaway", 99999),
+                storage_obj.radaway = before_radaways + min(
+                    exploration.radaways, max(0, capacity.get("radaway", 99999) - before_radaways)
                 )
                 db_session.add(storage_obj)
                 stimpaks_stored = max(0, (storage_obj.stimpack or 0) - before_stimpacks)
                 radaways_stored = max(0, (storage_obj.radaway or 0) - before_radaways)
 
-        # Credit only what storage kept: collect objectives must not count dropped supplies.
-        if stimpaks_stored > 0:
-            self._queue_event(
-                db_session,
-                GameEvent.ITEM_COLLECTED,
-                exploration.vault_id,
-                {"item_type": "stimpak", "amount": stimpaks_stored},
-            )
-        if radaways_stored > 0:
-            self._queue_event(
-                db_session,
-                GameEvent.ITEM_COLLECTED,
-                exploration.vault_id,
-                {"item_type": "radaway", "amount": radaways_stored},
-            )
+        # Chems the Medbay/Lab cap refused: the party carries them home and only the excess is sold, so a
+        # vault without a Medbay trades for chems instead of being refused at the map.
+        surplus = await self._settle_surplus_chems(
+            db_session,
+            exploration,
+            stimpaks=max(0, exploration.stimpaks - stimpaks_stored),
+            radaways=max(0, exploration.radaways - radaways_stored),
+        )
+        if surplus.caps:
+            # Sold surplus reached the wallet, so the reported totals must count it or the modal shows 0 caps
+            # for a run that was paid.
+            total_caps += surplus.caps
+            credited += surplus.caps
+        # Collected means kept: in stock or in a returning dweller's hands. Sold surplus is not collected,
+        # and a chem nobody kept is not collected either.
+        for item_type, amount in (
+            ("stimpak", stimpaks_stored + surplus.stimpaks_carried),
+            ("radaway", radaways_stored + surplus.radaways_carried),
+        ):
+            if amount > 0:
+                self._queue_event(
+                    db_session,
+                    GameEvent.ITEM_COLLECTED,
+                    exploration.vault_id,
+                    {"item_type": item_type, "amount": amount},
+                )
 
         if commit:
             try:

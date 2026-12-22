@@ -269,6 +269,18 @@ async def _resolve_node(
     return False
 
 
+async def _require_payable(db_session: AsyncSession, exploration: Exploration, site: SiteDefinition) -> None:
+    """Refuse a site payout (finale, cleared trivia, won combat) while another run keeps the site quiet.
+
+    Entry already applies the vault cooldown; this catches a run opened before it, or one that outlived a terminal
+    sibling, before it pays. The caller has not committed, so raising leaves nothing paid.
+    """
+    if not _is_all_sites_scenario(exploration) and await site_block_reason(
+        db_session, exploration.vault_id, site.id, include_open=False, other_than=_journey(exploration)
+    ):
+        raise ValidationException(f"{site.name} is quiet after a recent expedition")
+
+
 async def _pay_reward_vault(
     exploration: Exploration,
     site: SiteDefinition,
@@ -309,6 +321,11 @@ async def _reopen_run(db_session: AsyncSession, run: ExpeditionRun) -> Expeditio
     run.status = ExpeditionRunStatus.IN_ROOM
     run.finished_at = None
     return await _refresh_run(db_session, run)
+
+
+def _journey(exploration: Exploration) -> UUID | None:
+    """A spatial journey's id, whose own runs never block it; legacy runs keep the plain vault gate."""
+    return exploration.id if exploration.heading_degrees is not None else None
 
 
 def _arrived_home(exploration: Exploration) -> bool:
@@ -457,6 +474,8 @@ class ExpeditionService:
             raise ResourceConflictException("This exploration already has an open expedition run")
         if _arrived_home(exploration):
             raise ValidationException("The dweller has arrived home; this journey's site offers have expired")
+        if exploration.pending_toll is not None:
+            raise ValidationException("Answer the tollbooth first")
         if (
             await crud.expedition_run.get_consumed_for_exploration_site(
                 db_session, exploration_id=exploration_id, site_id=site_id
@@ -466,12 +485,11 @@ class ExpeditionService:
             raise ResourceConflictException(f"{site.name} is already spent for this journey")
         if exploration.heading_degrees is not None:
             await self._require_site_near_trail(db_session, exploration, site)
-        else:
-            blocked = await site_block_reason(db_session, exploration.vault_id, site_id)
-            if blocked == "open":
-                raise ResourceConflictException(f"{site_id} already has an open expedition run")
-            if blocked == "cooldown" and not _is_all_sites_scenario(exploration):
-                raise ResourceConflictException(f"{site.name} is quiet after a recent expedition")
+        blocked = await site_block_reason(db_session, exploration.vault_id, site_id, other_than=_journey(exploration))
+        if blocked == "open":
+            raise ResourceConflictException(f"{site_id} already has an open expedition run")
+        if blocked == "cooldown" and not _is_all_sites_scenario(exploration):
+            raise ResourceConflictException(f"{site.name} is quiet after a recent expedition")
 
         latest = await crud.expedition_run.get_latest_for_exploration_site(
             db_session, exploration_id=exploration_id, site_id=site_id
@@ -509,14 +527,13 @@ class ExpeditionService:
     async def list_available_sites(self, db_session: AsyncSession, exploration_id: UUID) -> list[AvailableSiteView]:
         """List expedition sites the dweller may currently enter.
 
-        Spatial runs are offered the catalog sites near their traveled trail
-        (one-time journey consumption replaces the vault-wide repeat cooldown);
-        legacy runs keep catalog listing with the anti-farm gates.
+        Spatial runs are offered the catalog sites near their traveled trail, legacy runs the whole catalog;
+        both pass the vault's anti-farm gate, where a spatial journey's own runs never block it.
         """
         exploration = await _get_exploration(db_session, exploration_id)
         if not exploration.is_in_progress():
             raise ValidationException("Expedition sites need an active exploration")
-        if exploration.team_id is not None or _arrived_home(exploration):
+        if exploration.team_id is not None or exploration.pending_toll is not None or _arrived_home(exploration):
             return []
         dweller_obj = await dweller_crud.get(db_session, exploration.dweller_id)
         if dweller_obj.is_dead:
@@ -570,13 +587,13 @@ class ExpeditionService:
                 continue
             if _is_all_sites_scenario(exploration) and _scenario_single_scene_only(exploration) and len(site.rooms) > 1:
                 continue
-            if context is not None:
-                if not site_is_offered(site, context):
-                    continue
-            else:
-                blocked = await site_block_reason(db_session, exploration.vault_id, site.id)
-                if blocked is not None and not (_is_all_sites_scenario(exploration) and blocked == "cooldown"):
-                    continue
+            if context is not None and not site_is_offered(site, context):
+                continue
+            blocked = await site_block_reason(
+                db_session, exploration.vault_id, site.id, other_than=_journey(exploration)
+            )
+            if blocked is not None and not (_is_all_sites_scenario(exploration) and blocked == "cooldown"):
+                continue
             available.append(site)
         return available
 
@@ -633,7 +650,7 @@ class ExpeditionService:
                 notification_service.discard_deferred_notifications(db_session)
 
         # The finale pays the reward vault; re-check eligibility under the claim so a run that outlived a terminal
-        # sibling cannot pay into a locked site. Spatial runs check journey consumption instead of the vault cooldown.
+        # sibling cannot pay into a locked site. Spatial runs also check their own journey's consumption.
         if room.node.kind == "finale":
             if exploration.heading_degrees is not None:
                 consumed = await crud.expedition_run.get_consumed_for_exploration_site(
@@ -641,10 +658,7 @@ class ExpeditionService:
                 )
                 if consumed is not None:
                     raise ValidationException(f"{site.name} is already spent for this journey")
-            elif not _is_all_sites_scenario(exploration) and await site_block_reason(
-                db_session, exploration.vault_id, run.site_id, include_open=False
-            ):
-                raise ValidationException(f"{site.name} is quiet after a recent expedition")
+            await _require_payable(db_session, exploration, site)
 
         result = BranchResult()
         pending = run.flags.get("pending_fight")
@@ -759,6 +773,7 @@ class ExpeditionService:
                 else "Correct answer — the raider hands over the toll stash.",
             )
             if cleared:
+                await _require_payable(db_session, exploration, site)
                 await _pay_reward_vault(exploration, site, full=True, result=result)
                 run.status = ExpeditionRunStatus.CLEARED
                 run.finished_at = utcnow()
@@ -835,6 +850,7 @@ class ExpeditionService:
         state, won, lost, damage = resolve_turn(current, dweller, use_skill=request.use_skill)
         result = BranchResult(damage_taken=damage)
         if won:
+            await _require_payable(db_session, exploration, site)
             await _pay_reward_vault(exploration, site, full=True, result=result)
             result.texts.insert(0, "Encounter won.")
             exploration.enemies_encountered += len(state["opponents"])

@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import ResourceBar from '@/modules/vault/components/shell/ResourceBar.vue'
 
 // Mock @iconify/vue
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<div class="mock-icon" :data-icon="icon"></div>' })
 )
 
@@ -57,13 +57,11 @@ describe('ResourceBar', () => {
   })
 
   describe('Styling', () => {
-    it('has the container and progress track structure', () => {
+    it('exposes the meter and progress track structure', () => {
       const wrapper = render()
 
-      expect(wrapper.find('.relative.flex.items-center.space-x-2').exists()).toBe(true)
-      expect(
-        wrapper.find('.h-6.w-40.rounded-full.border-2.border-border.bg-surface-raised').exists()
-      ).toBe(true)
+      expect(wrapper.get('[role="meter"]').attributes('aria-valuenow')).toBe('50')
+      expect(progressBar(wrapper).exists()).toBe(true)
     })
 
     it('displays text overlay with values', () => {

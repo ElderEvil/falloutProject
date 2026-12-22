@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { Badge } from '@/core/components/ui/badge'
 import {
@@ -174,7 +174,7 @@ onMounted(() => {
       </Alert>
       <TerminalEmptyState
         v-else-if="!inbox.notifications.length"
-        icon="mdi:inbox-check-outline"
+        icon="mdi:email-check-outline"
         :title="status === 'unread' ? 'All caught up' : 'No notifications here'"
         description="Activity matching your vault and read-status filters will appear here."
       />

@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+from typing import Any
 from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
@@ -8,6 +9,7 @@ from sqlmodel import select
 
 from app import crud
 from app.core.enums import GenderEnum, ItemTypeEnum, JunkTypeEnum, ObjectiveCategoryEnum, RarityEnum, RewardType
+from app.core.event_bus import GameEvent, event_bus
 from app.crud.objective import objective_crud
 from app.models.dweller import Dweller
 from app.models.item import Item
@@ -26,8 +28,7 @@ from app.schemas.quest import infer_item_type
 from app.schemas.user import UserCreate
 from app.schemas.vault import VaultCreateWithUserID
 from app.services import catalog_service as data_loader
-from app.services.reward_service import reward_service
-from app.services.rewards import items, lunchbox, settlement
+from app.services.rewards import items, lunchbox, resources, settlement
 from app.tests.factory.dwellers import create_fake_adult_dweller
 from app.tests.factory.users import create_fake_user
 from app.tests.factory.vaults import create_fake_vault
@@ -58,7 +59,7 @@ async def _dweller(async_session: AsyncSession, vault: Vault, **overrides) -> Dw
 
 
 async def _grant_dweller(async_session: AsyncSession, vault: Vault, **data) -> Dweller | None:
-    result = await reward_service.grant_dweller(async_session, vault.id, data)
+    result = await items.grant_dweller(async_session, vault.id, data)
     return await async_session.get(Dweller, UUID(result["dweller_id"]))
 
 
@@ -93,7 +94,7 @@ async def test_grant_item_supported_generic_type_creates_item(
     async_session: AsyncSession, item_type: str, name: str
 ) -> None:
     vault = await _vault_with_storage(async_session)
-    result = await reward_service.grant_item(async_session, vault.id, {"item_type": item_type, "name": name})
+    result = await items.grant_item(async_session, vault.id, {"item_type": item_type, "name": name})
     item = await async_session.get(Item, UUID(result["item_id"]))
     assert (result["item_type"], result["name"], result["amount"]) == (item_type, name, 1)
     assert item is not None
@@ -109,7 +110,7 @@ async def test_grant_item_supported_generic_type_creates_item(
 )
 async def test_grant_item_pet_creates_pet_row(async_session: AsyncSession, payload: dict, name: str, rarity) -> None:
     vault = await _vault_with_storage(async_session)
-    result = await reward_service.grant_item(async_session, vault.id, payload)
+    result = await items.grant_item(async_session, vault.id, payload)
     assert (result["item_type"], result["name"]) == ("pet", name)
     pet = await async_session.get(Pet, UUID(result["item_id"]))
     assert pet is not None
@@ -135,7 +136,7 @@ async def test_grant_item_medication_credits_dweller_stock(
     # ITEM-type medication must land in dweller stock, not as inert generic rows.
     vault = await _vault(async_session)
     dweller = await _dweller(async_session, vault)
-    result = await reward_service.grant_item(async_session, vault.id, {"item_name": item_name, "quantity": 3})
+    result = await items.grant_item(async_session, vault.id, {"item_name": item_name, "quantity": 3})
     assert (result["reward_type"], result["amount"]) == (reward_type, 3)
     await async_session.refresh(dweller)
     assert getattr(dweller, stock_field) == 3
@@ -145,13 +146,13 @@ async def test_grant_item_medication_credits_dweller_stock(
 async def test_grant_item_unknown_type_raises(async_session: AsyncSession) -> None:
     vault = await _vault_with_storage(async_session)
     with pytest.raises(ValueError, match="Unsupported item_type: armor"):
-        await reward_service.grant_item(async_session, vault.id, {"item_type": "armor", "name": "Mystery Item"})
+        await items.grant_item(async_session, vault.id, {"item_type": "armor", "name": "Mystery Item"})
 
 
 async def test_grant_item_no_storage_raises(async_session: AsyncSession) -> None:
     vault = await _vault(async_session)
     with pytest.raises(ResourceNotFoundException, match="Storage"):
-        await reward_service.grant_item(async_session, vault.id, {"item_type": "weapon", "name": "Test Weapon"})
+        await items.grant_item(async_session, vault.id, {"item_type": "weapon", "name": "Test Weapon"})
 
 
 async def test_grant_item_storage_full_raises(async_session: AsyncSession) -> None:
@@ -163,8 +164,11 @@ async def test_grant_item_storage_full_raises(async_session: AsyncSession) -> No
     weapon = {"name": "Filler", "rarity": "common", "weapon_type": "melee", "weapon_subtype": "blunt"}
     async_session.add(Weapon(**weapon, stat="strength", damage_min=1, damage_max=3, storage_id=storage.id))
     await async_session.commit()
-    with pytest.raises(ResourceConflictException, match="Storage full"):
-        await reward_service.grant_item(async_session, vault.id, {"item_type": "weapon", "name": "Test Weapon"})
+    with pytest.raises(
+        ResourceConflictException,
+        match="Storage is full — this reward needs 1 free slot and 0 are open",
+    ):
+        await items.grant_item(async_session, vault.id, {"item_type": "weapon", "name": "Test Weapon"})
 
 
 @pytest.mark.parametrize("exhausted_pool", [False, True])
@@ -175,7 +179,7 @@ async def test_grant_item_legendary_dweller_uses_canonical_template(
     vault = await _vault(async_session)
     pool = patch("app.services.rewards.items._pick_legendary_template_id", new=AsyncMock(return_value=None))
     with pool if exhausted_pool else nullcontext():
-        result = await reward_service.grant_item(
+        result = await items.grant_item(
             async_session, vault.id, {"item_name": "Legendary Dweller", "quantity": 1, "rarity": "legendary"}
         )
     dweller = await async_session.get(Dweller, UUID(result["dweller_id"]))
@@ -240,7 +244,7 @@ async def test_prepare_template_dweller_unknown_id_raises_404(async_session: Asy
 async def test_grant_dweller_unknown_template_raises_404(async_session: AsyncSession) -> None:
     vault = await _vault(async_session)
     with pytest.raises(ResourceNotFoundException) as excinfo:
-        await reward_service.grant_dweller(async_session, vault.id, {"template_id": "no-such-template"})
+        await items.grant_dweller(async_session, vault.id, {"template_id": "no-such-template"})
     assert "no-such-template" in str(excinfo.value)
 
 
@@ -254,7 +258,7 @@ async def test_grant_template_dweller_clamps_level_override(async_session: Async
 
 async def test_grant_dweller_item_uses_reward_name(async_session: AsyncSession) -> None:
     vault = await _vault(async_session)
-    result = await reward_service.grant_item(
+    result = await items.grant_item(
         async_session, vault.id, {"item_type": "dweller", "item_name": "Sarah Lyons", "rarity": "legendary"}
     )
     dweller = await async_session.get(Dweller, UUID(result["dweller_id"]))
@@ -268,7 +272,7 @@ async def test_grant_resource_tracks_and_caps(async_session: AsyncSession, field
     setattr(vault, f"{field}_max", 1000)
     await async_session.commit()
     initial = getattr(vault, field)
-    result = await reward_service.grant_resource(async_session, vault.id, field, amount)
+    result = await resources.grant_resource(async_session, vault.id, field, amount)
     assert (result["reward_type"], result["resource_type"], result["amount"]) == (RewardType.RESOURCE, field, amount)
     await async_session.refresh(vault)
     assert getattr(vault, field) == min(initial + amount, getattr(vault, f"{field}_max"))
@@ -278,7 +282,7 @@ async def test_grant_resource_caps_at_max(async_session: AsyncSession) -> None:
     vault = await _vault(async_session)
     vault.food, vault.food_max = 950, 1000
     await async_session.commit()
-    await reward_service.grant_resource(async_session, vault.id, "food", 100)
+    await resources.grant_resource(async_session, vault.id, "food", 100)
     await async_session.refresh(vault)
     assert vault.food == 1000
 
@@ -286,13 +290,13 @@ async def test_grant_resource_caps_at_max(async_session: AsyncSession) -> None:
 async def test_grant_resource_invalid_type(async_session: AsyncSession) -> None:
     vault = await _vault(async_session)
     with pytest.raises(ValueError, match="Invalid resource_type"):
-        await reward_service.grant_resource(async_session, vault.id, "invalid", 100)
+        await resources.grant_resource(async_session, vault.id, "invalid", 100)
 
 
 async def test_grant_caps_zero_amount(async_session: AsyncSession) -> None:
     vault = await _vault(async_session)
     initial_caps = vault.bottle_caps
-    result = await reward_service.grant_caps(async_session, vault.id, 0)
+    result = await resources.grant_caps(async_session, vault.id, 0)
     assert result["amount"] == 0
     await async_session.refresh(vault)
     assert vault.bottle_caps == initial_caps
@@ -301,7 +305,7 @@ async def test_grant_caps_zero_amount(async_session: AsyncSession) -> None:
 async def test_grant_experience_level_up(async_session: AsyncSession) -> None:
     vault = await _vault(async_session)
     dweller = await _dweller(async_session, vault, first_name="Level", last_name="Up", experience=182)
-    result = await reward_service.grant_experience(async_session, [dweller.id], 100)
+    result = await resources.grant_experience(async_session, [dweller.id], 100)
     assert str(dweller.id) in result["leveled_up"]
     await async_session.refresh(dweller)
     assert (dweller.level, dweller.experience) == (2, 282)
@@ -309,15 +313,102 @@ async def test_grant_experience_level_up(async_session: AsyncSession) -> None:
 
 async def test_grant_stimpak_no_dwellers(async_session: AsyncSession) -> None:
     vault = await _vault(async_session)
-    result = await reward_service.grant_stimpak(async_session, vault.id, 5)
+    result = await resources.grant_stimpak(async_session, vault.id, 5)
     assert (result["reward_type"], result["amount"]) == (RewardType.STIMPAK, 0)
     assert "No dwellers" in result["message"]
+
+
+async def test_grant_stimpak_stops_at_the_carry_ceiling(async_session: AsyncSession) -> None:
+    """A dweller holds 15, not 18: the rest waits in vault stock instead of breaking the model ceiling."""
+    vault = await _vault(async_session)
+    dweller = await _dweller(async_session, vault, first_name="At", last_name="Ceiling")
+    dweller.stimpack = 14
+    storage = Storage(vault_id=vault.id)
+    async_session.add_all([dweller, storage])
+    await async_session.commit()
+
+    result = await resources.grant_stimpak(async_session, vault.id, 3)
+
+    await async_session.refresh(dweller)
+    await async_session.refresh(storage)
+    assert result["amount"] == 3
+    assert (dweller.stimpack, storage.stimpack) == (15, 2), "the overflow belongs to the vault, not the dweller"
+
+
+async def test_grant_stimpak_fills_the_carrier_with_room(async_session: AsyncSession) -> None:
+    """A full hand is skipped, and the report names the dweller who actually took the chems."""
+    vault = await _vault(async_session)
+    spare = await _dweller(async_session, vault, first_name="Spare", last_name="Hands")
+    full = await _dweller(async_session, vault, first_name="Full", last_name="Hands")
+    full.stimpack, spare.stimpack = 15, 0
+    async_session.add_all([full, spare])
+    await async_session.commit()
+
+    # Roster order is newest first, so the full hand is offered the chems before the empty one.
+    result = await resources.grant_stimpak(async_session, vault.id, 5)
+
+    await async_session.refresh(full)
+    await async_session.refresh(spare)
+    assert (full.stimpack, spare.stimpack) == (15, 5)
+    assert result["dweller_id"] == str(spare.id), "reported the dweller who was skipped"
+
+
+async def test_grant_stimpak_commits_once_so_a_failed_storage_write_grants_nothing(
+    async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Carriers and overflow settle together: a failure after the first carrier must not leave a unit behind."""
+    vault = await _vault(async_session)
+    dweller = await _dweller(async_session, vault, first_name="Half", last_name="Full")
+    dweller.stimpack = 14
+    storage = Storage(vault_id=vault.id)
+    async_session.add_all([dweller, storage])
+    await async_session.commit()
+
+    real_persist = resources.persist_reward_change
+    writes = 0
+
+    async def explode_on_the_storage_write(db_session: AsyncSession, obj: Any = None, **kwargs: Any) -> None:
+        """Fail the second write: the carrier lands first, the storage overflow second."""
+        nonlocal writes
+        writes += 1
+        if writes == 2:
+            raise RuntimeError("storage write failed")
+        await real_persist(db_session, obj, **kwargs)
+
+    monkeypatch.setattr(resources, "persist_reward_change", explode_on_the_storage_write)
+
+    with pytest.raises(RuntimeError, match="storage write failed"):
+        await resources.grant_stimpak(async_session, vault.id, 3)
+
+    await async_session.rollback()
+    await async_session.refresh(dweller)
+    await async_session.refresh(storage)
+    assert (dweller.stimpack, storage.stimpack) == (14, 0), "the unit on the carrier survived the failure"
+
+
+async def test_a_stimpak_grant_reports_the_collection_once_it_commits(async_session: AsyncSession) -> None:
+    """A standalone stimpak grant tells the event bus (objectives count it); a radaway grant stays quiet by default."""
+    vault = await _vault(async_session)
+    await _dweller(async_session, vault, first_name="Chem", last_name="Runner")
+    collected: list[dict] = []
+
+    async def record(_event_type, _vault_id, data) -> None:
+        collected.append(data)
+
+    event_bus.subscribe(GameEvent.ITEM_COLLECTED, record)
+    try:
+        await resources.grant_stimpak(async_session, vault.id, 2)
+        await resources.grant_radaway(async_session, vault.id, 1)
+    finally:
+        event_bus.unsubscribe(GameEvent.ITEM_COLLECTED, record)
+
+    assert collected == [{"item_type": RewardType.STIMPAK, "amount": 2}]
 
 
 async def test_grant_radaway_success(async_session: AsyncSession) -> None:
     vault = await _vault(async_session)
     await _dweller(async_session, vault, first_name="Rad")
-    result = await reward_service.grant_radaway(async_session, vault.id, 3)
+    result = await resources.grant_radaway(async_session, vault.id, 3)
     assert (result["reward_type"], result["amount"]) == (RewardType.RADAWAY, 3)
 
 
@@ -329,7 +420,7 @@ async def test_radaway_reward_goes_to_storage_when_vault_has_only_nonhumans(
     storage = Storage(vault_id=vault.id, radaway=2)
     async_session.add_all([dweller, storage])
     await async_session.commit()
-    result = await reward_service.grant_radaway(async_session, vault.id, 3)
+    result = await resources.grant_radaway(async_session, vault.id, 3)
     await async_session.refresh(storage)
     await async_session.refresh(dweller)
     assert result["amount"] == 3
@@ -339,7 +430,7 @@ async def test_radaway_reward_goes_to_storage_when_vault_has_only_nonhumans(
 @pytest.mark.parametrize("amount", [1, 3])
 async def test_grant_lunchbox_mints_items(async_session: AsyncSession, amount: int) -> None:
     vault = await _vault_with_storage(async_session)
-    result = await reward_service.grant_lunchbox(async_session, vault.id, amount=amount)
+    result = await lunchbox.grant_lunchbox(async_session, vault.id, amount=amount)
     assert (result["reward_type"], result["item_type"]) == (RewardType.ITEM, "lunchbox")
     assert "dweller" not in result
     rows = (await async_session.execute(select(Item))).scalars().all()
@@ -362,7 +453,7 @@ async def test_lunchbox_roll_is_catalog_backed(async_session: AsyncSession) -> N
 
 async def test_grant_item_outfit_uses_catalog_stats(async_session: AsyncSession) -> None:
     vault = await _vault_with_storage(async_session)
-    await reward_service.grant_item(
+    await items.grant_item(
         async_session, vault.id, {"item_type": "outfit", "name": "Mechanic jumpsuit", "rarity": "common"}
     )
     outfit = (await async_session.execute(select(Outfit))).scalars().first()
@@ -376,7 +467,7 @@ async def test_process_quest_rewards_with_chance_failure(async_session: AsyncSes
     quest = await _quest(async_session, [(RewardType.CAPS, {"amount": 100}, 0.0)])
     vault = await _vault(async_session)
     initial_caps = vault.bottle_caps
-    results = await reward_service.process_quest_rewards(async_session, vault.id, quest)
+    results = await settlement.process_quest_rewards(async_session, vault.id, quest)
     assert len(results) == 0  # Reward not granted due to 0% chance
     await async_session.refresh(vault)
     assert vault.bottle_caps == initial_caps
@@ -392,17 +483,44 @@ async def test_process_quest_dweller_template_reward_uses_canonical_stats(async_
         rewards="Abraham Washington",
     )
     vault = await _vault(async_session)
-    rewards = await reward_service.process_quest_rewards(async_session, vault.id, quest)
+    rewards = await settlement.process_quest_rewards(async_session, vault.id, quest)
     dweller = await async_session.get(Dweller, UUID(rewards[0]["dweller_id"]))
     assert dweller is not None
     assert (dweller.first_name, dweller.last_name, dweller.rarity) == ("Abraham", "Washington", "legendary")
     assert (dweller.strength, dweller.perception, dweller.endurance) == (2, 8, 6)
 
 
+async def test_process_quest_rewards_sizes_the_whole_claim_before_staging(async_session: AsyncSession) -> None:
+    # A mid-claim refusal used to report the slots the claim had already staged; size it up front instead.
+    quest = await _quest(
+        async_session,
+        [
+            (RewardType.ITEM, {"item_name": "Pool Cue", "item_type": "weapon"}, 1.0),
+            (RewardType.ITEM, {"item_name": "Pool Cue", "item_type": "weapon"}, 1.0),
+        ],
+        title="Two Item Quest",
+        long_description="Two items, one free slot",
+        rewards="Pool Cue x2",
+    )
+    vault = await _vault(async_session)
+    storage = Storage(vault_id=vault.id, max_space=2)
+    async_session.add(storage)
+    await async_session.commit()
+    async_session.add(
+        Item(name="Stimpak", item_type=ItemTypeEnum.CONSUMABLE, rarity=RarityEnum.COMMON, storage_id=storage.id)
+    )
+    await async_session.commit()
+
+    with pytest.raises(ResourceConflictException, match="needs 2 free slots and 1 is open"):
+        await settlement.process_quest_rewards(async_session, vault.id, quest)
+
+    assert len((await async_session.execute(select(Item))).scalars().all()) == 1
+
+
 async def test_process_quest_rewards_empty(async_session: AsyncSession) -> None:
     quest = await _quest(async_session, title="Empty Quest", long_description="No rewards", rewards="")
     vault = await _vault(async_session)
-    assert await reward_service.process_quest_rewards(async_session, vault.id, quest) == []
+    assert await settlement.process_quest_rewards(async_session, vault.id, quest) == []
 
 
 async def test_process_quest_rewards_multiple(async_session: AsyncSession) -> None:
@@ -416,7 +534,7 @@ async def test_process_quest_rewards_multiple(async_session: AsyncSession) -> No
     )
     vault = await _vault(async_session)
     await _dweller(async_session, vault, first_name="Stim", last_name="User", gender=GenderEnum.MALE)
-    results = await reward_service.process_quest_rewards(async_session, vault.id, quest)
+    results = await settlement.process_quest_rewards(async_session, vault.id, quest)
     assert len(results) == 2
     types = {r["reward_type"] for r in results}
     assert RewardType.CAPS in types
@@ -468,7 +586,7 @@ def test_parse_starter_resident_reward_returns_profile() -> None:
 async def test_starter_resident_reward_creates_named_dweller(async_session: AsyncSession) -> None:
     vault = await _vault(async_session)
     _, reward_data = settlement._parse_objective_reward("dweller:Juno Pike")
-    result = await reward_service.grant_dweller(async_session, vault.id, reward_data)
+    result = await items.grant_dweller(async_session, vault.id, reward_data)
     dweller = await crud.dweller.get(async_session, UUID(result["dweller_id"]))
     assert (dweller.first_name, dweller.last_name) == ("Juno", "Pike")
     assert dweller.bio.startswith("Followed a pre-war radio signal")
@@ -510,7 +628,7 @@ async def test_process_objective_reward(
     )
     async_session.add(link)
     await async_session.commit()
-    result = await reward_service.process_objective_reward(async_session, vault.id, link)
+    result = await settlement.process_objective_reward(async_session, vault.id, link)
     assert result is not None
     for key, value in expected.items():
         assert result[key] == value
@@ -519,8 +637,8 @@ async def test_process_objective_reward(
 async def test_template_reservation_conflict_grants_fallback(async_session: AsyncSession) -> None:
     vault = await _vault(async_session)
     template_id = "abraham-washington"
-    first = await reward_service.grant_dweller(async_session, vault.id, {"template_id": template_id})
-    second = await reward_service.grant_dweller(async_session, vault.id, {"template_id": template_id})
+    first = await items.grant_dweller(async_session, vault.id, {"template_id": template_id})
+    second = await items.grant_dweller(async_session, vault.id, {"template_id": template_id})
     assert first["name"] == "Abraham Washington"
     assert second["name"] != "Abraham Washington"
     dwellers = await crud.dweller.get_multi_by_vault(async_session, vault_id=vault.id)
@@ -532,12 +650,12 @@ async def test_template_reservation_conflict_grants_fallback(async_session: Asyn
 
 async def test_lunchbox_template_picks_are_distinct(async_session: AsyncSession) -> None:
     vault = await _vault_with_storage(async_session)
-    first_mint = await reward_service.grant_lunchbox(async_session, vault.id)
-    second_mint = await reward_service.grant_lunchbox(async_session, vault.id)
+    first_mint = await lunchbox.grant_lunchbox(async_session, vault.id)
+    second_mint = await lunchbox.grant_lunchbox(async_session, vault.id)
     roster = {f"{t.first_name} {t.last_name or ''}".strip() for t in game_data_store.get_dwellers_by_rarity("rare")}
     with patch("app.services.rewards.lunchbox.random.choices", return_value=[RarityEnum.RARE]):
-        first = await reward_service.open_lunchbox(async_session, vault.id, UUID(first_mint["item_id"]))
-        second = await reward_service.open_lunchbox(async_session, vault.id, UUID(second_mint["item_id"]))
+        first = await lunchbox.open_lunchbox(async_session, vault.id, UUID(first_mint["item_id"]))
+        second = await lunchbox.open_lunchbox(async_session, vault.id, UUID(second_mint["item_id"]))
     assert (first["reward_type"], len(first["items"])) == (RewardType.LUNCHBOX, 3)
     assert first["dweller"]["name"] in roster
     assert second["dweller"]["name"] in roster
@@ -567,7 +685,7 @@ async def test_dweller_reward_at_capacity_is_refused(async_session: AsyncSession
 async def test_item_to_dweller_reward_at_capacity_is_refused(async_session: AsyncSession) -> None:
     vault = await _vault_at_capacity(async_session)
     with pytest.raises(ResourceConflictException, match="population capacity"):
-        await reward_service.grant_item(
+        await items.grant_item(
             async_session, vault.id, {"item_type": "dweller", "item_name": "Sarah Lyons", "rarity": "legendary"}
         )
     assert await crud.dweller.count_living_in_vault(async_session, vault.id) == 1
@@ -578,9 +696,9 @@ async def test_lunchbox_dweller_at_capacity_is_refused_and_box_kept(async_sessio
     vault_id = vault.id  # Read before the rollback expires the instance.
     async_session.add(Storage(vault_id=vault_id, max_space=100))
     await async_session.commit()
-    minted = await reward_service.grant_lunchbox(async_session, vault_id)
+    minted = await lunchbox.grant_lunchbox(async_session, vault_id)
     with pytest.raises(ResourceConflictException, match="population capacity"):
-        await reward_service.open_lunchbox(async_session, vault_id, UUID(minted["item_id"]))
+        await lunchbox.open_lunchbox(async_session, vault_id, UUID(minted["item_id"]))
     await async_session.rollback()
     assert await crud.dweller.count_living_in_vault(async_session, vault_id) == 1
     remaining = (await async_session.execute(select(Item))).scalars().all()
@@ -618,17 +736,37 @@ def test_reward_junk_falls_back_to_valuables_and_name_keyed_art() -> None:
 async def test_grant_item_nuka_cola_succeeds_with_full_storage(async_session: AsyncSession) -> None:
     vault = await _vault(async_session)
     storage = await _storage_with_filler(async_session, vault)
-    result = await reward_service.grant_item(
-        async_session, vault.id, {"item_type": "consumable", "name": "Nuka-Cola Quantum"}
-    )
+    result = await items.grant_item(async_session, vault.id, {"item_type": "consumable", "name": "Nuka-Cola Quantum"})
     await async_session.commit()
     assert (result["item_type"], result["item_id"] is not None) == ("consumable", True)
     stored = await crud.storage.count_storage_items(async_session, storage.id)
     assert stored == 1  # only the counted filler; the bottles are space-free
 
 
+async def test_quantum_rarity_ignores_the_authored_rarity(async_session: AsyncSession) -> None:
+    """One rarity per consumable: authoring common must not split Quantum into a second stack."""
+    vault = await _vault_with_storage(async_session)
+    granted = await items.grant_item(
+        async_session,
+        vault.id,
+        {"item_type": "consumable", "name": "Nuka-Cola Quantum", "rarity": "common"},
+    )
+    bottle = await async_session.get(Item, UUID(granted["item_id"]))
+    assert bottle is not None
+    assert bottle.rarity == RarityEnum.RARE
+
+    plain = await items.grant_item(
+        async_session,
+        vault.id,
+        {"item_type": "consumable", "name": "Nuka-Cola", "rarity": "rare"},
+    )
+    cola = await async_session.get(Item, UUID(plain["item_id"]))
+    assert cola is not None
+    assert cola.rarity == RarityEnum.COMMON
+
+
 async def test_grant_item_full_storage_still_rejects_counted_items(async_session: AsyncSession) -> None:
     vault = await _vault(async_session)
     await _storage_with_filler(async_session, vault)
     with pytest.raises(ResourceConflictException):
-        await reward_service.grant_item(async_session, vault.id, {"item_type": "lunchbox", "name": "Lunchbox"})
+        await items.grant_item(async_session, vault.id, {"item_type": "lunchbox", "name": "Lunchbox"})

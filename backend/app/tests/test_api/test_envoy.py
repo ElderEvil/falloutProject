@@ -1,9 +1,9 @@
 """Envoy Terminal: flag gating, the hail proximity gate, first contact and lockouts."""
 
 from collections.abc import AsyncGenerator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from math import hypot
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
@@ -15,6 +15,7 @@ from app.api.deps import get_current_active_user
 from app.core.enums import (
     DiplomaticFilingKind,
     DwellerLocationRelationEnum,
+    DwellerStatusEnum,
     LocationTypeEnum,
     PlaceKindEnum,
     VaultRelationStatus,
@@ -29,7 +30,9 @@ from app.models.user import User
 from app.models.vault_relation import VaultRelation
 from app.models.world_location import DwellerLocation, VaultLocationState, WorldLocation
 from app.schemas.dweller import DwellerCreate
+from app.schemas.envoy import EnvoySignalRead
 from app.services.diplomacy_upkeep_service import settle_upkeep
+from app.services.envoy_service import EnvoyService
 from app.tests.factory.dwellers import create_rush_dweller_payload
 from app.utils.diplomacy import war_upkeep_for_days
 from app.utils.time import utcnow
@@ -105,7 +108,7 @@ def _signal(payload: list[dict], other) -> dict:
     return next(row for row in payload if row["vault_id"] == str(other.id))
 
 
-async def test_flag_off_returns_404_on_all_six_routes(async_client, owner, vault, monkeypatch) -> None:
+async def test_flag_off_returns_404_on_envoy_routes(async_client, owner, vault, monkeypatch) -> None:
     monkeypatch.setattr(game_config.features, "vault_diplomacy", False)
     absent = "00000000-0000-0000-0000-000000000000"
     responses = [
@@ -118,29 +121,66 @@ async def test_flag_off_returns_404_on_all_six_routes(async_client, owner, vault
         await async_client.post(f"/vaults/{vault.id}/envoy/filings/{absent}/respond", json={"accept": True}),
         await async_client.get(f"/vaults/{vault.id}/envoy/log"),
         await async_client.get(f"/vaults/{vault.id}/envoy/config"),
+        await async_client.get(f"/vaults/{vault.id}/envoy/defence"),
+        await async_client.post(f"/vaults/{vault.id}/envoy/radio-code"),
+        await async_client.post(f"/vaults/{vault.id}/envoy/find", json={"code": "ABCDEF012345"}),
     ]
-    assert [response.status_code for response in responses] == [404] * 7
+    assert all(response.status_code == 404 for response in responses)
 
 
-async def test_signals_gate_hailing_on_a_visited_place_in_range(
+async def test_defence_preview_is_private_and_tracks_door_availability(
+    async_client, owner, vault, user_with_vault, room, dweller, async_session
+) -> None:
+    _, other = user_with_vault
+    assert (await async_client.get(f"/vaults/{other.id}/envoy/defence")).status_code == 404
+
+    room.name = "Vault Door"
+    room.coordinate_x = room.coordinate_y = 0
+    room.size = 6
+    dweller.room_id = room.id
+    dweller.status = DwellerStatusEnum.WORKING
+    await async_session.commit()
+
+    path = f"/vaults/{vault.id}/envoy/defence"
+    await async_session.refresh(dweller, ["weapon", "outfit"])
+    power = round(dweller.combat_power, 3)
+    assert (await async_client.get(path)).json() == {
+        "room_name": "Vault Door",
+        "guards": [{"dweller_id": str(dweller.id), "name": dweller.display_name, "power": power}],
+        "total_power": power,
+    }
+
+    dweller.status = DwellerStatusEnum.FIGHTING
+    await async_session.commit()
+    assert (await async_client.get(path)).json() == {"room_name": None, "guards": [], "total_power": 0}
+
+
+async def test_signals_list_only_vaults_your_dwellers_have_found(
     async_client, owner, vault, user_with_vault, async_session
 ) -> None:
     _other_user, other = user_with_vault
     mine, theirs = await _claim(async_session, vault, other)
+    their_coords = slot_coords(theirs)
 
-    far = await async_client.get(f"/vaults/{vault.id}/envoy/signals")
-    assert far.status_code == 200, far.text
-    signal = _signal(far.json(), other)
-    assert signal["status"] == "UNMET"
-    assert signal["can_hail"] is False
-    assert signal["standing"] == 0
-    assert signal["distance"] > game_config.diplomacy.hail_radius
+    # Never travelled near it: the vault is not on your terminal at all.
+    unseen = await async_client.get(f"/vaults/{vault.id}/envoy/signals")
+    assert unseen.status_code == 200, unseen.text
+    assert all(row["vault_id"] != str(other.id) for row in unseen.json())
 
-    await _visit(async_session, vault.id, slot_coords(theirs))
-    near = await async_client.get(f"/vaults/{vault.id}/envoy/signals")
-    signal = _signal(near.json(), other)
+    # Found, but outside radio range: it appears and cannot be hailed.
+    found_at = (their_coords[0] + game_config.diplomacy.hail_radius + 2, their_coords[1])
+    await _visit(async_session, vault.id, found_at)
+    distant = _signal((await async_client.get(f"/vaults/{vault.id}/envoy/signals")).json(), other)
+    assert distant["status"] == "UNMET"
+    assert distant["can_hail"] is False
+    assert distant["standing"] == 0
+    assert distant["distance"] > game_config.diplomacy.hail_radius
+
+    # Standing beside it: in range, hailable.
+    await _visit(async_session, vault.id, their_coords)
+    signal = _signal((await async_client.get(f"/vaults/{vault.id}/envoy/signals")).json(), other)
     assert signal["can_hail"] is True
-    mine_coords, their_coords = slot_coords(mine), slot_coords(theirs)
+    mine_coords = slot_coords(mine)
     assert signal["distance"] == round(hypot(their_coords[0] - mine_coords[0], their_coords[1] - mine_coords[1]), 1)
 
 
@@ -203,6 +243,8 @@ async def test_being_hailed_waives_range_for_the_answer(
     app.dependency_overrides[get_current_active_user] = lambda: owner
     reach_back = await _hail(async_client, vault, other)  # no visit on this side at all
     assert reach_back.status_code == 201, reach_back.text
+    # Hand the identity back: a leaked override would authenticate every later test as this user.
+    app.dependency_overrides.pop(get_current_active_user, None)
 
 
 async def test_a_vault_without_a_slot_can_still_hail(
@@ -223,6 +265,56 @@ async def test_a_vault_without_a_slot_can_still_hail(
     assert _signal(signals.json(), other)["can_hail"] is True
     filed = await _hail(async_client, vault, other)
     assert filed.status_code == 201, filed.text
+
+
+async def test_a_superuser_sees_every_vault_on_the_atlas(
+    async_client, owner, vault, user_with_vault, async_session, superuser
+) -> None:
+    """Fog is a player rule; an overseer looking at the registry keeps the whole picture."""
+    _other_user, other = user_with_vault
+    await _claim(async_session, vault, other)
+
+    as_player = await async_client.get(f"/vaults/{vault.id}/envoy/signals")
+    assert as_player.status_code == 200, as_player.text
+    assert all(row["vault_id"] != str(other.id) for row in as_player.json())
+
+    app.dependency_overrides[get_current_active_user] = lambda: superuser
+    try:
+        as_overseer = await async_client.get(f"/vaults/{vault.id}/envoy/signals")
+    finally:
+        app.dependency_overrides[get_current_active_user] = lambda: owner
+    assert as_overseer.status_code == 200, as_overseer.text
+    assert _signal(as_overseer.json(), other)["status"] == "UNMET"
+
+
+def _signal_row(**overrides) -> EnvoySignalRead:
+    base = {
+        "vault_id": uuid4(),
+        "number": 1,
+        "owner_username": "Overseer",
+        "status": VaultRelationStatus.UNMET,
+        "standing": 0,
+        "distance": 5.0,
+        "can_hail": False,
+        "incoming_hail": False,
+        "trade_locked": False,
+        "upkeep_per_day": 0,
+    }
+    return EnvoySignalRead(**{**base, **overrides})
+
+
+def test_signals_put_a_waiting_hail_first_then_the_most_recently_active() -> None:
+    quiet = _signal_row(number=1, distance=1.0)
+    busy = _signal_row(number=2, distance=9.0, last_activity=datetime(2026, 12, 11, 12, 0, tzinfo=UTC))
+    waiting = _signal_row(number=3, distance=40.0, incoming_hail=True)
+
+    ordered = EnvoyService._most_active_first([quiet, busy, waiting])
+
+    assert [row.number for row in ordered] == [3, 2, 1]
+    # With no activity on either side, the nearer vault still comes first.
+    assert [
+        row.number for row in EnvoyService._most_active_first([busy, quiet, _signal_row(number=4, distance=0.5)])
+    ] == [2, 4, 1]
 
 
 async def test_accepting_a_hail_opens_contact_and_pays_standing_once(
@@ -265,12 +357,46 @@ async def test_refusing_locks_the_line_for_the_configured_hours(
 
     signal = _signal((await async_client.get(f"/vaults/{other.id}/envoy/signals")).json(), vault)
     assert signal["status"] == "UNMET"
+    assert signal["standing"] == -5
     assert signal["locked_until"] is not None
     assert _instant(signal["locked_until"]) > utcnow()
 
     app.dependency_overrides[get_current_active_user] = lambda: owner
     blocked = await _hail(async_client, vault, other)
     assert blocked.status_code == 409, blocked.text
+
+
+async def test_a_lapsed_offer_charges_the_pair_whichever_side_notices_first(
+    async_client, owner, vault, user_with_vault, async_session
+) -> None:
+    """The pair pays for the silence; who happens to look first must not change that.
+
+    The sender's own sweep expires the row, which is the only chance anyone gets to bill it — a
+    skipped charge there would pay the pair for ignoring an offer.
+    """
+    _other_user, other = user_with_vault
+    _mine, theirs = await _claim(async_session, vault, other)
+    await _visit(async_session, vault.id, slot_coords(theirs))
+    filing_id = (await _hail(async_client, vault, other)).json()["filing_id"]
+
+    filing = (
+        await async_session.execute(select(DiplomaticFiling).where(DiplomaticFiling.id == UUID(filing_id)))
+    ).scalar_one()
+    filing.expires_at = utcnow() - timedelta(hours=1)
+    async_session.add(filing)
+    await async_session.commit()
+
+    # The sender reads first: the pair is charged there, not owed to the recipient's later sweep.
+    resp = await async_client.get(f"/vaults/{vault.id}/envoy/signals")
+    assert resp.status_code == 200, resp.text
+    mine = _signal(resp.json(), other)
+    assert mine["standing"] == -5
+    assert mine["locked_until"] is not None
+
+    # A later sweep finds the row already EXPIRED, so the pair is not billed twice.
+    await async_client.get(f"/vaults/{vault.id}/envoy/log")
+    again = _signal((await async_client.get(f"/vaults/{vault.id}/envoy/signals")).json(), other)
+    assert again["standing"] == -5
 
 
 async def test_an_overdue_filing_expires_on_read_and_cannot_be_answered(
@@ -294,6 +420,11 @@ async def test_an_overdue_filing_expires_on_read_and_cannot_be_answered(
     assert late.json()["detail"] == "This filing has expired."
     log = await async_client.get(f"/vaults/{other.id}/envoy/log")
     assert log.json()[0]["status"] == "EXPIRED"
+
+    # Silence is a refusal that writes itself: same standing, same lock, no cheaper than a no.
+    signal = _signal((await async_client.get(f"/vaults/{other.id}/envoy/signals")).json(), vault)
+    assert signal["standing"] == -5
+    assert signal["locked_until"] is not None
 
 
 async def test_the_insert_race_recovery_reads_the_winner_under_the_same_lock(
@@ -487,7 +618,8 @@ async def test_accepting_a_treaty_moves_the_ladder_and_starts_its_clock(
 
     signal = _signal((await async_client.get(f"/vaults/{other.id}/envoy/signals")).json(), vault)
     assert signal["status"] == "ACCORD"
-    assert signal["standing"] == 5
+    # Kept word: the pair was at 5 and an answered accord is worth 5 more.
+    assert signal["standing"] == 10
     assert signal["upkeep_per_day"] == game_config.diplomacy.accord_upkeep
     assert signal["trade_locked"] is False  # standoff gate closes nothing
     assert _instant(signal["status_since"]) >= started - timedelta(seconds=5)
@@ -653,38 +785,6 @@ async def test_ceasefire_lapses_to_contact_on_read(async_client, owner, vault, u
     assert VaultRelationStatus(row.status) == VaultRelationStatus.CONTACT
 
 
-async def test_a_stake_duel_is_refused_outside_war(
-    async_client, owner, async_session, vault, dweller, user_with_vault
-) -> None:
-    _other_user, other = user_with_vault
-    await _relation(async_session, vault, other, VaultRelationStatus.CONTACT)
-
-    refused = await async_client.post(
-        f"/vaults/{vault.id}/envoy/stake-duel",
-        json={"target_vault_id": str(other.id), "dweller_ids": [str(dweller.id)]},
-    )
-    assert refused.status_code == 409, refused.text
-    assert "only legal at war" in refused.json()["detail"].lower()
-
-
-async def test_a_stake_duel_at_war_escrows_the_stake(
-    async_client, owner, async_session, vault, dweller, user_with_vault
-) -> None:
-    _other_user, other = user_with_vault
-    await crud.vault.update(async_session, vault.id, {"bottle_caps": 5_000})
-    await _relation(async_session, vault, other, VaultRelationStatus.WAR, war_started_at=utcnow())
-
-    posted = await async_client.post(
-        f"/vaults/{vault.id}/envoy/stake-duel",
-        json={"target_vault_id": str(other.id), "dweller_ids": [str(dweller.id)]},
-    )
-    assert posted.status_code == 201, posted.text
-    body = posted.json()
-    # 1 % of 5 000 is 50, raised to the floor: the server prices the wager, never the client.
-    assert body["stake_caps"] == game_config.diplomacy.stake_min
-    assert await _caps(async_session, vault) == 5_000 - game_config.diplomacy.stake_min
-
-
 async def test_fatigue_flags_a_long_war_and_raises_its_price(
     async_client, owner, async_session, vault, user_with_vault
 ) -> None:
@@ -717,3 +817,54 @@ async def test_war_upkeep_bills_each_day_at_the_rate_of_that_day(async_session, 
     # And it is not simply the last day's rate applied to the whole interval.
     assert single < days * base * (1 + (start + days - 1) // ramp)
     assert start + days - 1 >= ramp, "the interval must actually cross a ramp step to prove anything"
+
+
+async def test_raid_recon_requires_discovery_and_never_exposes_the_guard(
+    async_client, owner, vault, user_with_vault, async_session, dweller_in_vault, room_in_vault, monkeypatch
+) -> None:
+    monkeypatch.setattr(game_config.diplomacy, "raid_new_vault_hours", 0)
+    monkeypatch.setattr(game_config.diplomacy, "raid_min_dwellers", 0)
+    _, target = user_with_vault
+    _, slot = await _claim(async_session, vault, target)
+    path = f"/vaults/{vault.id}/raids/{target.id}/recon"
+    assert (await async_client.get(f"/vaults/{target.id}/raids/{vault.id}/recon")).status_code == 404
+    hidden = await async_client.get(path)
+    assert hidden.status_code == 404
+    assert hidden.json() == (await async_client.get(f"/vaults/{vault.id}/raids/{uuid4()}/recon")).json()
+
+    await _visit(async_session, vault.id, slot_coords(slot))
+    assert (await async_client.get(path)).json() == {
+        "band": "unguarded",
+        "min_power": None,
+        "max_power_exclusive": None,
+    }
+    dweller_in_vault.room_id = room_in_vault.id
+    await async_session.commit()
+    assert (await async_client.get(path)).json() == {
+        "band": "light",
+        "min_power": None,
+        "max_power_exclusive": 75,
+    }
+    assert await relation_crud.get_pair(async_session, vault_id=vault.id, other_vault_id=target.id) is None
+    assert not await crud.raid.list_for_vault(async_session, vault.id)
+
+    target.shielded_until = utcnow() + timedelta(hours=1)
+    await async_session.commit()
+    assert (await async_client.get(path)).status_code == 409
+    monkeypatch.setattr(game_config.features, "vault_diplomacy", False)
+    assert (await async_client.get(path)).status_code == 404
+
+
+async def test_raid_recon_recognises_a_war_without_a_nearby_visit(
+    async_client, owner, vault, user_with_vault, async_session, monkeypatch
+) -> None:
+    monkeypatch.setattr(game_config.diplomacy, "raid_new_vault_hours", 0)
+    monkeypatch.setattr(game_config.diplomacy, "raid_min_dwellers", 0)
+    _, target = user_with_vault
+    await _claim(async_session, vault, target)
+    await relation_crud.get_or_create(
+        async_session, vault_id=vault.id, other_vault_id=target.id, status=VaultRelationStatus.WAR
+    )
+    await async_session.commit()
+    response = await async_client.get(f"/vaults/{vault.id}/raids/{target.id}/recon")
+    assert response.json()["band"] == "unguarded"

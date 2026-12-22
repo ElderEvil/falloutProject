@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import RoomPreviewSection from '@/modules/rooms/components/RoomPreviewSection.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 
 enableAutoUnmount(afterEach)
 
@@ -201,5 +202,25 @@ describe('RoomPreviewSection unassign affordance (issue #1083)', () => {
     expect(styles[0]).toContain('--dweller-body-scale: 1')
     expect(styles[1]).toContain('--dweller-body-scale: 0.8')
     expect(styles[2]).toContain('--dweller-body-scale: 1.18')
+  })
+})
+
+describe('RoomPreviewSection room work clips', () => {
+  it('passes the room-specific work clip through to the rig actor', () => {
+    const worker = {
+      ...dweller('d1', 'Ada'),
+      age_group: 'adult',
+      gender: 'female',
+      rarity: 'common',
+      level: 5,
+      health: 80,
+      max_health: 100,
+      radiation: 0,
+      happiness: 90,
+      status: 'working',
+      room_id: 'room-1',
+    }
+    const wrapper = mountPreview({ roomName: 'Diner', assignedDwellers: [worker] })
+    expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workButcher')
   })
 })

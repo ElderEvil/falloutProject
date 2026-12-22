@@ -9,7 +9,7 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import type { Dweller } from '@/modules/dwellers/models/dweller'
 
 // Mock Iconify
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 // Avoid real network call for vault map place links
 vi.mock('@/modules/map/services/mapService', () => ({
@@ -100,6 +100,7 @@ describe('DwellerDetailContainer', () => {
         plugins: [router],
         stubs: {
           Teleport: true,
+          DialogDescription: true,
           TerminalModal: {
             props: ['open'],
             template: '<div v-if="open"><slot /><slot name="footer" /></div>',

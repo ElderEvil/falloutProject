@@ -1,25 +1,54 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
-import { Icon } from '@iconify/vue'
-import { PawPrint } from '@lucide/vue'
+import { computed, inject, nextTick, onMounted, onScopeDispose, reactive, ref, watch } from 'vue'
+import { useRoomExchange } from '../composables/useRoomExchange'
+import { Icon } from '@iconify/vue/offline'
 import { RouterLink } from 'vue-router'
+import { isStorageRoom } from '@/modules/rooms/models/roomParts'
+import type { Room } from '@/modules/rooms/models/room'
 import type { DwellerShort } from '../models/dweller'
 import {
   canDepartToWasteland,
   getAbilityConfig,
   getDwellerDisplayName,
+  getDwellerFigureScale,
   isApprentice,
   orderRoomDwellers,
 } from '../models/dweller'
+import { workPoints } from '../models/roomMotion'
+import RoomIncidentLife from './RoomIncidentLife.vue'
+import {
+  entrySide,
+  exchangeAction,
+  invaderCount,
+  invadersDown,
+  type RoomAftermath,
+  type RoomIncident,
+} from '../models/roomIncident'
+import VaultDoor from './VaultDoor.vue'
 import DwellerPortrait from './DwellerPortrait.vue'
+import VaultActor from './VaultActor.vue'
+import { dwellerRigModel } from '../models/dwellerRig'
+import { roomWeapon } from '@/modules/combat/models/playback'
+import { vaultPetHeight, vaultPet } from '@/modules/pets/models/pet'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip'
 import { useVaultRoster } from '../composables/useVaultRoster'
+import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { hasTension } from '@/modules/social/models/relationship'
 import { useRelationshipStore } from '@/modules/social/stores/relationship'
 import { useVaultStore } from '@/modules/vault/stores/vault'
+import { isTapActivation, useDwellerTapMove } from '../composables/useDwellerTapMove'
+
+import { vaultMotion } from '../composables/useDwellerTravel'
 
 interface Props {
+  room?: Pick<Room, 'name' | 'category' | 'ability'> &
+    Partial<Pick<Room, 'tier' | 'size' | 'size_min'>>
+  incident?: RoomIncident | null
+  aftermath?: RoomAftermath | null
+  roomX?: number
+  shaftX?: number
+  residents?: DwellerShort[]
   roomId: string
 }
 
@@ -33,8 +62,24 @@ const emit = defineEmits<{
 const roster = useVaultRoster()
 
 const roomDwellers = computed(() =>
-  orderRoomDwellers(roster.value.filter((dweller) => dweller.room_id === props.roomId))
+  orderRoomDwellers(
+    (props.residents ?? roster.value).filter((dweller) => dweller.room_id === props.roomId)
+  )
 )
+
+const { isSelected, select } = useDwellerTapMove()
+
+// A touch tap picks the dweller up; the room card's click handler owns the
+// actual assignment once another room is tapped.
+const handleTapSelect = (
+  event: MouseEvent | KeyboardEvent,
+  dweller: DwellerShort,
+  fromKeyboard = false
+) => {
+  if (!fromKeyboard && !isTapActivation(event)) return
+  event.stopPropagation()
+  select(dweller, props.roomId)
+}
 
 // The tile flags tension from the shared store; it loads the vault once, no polling.
 const vaultStore = useVaultStore()
@@ -52,6 +97,34 @@ const tensionCount = computed(() => {
   ).length
 })
 
+// Only adjacent partners in the same conversation can react to one another.
+const conversation = computed(() => {
+  const kinds = new Map<string, string>()
+  if (
+    !livingVault.value ||
+    props.room?.category !== 'capacity' ||
+    props.room.ability !== 'charisma'
+  )
+    return kinds
+  const residents = roomDwellers.value
+  for (let i = 0; i + 1 < residents.length; i += 2) {
+    const a = residents[i].id
+    const b = residents[i + 1].id
+    const pair = relationshipStore.relationships.find(
+      (r) =>
+        (r.dweller_1_id === a && r.dweller_2_id === b) ||
+        (r.dweller_1_id === b && r.dweller_2_id === a)
+    )
+    if (!pair || pair.shares_room === false) continue
+    const kind = pair.ambient_kind ?? (hasTension(pair) ? pair.tension_tier : null)
+    if (kind) {
+      kinds.set(a, kind)
+      kinds.set(b, kind)
+    }
+  }
+  return kinds
+})
+
 const tensionLink = computed(() => ({
   name: 'relationships',
   params: { id: vaultId.value },
@@ -66,6 +139,317 @@ watch(
   },
   { immediate: true }
 )
+
+// Living vault prototype: each dweller drifts on its own rhythm, seeded from its id so a
+// re-render never restarts or reshuffles the walk.
+const motion = inject(vaultMotion, null)
+const livingVault = motion?.enabled ?? useVisualEffects().livingVault
+const scene = computed(() => (livingVault.value ? props.incident : null))
+const side = computed(() => entrySide(props.roomX ?? 0, props.shaftX))
+// Residents of the incident room drop their work and hold the line, facing the way the threat came in.
+const fighting = computed(
+  () =>
+    scene.value?.room_id === props.roomId &&
+    (scene.value.status === 'active' || scene.value.status === 'spreading')
+)
+const firefighting = computed(() => fighting.value && scene.value?.type === 'fire')
+const threatFace = computed(() => (side.value === 'left' ? -1 : 1))
+const intrusion = computed(() => fighting.value && !firefighting.value)
+const remaining = computed(() => {
+  const fight = scene.value
+  if (!fight || !intrusion.value) return 0
+  const count = invaderCount(fight.difficulty)
+  return count - invadersDown(fight.progress, count)
+})
+const effects = ref<HTMLCanvasElement | null>(null)
+const step = useRoomExchange(
+  // Re-form before striking again if a combatant leaves during a shot.
+  () =>
+    remaining.value && roomDwellers.value.length
+      ? [scene.value?.id, side.value, remaining.value, ...roomDwellers.value.map((d) => d.id)].join(
+          ':'
+        )
+      : undefined,
+  effects
+)
+function defenderRank(index: number) {
+  return side.value === 'left' ? index : roomDwellers.value.length - 1 - index
+}
+function defenderAction(index: number) {
+  if (firefighting.value) return { clip: 'extinguish' }
+  if (!intrusion.value) return { clip: outcome.value ?? undefined }
+  return exchangeAction(
+    step.value,
+    defenderRank(index),
+    false,
+    roomDwellers.value.length,
+    remaining.value
+  )
+}
+function petClip(index: number) {
+  if (firefighting.value || (!fighting.value && outcome.value === 'defeat')) return 'Stand_Sad'
+  if (intrusion.value)
+    return defenderAction(index).clip === 'attack' ? 'Fight_Attack' : 'Fight_Stand'
+}
+// A finished incident gets a short beat, a cheer or a slump; its loot glints until collected.
+const outcome = ref<'victory' | 'defeat' | null>(null)
+let outcomeTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => (livingVault.value ? props.aftermath?.incidentId : undefined),
+  (incidentId) => {
+    const ended = props.aftermath?.outcome
+    if (!incidentId || (ended !== 'victory' && ended !== 'defeat')) return
+    clearTimeout(outcomeTimer)
+    outcome.value = ended
+    outcomeTimer = setTimeout(() => (outcome.value = null), 1600)
+  }
+)
+onScopeDispose(() => clearTimeout(outcomeTimer))
+const lootWaiting = computed(() => livingVault.value && !!props.aftermath?.unclaimed.length)
+const showDoor = computed(
+  () => livingVault.value && props.room?.name.trim().toLowerCase() === 'vault door'
+)
+const explorers = computed(() =>
+  (props.residents ?? roster.value).filter((d) => d.status === 'exploring')
+)
+function activity(dweller: DwellerShort) {
+  const room = props.room
+  if (!room || !dweller.room_id) return 'look'
+  if (room.category === 'capacity' && room.ability === 'charisma') {
+    const index = roomDwellers.value.indexOf(dweller)
+    if (index % 2) return 'listener'
+    return roomDwellers.value[index + 1] ? 'speaker' : 'rest'
+  }
+  if (dweller.status === 'idle') return 'look'
+  if (room.category === 'crafting' || isStorageRoom(room)) return 'glint'
+  if (room.category === 'production') {
+    switch (room.ability) {
+      case 'strength':
+        return 'power'
+      case 'intelligence':
+        return 'bubble'
+      case 'agility':
+        return room.name.trim().toLowerCase() === 'garden' ? 'water' : 'cook'
+      case 'charisma':
+        return 'broadcast'
+      case 'perception':
+        return 'repair'
+      default:
+        return 'glint'
+    }
+  }
+  if (room.category === 'training') {
+    switch (room.ability) {
+      case 'strength':
+        return 'lift'
+      case 'intelligence':
+        return 'read'
+      case 'charisma':
+        return 'dance'
+      case 'perception':
+        return 'box'
+      case 'luck':
+        return 'play'
+      default:
+        return 'exercise'
+    }
+  }
+  return 'look'
+}
+
+function wanderSeed(id: string) {
+  let seed = 0
+  for (const char of id) seed = (seed * 31 + char.charCodeAt(0)) >>> 0
+  return seed
+}
+
+// Neighbours in the living quarters share a clock and take opposite roles.
+function motionSeed(dweller: DwellerShort) {
+  const partner = roomDwellers.value[roomDwellers.value.indexOf(dweller) - 1]
+  return wanderSeed(activity(dweller) === 'listener' && partner ? partner.id : dweller.id)
+}
+
+function cycleSeconds(dweller: DwellerShort, seed: number) {
+  return activity(dweller) === 'look' ? 4 + (seed % 4) * 0.8 : 8 + (seed % 4)
+}
+
+function direction(dweller: DwellerShort, seed: number) {
+  if (activity(dweller) === 'speaker') return 1
+  if (activity(dweller) === 'listener') return -1
+  if (activity(dweller) === 'power')
+    return roomDwellers.value.indexOf(dweller) < roomDwellers.value.length / 2 ? 1 : -1
+  return seed % 2 === 0 ? 1 : -1
+}
+
+function wanderStride(spanPx: number, duration: number) {
+  const speedPx = spanPx / (duration * 0.2)
+  return speedPx < 6 ? 0 : Math.max(0.2, Math.min(0.9, speedPx / 55))
+}
+
+type WanderBounds = {
+  facing: number
+  span: number
+  stride: number
+  anchor?: number
+  station?: { left: string; width: string; height: string }
+}
+const band = ref<Element | null>(null)
+const wanderBounds = reactive<Record<string, WanderBounds>>({})
+let bandObserver: ResizeObserver | undefined
+
+function bandElement(): HTMLElement | null {
+  const raw = band.value as unknown
+  if (raw instanceof HTMLElement) return raw
+  const inner = (raw as { $el?: unknown } | null)?.$el
+  return inner instanceof HTMLElement ? inner : null
+}
+
+// Measure the rendered row so each trip stops before the avatar or its trailing
+// pet canvas reaches a room wall, even with several occupants in a narrow room.
+function measureWander() {
+  const host = bandElement()
+  if (!host || !livingVault.value) return
+  const width = host.clientWidth
+  if (!width) return
+  const avatars = new Map<string, HTMLElement>()
+  host.querySelectorAll<HTMLElement>('.dweller-avatar[data-dweller-id]').forEach((el) => {
+    const id = el.dataset.dwellerId
+    if (id) avatars.set(id, el)
+  })
+  const occupants = Math.max(1, roomDwellers.value.length)
+  const next: Record<string, WanderBounds> = {}
+  const points = workPoints(props.room, width, host.clientHeight)
+  for (const dweller of roomDwellers.value) {
+    const el = avatars.get(dweller.id)
+    if (!el) continue
+    const seed = motionSeed(dweller)
+    const duration = cycleSeconds(dweller, seed)
+    const avatarWidth = el.offsetWidth
+    const left = el.offsetLeft - host.scrollLeft
+    const right = width - (left + avatarWidth)
+    const pet = dweller.pet && vaultPet(dweller.pet)
+    // The stride sway rotates the whole figure a few degrees around its feet.
+    const buffer = Math.max(6, avatarWidth * 0.1)
+    let anchor: number | undefined
+    let overhang = 0
+    if (pet && avatarWidth > 0) {
+      // The avatar is 1:2. Reserve half the square pet frame on either side
+      // of its centre, including when the owner turns at the wall.
+      const halfFrame = avatarWidth * vaultPetHeight(pet.species)
+      const clear = Math.min(left, right) - buffer + avatarWidth / 2
+      const offset = Math.max(0, Math.min(avatarWidth * 0.62, clear - halfFrame))
+      overhang = Math.max(0, offset + halfFrame - avatarWidth / 2)
+      anchor = (offset / avatarWidth) * 100
+    }
+    const cap = ((1.4 * (0.75 + (seed % 5) / 10)) / Math.sqrt(occupants)) * 16
+    const task = activity(dweller)
+    const centre = left + avatarWidth / 2
+    const handReach = avatarWidth * (task === 'water' || task === 'cook' ? 0.82 : 0.51)
+    const target =
+      task === 'look'
+        ? undefined
+        : points.reduce<number | undefined>(
+            (best, x) =>
+              best === undefined || Math.abs(x - centre) < Math.abs(best - centre) ? x : best,
+            undefined
+          )
+    const desired = target === undefined ? direction(dweller, seed) : target < centre ? -1 : 1
+    const margin = task === 'cook' || task === 'water' ? avatarWidth * 0.52 : buffer
+    const out =
+      (desired > 0 ? right : left) < margin && (desired > 0 ? left : right) >= margin
+        ? -desired
+        : desired
+    const edge = out > 0 ? right : left
+    // The midpoint between neighbouring slots is the furthest safe work position.
+    const neighbour = avatars.get(roomDwellers.value[roomDwellers.value.indexOf(dweller) + out]?.id)
+    const clearance = neighbour
+      ? (out > 0
+          ? neighbour.offsetLeft - el.offsetLeft - avatarWidth
+          : el.offsetLeft - neighbour.offsetLeft - neighbour.offsetWidth) / 2
+      : edge
+    const panel = (task === 'power' || task === 'bubble') && clearance >= avatarWidth * 0.22
+    const planter = task === 'water' && clearance >= avatarWidth * 0.55
+    const reserve = avatarWidth * (planter ? 0.55 : panel ? 0.22 : 0)
+    const reach =
+      task === 'speaker' || task === 'listener'
+        ? Math.max(cap, clearance - avatarWidth * 0.35)
+        : target === undefined
+          ? cap
+          : Math.min(duration * 10, Math.abs(target - centre) - handReach)
+    const travel = Math.max(
+      0,
+      Math.min(reach, clearance - reserve, edge - Math.max(overhang + buffer, margin))
+    )
+    const span = wanderStride(travel, duration) ? travel : 0
+    const station =
+      panel || planter
+        ? {
+            left: `${left + avatarWidth / 2 + out * (span + handReach)}px`,
+            width: `${avatarWidth * 0.4}px`,
+            height: `${el.offsetHeight * (planter ? 0.11 : 0.5)}px`,
+          }
+        : undefined
+    next[dweller.id] = { facing: out, span, stride: wanderStride(span, duration), anchor, station }
+  }
+  for (const key of Object.keys(wanderBounds)) if (!(key in next)) delete wanderBounds[key]
+  Object.assign(wanderBounds, next)
+}
+
+function observeBand() {
+  bandObserver?.disconnect()
+  bandObserver = undefined
+  const host = bandElement()
+  if (!host || typeof ResizeObserver === 'undefined') return
+  bandObserver = new ResizeObserver(() => measureWander())
+  bandObserver.observe(host)
+}
+
+onMounted(() => {
+  observeBand()
+  void nextTick(measureWander)
+})
+watch(band, () => {
+  observeBand()
+  void nextTick(measureWander)
+})
+watch(
+  () =>
+    `${livingVault.value ? 1 : 0}:${props.room?.name}:${props.room?.tier}:${props.room?.size}:${roomDwellers.value
+      .map((d) => `${d.id}:${activity(d)}:${getDwellerFigureScale(d)}:${d.pet?.id ?? ''}`)
+      .join('|')}`,
+  () => void nextTick(measureWander)
+)
+onScopeDispose(() => bandObserver?.disconnect())
+
+function wanderStyle(dweller: DwellerShort): Record<string, string> {
+  const occupants = Math.max(1, roomDwellers.value.length)
+  const seed = motionSeed(dweller)
+  // Keep the trip inside the room even in compact single-unit rooms, while
+  // scaling each actor's share down as the room fills.
+  const spanRem = (1.4 * (0.75 + (seed % 5) / 10)) / Math.sqrt(occupants)
+  const duration = cycleSeconds(dweller, seed)
+  const bounds = wanderBounds[dweller.id]
+  const out = bounds?.facing ?? direction(dweller, seed)
+  const stride = bounds?.stride ?? wanderStride(spanRem * 16, duration)
+  const style: Record<string, string> = {
+    '--occupants': String(occupants),
+    '--figure-scale': String(getDwellerFigureScale(dweller)),
+    '--play': motion?.paused.value ? 'paused' : 'running',
+    '--speed': String(motion?.speed.value ?? 1),
+    '--wander-span':
+      bounds !== undefined
+        ? `${bounds.span === 0 ? 0 : Number((out * bounds.span).toFixed(2))}px`
+        : `calc(${out} * min(var(--wander-limit, 18cqw), ${spanRem.toFixed(2)}rem))`,
+    '--wander-face': String(out),
+    '--wander-duration': `${duration}s`,
+    '--wander-delay': `-${seed % 9}s`,
+    '--wander-stride': stride.toFixed(2),
+  }
+  const pet = dweller.pet && vaultPet(dweller.pet)
+  if (pet) style['--pet-width'] = `${vaultPetHeight(pet.species) * 200}%`
+  if (bounds?.anchor !== undefined) style['--pet-anchor'] = `${bounds.anchor.toFixed(2)}%`
+  return style
+}
 
 const failedPetImages = reactive(new Set<string>())
 const petImageUrl = (pet: NonNullable<DwellerShort['pet']>): string | null =>
@@ -96,47 +480,155 @@ const handleDragEnd = () => {
 </script>
 
 <template>
-  <div v-if="roomDwellers.length > 0" class="room-dwellers">
-    <Tooltip v-for="dweller in roomDwellers" :key="dweller.id">
+  <component
+    v-if="roomDwellers.length > 0 || showDoor || scene || lootWaiting"
+    :is="showDoor ? VaultDoor : 'div'"
+    ref="band"
+    v-bind="showDoor ? { explorers } : {}"
+    class="room-dwellers"
+    :class="{ 'room-dwellers--living': livingVault }"
+    :data-intrusion="intrusion ? side : undefined"
+    :data-scene="fighting ? 'fight' : (outcome ?? undefined)"
+    :style="fighting ? { '--threat-face': threatFace } : undefined"
+  >
+    <span v-if="lootWaiting" class="loot-glint" aria-hidden="true">✦</span>
+    <canvas
+      v-if="step >= 0"
+      ref="effects"
+      class="room-effects pointer-events-none absolute inset-0 z-2 size-full"
+      width="1024"
+      height="288"
+      aria-hidden="true"
+    />
+    <RoomIncidentLife
+      v-if="scene"
+      :key="scene.id"
+      :incident="scene"
+      :step="step"
+      :defenders="roomDwellers.length"
+      :side="side"
+      :nearby="scene.room_id !== roomId"
+    />
+    <template v-if="livingVault">
+      <template v-for="resident in roomDwellers" :key="resident.id">
+        <span
+          v-if="!fighting && wanderBounds[resident.id]?.station"
+          :class="activity(resident) === 'water' ? 'planter' : 'work-panel'"
+          aria-hidden="true"
+          :style="wanderBounds[resident.id].station"
+        />
+      </template>
+    </template>
+    <Tooltip v-for="(dweller, index) in roomDwellers" :key="dweller.id">
       <TooltipTrigger as-child>
         <div
           class="dweller-avatar"
           role="group"
+          :style="livingVault ? wanderStyle(dweller) : undefined"
           v-bind="{
+            'data-dweller-id': dweller.id,
+            'data-defender': intrusion ? defenderRank(index) : undefined,
+            'data-ambient': conversation.get(dweller.id),
+            'data-activity': livingVault && !fighting && !outcome ? activity(dweller) : undefined,
             'data-onboarding': canDepartToWasteland(dweller) ? 'dweller-drag-source' : undefined,
           }"
-          :class="{ 'dweller-avatar--apprentice': isApprentice(dweller) }"
+          :class="{
+            'dweller-avatar--figure': livingVault,
+            'dweller-avatar--still': livingVault && wanderBounds[dweller.id]?.stride === 0,
+            'dweller-avatar--apprentice': isApprentice(dweller),
+            'dweller-avatar--selected': isSelected(dweller.id),
+          }"
           draggable="true"
           tabindex="0"
+          @click="handleTapSelect($event, dweller)"
+          @keydown.enter.prevent="handleTapSelect($event, dweller, true)"
+          @keydown.space.prevent="handleTapSelect($event, dweller, true)"
           @dragstart="handleDragStart($event, dweller)"
           @dragend="handleDragEnd"
           :aria-label="`${getDwellerDisplayName(dweller)} (Lv${dweller.level})${
             isApprentice(dweller) ? `, apprentice in ${apprenticeLabel(dweller)}` : ''
           }${dweller.pet ? `, pet ${dweller.pet.name}` : ''}`"
         >
-          <DwellerPortrait
-            :thumbnail-url="dweller.thumbnail_url"
-            :alt="getDwellerDisplayName(dweller)"
-            image-class="avatar-image"
-            fallback-class="h-10 w-10 icon-primary"
-          />
+          <div class="dweller-figure">
+            <slot name="figure" :dweller="dweller" :fighting="fighting" :living="livingVault">
+              <template v-if="livingVault && dwellerRigModel(dweller)">
+                <VaultActor
+                  :model="dwellerRigModel(dweller)"
+                  :portrait-url="dweller.thumbnail_url"
+                  :happiness="dweller.happiness"
+                  :health="dweller.health"
+                  :max-health="dweller.max_health"
+                  :radiation="dweller.radiation"
+                  :room-name="room?.name"
+                  :fighting="fighting"
+                  v-bind="defenderAction(index)"
+                  :weapon="intrusion ? roomWeapon(dweller) : undefined"
+                >
+                  <DwellerPortrait
+                    :thumbnail-url="dweller.thumbnail_url"
+                    :alt="getDwellerDisplayName(dweller)"
+                    :full-figure="livingVault"
+                    image-class="size-full"
+                    fallback-class="h-10 w-10 icon-primary"
+                  />
+                </VaultActor>
+              </template>
+              <DwellerPortrait
+                v-else
+                :thumbnail-url="dweller.thumbnail_url"
+                :alt="getDwellerDisplayName(dweller)"
+                :full-figure="livingVault"
+                :image-class="livingVault ? 'size-full' : 'avatar-image'"
+                fallback-class="h-10 w-10 icon-primary"
+              />
+            </slot>
+            <slot
+              v-if="dweller.pet"
+              name="pet"
+              :pet="dweller.pet"
+              :fighting="fighting"
+              :living="livingVault"
+            >
+              <template v-if="livingVault && vaultPet(dweller.pet)">
+                <VaultActor
+                  :model="vaultPet(dweller.pet)"
+                  :fighting="fighting"
+                  :clip="petClip(index)"
+                >
+                  <span
+                    class="dweller-pet pointer-events-none absolute top-0 left-0 z-2 flex size-3.5 items-center justify-center overflow-hidden rounded-full border border-theme-glow bg-surface-sunken text-theme-primary"
+                    aria-hidden="true"
+                  >
+                    <img
+                      v-if="petImageUrl(dweller.pet) && !failedPetImages.has(dweller.pet.id)"
+                      :src="petImageUrl(dweller.pet) ?? undefined"
+                      class="size-full object-cover"
+                      alt=""
+                      @error="failedPetImages.add(dweller.pet.id)"
+                    />
+                    <Icon icon="lucide:paw-print" v-else class="dweller-pet-fallback size-3" />
+                  </span>
+                </VaultActor>
+              </template>
+              <span
+                v-else
+                class="dweller-pet pointer-events-none absolute top-0 left-0 z-2 flex size-3.5 items-center justify-center overflow-hidden rounded-full border border-theme-glow bg-surface-sunken text-theme-primary"
+                aria-hidden="true"
+              >
+                <img
+                  v-if="petImageUrl(dweller.pet) && !failedPetImages.has(dweller.pet.id)"
+                  :src="petImageUrl(dweller.pet) ?? undefined"
+                  class="size-full object-cover"
+                  alt=""
+                  @error="failedPetImages.add(dweller.pet.id)"
+                />
+                <Icon icon="lucide:paw-print" v-else class="dweller-pet-fallback size-3" />
+              </span>
+            </slot>
+          </div>
           <div class="dweller-level">{{ dweller.level }}</div>
           <span v-if="isApprentice(dweller)" class="apprentice-badge" aria-hidden="true">
             <Icon icon="mdi:school-outline" />
-          </span>
-          <span
-            v-if="dweller.pet"
-            class="dweller-pet pointer-events-none absolute top-0 left-0 z-2 flex size-3.5 items-center justify-center overflow-hidden rounded-full border border-theme-glow bg-surface-sunken text-theme-primary"
-            aria-hidden="true"
-          >
-            <img
-              v-if="petImageUrl(dweller.pet) && !failedPetImages.has(dweller.pet.id)"
-              :src="petImageUrl(dweller.pet) ?? undefined"
-              class="size-full object-cover"
-              alt=""
-              @error="failedPetImages.add(dweller.pet.id)"
-            />
-            <PawPrint v-else class="dweller-pet-fallback size-3" />
           </span>
         </div>
       </TooltipTrigger>
@@ -158,7 +650,7 @@ const handleDragEnd = () => {
       <Icon icon="mdi:alert-outline" class="tension-chip-icon" :ariaHidden="true" />
       TENSION
     </RouterLink>
-  </div>
+  </component>
 </template>
 
 <style scoped>
@@ -204,6 +696,477 @@ const handleDragEnd = () => {
 .tension-chip-icon {
   width: 0.65rem;
   height: 0.65rem;
+}
+
+/* The grid and lab both position this band against the room interior.
+   Leave space for the head tilt, focus ring and the floor shadow. */
+.room-dwellers--living {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 3;
+  --adult-height: 65%;
+  height: 100%;
+  margin: 0;
+  align-items: flex-end;
+  padding: 0 4px;
+  pointer-events: none;
+  gap: 2px;
+  scrollbar-width: none;
+}
+
+.room-dwellers--living .tension-chip {
+  pointer-events: auto;
+}
+.dweller-avatar.dweller-avatar--figure {
+  flex: none;
+  /* Fit even a row of tall behemoths (1.3 × 1.04) at a 1:2 aspect ratio.
+     Share one baseline height across all occupants to preserve proportions. */
+  --fitted-height: min(var(--adult-height), calc((100cqw - 8px) * 1.45 / var(--occupants)));
+  /* Reserve the trailing pet's mirrored canvas overhang at both walls. */
+  --wander-limit: max(0px, calc(50cqw - 4px - 0.56 * var(--fitted-height) * var(--figure-scale)));
+  height: calc(var(--fitted-height) * var(--figure-scale));
+  margin-bottom: 5px;
+  pointer-events: auto;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  aspect-ratio: 1 / 2;
+  border: 0;
+  overflow: visible;
+  transform-origin: center bottom;
+}
+
+.dweller-avatar--figure:not(:hover, :focus-visible, .dweller-avatar--selected) {
+  box-shadow: none;
+}
+
+/* One place for every body and room width: centred on the feet, resting on the floor line. */
+.dweller-avatar--figure .dweller-level {
+  right: 50%;
+  bottom: -5px;
+  translate: 50% 0;
+  padding: 1px 3px;
+  border-radius: 3px;
+}
+
+.dweller-avatar--figure .apprentice-badge {
+  right: -5px;
+}
+.dweller-avatar--figure .dweller-pet {
+  left: -5px;
+}
+.dweller-figure {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: center bottom;
+}
+.dweller-avatar--figure .dweller-figure > .portrait-fallback {
+  height: 100%;
+  align-items: flex-end;
+}
+
+@container (max-width: 190px) {
+  .room-dwellers--living {
+    gap: 0;
+  }
+  .dweller-avatar--figure .dweller-level {
+    font-size: 9px;
+    padding: 1px;
+  }
+}
+
+/* Living vault: walk out, pause, walk back, facing the way of travel. Individual
+   translate/scale properties so the hover and selection transforms still compose. */
+.room-dwellers--living .dweller-avatar {
+  animation: dweller-wander calc(var(--wander-duration) / var(--speed)) ease-in-out
+    calc(var(--wander-delay) / var(--speed)) infinite var(--play);
+}
+
+.room-dwellers--living .dweller-avatar::before,
+.dweller-avatar.walking::before {
+  content: '';
+  position: absolute;
+  inset: auto 10% 0;
+  height: 6px;
+  background: radial-gradient(ellipse, var(--color-surface-sunken), transparent 70%);
+  pointer-events: none;
+}
+
+.room-dwellers--living .dweller-avatar :deep(canvas[data-pet]) {
+  right: calc(var(--pet-anchor, 62%) + (100% - var(--pet-width, 100%)) / 2);
+}
+
+.room-dwellers--living .dweller-figure {
+  --stride-name: dweller-stride;
+  animation-name: dweller-face, var(--stride-name);
+  animation-duration: calc(var(--wander-duration) / var(--speed));
+  animation-delay: calc(var(--wander-delay) / var(--speed));
+  animation-iteration-count: infinite;
+  animation-timing-function: steps(1, end), linear, linear;
+  animation-play-state: var(--play);
+}
+.room-dwellers--living .dweller-avatar--still .dweller-figure {
+  --stride-name: none;
+}
+
+.room-dwellers--living:has(
+    :is([data-activity='speaker'], [data-activity='listener']):is(:hover, :focus-visible)
+  )
+  :is(
+    [data-activity='speaker'],
+    [data-activity='listener'],
+    [data-activity='speaker'] .dweller-figure,
+    [data-activity='listener'] .dweller-figure
+  ),
+.room-dwellers--living .dweller-avatar:is(:hover, :focus-visible),
+.room-dwellers--living .dweller-avatar:is(:hover, :focus-visible) .dweller-figure {
+  animation-play-state: paused;
+}
+
+.room-dwellers--living .dweller-avatar.arriving,
+.room-dwellers--living .dweller-avatar.arriving .dweller-figure,
+.room-dwellers--living .dweller-avatar.arriving::after {
+  animation-play-state: paused;
+}
+
+.planter {
+  position: absolute;
+  bottom: 5px;
+  translate: -50% 0;
+  border-radius: 0 0 30% 30%;
+  background: var(--color-surface-warm-hover);
+  border-top: 2px solid var(--color-warning);
+  pointer-events: none;
+}
+.planter::before,
+.planter::after {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  width: 48%;
+  height: 110%;
+  background: var(--color-success);
+  border-radius: 0 100%;
+}
+.planter::after {
+  right: 0;
+  scale: -1 1;
+}
+.work-panel {
+  position: absolute;
+  bottom: 5px;
+  translate: -50% 0;
+  background: linear-gradient(
+    90deg,
+    transparent 22%,
+    color-mix(in srgb, var(--color-muted-foreground) 28%, var(--color-surface-raised)) 22% 68%,
+    var(--color-surface-raised) 68% 80%,
+    transparent 80%
+  );
+  pointer-events: none;
+}
+.work-panel::before {
+  content: '';
+  display: block;
+  height: 34%;
+  border-radius: 2px;
+  border: 2px solid
+    color-mix(in srgb, var(--color-muted-foreground) 32%, var(--color-surface-raised));
+  background: linear-gradient(
+    var(--color-surface-sunken) 35%,
+    var(--color-success) 35% 52%,
+    var(--color-surface-sunken) 52%
+  );
+  box-shadow: 0 2px var(--color-surface-dark);
+}
+
+/* Work between strides. Each avatar owns only one activity accent. */
+.room-dwellers--living [data-activity]::after {
+  position: absolute;
+  top: 22%;
+  right: -4px;
+  pointer-events: none;
+  color: var(--color-theme-primary);
+  font: bold 13px/1 monospace;
+  text-shadow: 0 0 4px currentColor;
+  animation: glint calc(3.7s / var(--speed)) ease-in-out calc(var(--wander-delay) / var(--speed))
+    infinite var(--play);
+}
+.room-dwellers--living [data-activity='power']::after,
+.room-dwellers--living [data-activity='glint']::after {
+  content: '✦';
+  color: var(--color-warning);
+}
+.room-dwellers--living [data-activity='bubble']::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 4px currentColor;
+  animation-name: drift;
+}
+.room-dwellers--living [data-activity='rest']::after {
+  content: 'z';
+  animation-name: drift;
+  animation-duration: calc(7s / var(--speed));
+}
+.room-dwellers--living
+  :is([data-activity='lift'], [data-activity='exercise'], [data-activity='box'])
+  .dweller-figure:not(:has(canvas[data-body]:not(.invisible))) {
+  animation-name: dweller-face, var(--stride-name), reps;
+  animation-composition: replace, replace, add;
+}
+.room-dwellers--living [data-activity='rest'] .dweller-figure {
+  animation-name: dweller-face, var(--stride-name), breathe;
+  animation-composition: replace, replace, add;
+  animation-duration:
+    calc(var(--wander-duration) / var(--speed)), calc(var(--wander-duration) / var(--speed)),
+    calc(4s / var(--speed));
+}
+.room-dwellers--living [data-activity='look'] .dweller-figure {
+  animation-name: look, var(--stride-name);
+}
+
+/* Keep crowded defenders out of the invaders' lane. Wide creatures need room even against one defender. */
+.room-dwellers[data-intrusion='left']:has(.invader-art[data-creature]) {
+  padding-left: 32%;
+}
+.room-dwellers[data-intrusion='right']:has(.invader-art[data-creature]) {
+  padding-right: 32%;
+}
+.room-dwellers[data-intrusion='left']:has(.dweller-avatar ~ .dweller-avatar) {
+  padding-left: 42%;
+}
+.room-dwellers[data-intrusion='right']:has(.dweller-avatar ~ .dweller-avatar) {
+  padding-right: 42%;
+}
+.room-dwellers[data-intrusion]:has(.dweller-avatar ~ .dweller-avatar) .dweller-avatar--figure {
+  --fitted-height: min(var(--adult-height), calc((58cqw - 8px) * 1.45 / var(--occupants)));
+}
+.room-dwellers[data-intrusion] .dweller-figure:has(canvas[data-body]:not(.invisible)) {
+  animation: none;
+}
+.room-dwellers[data-intrusion] .dweller-avatar :deep(canvas[data-pet]) {
+  --pet-anchor: -48%;
+  transition: translate calc(0.24s / var(--speed)) ease-out;
+}
+.room-dwellers[data-intrusion] .dweller-avatar :deep(canvas[data-clip='Fight_Attack']) {
+  translate: 32% 0;
+}
+/* Incident: hold ground facing the threat, lean into the fight and take hits. */
+.room-dwellers[data-scene] .dweller-avatar {
+  z-index: 1;
+  animation: none;
+}
+.room-dwellers[data-scene='fight'] .dweller-figure {
+  scale: var(--threat-face) 1;
+  animation: brace calc(1.1s / var(--speed)) ease-in-out calc(var(--wander-delay) / 9) infinite
+    var(--play);
+}
+.room-dwellers[data-scene='victory'] .dweller-figure {
+  animation: cheer calc(0.4s / var(--speed)) ease-out 3 var(--play);
+}
+.room-dwellers[data-scene='defeat'] .dweller-figure {
+  animation: slump calc(1.6s / var(--speed)) ease-out both var(--play);
+}
+.loot-glint {
+  position: absolute;
+  right: 12%;
+  bottom: 8px;
+  z-index: 2;
+  color: var(--color-caps);
+  font: bold 16px/1 monospace;
+  text-shadow: 0 0 6px currentColor;
+  pointer-events: none;
+  animation: glint calc(1.8s / var(--speed)) ease-in-out infinite var(--play);
+}
+@keyframes brace {
+  0%,
+  100% {
+    rotate: 0deg;
+    filter: none;
+  }
+  40% {
+    rotate: calc(var(--threat-face) * 7deg);
+  }
+  70% {
+    filter: brightness(1.8);
+  }
+  74% {
+    filter: none;
+  }
+}
+@keyframes cheer {
+  50% {
+    translate: 0 -10px;
+  }
+}
+@keyframes slump {
+  40%,
+  80% {
+    rotate: -6deg;
+    translate: 0 3px;
+    filter: grayscale(0.7);
+  }
+}
+@keyframes glint {
+  0%,
+  65%,
+  100% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-40deg);
+  }
+  80% {
+    opacity: 1;
+    transform: scale(1.2) rotate(40deg);
+  }
+}
+@keyframes drift {
+  0%,
+  60% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.45);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-2px) scale(1.1);
+  }
+}
+@keyframes reps {
+  0%,
+  5%,
+  10%,
+  15%,
+  45%,
+  50%,
+  55%,
+  60%,
+  100% {
+    scale: 1;
+  }
+  2.5%,
+  7.5%,
+  12.5%,
+  47.5%,
+  52.5%,
+  57.5% {
+    scale: 1.04 0.89;
+  }
+}
+@keyframes breathe {
+  0%,
+  100% {
+    scale: 1 1;
+  }
+  50% {
+    scale: 1 0.94;
+  }
+}
+@keyframes look {
+  0%,
+  6%,
+  9%,
+  50%,
+  56%,
+  69.9%,
+  95%,
+  100% {
+    scale: var(--wander-face) 1;
+  }
+  7%,
+  8%,
+  51%,
+  55%,
+  70%,
+  94% {
+    scale: calc(-1 * var(--wander-face)) 1;
+  }
+}
+
+.room-dwellers--living .dweller-avatar.landed::after {
+  content: '';
+  inset: auto auto 1px 42%;
+  width: 6px;
+  height: 5px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--color-theme-primary);
+  background: currentColor;
+  box-shadow:
+    -6px -1px 2px currentColor,
+    6px -2px 2px currentColor;
+  animation: dust calc(0.36s / var(--speed)) ease-out both var(--play);
+}
+@keyframes dust {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  25% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px) scale(2.2, 1.4);
+  }
+}
+
+/* One short stride in each direction, planted throughout both pauses. */
+@keyframes dweller-stride {
+  0%,
+  10%,
+  30%,
+  70%,
+  90%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: rotate(3deg) scaleY(1.02);
+  }
+  80% {
+    transform: rotate(-3deg) scaleY(1.02);
+  }
+  28%,
+  88% {
+    transform: scale(1.04, 0.94);
+  }
+}
+
+@keyframes dweller-wander {
+  0%,
+  10% {
+    translate: 0;
+  }
+  30%,
+  70% {
+    translate: var(--wander-span) 0;
+  }
+  90%,
+  100% {
+    translate: 0;
+  }
+}
+
+@keyframes dweller-face {
+  0%,
+  69.9% {
+    scale: var(--wander-face) 1;
+  }
+  70%,
+  89.9% {
+    scale: calc(var(--wander-face) * -1) 1;
+  }
+  90%,
+  100% {
+    scale: var(--wander-face) 1;
+  }
 }
 
 .dweller-avatar {
@@ -283,5 +1246,11 @@ const handleDragEnd = () => {
 
 .icon-primary {
   color: var(--color-theme-primary);
+}
+
+.dweller-avatar--selected {
+  outline: 2px solid var(--color-theme-primary);
+  outline-offset: 2px;
+  box-shadow: 0 0 12px var(--color-theme-glow);
 }
 </style>

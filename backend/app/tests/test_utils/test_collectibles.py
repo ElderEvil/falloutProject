@@ -127,7 +127,7 @@ def test_set_definitions_load_from_disk() -> None:
         ({"stat": "charisma_plus"}, "unknown stat"),
         ({"location": "Nowhere At All"}, "unknown seeded place"),
         ({"location": "Poseidon Energy"}, "does not match its place archetype"),
-        ({"location": "Megaton"}, "a caravan destination hides its salvage"),
+        ({"location": "Megaton"}, "a shopping-trip destination hides its salvage"),
         ({"image": "comic_images/missing.png"}, "missing image"),
         ({"description": "  "}, "needs a description"),
         ({"set": "mystery"}, "references unknown set"),

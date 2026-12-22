@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import RoomDwellers from '@/modules/dwellers/components/RoomDwellers.vue'
 import { getIncidentIcon } from '@/modules/combat/models/incident'
-import type { Incident } from '@/modules/combat/models/incident'
+import type { Incident, IncidentAftermath } from '@/modules/combat/models/incident'
 import type { Room } from '../models/room'
 import { getAbilityConfig } from '@/modules/dwellers/models/dweller'
 import { getRoomImageUrl } from '@/core/utils/image'
+import { isCorridor } from '../models/roomParts'
 import { getRoomDetailScene, getRoomGridScene } from '../models/roomScenes'
 import { useFallbackImage } from '../composables/useFallbackImage'
 import { getRoomSegmentCount } from '../utils/room'
@@ -22,6 +23,9 @@ interface Props {
   merged: boolean
   rushed?: boolean
   rushOutcome?: 'success' | 'failure' | null
+  nearbyFire?: Incident
+  aftermath?: IncidentAftermath
+  shaftX?: number
   incident?: Incident | null
   overseerAttentionCount?: number
   petitionCaseCount?: number
@@ -146,14 +150,18 @@ function handleDragLeave(event: DragEvent): void {
         :src="roomImageUrl"
         :alt="room.name"
         class="room-background-image"
+        :class="isCorridor(room) ? 'object-fill' : 'object-cover'"
         draggable="false"
         :fetchpriority="room.name.trim().toLowerCase() === 'vault door' ? 'high' : 'auto'"
         decoding="async"
         @error="imageFailed"
       />
-      <!-- 1-unit cells (elevator etc.): icon only, no text -->
+      <!-- 1-unit cells (elevator, corridor): icon only, no text -->
       <div v-if="isSmallCell" class="small-cell-icon">
-        <Icon icon="mdi:elevator" class="small-cell-icon-svg" />
+        <Icon
+          :icon="room.name.toLowerCase() === 'corridor' ? 'mdi:door-open' : 'mdi:elevator'"
+          class="small-cell-icon-svg"
+        />
       </div>
       <!-- Regular rooms: compact single-line overlay -->
       <TooltipLabel v-else :label="cellTitle">
@@ -223,7 +231,14 @@ function handleDragLeave(event: DragEvent): void {
 
       <!-- Display dwellers in room -->
       <div class="room-dwellers-container">
-        <RoomDwellers :roomId="room.id" />
+        <RoomDwellers
+          :roomId="room.id"
+          :room="room"
+          :room-x="room.coordinate_x ?? 0"
+          :shaft-x="shaftX"
+          :incident="incident ?? nearbyFire"
+          :aftermath="aftermath"
+        />
       </div>
 
       <!-- Incident action -->
@@ -268,7 +283,6 @@ function handleDragLeave(event: DragEvent): void {
   left: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
   z-index: 0;
   pointer-events: none;
   -webkit-user-drag: none;
@@ -386,6 +400,10 @@ function handleDragLeave(event: DragEvent): void {
   margin-top: auto;
   padding: 5px;
   z-index: 3;
+}
+
+.room-dwellers-container:has(> .room-dwellers--living) {
+  display: contents;
 }
 
 .drop-indicator {

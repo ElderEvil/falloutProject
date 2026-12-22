@@ -11,7 +11,7 @@ from app.schemas.dweller import DwellerCreate
 from app.schemas.user import UserCreate
 from app.services.family.death_service import death_service
 from app.tests.factory.dwellers import create_fake_dweller
-from app.utils.exceptions import AccessDeniedException, ContentNoChangeException, InsufficientResourcesException
+from app.utils.exceptions import ContentNoChangeException, InsufficientResourcesException, ResourceNotFoundException
 from app.utils.time import utcnow
 
 pytestmark = pytest.mark.asyncio
@@ -199,7 +199,7 @@ async def test_revival_rejects_foreign_vault_owner(async_session, vault, dead_dw
         obj_in=UserCreate(username="intruder", email="intruder@example.com", password="testpass123"),
     )
 
-    with pytest.raises(AccessDeniedException):
+    with pytest.raises(ResourceNotFoundException):
         await getattr(death_service, operation)(async_session, dead_dweller.id, intruder)
 
     await async_session.refresh(dead_dweller)

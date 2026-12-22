@@ -92,6 +92,7 @@ A column that carries semantic data (not just a flag) but ships with a benign DB
 1. **Backfill in the SAME migration** that adds such a column, or state in the PR why the default is correct for existing rows.
 2. **Prefer `NULL` for "not populated"** over a legal default when the field is derived from a source of truth (a catalog/JSON) — `0` cannot be distinguished from a real value, `NULL` can.
 3. **Backfills are name-keyed and idempotent**: match on the canonical name (`LOWER(TRIM(name))`), update only rows still at the default, and make `downgrade()` a documented no-op. Copy `2026_09_19_0002`.
+4. **Keep a new `NOT NULL` column's server default for one release.** Migrations run in a Job before the images roll, so the previous pods keep inserting without naming the column for the whole rollout; dropping the default in the same migration turns those inserts into `NOT NULL` violations. Remove it in a follow-up once no old pod can write — `2026_12_03_0003` shipped exactly this bug.
 
 Catalog-backed `Weapon`/`Outfit`/`Junk` rows must be built through `backend/app/utils/item_factory.py` — a direct constructor call drops every catalog-owned column while still persisting and rendering normally. The factory normalizes `rarity` to `RarityEnum` (raw catalog strings are safe there); `backend/app/tests/test_architecture/test_item_factory_guard.py` fails the suite on any bypass, with a baseline that must shrink.
 
@@ -176,11 +177,13 @@ Answer these in the feature issue before building a new system or a meaningful e
 
 Review targets and trends — the definitions below are the report's own, so the numbers cannot drift apart:
 
-- Handwritten backend production (excluding migrations and catalog data): **~90k** advisory target, 78k today.
-- Handwritten frontend production (excluding generated types and catalog data): **~90k** advisory target, 81k today.
-- Test:production ratios are tracked as trends, not targets: they must not grow. Today, backend **1.27**
-  excluding migrations and 1.12 including them — the migrations flatter the digit, so quote 1.27 —
-  and frontend 1.07.
+- Handwritten backend production (excluding migrations and catalog data): **~90k** advisory target,
+  93.1k on 2026-12-15 (78.1k on 2026-11-21) — over target.
+- Handwritten frontend production (excluding generated types and catalog data): **~90k** advisory target,
+  96.7k on 2026-12-15 (81.3k on 2026-11-21) — over target.
+- Test:production ratios are tracked as trends, not targets: they must not grow. On 2026-12-15, backend
+  **0.98** excluding migrations (0.97 including them; the squashed baseline left only 730 migration lines)
+  and frontend 0.90, down from 1.28 and 1.07 on 2026-11-21 after the #1496 test diet and a month of features.
 - A material overage calls for a short explanation in the PR body; it is not a merge blocker.
 - Track these as trends alongside module count and feature-doc count. Preserve the distinct coverage
   families in rule 10.
@@ -209,4 +212,4 @@ In Zed, use the project tasks: `Fallout: Run Podman infrastructure`, then `Fallo
 
 ---
 
-_Last updated: 2026-11-21_
+_Last updated: 2026-12-15_

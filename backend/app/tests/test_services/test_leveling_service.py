@@ -1,6 +1,7 @@
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.enums import AgeGroupEnum
 from app.core.game_config import game_config
 from app.models.dweller import Dweller
 from app.services.dweller_service import dweller_service
@@ -36,6 +37,77 @@ async def test_level_up_dweller_at_max_level_direct(
     result = await leveling_service.level_up_dweller(async_session, dweller, levels=5)
     # Unchanged — skipped early.
     assert (result.level, result.max_health, result.health) == (game_config.leveling.max_level, 100, 50)
+
+
+async def test_behemoth_health_grows_with_its_body(
+    async_session: AsyncSession, dweller: Dweller, leveling_service: LevelingService
+):
+    """A behemoth holds 2.5x the human curve, and leveling lands on exactly the generated value."""
+    dweller.visual_attributes = {
+        **(dweller.visual_attributes or {}),
+        "race": "super_mutant",
+        "state_of_being": "behemoth",
+    }
+    dweller.level, dweller.experience, dweller.radiation = 1, 0, 0
+    dweller.max_health, dweller.health = 250, 250
+    await async_session.commit()
+
+    result = await leveling_service.level_up_dweller(async_session, dweller, levels=1)
+    assert (result.level, result.max_health, result.health) == (2, 263, 263)
+
+    result = await leveling_service.level_up_dweller(async_session, dweller, levels=2)
+    # 288 is the whole curve rounded once, not three rounded 12.5 steps: a behemoth that levels
+    # up holds the same health a behemoth generated at that level would have.
+    assert (result.level, result.max_health) == (4, 288)
+    assert level_progress(4, 2.5)[0] == 288
+
+
+async def test_human_level_up_keeps_the_flat_step(
+    async_session: AsyncSession, dweller: Dweller, leveling_service: LevelingService
+):
+    dweller.visual_attributes = {**(dweller.visual_attributes or {}), "race": "human"}
+    dweller.level, dweller.experience, dweller.radiation = 1, 0, 0
+    dweller.max_health, dweller.health = 100, 100
+    await async_session.commit()
+
+    result = await leveling_service.level_up_dweller(async_session, dweller, levels=1)
+    assert (result.level, result.max_health) == (2, 105)
+
+
+async def test_elder_level_up_declines_two_max_health(
+    async_session: AsyncSession, dweller: Dweller, leveling_service: LevelingService
+):
+    dweller.age_group = AgeGroupEnum.ELDER
+    dweller.level, dweller.experience, dweller.radiation = 1, 0, 0
+    dweller.max_health, dweller.health = 100, 100
+    await async_session.commit()
+
+    result = await leveling_service.level_up_dweller(async_session, dweller, levels=1)
+    assert (result.level, result.max_health, result.health) == (2, 98, 98)
+
+
+async def test_elder_level_up_stops_at_the_health_floor(
+    async_session: AsyncSession, dweller: Dweller, leveling_service: LevelingService
+):
+    dweller.age_group = AgeGroupEnum.ELDER
+    dweller.level, dweller.experience, dweller.radiation = 1, 0, 0
+    dweller.max_health, dweller.health = game_config.leveling.elder_min_health, 25
+    await async_session.commit()
+
+    result = await leveling_service.level_up_dweller(async_session, dweller, levels=1)
+    assert (result.level, result.max_health, result.health) == (2, 25, 25)
+
+
+async def test_adult_level_up_keeps_gaining_health(
+    async_session: AsyncSession, dweller: Dweller, leveling_service: LevelingService
+):
+    dweller.age_group = AgeGroupEnum.ADULT
+    dweller.level, dweller.experience, dweller.radiation = 1, 0, 0
+    dweller.max_health, dweller.health = 100, 100
+    await async_session.commit()
+
+    result = await leveling_service.level_up_dweller(async_session, dweller, levels=1)
+    assert (result.level, result.max_health) == (2, 105)
 
 
 @pytest.mark.parametrize(("amount", "expected_level"), [(1, 2), (236, 2), (237, 3), (1000, 5)])

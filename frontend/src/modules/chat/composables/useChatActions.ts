@@ -16,7 +16,8 @@ import { useToast } from '@/core/composables/useToast'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useMapStore } from '@/modules/map/stores/map'
 import { appendBioAddendum } from '@/modules/dwellers/services/dwellerService'
-import { isMature, type Dweller } from '@/modules/dwellers/models/dweller'
+import type { Dweller } from '@/modules/dwellers/models/dweller'
+import { exclusionReason } from '@/modules/dwellers/models/eligibility'
 import type {
   PendingExplorer,
   WastelandPrefill,
@@ -124,11 +125,16 @@ export function useChatActions(options: UseChatActionsOptions) {
           return false
         }
 
+        // The move itself starts the session on the server.
         await dwellerManagementStore.assignDwellerToRoom(
           options.dwellerId,
           availableTrainingRoom.id
         )
-        trainingRoomId = availableTrainingRoom.id
+        void trainingStore.fetchVaultTrainings(vaultId)
+        toast.success(
+          `${options.dwellerName} started ${availableTrainingRoom.ability ?? stat} training`
+        )
+        return true
       }
 
       if (!trainingRoomId) {
@@ -166,7 +172,7 @@ export function useChatActions(options: UseChatActionsOptions) {
       toast.error('Dweller not found')
       return Promise.resolve(false)
     }
-    if (!isMature(dweller)) {
+    if (exclusionReason(dweller, 'chat-command')) {
       toast.error(`${options.dwellerName} is too young for the wasteland`)
       return Promise.resolve(false)
     }

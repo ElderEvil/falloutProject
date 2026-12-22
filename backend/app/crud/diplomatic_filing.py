@@ -8,7 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import or_, update
-from sqlmodel import select
+from sqlmodel import func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import DiplomaticFilingKind, DiplomaticFilingStatus
@@ -101,8 +101,34 @@ class CRUDDiplomaticFiling:
         )
         return (await db_session.execute(query)).scalars().all()
 
-    async def expire_overdue(self, db_session: AsyncSession, *, vault_id: UUID, now: datetime) -> Sequence[UUID]:
-        """Expire overdue PENDING filings; the WHERE clause re-checks PENDING so an answer is never overwritten."""
+    async def last_activity_by_counterpart(self, db_session: AsyncSession, *, vault_id: UUID) -> dict[UUID, datetime]:
+        """When each counterpart last sent or answered something, either direction.
+
+        "More active first" needs one number per pair, so the last stamp wins whether the vault
+        filed it, received it, accepted it or refused it.
+        """
+        # Reply time is always later than filing time, so a coalesce is the whole rule and it
+        # works on SQLite as well as Postgres.
+        stamp = func.coalesce(DiplomaticFiling.responded_at, DiplomaticFiling.created_at)
+        outgoing = select(DiplomaticFiling.to_vault_id.label("counterpart"), stamp.label("at")).where(
+            DiplomaticFiling.from_vault_id == vault_id
+        )
+        incoming = select(DiplomaticFiling.from_vault_id.label("counterpart"), stamp.label("at")).where(
+            DiplomaticFiling.to_vault_id == vault_id
+        )
+        union = outgoing.union_all(incoming).subquery()
+        query = select(union.c.counterpart, func.max(union.c.at)).group_by(union.c.counterpart)
+        rows = (await db_session.execute(query)).all()
+        return dict(rows)
+
+    async def expire_overdue(
+        self, db_session: AsyncSession, *, vault_id: UUID, now: datetime
+    ) -> Sequence[tuple[UUID, UUID, UUID]]:
+        """Expire overdue PENDING filings; the WHERE clause re-checks PENDING so an answer is never overwritten.
+
+        Returns ``(id, from_vault_id, to_vault_id)`` for each one: the caller needs to know which
+        side was left unanswered, because that side is the one that refused by silence.
+        """
         statement = (
             update(DiplomaticFiling)
             .where(
@@ -111,9 +137,13 @@ class CRUDDiplomaticFiling:
                 DiplomaticFiling.expires_at <= now,
             )
             .values(status=DiplomaticFilingStatus.EXPIRED.value)
-            .returning(DiplomaticFiling.id)
+            .returning(
+                DiplomaticFiling.id,
+                DiplomaticFiling.from_vault_id,
+                DiplomaticFiling.to_vault_id,
+            )
         )
-        return list((await db_session.execute(statement)).scalars().all())
+        return [tuple(row) for row in (await db_session.execute(statement)).all()]
 
     async def resolve(
         self,

@@ -5,6 +5,7 @@ import { usePolling } from '@/core/composables/usePolling'
 import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlayback'
 import { useArenaStore } from '../stores/arena'
 import type { ArenaFighter } from '../api/arena'
+import { combatImpactSound } from '@/modules/combat/models/playback'
 
 export function useArenaRoom(vaultId: string, roomId: string) {
   const authStore = useAuthStore()
@@ -36,7 +37,7 @@ export function useArenaRoom(vaultId: string, roomId: string) {
           }
         : null
     },
-    (event) => playSound(event.action.skill ? 'arenaSkill' : 'incidentHit', 'sfx')
+    (event) => playSound(combatImpactSound(event.action), 'sfx')
   )
 
   const roomState = computed(() => {
@@ -136,13 +137,21 @@ export function useArenaRoom(vaultId: string, roomId: string) {
     isLoading.value = false
   }
 
-  const queueSkill = async (fighterId: string) => {
+  // Playback can outlive the server match while the last hit resolves.
+  const skillsEnabled = computed(() => {
     const state = authoritativeState.value
+    return !!state?.fight_started && !state.match_done && state.countdown_remaining === 0
+  })
+  const queueSkill = async (fighterId: string) => {
+    const fighter = teamFighters.value.find((entry) => entry.id === fighterId)
     if (
       !authStore.token ||
       pendingSkills.value.has(fighterId) ||
-      state?.match_done ||
-      !teamFighters.value.some((fighter) => fighter.id === fighterId && fighter.health > 0)
+      !skillsEnabled.value ||
+      !fighter?.active_skill ||
+      fighter.health <= 0 ||
+      fighter.active_skill.queued ||
+      fighter.active_skill.charge < 100
     )
       return
     pendingSkills.value.add(fighterId)
@@ -189,6 +198,7 @@ export function useArenaRoom(vaultId: string, roomId: string) {
     isLoading,
     loadFailed,
     pendingSkills,
+    skillsEnabled,
     damageNumbers: playback.damageNumbers,
     activeAction: playback.active,
     combatPhase: playback.phase,

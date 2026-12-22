@@ -48,6 +48,13 @@ DEFAULT_PROMPTS: dict[str, str] = {
         "(0-3 proper-noun names, max 64 chars each). "
         "Only include places you introduce in the extension — do NOT repeat places from the original bio."
     ),
+    "milestone_line": (
+        "You are the Vault-Tec narrator writing one short dweller line for the social bubble. "
+        "Given two dwellers sharing a room and the moment between them, speak in one dweller's "
+        "voice (either one). Output ONLY the line: no quotes, no stage directions, no "
+        "meta-commentary, 14 words or fewer. Vault slang and quiet humor welcome; never name "
+        "game systems or stats."
+    ),
     "visual_attributes": (
         "You are a character design specialist for the Fallout universe. "
         "Generate visual attributes for vault dwellers based on their biography and characteristics. "

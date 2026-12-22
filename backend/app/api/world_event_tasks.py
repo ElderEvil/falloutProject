@@ -29,8 +29,8 @@ async def _advance_world_event() -> str | None:
 
 
 @dramatiq.actor(actor_name="advance_world_event", max_retries=3, min_backoff=60000)
-def advance_world_event():
-    """Advance the active world event's lifecycle; return what changed."""
+def advance_world_event() -> None:
+    """Advance the active world event's lifecycle."""
     try:
         result = run_async(_advance_world_event())
     except Exception:
@@ -38,7 +38,6 @@ def advance_world_event():
         raise
     else:
         logger.info(f"World event advance completed: {result}")
-        return result
 
 
 advance_world_event.options["periodic"] = periodiq.cron("*/5 * * * *")

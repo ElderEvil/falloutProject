@@ -2,7 +2,7 @@
 import type { DialogContentEmits, DialogContentProps } from 'reka-ui'
 
 import type { HTMLAttributes } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { reactiveOmit } from '@vueuse/core'
 import { DialogClose, DialogContent, DialogPortal, useForwardPropsEmits } from 'reka-ui'
 import { cn } from '@/core/utils/cn'
@@ -46,7 +46,11 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
 
       <!-- @vue-ignore -->
       <DialogClose v-if="showCloseButton" data-slot="dialog-close" as-child>
-        <Button variant="ghost" class="absolute top-4 right-4" size="icon-sm">
+        <Button
+          variant="ghost"
+          class="absolute top-4 right-4 compact-modal:top-1 compact-modal:right-1 compact-modal:size-11"
+          size="icon-sm"
+        >
           <Icon icon="mdi:close" />
           <span class="sr-only">Close</span>
         </Button>

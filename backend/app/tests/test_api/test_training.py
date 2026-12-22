@@ -7,6 +7,7 @@ import pytest
 
 from app import crud
 from app.core.enums import DwellerStatusEnum, RoomTypeEnum, SPECIALEnum, TrainingStatus
+from app.crud.training import training as training_crud
 from app.models.training import Training
 from app.schemas.room import RoomCreate
 from app.services.training_service import training_service
@@ -109,7 +110,7 @@ async def test_continuous_training_setting_rejects_foreign_vault(
     response = await async_client.put(
         f"/vaults/{vault.id}", headers=normal_user_token_headers, json={"continuous_training": True}
     )
-    assert response.status_code == 403
+    assert response.status_code == 404
     await async_session.refresh(vault)
     assert vault.continuous_training is False
 
@@ -233,6 +234,35 @@ async def test_get_training_success(async_client, superuser_token_headers):
     assert "is_ready_to_complete" in data
 
 
+async def test_get_training_detail_while_paused_leaves_the_round_untouched(
+    async_client, superuser_token_headers, async_session, vault, dweller
+):
+    room = await _training_room(async_session, vault)
+    dweller.status = DwellerStatusEnum.IDLE
+    dweller.strength = 5
+    async_session.add(dweller)
+    await async_session.commit()
+
+    start_response = await _start_training(async_client, superuser_token_headers, dweller, room)
+    assert start_response.status_code == 201
+    training = await training_crud.get(async_session, UUID(start_response.json()["id"]))
+    training.estimated_completion_at = datetime.now(UTC) - timedelta(seconds=1)
+    async_session.add(training)
+    await crud.game_state_crud.pause(async_session, vault.id)
+
+    response = await async_client.get(f"/training/{training.id}", headers=superuser_token_headers)
+
+    assert response.status_code == 200
+    assert response.json()["status"] == TrainingStatus.ACTIVE.value
+    await async_session.refresh(training)
+    await async_session.refresh(dweller)
+    assert (training.status, training.progress) == (TrainingStatus.ACTIVE, 0.0)
+    assert (dweller.strength, dweller.status) == (5, DwellerStatusEnum.TRAINING)
+    state = await crud.game_state_crud.get_by_vault_id(async_session, vault.id)
+    assert state is not None
+    assert state.is_paused is True
+
+
 @pytest.mark.parametrize("action", ["view", "cancel"])
 async def test_training_session_not_found(async_client, superuser_token_headers, action):
     training_id = uuid4()
@@ -275,7 +305,7 @@ async def test_training_goal_is_saved_and_owner_only(
     training = await training_service.start_training(async_session, dweller.id, room.id)
     url = f"/training/{training.id}/goal"
     forbidden = await async_client.patch(url, headers=normal_user_token_headers, json={"goal_stat_value": 7})
-    assert forbidden.status_code == 403
+    assert forbidden.status_code == 404
     await async_session.refresh(training)
     assert training.goal_stat_value == 10
     for goal, status in [(11, 422), (5, 400), (7, 200)]:

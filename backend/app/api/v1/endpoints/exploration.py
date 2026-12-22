@@ -27,13 +27,17 @@ from app.schemas.exploration import (
     ExplorationProgress,
     ExplorationRead,
     ExplorationReadShort,
+    ExplorationRedirectRequest,
     ExplorationSendRequest,
     HeadingSuggestion,
     PendingOverflowRead,
+    RoutePreview,
+    TollboothAnswerRequest,
 )
 from app.schemas.overflow import OverflowActionRequest, OverflowActionResponse
 from app.services.exploration.expedition import expedition_service
 from app.services.exploration.rewards_service import rewards_service
+from app.services.exploration.tollbooths import tollbooth_service
 from app.services.exploration_service import exploration_service
 
 router = APIRouter(prefix="/explorations", tags=["Exploration"])
@@ -109,6 +113,19 @@ async def suggest_heading(
     await get_user_vault_or_403(vault_id, user, db_session)
     heading = await exploration_service.suggest_heading(db_session, vault_id, duration=duration, seed=seed)
     return HeadingSuggestion(heading_degrees=heading)
+
+
+@router.get("/route-preview", response_model=RoutePreview)
+async def preview_route(
+    vault_id: Annotated[UUID, Query()],
+    location_id: Annotated[UUID, Query()],
+    user: CurrentActiveUser,
+    db_session: DBSession,
+    exploration_id: Annotated[UUID | None, Query()] = None,
+) -> RoutePreview:
+    """The way a dispatch (or, with exploration_id, a redirect) to a known place would go, and its hours."""
+    await get_user_vault_or_403(vault_id, user, db_session)
+    return await exploration_service.preview_route(db_session, vault_id, location_id, exploration_id)
 
 
 @router.get("/vault/{vault_id}", response_model=list[ExplorationReadShort])
@@ -209,6 +226,45 @@ async def recall_dweller(
     )
 
 
+@router.post("/{exploration_id}/redirect", response_model=ExplorationRead)
+async def redirect_dweller(
+    exploration_id: UUID,
+    request: ExplorationRedirectRequest,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+) -> Exploration:
+    """Steer a solo explorer under way toward a known clearable map point, or a roamer onto a new heading.
+
+    Raises:
+        ResourceNotFoundException: If the exploration or the location is unknown to this vault.
+        ValidationException: If the run cannot be steered, or the point cannot be cleared now.
+    """
+    await verify_exploration_access(exploration_id, user, db_session)
+    return await exploration_service.redirect(
+        db_session, exploration_id, location_id=request.location_id, heading_degrees=request.heading_degrees
+    )
+
+
+@router.post("/{exploration_id}/tollbooth", response_model=ExplorationRead)
+async def answer_tollbooth(
+    exploration_id: UUID,
+    request: TollboothAnswerRequest,
+    vault_id: Annotated[UUID, Query()],
+    user: CurrentActiveUser,
+    db_session: DBSession,
+) -> Exploration:
+    """Answer a road tollbooth stop: pay the toll, fight the gang, or detour around it.
+
+    Raises:
+        ResourceNotFoundException: If the exploration is unknown to this vault.
+        ResourceConflictException: If the explorer is not stopped at a tollbooth.
+        ValidationException: If the vault cannot pay the toll.
+    """
+    await get_user_vault_or_403(vault_id, user, db_session)
+    await verify_exploration_access(exploration_id, user, db_session)
+    return await tollbooth_service.answer(db_session, vault_id, exploration_id, request.booth_id, request.choice)
+
+
 @router.post("/{exploration_id}/complete", response_model=ExplorationCompleteResponse)
 async def complete_exploration(
     exploration_id: UUID,
@@ -254,6 +310,21 @@ async def sell_overflow_item(
     """Sell one unclaimed overflow item for caps. Needs no storage space."""
     await verify_exploration_access(exploration_id, user, db_session)
     caps, remaining = await rewards_service.sell_unclaimed_item(db_session, exploration_id, request.index)
+    return OverflowActionResponse(caps_granted=caps, unclaimed_loot=remaining)
+
+
+@router.post("/{exploration_id}/overflow/sell-bulk", response_model=OverflowActionResponse)
+async def sell_overflow_bulk(
+    exploration_id: UUID,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+) -> OverflowActionResponse:
+    """Sell all junk and common-rarity gear in the overflow list for caps.
+
+    Rare and legendary gear stays held, so a full vault can clear clutter in one click.
+    """
+    await verify_exploration_access(exploration_id, user, db_session)
+    caps, remaining = await rewards_service.sell_unclaimed_bulk(db_session, exploration_id)
     return OverflowActionResponse(caps_granted=caps, unclaimed_loot=remaining)
 
 

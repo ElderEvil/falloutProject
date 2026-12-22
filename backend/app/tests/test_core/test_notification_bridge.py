@@ -8,7 +8,7 @@ from redis.asyncio.client import PubSub
 from redis.exceptions import ConnectionError as RedisConnectionError
 from starlette.websockets import WebSocket
 
-from app.core.stream_manager import sse_manager
+from app.core.stream_manager import SSEManager, sse_manager
 from app.core.websocket_manager import ConnectionManager
 
 
@@ -257,5 +257,27 @@ async def test_sustained_outage_keeps_sse_open_and_backs_off_until_recovery(redi
         await worker.send_personal_message({"type": "notification"}, user_id)
         assert await asyncio.wait_for(delays.get(), 1) == 1, "Successful subscription must reset backoff"
         assert not pending.done(), "A later outage must keep the recovered SSE stream open"
+    finally:
+        await _teardown([pending], [stream], [api, worker])
+
+
+@pytest.mark.parametrize("topic", ["game_ticks", "exploration", "incidents"])
+async def test_worker_tick_stream_events_reach_api_sse_exactly_once(redis_server, topic: str) -> None:
+    """Ticks run in the worker process; its vault stream events must reach the API's subscribers."""
+    api, worker = ConnectionManager(), ConnectionManager()
+    worker.streams = SSEManager()  # the worker process's own, subscriber-less memory
+    vault_id = uuid4()
+    event = {"event_id": str(uuid4()), "type": f"{topic}_event"}
+    stream = sse_manager.subscribe(vault_id, topic)
+    pending = asyncio.create_task(anext(stream))
+    try:
+        await api.start_redis()
+        await worker.publish_sse(vault_id, topic, event)
+        assert await asyncio.wait_for(pending, 1) == event
+        # Published on the API itself: delivered locally, and the Redis echo is ignored.
+        await api.publish_sse(vault_id, topic, event)
+        assert await asyncio.wait_for(anext(stream), 1) == event
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(anext(stream), 0.05)
     finally:
         await _teardown([pending], [stream], [api, worker])

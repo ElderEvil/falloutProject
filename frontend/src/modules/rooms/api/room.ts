@@ -37,6 +37,9 @@ export const roomApi = {
   applyStyle: (roomId: string, style: RoomStyleValue) =>
     apiPost<Room>(`/api/v1/rooms/style/${roomId}`, { style }),
 
+  convert: (roomId: string, name: string) =>
+    apiPost<Room>(`/api/v1/rooms/${roomId}/convert`, { name }),
+
   getGridConfig: () => apiGet<GridConfig>('/api/v1/rooms/grid-config/'),
 
   getRushQuote: (roomId: string) => apiGet<RoomRushQuote>(`/api/v1/rooms/${roomId}/rush`),

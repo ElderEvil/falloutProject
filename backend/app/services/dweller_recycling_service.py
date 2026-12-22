@@ -55,8 +55,8 @@ class DwellerRecyclingService:
         reset_stats: bool = True,
     ) -> Dweller:
         """Restore a soft-deleted dweller to a new vault."""
-        # Verify target vault exists
-        vault = await vault_crud.get(db_session, target_vault_id)
+        # Verify target vault exists; CRUD get raises 404 when it does not.
+        await vault_crud.get(db_session, target_vault_id)
 
         # Use SELECT ... FOR UPDATE to prevent race conditions
         dweller = await crud.dweller.get_for_update(db_session, dweller_id, include_deleted=True)
@@ -84,7 +84,7 @@ class DwellerRecyclingService:
             dweller.experience = 0
             dweller.health = dweller.max_health
             dweller.radiation = 0
-            dweller.happiness = 50
+            dweller.set_happiness(50)
             dweller.status = DwellerStatusEnum.IDLE
             dweller.stimpack = 0
             dweller.radaway = 0

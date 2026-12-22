@@ -67,7 +67,9 @@ class ApprenticeScenarioService:
         """Calculate the apprentice's current room-based training duration."""
         if room.ability is None:
             raise ValueError(f"Room {room.id} has no SPECIAL ability.")
-        return TrainingService.calculate_training_duration(SPECIALModel.get_stat(apprentice, room.ability), room.tier)
+        return TrainingService.calculate_training_duration(
+            SPECIALModel.get_stat(apprentice, room.ability), room.tier, apprentice.age_group
+        )
 
     async def _status_for_apprentice(self, db_session: Any, apprentice: Dweller) -> ApprenticeScenarioStatus:
         if apprentice.room_id is None or apprentice.apprentice_started_at is None:

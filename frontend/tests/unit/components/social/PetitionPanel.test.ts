@@ -9,7 +9,7 @@ const mockToast = createToastMock()
 
 vi.mock('@/modules/social/api/petition', () => ({ petitionApi: { rule } }))
 vi.mock('@/core/composables/useToast', () => ({ useToast: () => mockToast }))
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 import PetitionPanel from '@/modules/social/components/relationships/PetitionPanel.vue'
 

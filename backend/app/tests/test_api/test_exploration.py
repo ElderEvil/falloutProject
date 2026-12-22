@@ -1,7 +1,9 @@
+import math
 from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import update
 from sqlmodel import select
 
 from app import crud
@@ -13,8 +15,8 @@ from app.models.exploration import Exploration
 from app.models.team import Team, TeamMember
 from app.models.world_location import VaultLocationState, WorldLocation
 from app.schemas.vault import VaultCreateWithUserID
-from app.services.exploration_service import exploration_service
-from app.services.map_service import map_service
+from app.services.exploration_service import dispatch_travel_hours, exploration_service
+from app.services.map import bio_registration
 from app.tests.factory.dwellers import create_fake_dweller
 from app.utils.time import utcnow
 
@@ -32,7 +34,7 @@ async def _send(session, vault, dweller, **kwargs) -> Exploration:
 
 
 async def _red_rock_state(session, vault, dweller) -> VaultLocationState:
-    await map_service.register_bio_places(session, dweller, origin_place="Red Rocket", visited_places=[])
+    await bio_registration.register_bio_places(session, dweller, origin_place="Red Rocket", visited_places=[])
     result = await session.execute(
         select(VaultLocationState)
         .join(WorldLocation, WorldLocation.id == VaultLocationState.location_id)
@@ -269,6 +271,20 @@ async def test_list_explorations_reports_pack_and_activity(
     assert [event["description"] for event in row["events"]] == ["Found a cool item"]
 
 
+async def test_get_exploration_details_serializes_legacy_null_trail(
+    async_client, superuser_token_headers, async_session, vault, dweller
+) -> None:
+    """Rows predating the trail column store NULL; the detail endpoint must still answer 200."""
+    run = await _send(async_session, vault, dweller)
+    await async_session.execute(update(Exploration).where(Exploration.id == run.id).values(trail=None))
+    await async_session.commit()
+
+    response = await async_client.get(f"/explorations/{run.id}", headers=superuser_token_headers)
+
+    assert response.status_code == 200
+    assert response.json()["trail"] == []
+
+
 async def test_get_exploration_progress(async_client, superuser_token_headers, async_session, vault, dweller) -> None:
     run = await _send(async_session, vault, dweller)
     response = await async_client.get(f"/explorations/{run.id}/progress", headers=superuser_token_headers)
@@ -386,11 +402,7 @@ async def test_get_exploration_party_returns_slot_ordered_members(
     assert data[0]["status"] == "assigned"
 
 
-@pytest.mark.parametrize(
-    ("as_superuser", "foreign_vault", "expected"),
-    [(True, False, 404), (True, True, 404), (False, False, 403)],
-)
-async def test_get_exploration_party_rejects_missing_run_or_foreign_access(
+async def test_get_exploration_party_answers_404_for_a_missing_run_or_a_foreign_vault(
     async_client,
     async_session,
     vault,
@@ -399,22 +411,19 @@ async def test_get_exploration_party_rejects_missing_run_or_foreign_access(
     superuser,
     superuser_token_headers,
     normal_user_token_headers,
-    as_superuser,
-    foreign_vault,
-    expected,
 ) -> None:
     run = await _make_exploration(async_session, vault, dweller)
-    target_vault = vault
-    if foreign_vault:
-        target_vault = await crud.vault.create(
-            async_session, obj_in=VaultCreateWithUserID(**vault_data, user_id=superuser.id)
-        )
-    run_id = uuid4() if not foreign_vault and as_superuser else run.id
-    response = await async_client.get(
-        f"/explorations/vault/{target_vault.id}/{run_id}/party",
-        headers=superuser_token_headers if as_superuser else normal_user_token_headers,
+    foreign_vault = await crud.vault.create(
+        async_session, obj_in=VaultCreateWithUserID(**vault_data, user_id=superuser.id)
     )
-    assert response.status_code == expected
+    missing = await async_client.get(f"/explorations/vault/{vault.id}/{uuid4()}/party", headers=superuser_token_headers)
+    elsewhere = await async_client.get(
+        f"/explorations/vault/{foreign_vault.id}/{run.id}/party", headers=superuser_token_headers
+    )
+    foreign = await async_client.get(
+        f"/explorations/vault/{vault.id}/{run.id}/party", headers=normal_user_token_headers
+    )
+    assert (missing.status_code, elsewhere.status_code, foreign.status_code) == (404, 404, 404)
 
 
 async def test_get_exploration_party_empty_for_free_roam_run(
@@ -452,3 +461,188 @@ async def test_complete_and_recall_finished_exploration_returns_400(
         response = await async_client.post(f"/explorations/{run.id}/{action}", json={}, headers=superuser_token_headers)
         assert response.status_code == 400
         assert "not active" in response.json()["detail"].lower()
+
+
+@pytest.mark.parametrize(("missing_run", "headers", "expected"), [(True, "superuser", 404), (False, "owner", 404)])
+async def test_sell_overflow_bulk_guards_missing_run_and_foreign_vault(
+    async_client,
+    async_session,
+    vault,
+    dweller,
+    superuser_token_headers,
+    normal_user_token_headers,
+    missing_run,
+    headers,
+    expected,
+) -> None:
+    """The bulk sale shares the single-item access guard: an unknown run and a foreign vault both answer 404."""
+    run = await _make_exploration(async_session, vault, dweller)
+    run_id = uuid4() if missing_run else run.id
+    response = await async_client.post(
+        f"/explorations/{run_id}/overflow/sell-bulk",
+        headers=superuser_token_headers if headers == "superuser" else normal_user_token_headers,
+    )
+    assert response.status_code == expected
+
+
+async def test_redirect_refuses_a_run_that_is_not_a_roam_under_way(
+    async_client, superuser_token_headers, async_session, vault, dweller
+) -> None:
+    run = await _send(async_session, vault, dweller)
+    response = await async_client.post(
+        f"/explorations/{run.id}/redirect", json={"location_id": str(uuid4())}, headers=superuser_token_headers
+    )
+    assert response.status_code == 400
+    assert "under way" in response.json()["detail"]
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_route_preview_takes_a_found_road_and_hides_unknown_places(
+    async_client, superuser_token_headers, async_session, vault, dweller
+) -> None:
+    from app.services.world_snapshot_service import world_snapshot_service
+    from app.utils.road_routes import ROAD_TIME
+    from app.utils.vault_slots import slot_coords
+
+    state = await _target_ready(async_session, vault, dweller)
+    location = await crud.world_location.get_registry(async_session, state.location_id)
+    slot = await vault_slot.get_by_vault(async_session, vault.id)
+    origin, target = slot_coords(slot.slot_index), (location.coord_x, location.coord_y)
+    snapshot = await world_snapshot_service.get_or_generate(async_session)
+    snapshot.roads = {
+        "checksum": f"road-{uuid4()}",
+        "segments": [{"id": "door-to-door", "kind": "highway", "points": [list(origin), list(target)]}],
+    }
+    async_session.add(snapshot)
+    await async_session.commit()
+
+    url = f"/explorations/route-preview?vault_id={vault.id}&location_id={state.location_id}"
+    response = await async_client.get(url, headers=superuser_token_headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["on_road"] is True
+    assert body["points"][0] == pytest.approx(list(origin))
+    assert body["points"][-1] == pytest.approx(list(target))
+    assert body["hours"] == dispatch_travel_hours(math.dist(origin, target) * ROAD_TIME)
+
+    # A place the vault has not found must not reveal a route, and a run can only be previewed by its own vault.
+    other = await crud.world_location.get_or_create_location(async_session, "Nowhere Diner", coords=(10.0, 10.0))
+    hidden = await async_client.get(
+        f"/explorations/route-preview?vault_id={vault.id}&location_id={other.id}", headers=superuser_token_headers
+    )
+    missing = await async_client.get(f"{url}&exploration_id={uuid4()}", headers=superuser_token_headers)
+    assert (hidden.status_code, missing.status_code) == (400, 404)
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_found_tollbooths_show_on_the_map_and_on_a_route_that_passes_them(
+    async_client, superuser_token_headers, async_session, vault, dweller, monkeypatch
+) -> None:
+    from app.core.game_config import game_config
+    from app.services.map import discovery
+    from app.services.world_snapshot_service import world_snapshot_service
+    from app.utils.places import WORLD_SCALE
+    from app.utils.road_routes import BOOTH_CLEARANCE, _explored_at
+    from app.utils.vault_slots import all_slot_coords, slot_coords
+
+    state = await _target_ready(async_session, vault, dweller)
+    location = await crud.world_location.get_registry(async_session, state.location_id)
+    slot = await vault_slot.get_by_vault(async_session, vault.id)
+    origin, target = slot_coords(slot.slot_index), (location.coord_x, location.coord_y)
+    explored, tiles = await discovery.vault_explored(async_session, vault.id)
+    # Two highways meet on the way: the first explored point along it clear of every slot (a tier 3 booth).
+    junction = next(
+        point
+        for f in (i / 20 for i in range(1, 20))
+        if (
+            point := (
+                round(origin[0] + (target[0] - origin[0]) * f, 4),
+                round(origin[1] + (target[1] - origin[1]) * f, 4),
+            )
+        )
+        and min(math.dist(point, s) for s in all_slot_coords()) >= BOOTH_CLEARANCE
+        and _explored_at(point, explored, tiles)
+    )
+    snapshot = await world_snapshot_service.get_or_generate(async_session)
+    snapshot.roads = {
+        "checksum": f"road-{uuid4()}",
+        "segments": [
+            {"id": "in", "kind": "highway", "points": [list(origin), list(junction)]},
+            {"id": "out", "kind": "highway", "points": [list(junction), list(target)]},
+        ],
+    }
+    async_session.add(snapshot)
+    await async_session.commit()
+    url = f"/explorations/route-preview?vault_id={vault.id}&location_id={state.location_id}"
+    booth_id = f"booth-{junction[0]:.2f}-{junction[1]:.2f}"
+
+    dark_preview = (await async_client.get(url, headers=superuser_token_headers)).json()
+    dark_map = (await async_client.get(f"/map/vault/{vault.id}", headers=superuser_token_headers)).json()
+    monkeypatch.setattr(game_config.features, "road_tollbooths", True)
+    preview = (await async_client.get(url, headers=superuser_token_headers)).json()
+    atlas = (await async_client.get(f"/map/vault/{vault.id}", headers=superuser_token_headers)).json()
+
+    assert (dark_preview["tollbooths"], dark_preview["toll"], dark_map["tollbooths"]) == ([], 0, [])
+    assert preview["on_road"] is True
+    assert (preview["tollbooths"], preview["toll"]) == ([booth_id], game_config.exploration.road_tolls[2])
+    assert atlas["tollbooths"] == [
+        {
+            "id": booth_id,
+            "coord_x": round(junction[0] * WORLD_SCALE, 1),
+            "coord_y": round(junction[1] * WORLD_SCALE, 1),
+            "tier": 3,
+            "toll": game_config.exploration.road_tolls[2],
+        }
+    ]
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_route_preview_for_a_redirect_starts_where_the_explorer_stands(
+    async_client, superuser_token_headers, async_session, vault, dweller
+) -> None:
+    state = await _target_ready(async_session, vault, dweller)
+    location = await crud.world_location.get_registry(async_session, state.location_id)
+    run = await _send(async_session, vault, dweller, heading_degrees=90.0)
+    # Last settled six minutes ago at the door: the explorer has walked on since (one unit at speed 10).
+    run.start_time -= timedelta(minutes=6)
+    run.position_as_of = run.start_time
+    run.trail[0]["t"] = run.start_time.isoformat()
+    async_session.add(run)
+    await async_session.commit()
+    saved = (run.pos_x, run.pos_y, run.position_as_of, len(run.trail))
+    run_id, origin_x, origin_y = run.id, run.origin_x, run.origin_y
+
+    response = await async_client.get(
+        f"/explorations/route-preview?vault_id={vault.id}&location_id={state.location_id}&exploration_id={run_id}",
+        headers=superuser_token_headers,
+    )
+
+    assert response.status_code == 200
+    start = response.json()["points"][0]
+    assert start[0] == pytest.approx(origin_x + 1, abs=0.05)
+    assert start[1] == pytest.approx(origin_y)
+    assert response.json()["points"][-1] == pytest.approx([location.coord_x, location.coord_y])
+    # A preview is a read: the run itself has not moved.
+    async_session.expunge_all()
+    run = await crud.exploration.get(async_session, run_id)
+    assert (run.pos_x, run.pos_y, run.position_as_of, len(run.trail)) == saved
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
+async def test_answering_a_tollbooth_needs_a_stopped_explorer_and_a_known_choice(
+    async_client, superuser_token_headers, async_session, vault, dweller
+) -> None:
+    await _claim_slot(async_session, vault)
+    run = await _send(async_session, vault, dweller, heading_degrees=90.0)
+    url = f"/explorations/{run.id}/tollbooth?vault_id={vault.id}"
+
+    walking = await async_client.post(
+        url, json={"booth_id": "booth-1.00-1.00", "choice": "pay"}, headers=superuser_token_headers
+    )
+    unknown = await async_client.post(
+        url, json={"booth_id": "booth-1.00-1.00", "choice": "bribe"}, headers=superuser_token_headers
+    )
+
+    assert (walking.status_code, unknown.status_code) == (409, 422)
+    assert "not stopped at that tollbooth" in walking.json()["detail"]

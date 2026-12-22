@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import cast
 from uuid import UUID
@@ -82,14 +83,23 @@ class CRUDNotification(CRUDBase[Notification, NotificationCreate, NotificationUp
         result = await db.execute(query)  # ty: ignore[deprecated] -- Compatible with tick/test SQLAlchemy sessions.
         return list(result.scalars().all())
 
-    async def get_recent_for_vault(self, db: AsyncSession, vault_id: UUID, *, limit: int = 5) -> list[Notification]:
-        """Most recent notifications for one vault, newest first."""
-        query = (
-            select(Notification)
-            .where(Notification.vault_id == vault_id)
-            .order_by(col(Notification.created_at).desc(), col(Notification.id).desc())
-            .limit(limit)
-        )
+    async def get_recent_for_vault(
+        self,
+        db: AsyncSession,
+        vault_id: UUID,
+        *,
+        limit: int = 5,
+        exclude_types: Sequence[NotificationType] | None = None,
+    ) -> list[Notification]:
+        """Most recent notifications for one vault, newest first.
+
+        ``exclude_types`` drops rows the caller never shows, *before* the limit applies — otherwise a
+        burst of one noisy type (training rounds) pushes the rows it should surface out of the page.
+        """
+        query = select(Notification).where(Notification.vault_id == vault_id)
+        if exclude_types:
+            query = query.where(col(Notification.notification_type).notin_(exclude_types))
+        query = query.order_by(col(Notification.created_at).desc(), col(Notification.id).desc()).limit(limit)
         result = await db.execute(query)  # ty: ignore[deprecated] -- Compatible with tick/test SQLAlchemy sessions.
         return list(result.scalars().all())
 
@@ -159,6 +169,25 @@ class CRUDNotification(CRUDBase[Notification, NotificationCreate, NotificationUp
         result = await db.execute(query)  # ty: ignore[deprecated] -- ORM UPDATE requires execute, not exec.
         await db.commit()
         return cast("CursorResult", result).rowcount or 0
+
+    async def get_latest_unread_for_update(
+        self, db: AsyncSession, user_id: UUID, vault_id: UUID, notification_type: NotificationType
+    ) -> Notification | None:
+        """The newest visible unread row of one type in one vault, locked for folding into its successor."""
+        result = await db.execute(  # ty: ignore[deprecated] -- Compatible with tick/test SQLAlchemy sessions.
+            select(Notification)
+            .where(
+                Notification.user_id == user_id,
+                Notification.vault_id == vault_id,
+                Notification.notification_type == notification_type,
+                ~col(Notification.is_read),
+                ~col(Notification.is_dismissed),
+            )
+            .order_by(col(Notification.created_at).desc())
+            .limit(1)
+            .with_for_update()
+        )
+        return result.scalars().first()
 
     async def dismiss(
         self, db: AsyncSession, notification_id: UUID, user_id: UUID, *, commit: bool = True

@@ -5,19 +5,32 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { nextTick } from 'vue'
 import SidePanel from '@/core/components/common/SidePanel.vue'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
-// The panel reads the world-event flag for its "Relay" entry; keep it off here while
-// leaving the gated Envoy Terminal entry on, so the base navigation stays complete.
-vi.mock('@/core/stores/featureFlags', () => ({
-  useFeatureFlagsStore: () => ({
-    worldEvents: false,
-    pvpDuels: false,
-    vaultDiplomacy: true,
-    loaded: true,
-    fetchFlags: vi.fn(),
-  }),
+// The panel grows a Caravan entry while a trader is parked. Hold the store in a plain object so a
+// test can park a merchant before mount, and so no call reaches the API.
+const caravan = vi.hoisted(() => ({
+  inTown: false,
+  merchant: null as { name: string; title: string; specialty: string } | null,
+  departureAt: null as string | null,
+  load: vi.fn(async () => {}),
 }))
+
+// Reactive, so the panel's nav computed re-evaluates when a test parks or clears the merchant.
+vi.mock('@/modules/caravan/stores/caravan', async () => {
+  const { reactive } = await import('vue')
+  return { useCaravanStore: () => reactive(caravan) }
+})
+
+// The panel reads the world-event flag for its World Event entry; keep it off here while
+// leaving the gated Envoy Terminal entry on, so the base navigation stays complete.
+const flags = vi.hoisted(() => ({
+  worldEvents: false,
+  vaultDiplomacy: true,
+  loaded: true,
+  fetchFlags: () => undefined,
+}))
+vi.mock('@/core/stores/featureFlags', () => ({ useFeatureFlagsStore: () => flags }))
 
 // Keep the real module surface (`reactiveOmit` etc. are used by the shadcn
 // primitives SidePanel renders) and override only the persisted ref so each
@@ -46,10 +59,11 @@ const VAULT_PARAM_ROUTES = [
 
 // jsdom ships no working matchMedia; this stub records VueUse's `change`
 // listener so a test can drive the window across the breakpoint.
-const stubMatchMedia = (matches: boolean) => {
+const stubMatchMedia = (matches: boolean | ((query: string) => boolean)) => {
   const listeners = new Set<(event: { matches: boolean }) => void>()
+  const resolve = (query: string) => (typeof matches === 'function' ? matches(query) : matches)
   const mediaQueryList = {
-    matches,
+    matches: false,
     media: '',
     onchange: null,
     addListener: (listener: (event: { matches: boolean }) => void) => listeners.add(listener),
@@ -64,6 +78,7 @@ const stubMatchMedia = (matches: boolean) => {
     'matchMedia',
     vi.fn((query: string) => {
       mediaQueryList.media = query
+      mediaQueryList.matches = resolve(query)
       return mediaQueryList
     })
   )
@@ -127,7 +142,40 @@ describe('SidePanel', () => {
       for (const link of links) expect(link.attributes('aria-label')).toBeUndefined()
       expect(linkByLabel(links, 'Overview').attributes('href')).toBe('/vault/vault-1')
       expect(linkByLabel(links, 'Dwellers').attributes('href')).toBe('/vault/vault-1/dwellers')
-      expect(linkByLabel(links, 'Envoy Terminal').attributes('href')).toBe('/vault/vault-1/envoy')
+      expect(linkByLabel(links, 'Radio Relay').attributes('href')).toBe('/vault/vault-1/envoy')
+    })
+
+    it('gives every entry its own icon, gated ones included', () => {
+      flags.worldEvents = true
+      const icons = mountPanel()
+        .findAll('a.nav-item .icon-mock')
+        .map((icon) => icon.attributes('data-icon'))
+      flags.worldEvents = false
+
+      expect(icons).toHaveLength(11)
+      expect(new Set(icons).size).toBe(icons.length)
+    })
+
+    it('grows a temporary Caravan entry only while a trader is parked', () => {
+      const quiet = mountPanel()
+      const quietLabels = quiet.findAll('a.nav-item .nav-label').map((label) => label.text())
+      expect(quietLabels).not.toContain('Caravan')
+
+      caravan.inTown = true
+      caravan.merchant = { name: 'Doc Hoff', title: 'chems and meds', specialty: 'chems' }
+      caravan.departureAt = new Date(Date.now() + 65 * 60_000).toISOString()
+      const trading = mountPanel()
+      const links = trading.findAll('a.nav-item')
+      expect(links).toHaveLength(11)
+
+      const entry = linkByLabel(links, 'Caravan')
+      expect(entry.attributes('href')).toBe('/vault/vault-1/caravan')
+      // A countdown, not a static label: the badge is what marks the entry as temporary.
+      expect(entry.find('.nav-badge').text()).toMatch(/^\d+[hm]/)
+
+      caravan.inTown = false
+      caravan.merchant = null
+      caravan.departureAt = null
     })
 
     it('keeps the collapse toggle a button', () => {
@@ -259,6 +307,29 @@ describe('SidePanel', () => {
       expect(toggle.attributes('aria-label')).toBe('Expand navigation panel')
     })
 
+    it('keeps a compact icon rail that opens the drawer on short landscape viewports', async () => {
+      stubMatchMedia((query) => query.includes('max-height'))
+      const wrapper = mountPanel()
+      const toggle = wrapper.find('button.toggle-btn')
+
+      // Closed: icons only, but every entry is still mounted and reachable.
+      expect(wrapper.findAll('a.nav-item')).toHaveLength(10)
+      expect(wrapper.find('.nav-label').exists()).toBe(false)
+      expect(toggle.attributes('aria-label')).toBe('Open navigation panel')
+
+      await toggle.trigger('click')
+
+      expect(wrapper.find('.side-panel.mobile-open').exists()).toBe(true)
+      expect(wrapper.findAll('a.nav-item .nav-label')).toHaveLength(10)
+    })
+
+    it('hides keyboard shortcut badges on Android', () => {
+      vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Linux; Android 16) Mobile' })
+      const wrapper = mountPanel()
+
+      expect(wrapper.findAll('.hotkey-badge')).toHaveLength(0)
+    })
+
     it('tracks the mobile breakpoint reactively for the label, icon, and aria-expanded', async () => {
       const media = stubMatchMedia(false)
       const wrapper = mountPanel()
@@ -338,6 +409,16 @@ describe('SidePanel', () => {
       await flushPromises()
 
       expect(wrapper.find('.side-panel.mobile-open').exists()).toBe(false)
+    })
+
+    it('opens the drawer with Ctrl+B in drawer mode', async () => {
+      stubMatchMedia((query) => query.includes('max-height'))
+      const wrapper = mountPanel()
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', ctrlKey: true }))
+      await nextTick()
+
+      expect(wrapper.find('.side-panel.mobile-open').exists()).toBe(true)
     })
 
     it('keeps the desktop collapse behaviour outside the mobile breakpoint', async () => {

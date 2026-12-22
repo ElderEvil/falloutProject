@@ -1,12 +1,24 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
+import type { Raid } from '@/modules/envoy/models/envoy'
+import { parseUtcMs } from '@/core/utils/time'
 import { useMediaQuery } from '@vueuse/core'
+import { useNow } from '@/core/composables/useNow'
+import {
+  Select,
+  SelectTrigger,
+  SelectGroup,
+  SelectContent,
+  SelectLabel,
+  SelectItem,
+} from '@/core/components/ui/select'
 import { Button } from '@/core/components/ui/button'
 import { formatRemaining } from '@/modules/exploration/composables/useExplorationProgress'
 import type {
   DiscoveryRouteRead,
   CombatZoneMarkerRead,
+  TollboothRead,
   ExpeditionSiteMarkerRead,
   ExplorerTrack,
   MarkerClickPayload,
@@ -19,6 +31,7 @@ import {
   EXPEDITION_SITE_ICON,
   PLACE_MARKER_BODY_SCALE,
   locationMarkerIcon,
+  VAULT_ICON,
 } from '../models/markerTypeMeta'
 import { groupColor } from '../models/groupColors'
 import { shapeFor } from '../models/markerShape'
@@ -31,7 +44,7 @@ import AtlasTerrain from './AtlasTerrain.vue'
 import AtlasRoads from './AtlasRoads.vue'
 import FogLayer from './FogLayer.vue'
 import { registryToTile, ATLAS_TILES } from '../utils/atlasProjection'
-import { computeExploredMask, isExploredTile } from '../utils/fog'
+import { isExploredTile } from '../utils/fog'
 import { useMarkerSelection } from '../composables/useMarkerSelection'
 import { smoothPath } from '../utils/tracePath'
 import { useMapZoomPan, MAX_ZOOM } from '../composables/useMapZoomPan'
@@ -46,28 +59,38 @@ import { matchesSiteTypeFilter } from '../utils/siteFilter'
 interface Props {
   locations: WastelandLocationWithDwellers[]
   vaultMarkers: VaultMarkerRead[]
+  raidsEnabled?: boolean
+  travelling?: Raid[]
   playerVaults?: PlayerVaultMarkerRead[]
   discoveryRoutes?: DiscoveryRouteRead[]
   expeditionSites?: ExpeditionSiteMarkerRead[]
   combatZone?: CombatZoneMarkerRead | null
+  /** Found raider tollbooths on roads. */
+  tollbooths?: TollboothRead[]
   explorerTracks?: ExplorerTrack[]
+  /** A dispatch's planned way to the selected place, in wire units; drawn under the fog. */
+  previewRoute?: [number, number][] | null
   groupColors?: boolean
   fogDisabled?: boolean
   siteTypeFilter?: string | null
-  readyLocationIds?: string[] | null
+  activeFilterCount?: number
+  matchingLocationIds?: string[] | null
   selectedMarkerId: string | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  travelling: () => [],
   playerVaults: () => [],
   discoveryRoutes: () => [],
   expeditionSites: () => [],
   combatZone: null,
+  tollbooths: () => [],
   explorerTracks: () => [],
+  previewRoute: null,
   groupColors: true,
   fogDisabled: false,
   siteTypeFilter: null,
-  readyLocationIds: null,
+  matchingLocationIds: null,
 })
 
 const emit = defineEmits<{
@@ -83,21 +106,23 @@ const emit = defineEmits<{
   (e: 'dweller-click', payload: { track: ExplorerTrack; x: number; y: number }): void
   /** Active filters left no non-home places: the overlay asks to reset them. */
   (e: 'clear-filters'): void
+  /** Open ground clicked (not a marker): the point in map (wire) units. */
+  (e: 'map-point', point: { coord_x: number; coord_y: number }): void
 }>()
 
 // ── Marker visibility filter ─────────────────────────────────────
 // The index stays known-only. The SVG shows known markers plus dimmed "?" hint
 // pins, but only where the derived fog of war has been explored — fogged tiles
 // reveal nothing. The home vault is always revealed.
-const readyIds = computed(() =>
-  props.readyLocationIds === null ? null : new Set(props.readyLocationIds)
+const matchingIds = computed(() =>
+  props.matchingLocationIds === null ? null : new Set(props.matchingLocationIds)
 )
-const matchesReadyFilter = (loc: WastelandLocationWithDwellers) =>
-  readyIds.value === null ||
+const matchesLocationFilter = (loc: WastelandLocationWithDwellers) =>
+  matchingIds.value === null ||
   loc.type === 'home_vault' ||
-  (isKnownLocation(loc) && readyIds.value.has(loc.id))
+  (isKnownLocation(loc) && matchingIds.value.has(loc.id))
 const knownLocations = computed(() =>
-  props.locations.filter((loc) => isKnownLocation(loc) && matchesReadyFilter(loc))
+  props.locations.filter((loc) => isKnownLocation(loc) && matchesLocationFilter(loc))
 )
 // Home is never hidden by either filter, so an empty site-filtered list means
 // every other place is filtered out. The map keeps showing home; tell the
@@ -106,7 +131,7 @@ const siteFilteredKnownLocations = computed(() =>
   knownLocations.value.filter((loc) => matchesSiteTypeFilter(loc, props.siteTypeFilter))
 )
 const filtersHideOtherPlaces = computed(() => {
-  if (props.siteTypeFilter === null && props.readyLocationIds === null) return false
+  if (props.siteTypeFilter === null && props.matchingLocationIds === null) return false
   return siteFilteredKnownLocations.value.every((loc) => loc.type === 'home_vault')
 })
 
@@ -115,24 +140,12 @@ const filtersHideOtherPlaces = computed(() => {
 const gridTiles = computed(() => mapStore.worldSnapshot?.width ?? ATLAS_TILES)
 const homeVault = computed(() => props.locations.find((loc) => loc.type === 'home_vault'))
 
-const exploredMask = computed(() =>
-  computeExploredMask(
-    {
-      home: homeVault.value ?? null,
-      discovered: props.locations.filter(isKnownLocation),
-      trailPoints: props.discoveryRoutes.flatMap((route) => route.points),
-      // Movement trails (every point location-free) interpolate their
-      // segments; legacy discovery hops keep circle-only reveals.
-      travelRoutes: props.discoveryRoutes
-        .filter(
-          (route) =>
-            route.points.length > 0 && route.points.every((point) => point.location_id == null)
-        )
-        .map((route) => route.points),
-    },
-    gridTiles.value
-  )
-)
+// The backend serves the fog with the map; until it arrives, the whole grid stays fogged.
+const exploredMask = computed(() => {
+  const tiles = gridTiles.value
+  const mask = mapStore.explored
+  return mask.length === tiles * tiles ? mask : new Uint8Array(tiles * tiles)
+})
 
 function isExploredCoord(coord: { coord_x: number; coord_y: number }): boolean {
   return isExploredTile(
@@ -149,9 +162,9 @@ function isExploredCoord(coord: { coord_x: number; coord_y: number }): boolean {
 // downstream stay unchanged.
 const visibleLocations = computed(() => {
   const filtered = props.locations.filter(
-    (loc) => matchesSiteTypeFilter(loc, props.siteTypeFilter) && matchesReadyFilter(loc)
+    (loc) => matchesSiteTypeFilter(loc, props.siteTypeFilter) && matchesLocationFilter(loc)
   )
-  return props.fogDisabled || readyIds.value !== null
+  return props.fogDisabled || matchingIds.value !== null
     ? filtered
     : filtered.filter(
         (loc) => !(loc.type === 'visited' && loc.dwellers.length < 2) && isExploredCoord(loc)
@@ -186,6 +199,32 @@ const homeCoords = computed<[number, number]>(() => {
   return home ? [home.coord_x, home.coord_y] : [80, 80]
 })
 
+// Draw only between discovered endpoints. Travel must never reveal an attacker's tile.
+const now = useNow()
+const raidRoutes = computed(() => {
+  const home = homeVault.value
+  if (!props.raidsEnabled || !home) return []
+  return props.travelling.flatMap((raid) => {
+    const vault = foreignPlayerVaults.value.find((v) => v.vault_id === raid.target_vault_id)
+    if (!vault || !raid.created_at || raid.status !== 'TRAVELLING') return []
+    const from = raid.incoming ? vault : home
+    const to = raid.incoming ? home : vault
+    const dx = to.coord_x - from.coord_x
+    const dy = to.coord_y - from.coord_y
+    const start = parseUtcMs(raid.created_at)
+    const duration = Math.max(1, parseUtcMs(raid.resolves_at) - start)
+    const progress = Math.max(0, Math.min(1, (now.value - start) / duration))
+    // Bow the track clear of nearby markers. Reciprocal raids bend to opposite sides.
+    const length = Math.hypot(dx, dy)
+    const bend = Math.min(14, length * 1.6)
+    const x = length * progress
+    const y = -2 * bend * progress * (1 - progress)
+    const heading = (Math.atan2(2 * bend * (2 * progress - 1), length) * 180) / Math.PI
+    const angle = (Math.atan2(dy, dx) * 180) / Math.PI
+    return [{ raid, from, angle, length, bend, x, y, heading }]
+  })
+})
+
 // Amplitude 0 removes the hand-drawn wobble; steps 1 keeps only the real
 // waypoints, so each trail renders as clean straight segments between them.
 // Only in-progress runs draw a trail; the fog still consumes every route.
@@ -198,6 +237,21 @@ const discoveryRouteLines = computed(() =>
         ...route.points.map((point): [number, number] => [point.coord_x, point.coord_y]),
       ])
     )
+)
+
+// Planned road routes of runs under way, plus a dispatch preview. They sit under the fog, so a route
+// only shows where the vault has explored, even when it follows a found road into the unknown.
+// Straight segments, like the roads they follow: smoothing would bend them off the waypoints.
+const polyline = (points: [number, number][]) =>
+  points.map(([x, y], i) => `${i ? 'L' : 'M'} ${x} ${y}`).join(' ')
+const plannedRouteLines = computed(() =>
+  props.explorerTracks
+    .map((track) => track.plannedRoute ?? [])
+    .filter((points) => points.length >= 2)
+    .map(polyline)
+)
+const previewRouteLine = computed(() =>
+  props.previewRoute && props.previewRoute.length >= 2 ? polyline(props.previewRoute) : null
 )
 
 // ── Explorer tracking ────────────────────────────────────────────────────
@@ -245,6 +299,9 @@ const chosenExplorerIds = ref<string[]>([])
 const chosenExplorers = computed(() =>
   movingTracks.value.filter((track) => chosenExplorerIds.value.includes(track.explorationId))
 )
+function explorerStatus(track: ExplorerTrack) {
+  return track.status === 'returning' ? 'Heading home' : 'Exploring'
+}
 function explorerName(track: ExplorerTrack): string {
   return track.targetLocationId
     ? track.partyNames.join(', ') || 'Exploration party'
@@ -318,15 +375,12 @@ function onOwnVaultClick(vault: PlayerVaultMarkerRead): void {
   emit('vault-info', vault.vault_id)
 }
 
-function onForeignPlayerVaultClick(vault: PlayerVaultMarkerRead): void {
-  if (hasDragMoved.value) return
+function onForeignPlayerVaultClick(vault: PlayerVaultMarkerRead, locate = false): void {
+  if (locate) focusOnMarker(vault.coord_x, vault.coord_y)
+  else if (hasDragMoved.value) return
   selectedMarkerId.value = `pv-${vault.vault_id}`
   emit('player-vault-info', vault)
 }
-
-const groupIconByKey = computed(
-  () => new Map([...mapStore.placeGroupByKey].map(([key, group]) => [key, group.icon]))
-)
 
 // Catalog risk/base difficulty ride the same place-group rows as the icons;
 // MapMarker turns them into the danger ring/glow ramp.
@@ -375,7 +429,7 @@ const markerScale = computed(() => 1 / Math.sqrt(zoom.value))
 const renderedLocations = computed(() =>
   visibleLocations.value.filter(
     (loc) =>
-      readyIds.value !== null ||
+      matchingIds.value !== null ||
       isMarkerVisible(
         {
           type: loc.type,
@@ -402,6 +456,60 @@ const selectedMarkerId = computed<string | null>({
 
 const { hasDragMoved, onLocationClick, onVaultClick, onSiteClick, onPanelMarkerSelect } =
   useMarkerSelection(selectedMarkerId, focusOnMarker, emit)
+
+function openCollectibleSite(location: WastelandLocationWithDwellers) {
+  if (!siteFilteredKnownLocations.value.includes(location)) emit('clear-filters')
+  onPanelMarkerSelect({ kind: 'location', data: location })
+}
+
+// Build the jump list from map-visible data before zoom decluttering and clustering.
+const jumpGroups = computed(() =>
+  [
+    {
+      label: 'In the field',
+      items: movingTracks.value.map((track) => ({
+        id: `explorer-${track.explorationId}`,
+        name: `${explorerName(track)} · ${explorerStatus(track)}`,
+        point: track.lastKnown!,
+      })),
+    },
+    {
+      label: 'Discovered vaults',
+      items: (props.raidsEnabled ? foreignPlayerVaults.value : []).map((vault) => ({
+        id: `pv-${vault.vault_id}`,
+        name: `Vault ${vault.number} · ${vault.owner_username}`,
+        point: vault,
+      })),
+    },
+    {
+      label: matchingIds.value ? 'Matching places' : 'Uncleared places',
+      items: visibleLocations.value
+        .filter(
+          (loc) =>
+            loc.type !== 'home_vault' &&
+            isKnownLocation(loc) &&
+            (matchingIds.value || (loc.clear_state?.clearable && !loc.clear_state.cleared))
+        )
+        .map((loc) => ({ id: `loc-${loc.id}`, name: loc.name, point: loc })),
+    },
+    {
+      label: 'Uncleared expeditions',
+      items: props.expeditionSites
+        .filter((site) => !site.cleared)
+        .map((site) => ({ id: `site-${site.id}`, name: site.name, point: site })),
+    },
+  ].filter((group) => group.items.length)
+)
+
+function jumpTo(id: string) {
+  const target = jumpGroups.value.flatMap((group) => group.items).find((item) => item.id === id)
+  if (!target) return
+  focusOnMarker(target.point.coord_x, target.point.coord_y)
+  selectedMarkerId.value = id
+  const track = movingTracks.value.find((t) => `explorer-${t.explorationId}` === id)
+  chosenExplorerIds.value =
+    track && groupedExplorerIds.value.has(track.explorationId) ? [track.explorationId] : []
+}
 
 function onCombatZoneClick() {
   if (hasDragMoved.value || !props.combatZone) return
@@ -538,11 +646,53 @@ function handleTouchMove(event: TouchEvent) {
 function handleTouchEnd(event: TouchEvent) {
   onTouchEnd(event)
 }
+
+// Terrain and fog are the only ground layers that take clicks; markers handle their own.
+function onGroundClick(event: MouseEvent) {
+  const ground = (event.target as Element | null)?.closest('.atlas-terrain, .atlas-fog')
+  if (hasDragMoved.value || !ground) return
+  const ctm = svgRef.value?.getScreenCTM()
+  if (!ctm) return
+  // Invert the affine screen matrix by hand: x = a*u + c*v + e, y = b*u + d*v + f.
+  const { a, b, c, d, e, f } = ctm
+  const det = a * d - b * c
+  const x = event.clientX - e
+  const y = event.clientY - f
+  emit('map-point', { coord_x: (d * x - c * y) / det, coord_y: (a * y - b * x) / det })
+}
 </script>
 
 <template>
   <div class="world-map-layout">
-    <div v-if="$slots.filters" class="map-controls-row" role="group" aria-label="Map filters">
+    <div
+      v-if="$slots.filters || jumpGroups.length"
+      class="map-controls-row"
+      role="group"
+      aria-label="Map filters"
+    >
+      <Select
+        v-if="jumpGroups.length"
+        v-slot="{ open }"
+        model-value=""
+        @update:model-value="jumpTo(String($event))"
+      >
+        <SelectTrigger aria-label="Jump to map marker" size="sm">
+          <Icon icon="mdi:map-marker" /> Jump to
+        </SelectTrigger>
+        <SelectContent position="popper" align="start" class="max-w-[min(22rem,90vw)]">
+          <SelectGroup v-for="group in open ? jumpGroups : []" :key="group.label">
+            <SelectLabel>{{ group.label }} · {{ group.items.length }}</SelectLabel>
+            <SelectItem
+              v-for="item in group.items"
+              :key="item.id"
+              :value="item.id"
+              class="break-words"
+            >
+              {{ item.name }}
+            </SelectItem>
+          </SelectGroup>
+        </SelectContent>
+      </Select>
       <slot name="filters" />
     </div>
     <div
@@ -566,6 +716,7 @@ function handleTouchEnd(event: TouchEvent) {
         preserveAspectRatio="xMidYMid slice"
         focusable="false"
         @mousedown="handleMouseDown"
+        @click="onGroundClick"
       >
         <!-- Shared backend cartography beneath fog and private discovery trails. -->
         <AtlasTerrain />
@@ -575,6 +726,16 @@ function handleTouchEnd(event: TouchEvent) {
           :fog-disabled="fogDisabled"
           :zoom="zoom"
         />
+
+        <g class="planned-routes pointer-events-none" fill="none" aria-hidden="true">
+          <path
+            v-for="(line, i) in plannedRouteLines"
+            :key="`planned-${i}`"
+            :d="line"
+            class="planned-route"
+          />
+          <path v-if="previewRouteLine" :d="previewRouteLine" class="planned-route preview-route" />
+        </g>
 
         <!-- Fog of war: derived explored mask over the terrain -->
         <FogLayer v-if="!fogDisabled" :explored="exploredMask" :tiles="gridTiles" />
@@ -591,6 +752,32 @@ function handleTouchEnd(event: TouchEvent) {
           <path :d="route" class="discovery-route-line" />
         </g>
 
+        <g
+          v-for="{ raid, from, angle, length, bend, x, y, heading } in raidRoutes"
+          :key="raid.raid_id"
+          class="raid-route pointer-events-none"
+          aria-hidden="true"
+          :transform="`translate(${from.coord_x} ${from.coord_y}) rotate(${angle})`"
+          :class="raid.incoming ? 'text-warning' : 'text-theme-primary'"
+        >
+          <path
+            :d="`M0 0 Q${length / 2} ${-bend} ${length} 0`"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="0.45"
+            stroke-dasharray="1.6 1"
+          />
+          <g :transform="`translate(${x} ${y}) rotate(${heading}) scale(${markerScale})`">
+            <circle r="1.9" fill="currentColor" class="motion-safe:animate-ping" />
+            <path
+              d="M 2.3 0 L -1.6 -1.6 L -1 0 L -1.6 1.6 Z"
+              fill="currentColor"
+              class="stroke-surface"
+              stroke-width=".35"
+            />
+          </g>
+        </g>
+
         <!-- Location markers (stored coordinates; discoveries inside a
              cluster are rendered as the badge below instead) -->
         <MapMarker
@@ -603,7 +790,8 @@ function handleTouchEnd(event: TouchEvent) {
           :name="loc.name"
           :type="loc.type"
           :shape="shapeFor(loc)"
-          :icon="locationMarkerIcon(loc.type, loc.group_key, groupIconByKey)"
+          :icon="locationMarkerIcon(loc.type, loc.group_key, mapStore.groupIconByKey, loc.name)"
+          printed
           :archetype="locationGroup(loc)?.label"
           :is_unlocked="loc.is_unlocked"
           :unseen="mapStore.isUnseenDiscovery(loc)"
@@ -661,7 +849,8 @@ function handleTouchEnd(event: TouchEvent) {
           :y="signal.coord_y"
           :name="signal.name"
           type="vault"
-          icon="mdi:radioactive"
+          :icon="VAULT_ICON"
+          printed
           label="Vault signal"
           :interactive="true"
           :selected="selectedMarkerId === `vault-${signal.name}`"
@@ -679,7 +868,10 @@ function handleTouchEnd(event: TouchEvent) {
           :y="vault.coord_y"
           :name="`Vault ${vault.number}`"
           type="vault"
-          icon="mdi:home-city"
+          :icon="VAULT_ICON"
+          printed
+          :raidable="Boolean(raidsEnabled && vault.raidable)"
+          :status="raidsEnabled ? (vault.raid_blocked_reason ?? undefined) : undefined"
           label="Vault signal"
           :interactive="true"
           :selected="selectedMarkerId === `pv-${vault.vault_id}`"
@@ -699,6 +891,26 @@ function handleTouchEnd(event: TouchEvent) {
           :pulse="combatZone.enabled"
           :selected="selectedMarkerId === 'combat-zone'"
           @click="onCombatZoneClick"
+        />
+
+        <!-- Raider tollbooths on found roads: a routed explorer meets them on its way. Hover, focus or a
+             click shows the toll; there is nothing to open. -->
+        <MapMarker
+          v-for="booth in tollbooths"
+          :key="booth.id"
+          :scale="markerScale"
+          :body-scale="PLACE_MARKER_BODY_SCALE"
+          :x="booth.coord_x"
+          :y="booth.coord_y"
+          :name="`Tollbooth: ${booth.toll} caps`"
+          type="tollbooth"
+          icon="mdi:boom-gate"
+          printed
+          :color="groupColors ? 'var(--color-family-threat)' : null"
+          label="Raider tollbooth"
+          :status="`${booth.toll} caps to pass`"
+          :selected="selectedMarkerId === booth.id"
+          @click="selectedMarkerId = booth.id"
         />
 
         <!-- Expedition site markers (fixed coordinates, already viewBox-scaled) -->
@@ -726,6 +938,7 @@ function handleTouchEnd(event: TouchEvent) {
           :x="track.lastKnown!.coord_x"
           :y="track.lastKnown!.coord_y"
           :name="explorerName(track)"
+          :selected="selectedMarkerId === `explorer-${track.explorationId}`"
           type="explorer"
           :icon="track.targetLocationId ? 'mdi:account-group' : 'mdi:account'"
           :art-src="track.targetLocationId ? null : (track.dwellerThumbnailUrl ?? null)"
@@ -795,6 +1008,16 @@ function handleTouchEnd(event: TouchEvent) {
         >
           <Icon icon="mdi:arrow-expand-all" class="zoom-icon" />
         </Button>
+        <Button
+          v-if="homeVault"
+          variant="ghost"
+          size="xs"
+          aria-label="Center on home vault"
+          class="zoom-btn"
+          @click="focusHomeVault"
+        >
+          <Icon :icon="VAULT_ICON" class="zoom-icon" />
+        </Button>
         <span v-if="isZoomed" class="zoom-level">{{ Math.round(zoom * 100) }}%</span>
       </div>
 
@@ -837,7 +1060,7 @@ function handleTouchEnd(event: TouchEvent) {
             <span class="min-w-0 break-words"
               >{{ explorerName(track)
               }}<span class="block text-xs text-theme-primary/70">{{
-                track.status === 'returning' ? 'Heading home' : 'Exploring'
+                explorerStatus(track)
               }}</span></span
             >
           </Button>
@@ -850,18 +1073,27 @@ function handleTouchEnd(event: TouchEvent) {
       :docked="isWideLayout"
       :locations="knownLocations"
       :vault-markers="[]"
+      :player-vaults="raidsEnabled ? foreignPlayerVaults : undefined"
+      @vault-select="onForeignPlayerVaultClick($event, true)"
       :expedition-sites="expeditionSites"
       :place-groups="mapStore.placeGroups"
       :site-type-filter="siteTypeFilter"
-      :active-filter-count="Number(siteTypeFilter !== null) + Number(readyLocationIds !== null)"
+      :active-filter-count="activeFilterCount"
       :selected-marker-id="selectedMarkerId"
       :has-sets="mapStore.collectibleSets.length > 0"
       @marker-select="onPanelMarkerSelect"
     >
-      <template #toggle-label="{ count }">Places and sites · {{ count }}</template>
+      <template #toggle-label="{ count }"
+        >Places and sites · {{ count
+        }}<span v-if="raidsEnabled"> · Vaults {{ foreignPlayerVaults.length }}</span></template
+      >
       <template #legend><MapLegend /></template>
       <template v-if="mapStore.collectibleSets.length > 0" #sets>
-        <CollectibleSetsPanel :sets="mapStore.collectibleSets" />
+        <CollectibleSetsPanel
+          :sets="mapStore.collectibleSets"
+          :locations="locations"
+          @locate="openCollectibleSite"
+        />
       </template>
     </MarkerListPanel>
   </div>
@@ -969,6 +1201,19 @@ function handleTouchEnd(event: TouchEvent) {
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-dasharray: 2 1.4;
+}
+
+.planned-route {
+  stroke: var(--color-theme-primary);
+  stroke-width: 0.6;
+  opacity: 0.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.preview-route {
+  opacity: 0.9;
+  stroke-dasharray: 1.2 0.8;
 }
 
 .discovery-route-line {

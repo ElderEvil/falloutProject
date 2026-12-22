@@ -1,30 +1,19 @@
 <template>
   <Card
-    class="relationship-card relationship-record--grid @container h-full gap-0 rounded-lg border-2 border-theme-primary/20 p-4 shadow-none ring-0"
+    class="relationship-card relationship-record--grid @container min-w-0 gap-2 rounded-lg border border-theme-primary/30 bg-surface-sunken p-3 shadow-none ring-0"
   >
-    <div class="flex flex-col gap-3">
-      <div class="grid min-w-0 grid-cols-1 items-stretch gap-2 @[26rem]:grid-cols-2">
-        <RelationshipDweller :dweller="dweller1" @select="emit('select-dweller', $event)" />
-        <RelationshipDweller :dweller="dweller2" @select="emit('select-dweller', $event)" />
-      </div>
-      <div class="flex items-center justify-center gap-2 text-theme-primary/70">
-        <span class="h-px flex-1 bg-theme-primary/15" aria-hidden="true" />
-        <Badge
-          :variant="badgeVariant"
-          class="relationship-badge text-[0.625rem]"
-          :class="badgeClass"
-        >
-          <Icon
-            v-if="relationship.relationship_type === 'MARRIED'"
-            icon="mdi:heart"
-            class="h-3.5 w-3.5"
-          />
-          {{
-            RELATIONSHIP_TYPE_LABEL[relationship.relationship_type] ??
-            relationship.relationship_type
-          }}
-        </Badge>
-        <span class="h-px flex-1 bg-theme-primary/15" aria-hidden="true" />
+    <div class="flex flex-col gap-2">
+      <div class="grid min-w-0 grid-cols-2 items-stretch gap-2">
+        <RelationshipDweller
+          :dweller="dweller1"
+          :room-name="roomNames?.[0]"
+          @select="emit('select-dweller', $event)"
+        />
+        <RelationshipDweller
+          :dweller="dweller2"
+          :room-name="roomNames?.[1]"
+          @select="emit('select-dweller', $event)"
+        />
       </div>
       <div
         v-if="tensionLabel"
@@ -64,9 +53,27 @@
           </Button>
         </div>
       </div>
-      <div class="rounded border border-theme-primary/20 bg-surface-sunken p-3">
-        <div class="flex items-center justify-between gap-2 text-xs">
-          <span class="font-bold tracking-[0.08em] text-theme-primary/60">{{ affinityLabel }}</span>
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <Badge
+            :variant="badgeVariant"
+            class="relationship-badge text-[0.625rem]"
+            :class="badgeClass"
+          >
+            <Icon
+              v-if="relationship.relationship_type === 'MARRIED'"
+              icon="mdi:heart"
+              class="h-3.5 w-3.5"
+            />
+            {{
+              RELATIONSHIP_TYPE_LABEL[relationship.relationship_type] ??
+              relationship.relationship_type
+            }}
+          </Badge>
+          <span class="min-w-0 flex-1 text-center"><slot /></span>
+          <span class="ml-auto font-bold tracking-[0.08em] text-theme-primary/60">{{
+            affinityLabel
+          }}</span>
           <span
             class="font-bold"
             :class="relationship.affinity < 0 ? 'text-danger' : 'text-theme-primary'"
@@ -78,11 +85,11 @@
           :tone="relationship.affinity < 0 ? 'danger' : 'default'"
           :label="affinityLabel"
           :value-text="`${Math.abs(relationship.affinity)} of 100`"
-          class="mt-2 h-2"
+          class="h-1.5"
         />
         <div
           v-if="relationship.bond_change_per_tick !== undefined"
-          class="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs"
+          class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs"
         >
           <span
             v-if="relationship.bond_change_per_tick > 0"
@@ -96,10 +103,15 @@
             class="flex items-center gap-1 text-warning"
           >
             <Icon icon="mdi:heart-broken" class="h-3.5 w-3.5" :ariaHidden="true" />
-            Drifting apart
+            {{ relationship.shares_room === false ? 'Apart · losing affinity' : 'Drifting apart' }}
           </span>
           <span v-else-if="relationship.affinity >= 100" class="text-theme-primary/70"
             >Bond at full strength</span
+          >
+          <span
+            v-else-if="relationship.in_living_quarters || relationship.shares_room === false"
+            class="text-theme-primary/70"
+            >{{ relationship.shares_room ? 'Together · bond steady' : 'Apart · bond steady' }}</span
           >
           <span v-else class="text-theme-primary/60">Bond resting · meet in Living Quarters</span>
           <span
@@ -110,30 +122,30 @@
             {{ bondChangeLabel }}
           </span>
         </div>
-        <div
-          v-if="bondFactors.length"
-          class="mt-2 flex flex-wrap items-center gap-1.5 text-[0.65rem] font-bold uppercase tracking-[0.08em] text-theme-primary/55"
-        >
-          <span
-            v-for="factor in bondFactors"
-            :key="factor"
-            class="rounded border border-theme-primary/20 px-1.5 py-0.5"
-          >
-            {{ factor }}
-          </span>
-        </div>
-        <p v-if="nextMilestone" class="mt-2 text-xs leading-4 text-theme-primary/60">
-          {{ nextMilestone }}
+        <p v-if="relationship.average_charisma != null" class="text-xs text-theme-primary/75">
+          Pair Charisma {{ relationship.average_charisma }}
         </p>
       </div>
+    </div>
+    <div v-if="nextMilestone || canMove" class="flex flex-wrap items-center justify-end gap-2">
+      <p
+        v-if="nextMilestone"
+        class="mr-auto min-w-28 flex-1 text-xs leading-4"
+        :class="milestone.action && !milestone.ready ? 'text-warning' : 'text-theme-primary/90'"
+      >
+        {{ nextMilestone }}
+      </p>
+      <Button v-if="milestone.action" size="sm" :disabled="!milestone.ready" @click="advance">
+        {{ milestone.action }}
+      </Button>
+      <Button v-if="canMove" size="sm" variant="outline" @click="emit('move-together')"
+        >Move together</Button
+      >
     </div>
     <div
       v-if="isPartnerLinked"
       class="mt-auto flex flex-wrap items-center gap-1.5 border-t border-theme-primary/15 pt-2"
     >
-      <span class="text-[0.65rem] font-bold uppercase tracking-[0.1em] text-theme-primary/55"
-        >GEN {{ generation }}</span
-      >
       <span
         class="flex items-center gap-1 text-[0.65rem] font-bold uppercase tracking-[0.1em] text-theme-primary/55"
       >
@@ -170,75 +182,52 @@
         </button>
       </template>
       <span v-else class="text-xs text-theme-primary/40">No children yet</span>
-      <span v-if="familyPotentialLabel" class="text-xs text-theme-primary/60">
-        {{ familyPotentialLabel }}
-      </span>
     </div>
-    <div
-      v-else-if="familyPotentialLabel"
-      class="mt-auto flex items-start gap-2 border-t border-theme-primary/15 pt-2 text-xs text-theme-primary/70"
+    <details
+      v-if="isCommitted || familyPotentialLabel || bondFactors.length"
+      class="mt-auto border-t border-theme-primary/15 pt-1 text-xs text-theme-primary/75"
     >
-      <Icon :icon="familyPotentialIcon" class="h-4 w-4 shrink-0" :ariaHidden="true" />
-      <div>
-        <p class="font-bold text-theme-primary/80">{{ familyPotentialLabel }}</p>
-        <p
-          v-if="relationship.conception_potential === 'possible'"
-          class="mt-1 text-theme-primary/55"
+      <summary class="cursor-pointer py-1 hover:text-theme-primary">Bond details</summary>
+      <div class="flex flex-wrap items-center gap-2 py-1">
+        <span v-if="bondFactors.length">{{ bondFactors.join(' · ') }}</span>
+        <span
+          v-if="isPartnerLinked"
+          class="text-[0.65rem] font-bold uppercase tracking-[0.1em] text-theme-primary/55"
+          >GEN {{ generation }}</span
         >
-          Partnership, Living Quarters and vault space needed
+
+        <p v-if="familyPotentialLabel && !pregnancy" class="w-full">
+          {{ familyPotentialLabel
+          }}<template v-if="relationship.conception_potential === 'possible'">
+            ·
+            {{
+              !isPartnerLinked
+                ? 'Become partners first'
+                : !relationship.in_living_quarters
+                  ? 'Share Living Quarters'
+                  : 'Requires spare vault capacity'
+            }}. Conception is automatic but not guaranteed.</template
+          >
         </p>
+        <Button
+          v-if="isCommitted"
+          variant="destructive"
+          size="sm"
+          class="border-2 border-danger bg-transparent"
+          @click="$emit('break-up')"
+        >
+          Break Up
+        </Button>
       </div>
-    </div>
-    <div v-if="hasActions" class="flex flex-wrap justify-end gap-2 pt-3">
-      <Button
-        v-if="relationship.relationship_type === 'acquaintance' && relationship.affinity >= 70"
-        variant="default"
-        size="sm"
-        class="border-2 border-theme-primary hover:shadow-glow-md"
-        @click="$emit('initiate-romance')"
-      >
-        Romance
-      </Button>
-      <Button
-        v-if="relationship.relationship_type === 'romantic'"
-        variant="default"
-        size="sm"
-        class="border-2 border-theme-primary hover:shadow-glow-md"
-        :disabled="relationship.can_make_partners === false"
-        :title="
-          relationship.can_make_partners === false
-            ? 'Already committed to another dweller'
-            : undefined
-        "
-        @click="$emit('make-partners')"
-      >
-        Partner
-      </Button>
-      <Button
-        v-if="relationship.relationship_type === 'partner' && relationship.affinity >= 85"
-        variant="default"
-        size="sm"
-        class="border-2 border-theme-primary hover:shadow-glow-md"
-        @click="$emit('marry')"
-      >
-        Marry
-      </Button>
-      <Button
-        v-if="isRelationshipType(relationship.relationship_type, COMMITTED_RELATIONSHIP_TYPES)"
-        variant="destructive"
-        size="sm"
-        class="border-2 border-danger bg-transparent"
-        @click="$emit('break-up')"
-      >
-        Break Up
-      </Button>
-    </div>
+    </details>
   </Card>
 </template>
 
 <script setup lang="ts">
+import { isMature } from '@/modules/dwellers/models/dweller'
+import { exclusionReason } from '@/modules/dwellers/models/eligibility'
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import {
   COMMITTED_RELATIONSHIP_TYPES,
   isRelationshipType,
@@ -262,6 +251,7 @@ interface Props {
   relationship: Relationship
   dweller1: DwellerShort
   dweller2: DwellerShort
+  roomNames?: [string, string]
   children?: DwellerShort[]
   pregnancy?: Pregnancy | null
   generation?: number
@@ -278,6 +268,7 @@ const emit = defineEmits<{
   'make-partners': []
   marry: []
   'break-up': []
+  'move-together': []
   'select-dweller': [dwellerId: string]
   separate: [dwellerId: string]
 }>()
@@ -315,27 +306,36 @@ const isPartnerLinked = computed(() =>
   isRelationshipType(props.relationship.relationship_type, PARTNER_LINKED_RELATIONSHIP_TYPES)
 )
 
-const hasActions = computed(
+const canMove = computed(
   () =>
-    (props.relationship.relationship_type === 'acquaintance' &&
-      props.relationship.affinity >= 70) ||
-    isRelationshipType(props.relationship.relationship_type, COMMITTED_RELATIONSHIP_TYPES)
+    props.relationship.in_living_quarters === false &&
+    !['rival', 'ex'].includes(props.relationship.relationship_type) &&
+    [props.dweller1, props.dweller2].every(
+      (d) => isMature(d) && d.status !== 'fighting' && !exclusionReason(d, 'room-move')
+    )
 )
 
-const familyPotentialIcon = computed(() => {
-  switch (props.relationship.relationship_type) {
-    case 'ex':
-      return 'mdi:heart-broken'
-    case 'rival':
-      return 'mdi:sword-cross'
-    default:
-      return 'mdi:human-child'
+const isCommitted = computed(() =>
+  isRelationshipType(props.relationship.relationship_type, COMMITTED_RELATIONSHIP_TYPES)
+)
+
+function advance() {
+  switch (milestone.value.action) {
+    case 'Romance':
+      return emit('initiate-romance')
+    case 'Partner':
+      return emit('make-partners')
+    case 'Marry':
+      return emit('marry')
   }
-})
+}
 
 const familyPotentialLabel = computed(() => {
-  if (props.relationship.relationship_type === 'rival') return 'Rivals'
-  if (props.relationship.relationship_type === 'ex') return 'Former couple'
+  if (
+    props.relationship.relationship_type === 'rival' ||
+    props.relationship.relationship_type === 'ex'
+  )
+    return null
   switch (props.relationship.conception_potential) {
     case 'possible':
       return 'Could start a family'
@@ -350,7 +350,7 @@ const familyPotentialLabel = computed(() => {
   }
 })
 
-const { nextMilestone } = useRelationshipMilestone(() => props.relationship)
+const { milestone, nextMilestone } = useRelationshipMilestone(() => props.relationship)
 
 const bondCadence = computed(() => {
   const seconds = props.relationship.bond_tick_seconds
@@ -364,7 +364,7 @@ const bondChangeLabel = computed(() => {
   const change = props.relationship.bond_change_per_tick
   if (!change || !bondCadence.value) return null
   const sign = change > 0 ? '+' : '−'
-  return `${sign}${Math.abs(change)} hearts every ${bondCadence.value}`
+  return `${sign}${Math.abs(change)} heart${Math.abs(change) === 1 ? '' : 's'} every ${bondCadence.value}`
 })
 
 const affinityLabel = computed(() => (props.relationship.affinity < 0 ? 'HOSTILITY' : 'AFFINITY'))
@@ -407,9 +407,6 @@ const bondFactors = computed(() => {
   const factors: string[] = []
   if (props.relationship.same_race === true) factors.push('Same race')
   else if (props.relationship.same_race === false) factors.push('Mixed races')
-  if (typeof props.relationship.average_charisma === 'number') {
-    factors.push(`Charisma ${props.relationship.average_charisma}`)
-  }
   const source = props.relationship.discomfort_source
   if (source) factors.push(DISCOMFORT_LABEL[source])
   return factors

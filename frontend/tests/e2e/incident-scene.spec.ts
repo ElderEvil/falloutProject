@@ -107,14 +107,15 @@ for (const width of [390, 900]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto(`/tests/e2e/fixtures/incident-scene.html?type=${type}&responders=4`)
       const scene = page.getByRole('region', { name: 'Incident live status' })
-      const threat = scene.getByAltText(label, { exact: true })
-      const dweller = scene.locator('.incident-responder img').first()
-      for (const image of [threat, dweller]) {
-        await expect
-          .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
-          .toBeGreaterThan(0)
-      }
-      const threatBox = (await threat.boundingBox())!
+      const threat = scene
+        .locator(label === 'Raider' ? 'canvas[data-raider]' : 'canvas[data-creature]')
+        .first()
+      const dweller = scene.locator('.incident-responder .incident-actor').first()
+      await expect(threat).toBeVisible()
+      await expect(threat).toHaveAttribute('data-clip', /^idle/)
+      await expect(dweller.locator('canvas[data-body]')).toBeVisible()
+      // Measure body frames after the temporary portrait images have been replaced.
+      const threatBox = (await threat.locator('..').boundingBox())!
       const dwellerBox = (await dweller.boundingBox())!
       const ratio = threatBox.height / dwellerBox.height
       expect(ratio).toBeGreaterThan(0.85)
@@ -127,13 +128,16 @@ test('remaining threat count sits above the threat actor', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/incident-scene.html?type=raider_attack&responders=2')
   const scene = page.getByRole('region', { name: 'Incident live status' })
   const count = scene.locator('.threat-remaining')
-  const threat = scene.getByAltText('Raider', { exact: true })
+  const threat = scene.locator('canvas[data-raider]')
   await expect(count).toHaveText('6 remaining')
-  await expect(threat).toBeVisible()
-
+  await expect(threat).toHaveCount(3)
   const countBox = (await count.boundingBox())!
-  const threatBox = (await threat.boundingBox())!
-  expect(countBox.y + countBox.height).toBeLessThanOrEqual(threatBox.y + 1)
+  for (const actor of await threat.all()) {
+    await expect(actor).toBeVisible()
+    await expect(actor).toHaveAttribute('data-clip', /^idle/)
+    const body = (await actor.locator('..').boundingBox())!
+    expect(countBox.y + countBox.height).toBeLessThanOrEqual(body.y + 1)
+  }
 })
 
 for (const width of [390, 900]) {
@@ -143,12 +147,14 @@ for (const width of [390, 900]) {
     const scene = page.getByRole('region', { name: 'Incident live status' })
     const responders = scene.locator('.incident-responder')
     await expect(responders).toHaveCount(4)
-    const row = responders.first().locator('..')
-    const metrics = await row.evaluate((element) => ({
-      clientWidth: element.clientWidth,
-      scrollWidth: element.scrollWidth,
-    }))
-    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1)
+    // Square animation canvases extend beyond the body. Check the actual layout slots.
+    const row = scene.locator('.responder-row')
+    const lane = (await row.boundingBox())!
+    for (const slot of await row.locator('.incident-responder').all()) {
+      const bounds = (await slot.boundingBox())!
+      expect(bounds.x).toBeGreaterThanOrEqual(lane.x - 1)
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(lane.x + lane.width + 1)
+    }
     await expect(responders.last()).toBeInViewport()
   })
 }
@@ -158,7 +164,7 @@ for (const width of [390, 900]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/tests/e2e/fixtures/incident-scene.html?type=raider_attack&responders=4')
     const scene = page.getByRole('region', { name: 'Incident live status' })
-    const pet = scene.getByAltText('Dogmeat, Preston’s pet', { exact: true })
+    const pet = scene.locator('canvas[data-pet="dog"]')
     await expect(pet).toBeVisible()
     await expect(scene.locator('.combat-pet .actor-ground-shadow')).toHaveCount(1)
     const motion = scene.locator('.incident-responder .combat-body').first()
@@ -168,5 +174,46 @@ for (const width of [390, 900]) {
     expect(
       await motion.evaluate((el) => getComputedStyle(el).getPropertyValue('--recoil').trim())
     ).toBe('8px')
+  })
+}
+
+test('reduced motion keeps raider fallback artwork instead of loading the rig', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/tests/e2e/fixtures/incident-scene.html?type=raider_attack&responders=2')
+  const scene = page.getByRole('region', { name: 'Incident live status' })
+  const fallback = scene.getByAltText('Raider', { exact: true })
+  await expect(fallback).toHaveCount(3)
+  for (const image of await fallback.all()) await expect(image).toBeVisible()
+  await expect(scene.locator('canvas[data-raider]:visible')).toHaveCount(0)
+})
+
+for (const width of [390, 980]) {
+  test(`responders and raiders share the room floor at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/tests/e2e/fixtures/incident-scene.html?type=raider_attack&responders=4')
+    const scene = page.getByRole('region', { name: 'Incident live status' })
+    const frames = scene.locator('.incident-actor, .raider-slot')
+    await expect(frames).toHaveCount(7)
+    const room = (await scene.locator('.scene-backdrop').boundingBox())!
+    const boxes = await frames.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { bottom, height, x, width } = node.getBoundingClientRect()
+        return { bottom, height, center: x + width / 2 }
+      })
+    )
+    for (const frame of boxes) {
+      expect(Math.abs(frame.bottom - (room.y + room.height * 0.93))).toBeLessThan(2)
+      expect(Math.abs(frame.height - room.height * 0.446)).toBeLessThan(1)
+    }
+    const centers = boxes.map((frame) => frame.center)
+    for (let i = 1; i < centers.length; i++) {
+      expect(centers[i]).toBeGreaterThan(centers[i - 1])
+      const spacing = (centers[i] - centers[i - 1]) / boxes[0].height
+      // Leave space beside owners for pets and a clear gap between sides.
+      if (width >= 900) expect(spacing).toBeGreaterThan(i === 4 ? 1 : 0.65)
+      expect(spacing).toBeLessThan(i === 4 ? 1.4 : 0.9)
+    }
   })
 }

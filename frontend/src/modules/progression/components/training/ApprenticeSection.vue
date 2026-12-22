@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import LearningProgressCard from './LearningProgressCard.vue'
 import { useNow } from '@/core/composables/useNow'
 import { formatDuration } from '@/core/utils/time'

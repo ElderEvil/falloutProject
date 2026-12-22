@@ -48,6 +48,23 @@ describe('combat playback', () => {
     vi.useRealTimers()
   })
 
+  it('waits for the approach before winding up and applying one impact', async () => {
+    start()
+    snapshot.value = { ...snapshot.value, events: [hit('1')] }
+    const action = playback.active.value!
+    action.startRun?.(600)
+    await vi.advanceTimersByTimeAsync(599)
+    expect(action.running).toBe(true)
+    expect(playback.health.value.b).toBe(100)
+    await vi.advanceTimersByTimeAsync(150)
+    expect(action.running).toBe(false)
+    expect(impact).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(playback.health.value.b).toBe(90)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(impact).toHaveBeenCalledTimes(1)
+  })
+
   it('plays participants in order and applies each target outcome at impact', async () => {
     start()
     snapshot.value = {
@@ -67,6 +84,25 @@ describe('combat playback', () => {
     expect(playback.health.value.a).toBe(95)
     await vi.advanceTimersByTimeAsync(200)
     expect(playback.isPlaying.value).toBe(false)
+  })
+
+  it('numbers each actor strike for combo variants and resets on a new fight', async () => {
+    start()
+    snapshot.value = {
+      ...snapshot.value,
+      events: [hit('1'), hit('2', 'a', 'b', 100, 95), hit('3', 'b', 'a', 100, 95)],
+    }
+    expect(playback.active.value?.strike).toBe(1)
+    await vi.advanceTimersByTimeAsync(350)
+    expect(playback.active.value?.action.actor_id).toBe('a')
+    expect(playback.active.value?.strike).toBe(2)
+    await vi.advanceTimersByTimeAsync(350)
+    expect(playback.active.value?.action.actor_id).toBe('b')
+    expect(playback.active.value?.strike).toBe(1)
+    playback.reset()
+    snapshot.value = { ...snapshot.value, events: [hit('4')] }
+    snapshot.value = { ...snapshot.value, events: [hit('4'), hit('5')] }
+    expect(playback.active.value?.strike).toBe(1)
   })
 
   it('plays an area skill once before the same actor ordinary attack', async () => {

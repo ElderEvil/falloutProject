@@ -13,7 +13,7 @@ export interface PurposeMeta {
 
 export const PURPOSE_META: readonly PurposeMeta[] = [
   { purpose: 'clear', shape: 'circle', label: 'Clear', hint: 'raid' },
-  { purpose: 'trade', shape: 'diamond', label: 'Trade', hint: 'caravan' },
+  { purpose: 'trade', shape: 'diamond', label: 'Trade', hint: 'shopping trip' },
   { purpose: 'look', shape: 'square', label: 'Look', hint: 'landmark' },
   { purpose: 'home', shape: 'hexagon', label: 'Home', hint: 'your vault' },
 ]

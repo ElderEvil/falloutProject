@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { onClickOutside } from '@vueuse/core'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { audioManager } from '@/core/audio/audioManager'
 import { useDwellerStore, type DwellerSortBy } from '@/modules/dwellers/stores/dweller'
 import {

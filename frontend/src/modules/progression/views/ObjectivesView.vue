@@ -8,6 +8,7 @@ import {
   isOfficeObjective,
   isRetiredStarter,
   objectiveActionPath,
+  summarizeObjectiveRewards,
   type Objective,
 } from '@/modules/progression/models/objective'
 import { getErrorMessage } from '@/core/utils/errorHandler'
@@ -18,7 +19,7 @@ import { useSidePanel } from '@/core/composables/useSidePanel'
 import PageHeader from '@/core/components/common/PageHeader.vue'
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
 import { useToast } from '@/core/composables/useToast'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Tabs, TabsList, TabsTrigger } from '@/core/components/ui/tabs'
 import { Badge } from '@/core/components/ui/badge'
 import {
@@ -139,8 +140,10 @@ function handleClaimObjective(objectiveId: string): void {
 
 async function handleCollectAll(): Promise<void> {
   const claimed = await claimAll(claimableObjectives.value.map((objective) => objective.id))
-  if (claimed === 0) return
-  toast.success(`Collected ${claimed} reward${claimed === 1 ? '' : 's'}`)
+  if (claimed.length === 0) return
+  const count = `Collected ${claimed.length} reward${claimed.length === 1 ? '' : 's'}`
+  const summary = summarizeObjectiveRewards(claimed.map((objective) => objective.reward))
+  toast.success(summary ? `${count}: ${summary}` : count, 5000)
 }
 
 function closeClaimModal(): void {

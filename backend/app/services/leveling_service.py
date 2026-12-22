@@ -5,10 +5,13 @@ from typing import Any
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.enums import AgeGroupEnum
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.models.dweller import Dweller
+from app.options.races import health_multiplier_for
 from app.schemas.dweller import DwellerUpdate
+from app.utils.dwellers import _max_health_for_level
 from app.utils.leveling import calculate_xp_required
 from app.utils.reward_delivery import reward_delivery_is_deferred
 
@@ -66,7 +69,9 @@ class LevelingService:
     ) -> Dweller:
         """Level up a dweller.
 
-        Max health grows by hp_gain_per_level per level; current health tops up to the new max if below.
+        Max health grows by hp_gain_per_level per level, scaled by the dweller's race/state body
+        (a behemoth gains 13 rather than 5); elders instead lose elder_hp_per_level per level, floored
+        at elder_min_health. Current health tops up to the new max if below.
         commit=False lets a caller batch the write.
         """
         if dweller.level >= game_config.leveling.max_level:
@@ -77,9 +82,19 @@ class LevelingService:
         new_level = min(dweller.level + levels, game_config.leveling.max_level)
         actual_levels = new_level - dweller.level
 
-        # Calculate health increase
-        health_increase = actual_levels * game_config.leveling.hp_gain_per_level
-        new_max_health = dweller.max_health + health_increase
+        # Calculate health increase; a bigger body keeps its size as it levels. The gain is the
+        # difference between two rounded curve points, not a rounded per-level increment, so a
+        # dweller that levels up holds exactly the health generation would have given it. Elders
+        # follow the senescence rule instead: a flat decline, floored.
+        if dweller.age_group is AgeGroupEnum.ELDER:
+            new_max_health = max(
+                game_config.leveling.elder_min_health,
+                dweller.max_health + game_config.leveling.elder_hp_per_level * actual_levels,
+            )
+        else:
+            body = health_multiplier_for(dweller)
+            health_increase = _max_health_for_level(new_level, body) - _max_health_for_level(dweller.level, body)
+            new_max_health = dweller.max_health + health_increase
 
         # Always fully heal on level-up, up to the radiation-reduced maximum.
         new_health = max(1, new_max_health - dweller.radiation)
@@ -111,11 +126,13 @@ class LevelingService:
         old_level: int,
         levels_gained: int,
         commit: bool = True,
+        *,
+        stage_notification: bool = False,
     ) -> None:
         """Emit DWELLER_LEVEL_UP and notify the owner; no-op when deferred or vaultless.
 
         Single surfacing point for every XP path. commit=False parks the event/notification until the caller's
-        own commit (incident rounds) instead of leaking pre-commit.
+        own commit. Owners draining deferred notifications can stage the bell row in that same transaction.
         """
         from app.crud import vault as crud_vault
         from app.services.notification_service import notification_service
@@ -149,6 +166,9 @@ class LevelingService:
                 "meta_data": {"old_level": old_level, "new_level": dweller.level},
             }
         if not commit:
+            if stage_notification and notify_kwargs is not None:
+                await notification_service.notify_level_up(db_session, **notify_kwargs, commit=False)
+                notify_kwargs = None
             parked = db_session.info.setdefault(_DEFERRED_LEVEL_UP_DELIVERIES, [])
             parked.append({"vault_id": dweller.vault_id, "payload": payload, "notify": notify_kwargs})
             return

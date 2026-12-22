@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { getDwellerDisplayName } from '@/modules/dwellers/models/dweller'
+import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
 import { usePolling } from '@/core/composables/usePolling'
 import { useSidePanel } from '@/core/composables/useSidePanel'
 import { useSound } from '@/core/composables/useSound'
@@ -25,6 +26,9 @@ import ExplorationEventLog from '../components/ExplorationEventLog.vue'
 import ExplorationPackStrip from '../components/ExplorationPackStrip.vue'
 import ExplorerEquipmentSlots from '../components/ExplorerEquipmentSlots.vue'
 import ExplorerActions from '../components/ExplorerActions.vue'
+import TollboothPanel from '../components/TollboothPanel.vue'
+import { useVaultStore } from '@/modules/vault/stores/vault'
+import type { TollChoice } from '../api/exploration'
 
 const route = useRoute()
 const router = useRouter()
@@ -82,6 +86,7 @@ const detailedDweller = computed(() => {
 })
 
 const dwellerName = computed(() => getDwellerDisplayName(dweller.value) || 'Dweller')
+const dwellerModel = computed(() => dwellerRigModel(dweller.value))
 
 const dwellerImageUrl = computed(() => {
   const currentDweller = dweller.value
@@ -147,6 +152,25 @@ const handleCompleteExploration = () => {
     'Failed to complete exploration',
     { dwellerName: dwellerName.value }
   )
+}
+
+const vaultStore = useVaultStore()
+const vaultCaps = computed(() => vaultStore.loadedVaults[vaultId.value]?.bottle_caps ?? null)
+const answeringToll = ref(false)
+const handleTollAnswer = async (choice: TollChoice) => {
+  const toll = exploration.value?.pending_toll
+  if (!exploration.value || !toll || answeringToll.value) return
+  answeringToll.value = true
+  try {
+    await explorationStore.answerTollbooth(vaultId.value, exploration.value.id, toll.id, choice)
+    if (choice === 'pay') await vaultStore.refreshVault(vaultId.value)
+  } catch {
+    // handleStoreError already told the player. The stop may be gone (the tick detoured) or the vault short:
+    // re-read both so the panel shows what is true now instead of offering the same failing answer.
+    await Promise.allSettled([refreshExploration(), vaultStore.refreshVault(vaultId.value)])
+  } finally {
+    answeringToll.value = false
+  }
 }
 
 const handleRecallExploration = () => {
@@ -360,6 +384,15 @@ watch(isReady, (ready) => {
               :pet="detailedDweller?.pet"
             />
 
+            <!-- A road tollbooth holds the explorer until the player answers. -->
+            <TollboothPanel
+              v-if="exploration.pending_toll"
+              :toll="exploration.pending_toll"
+              :caps="vaultCaps"
+              :busy="answeringToll"
+              @answer="handleTollAnswer"
+            />
+
             <!-- Expedition site entry CTA (in-progress journeys: active or returning) -->
             <Button
               v-if="isInProgressExploration"
@@ -432,6 +465,7 @@ watch(isReady, (ready) => {
             :pauses-travel="isInProgressExploration"
             :exploration-id="explorationId"
             :dweller-name="dwellerName"
+            :dweller-model="dwellerModel"
             :dweller-image-url="dwellerImageUrl"
             :dweller-thumbnail-url="dwellerThumbnailUrl"
             :exploration-active="isInProgressExploration"

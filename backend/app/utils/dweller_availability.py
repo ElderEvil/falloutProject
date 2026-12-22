@@ -25,10 +25,14 @@ class DwellerAction(StrEnum):
     EXPLORE = "explore"
     FIGHT = "fight"
     SOCIAL = "social"
+    #: Being housed. Housing is not purposeful work, so a body the state rules close WORK for
+    #: must still be assignable to a bed; see ``room_assignment_action``.
+    RESIDE = "reside"
 
 
 #: Actions that require a reasoning state. Feral ghouls and behemoths may only
 #: fight and defend; work, training, exploration and social initiation are closed.
+#: RESIDE is deliberately absent: a bed is not purposeful work.
 _REASONING_ACTIONS: frozenset[DwellerAction] = frozenset(
     {DwellerAction.WORK, DwellerAction.TRAIN, DwellerAction.EXPLORE, DwellerAction.SOCIAL}
 )

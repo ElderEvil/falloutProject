@@ -21,7 +21,7 @@ vi.mock('@/core/utils/api', () => ({
     request: vi.fn(),
   },
 }))
-vi.mock('@iconify/vue', () => createIconifyMock({ template: '<span class="icon-mock"></span>' }))
+vi.mock('@iconify/vue/offline', () => createIconifyMock({ template: '<span class="icon-mock"></span>' }))
 vi.mock('@/core/composables/useToast', () => ({ useToast: () => createToastMock() }))
 
 // Constructable Audio stub: the widget does `new Audio(url)`, so a plain

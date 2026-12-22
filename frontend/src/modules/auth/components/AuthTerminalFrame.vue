@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Alert } from '@/core/components/ui/alert'
 import { Card, CardContent, CardFooter, CardHeader } from '@/core/components/ui/card'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
@@ -16,7 +16,7 @@ const appVersion = __APP_VERSION__
 </script>
 
 <template>
-  <main
+  <div
     class="flex min-h-screen items-center justify-center bg-terminal-background px-4 py-8 font-mono text-theme-primary"
   >
     <Card
@@ -73,5 +73,5 @@ const appVersion = __APP_VERSION__
         </p>
       </CardFooter>
     </Card>
-  </main>
+  </div>
 </template>

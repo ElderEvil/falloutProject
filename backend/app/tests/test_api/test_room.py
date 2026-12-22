@@ -257,6 +257,48 @@ async def test_get_buildable_rooms_offers_unique_until_max_footprint(
     assert name not in await buildable_names(), "size 9: at size_max the unique room is hidden"
 
 
+async def test_buildable_rooms_offer_corridor(async_client, superuser_token_headers, vault) -> None:
+    response = await async_client.get(f"/rooms/buildable/{vault.id}/", headers=superuser_token_headers)
+    assert response.status_code == 200
+    corridor = next(r for r in response.json() if r["name"] == "Corridor")
+    assert (corridor["size_min"], corridor["size_max"], corridor["base_cost"]) == (1, 1, 100)
+
+
+async def test_convert_corridor_endpoint_charges_net_price_and_guards_ownership(
+    async_client, async_session, vault, superuser_token_headers
+) -> None:
+    from app.tests.test_services.test_room_service import _create_existing_room
+    from app.utils.room_rules import room_refund
+    from app.utils.static_data import game_data_store
+
+    await _set_caps(async_session, vault, 10_000)
+    await _create_existing_room(async_session, vault.id, coordinate_x=1, coordinate_y=0)
+    template = game_data_store.get_room("Corridor")
+    assert template is not None
+    corridor = await crud.room.create(
+        async_session,
+        RoomCreate(
+            **template.model_dump() | {"vault_id": vault.id, "coordinate_x": 4, "coordinate_y": 0, "capacity": 0},
+        ),
+    )
+    refund = room_refund(corridor)
+
+    visitor_headers = await authentication_token_from_email(
+        client=async_client, email="convert-visitor@example.com", db_session=async_session
+    )
+    denied = await async_client.post(f"/rooms/{corridor.id}/convert", json={"name": "Diner"}, headers=visitor_headers)
+    assert denied.status_code == 404
+
+    response = await async_client.post(
+        f"/rooms/{corridor.id}/convert", json={"name": "Diner"}, headers=superuser_token_headers
+    )
+    assert response.status_code == 200
+    converted = response.json()
+    assert (converted["name"], converted["size"], converted["coordinate_x"]) == ("Diner", 3, 4)
+    await async_session.refresh(vault)
+    assert vault.bottle_caps == 10_000 - (100 - refund)
+
+
 async def test_cannot_destroy_vault_door(async_client, superuser_token_headers, async_session, vault) -> None:
     door_data = {"name": "Vault Door", "category": RoomTypeEnum.MISC, "ability": None}
     door_data.update(base_cost=100, incremental_cost=25, t2_upgrade_cost=500, t3_upgrade_cost=2000)
@@ -363,6 +405,6 @@ async def test_room_remodel_requires_ownership(async_client, async_session, vaul
         json={"other_room_id": str(source.id)} if action == "merge" else {},
         headers=headers,
     )
-    assert response.status_code == 403
+    assert response.status_code == 404
     await async_session.refresh(source)
     assert source.size == 6

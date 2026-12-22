@@ -150,8 +150,8 @@ after verification to re-apply it.
 
 With `run_migrations: true` (the default), a release-image migration Job runs
 `baseline_tools prepare`, `upgrade head` and `current --check-heads` before application rollout.
-`prepare` adopts a legacy database only when `maintenance_mode: true`; it refuses to stamp
-under live writers.
+`prepare` verifies the frozen schema and
+refuses any revision it does not know, so a stale database fails the Job instead of upgrading.
 Disabling `run_migrations` skips this job. Use maintenance mode for changes that require
 quiesced writers; normal deployments require migrations compatible with the running
 release. An application rollback does not revert a migration.

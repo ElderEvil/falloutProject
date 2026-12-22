@@ -12,15 +12,29 @@ import { useAsyncAction } from '@/core/composables/useAsyncAction'
 import { type StorageItemsResponse } from '../services/storageService'
 import type { components } from '@/core/types/api.generated'
 import { notifyErrorOnce, handleStoreError } from '@/core/utils/errorHandler'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/core/components/ui/tabs'
 import PageHeader from '@/core/components/common/PageHeader.vue'
 import VaultPageShell from '@/core/components/common/VaultPageShell.vue'
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
 import StorageItemCard from '../components/StorageItemCard.vue'
+import GearPlanBar from '../components/GearPlanBar.vue'
 import LunchboxOpenModal from '../components/LunchboxOpenModal.vue'
 import PetCarrierOpenModal from '../components/PetCarrierOpenModal.vue'
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
+import { Input } from '@/core/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/core/components/ui/select'
+import {
+  filterStorageItems,
+  type FilterableStorageItem,
+  type StorageSortKey,
+} from '@/modules/storage/utils/storageFilters'
 
 const route = useRoute()
 const authStore = useAuthStore()
@@ -106,30 +120,60 @@ const totalItems = computed(
     pets.value.length
 )
 
-// Stack identical items by name and rarity. Junk and supplies are fungible stacks;
-// weapons and outfits are instances, but a loot run hands you eight identical pipe
-// rifles, so they get the same treatment and the card can sell the whole stack.
-const groupByNameAndRarity = (items: StorageItem[]): DisplayStorageItem[] => {
+// Every field StorageItemCard/ItemCard renders, in a fixed order. A stack may
+// only merge instances the player cannot tell apart, because "Sell all" sells
+// the whole row: two pipe rifles with different damage must stay separate rows.
+// Add any newly displayed field here.
+const STACK_KEY_FIELDS = [
+  'name',
+  'rarity',
+  'value',
+  'description',
+  'image_url',
+  'weapon_type',
+  'weapon_subtype',
+  'outfit_type',
+  'junk_type',
+  'item_type',
+  'stat',
+  'damage_min',
+  'damage_max',
+  'gender',
+  'strength',
+  'perception',
+  'endurance',
+  'charisma',
+  'intelligence',
+  'agility',
+  'luck',
+  'fire_resist',
+  'radiation_resist',
+] as const
+
+const stackKey = (entry: StorageItem): string =>
+  JSON.stringify(STACK_KEY_FIELDS.map((field) => (entry as Record<string, unknown>)[field]))
+
+const groupForStack = (items: StorageItem[]): DisplayStorageItem[] => {
   const grouped = new Map<string, DisplayStorageItem>()
 
-  items.forEach((entry) => {
-    const key = `${entry.name}-${entry.rarity}`
+  for (const entry of items) {
+    const key = stackKey(entry)
     const group = grouped.get(key)
     if (group) {
       group.count++
       group.ids.push(entry.id)
-      return
+      continue
     }
     grouped.set(key, { id: entry.id, item: entry, count: 1, ids: [entry.id] })
-  })
+  }
 
   return Array.from(grouped.values())
 }
 
-const groupedJunk = computed(() => groupByNameAndRarity(junk.value))
-const groupedSupplies = computed(() => groupByNameAndRarity(supplies.value))
-const groupedWeapons = computed(() => groupByNameAndRarity(weapons.value))
-const groupedOutfits = computed(() => groupByNameAndRarity(outfits.value))
+const groupedJunk = computed(() => groupForStack(junk.value))
+const groupedSupplies = computed(() => groupForStack(supplies.value))
+const groupedWeapons = computed(() => groupForStack(weapons.value))
+const groupedOutfits = computed(() => groupForStack(outfits.value))
 
 // Card type for the item display: fixed per equipment tab, read off generic supplies
 const cardItemType = (entry: DisplayStorageItem): string => {
@@ -157,6 +201,33 @@ const activeItems = computed<DisplayStorageItem[]>(() => {
       return []
   }
 })
+
+const searchQuery = ref('')
+const rarityFilter = ref('all')
+const sortBy = ref<StorageSortKey | 'none'>('none')
+const rarityOptions = [
+  { value: 'all', label: 'All rarities' },
+  { value: 'common', label: 'Common' },
+  { value: 'rare', label: 'Rare' },
+  { value: 'legendary', label: 'Legendary' },
+]
+const sortOptions = computed<Array<{ value: StorageSortKey | 'none'; label: string }>>(() => [
+  { value: 'none', label: 'Default order' },
+  { value: 'name', label: 'Name' },
+  { value: 'value', label: 'Value' },
+  ...(activeTab.value === 'weapons' ? [{ value: 'damage' as const, label: 'Damage' }] : []),
+  { value: 'rarity', label: 'Rarity' },
+])
+
+/** The grid shows the filtered view; tab counts and sell-all groups stay on the full list. */
+const visibleItems = computed(() =>
+  filterStorageItems(activeItems.value, {
+    query: searchQuery.value,
+    rarity: rarityFilter.value === 'all' ? '' : rarityFilter.value,
+    sort: sortBy.value === 'none' ? '' : sortBy.value,
+    getItem: (entry) => entry.item as unknown as FilterableStorageItem,
+  })
+)
 
 // Sell item handler
 const handleSellItem = async (itemId: string | string[], itemType: string) => {
@@ -413,6 +484,44 @@ const closePetCarrierModal = async () => {
       </div>
     </div>
 
+    <GearPlanBar v-if="vaultId" :vault-id="vaultId" class="mb-4" />
+
+    <div class="mb-4 flex flex-wrap items-center gap-3 font-mono">
+      <Input
+        v-model="searchQuery"
+        class="w-full max-w-xs"
+        placeholder="Search by name..."
+        aria-label="Search storage by name"
+        :maxlength="64"
+      />
+      <Select
+        :model-value="rarityFilter"
+        @update:model-value="(value) => (rarityFilter = String(value))"
+      >
+        <SelectTrigger size="sm" class="min-w-[8rem]" aria-label="Filter by rarity">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem v-for="option in rarityOptions" :key="option.value" :value="option.value">
+            {{ option.label }}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+      <Select
+        :model-value="sortBy"
+        @update:model-value="(value) => (sortBy = String(value) as StorageSortKey | 'none')"
+      >
+        <SelectTrigger size="sm" class="min-w-[8rem]" aria-label="Sort storage">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem v-for="option in sortOptions" :key="option.value" :value="option.value">
+            {{ option.label }}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
+
     <!-- Tabs -->
     <Tabs :model-value="activeTab" @update:model-value="(value) => selectTab(String(value))">
       <TabsList>
@@ -447,9 +556,17 @@ const closePetCarrierModal = async () => {
           :description="`You don't have any ${activeTab} in storage.`"
         />
 
+        <!-- Filters hide every row in a non-empty tab -->
+        <TerminalEmptyState
+          v-else-if="visibleItems.length === 0"
+          icon="mdi:filter-remove-outline"
+          title="No Matches"
+          description="No items in this category match the current search or filter."
+        />
+
         <div v-else class="grid grid-cols-1 gap-3 pb-8 md:grid-cols-2 xl:grid-cols-3">
           <StorageItemCard
-            v-for="item in activeItems"
+            v-for="item in visibleItems"
             :key="item.id"
             :item="item.item"
             :item-type="cardItemType(item)"

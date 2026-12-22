@@ -11,7 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import RarityEnum
 from app.core.game_config import game_config
-from app.core.stream_manager import sse_manager
+from app.core.websocket_manager import manager as connection_manager
 from app.crud import dweller as dweller_crud
 from app.models.dweller import Dweller
 from app.models.exploration import Exploration
@@ -31,7 +31,7 @@ from app.schemas.exploration_event import (
 from app.services import catalog_service as data_loader
 from app.services.exploration.event_generator import describe_discovery, event_generator
 from app.services.notification_service import notification_service
-from app.utils.combat import expedition_combat_profile
+from app.utils.combat import expedition_combat_profile, weapon_average_damage
 from app.utils.item_factory import build_catalog_item
 from app.utils.radiation import (
     apply_health_gain,
@@ -39,12 +39,34 @@ from app.utils.radiation import (
     radiation_removal_amount,
     stimpack_heal_amount,
 )
+from app.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
 # Equip bell entries are parked during the event transaction and sent after its commit: sending mid-event would commit
 # the loot/equip work prematurely.
 _PENDING_EQUIP_NOTIFICATIONS = "pending_exploration_equip_notifications"
+
+
+async def _meet_fallen(
+    db_session: AsyncSession, exploration: Exploration, event: CombatEventSchema
+) -> CombatEventSchema:
+    """Sometimes the rolled enemy is another player's fallen dweller (issue 1906); the fight is unchanged.
+
+    Only a name tag shows: never the source vault, its owner or how the dweller died.
+    """
+    if random.random() >= game_config.exploration.fallen_encounter_chance:
+        return event
+    fallen = await dweller_crud.claim_fallen(db_session, explorer_vault_id=exploration.vault_id, now=utcnow())
+    if fallen is None:
+        return event
+    tag = f"{fallen.first_name} {fallen.last_name[:1]}." if fallen.last_name else fallen.first_name
+    ending = "Laid them to rest" if event.victory else "Barely got away"
+    description = (
+        f"A feral ghoul in a tattered vault jumpsuit lurched out. Its name tag read '{tag}'. "
+        f"{ending}. Took {event.health_loss} damage."
+    )
+    return event.model_copy(update={"enemy": f"Feral {tag}", "description": description})
 
 
 async def _register_event_discovery(
@@ -55,15 +77,15 @@ async def _register_event_discovery(
         return None
 
     try:
-        from app.services.map_service import map_service
+        from app.services.map import discovery
 
         if exploration.heading_degrees is None:
-            return await map_service.register_discovery(
+            return await discovery.register_discovery(
                 db_session, exploration.vault_id, exploration.id, exploration.dweller_id, location_name
             )
         if exploration.pos_x is None or exploration.pos_y is None:
             return None
-        return await map_service.register_spatial_discovery(
+        return await discovery.register_spatial_discovery(
             db_session,
             exploration.vault_id,
             exploration.id,
@@ -248,6 +270,8 @@ class EventService:
 
         if not event:
             return exploration
+        if isinstance(event, CombatEventSchema):
+            event = await _meet_fallen(db_session, exploration, event)
 
         # Resolve the discovery's world-map location before persisting so the event carries location_id+coordinates.
         # Spatial runs claim an existing place within the fog's site radius in place, else snap a new place near the
@@ -443,7 +467,7 @@ class EventService:
 
         match item_type:
             case "weapon" if isinstance(item_schema, WeaponSchema):
-                new_score = ((item_schema.damage_min + item_schema.damage_max) / 2,)
+                new_score = (weapon_average_damage(item_schema),)
             case _:
                 new_score = (self._rarity_priority(item_schema.rarity), item_schema.value or 0)
 
@@ -523,7 +547,7 @@ class EventService:
         """Comparable strength score so weapon and outfit candidates rank uniformly."""
         match item:
             case Weapon():
-                return ((item.damage_min + item.damage_max) / 2,)
+                return (weapon_average_damage(item),)
             case Outfit():
                 return (self._rarity_priority(item.rarity), item.value or 0)
             case _:
@@ -543,7 +567,7 @@ class EventService:
     ) -> None:
         """Publish an exploration event to SSE. Best-effort."""
         try:
-            await sse_manager.publish(
+            await connection_manager.publish_sse(
                 exploration.vault_id,
                 "exploration",
                 {

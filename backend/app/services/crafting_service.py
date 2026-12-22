@@ -1,19 +1,19 @@
 """Workshop crafting — recipe listing and the timed order queue.
 
-Recipes are catalog items flagged craftable; materials are junk of the crafted rarity or better, spent
-cheapest-first, consumed at order start; the item is collected when the tick completes the order. Theme
-orders grant permanent vault ownership (crafted_at on vault_theme) instead of a storage item.
+Recipes are catalog items flagged craftable; each recipe tier accepts junk of that tier's rarity or better,
+spent cheapest-rarity first, consumed at order start; the item is collected when the tick completes the
+order. Theme orders grant permanent vault ownership (crafted_at on vault_theme) instead of a storage item.
 """
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.core.enums import CraftingOrderStatus, JunkTypeEnum, RarityEnum, RoomTypeEnum
+from app.core.enums import SPECIAL_STATS, CraftingOrderStatus, JunkTypeEnum, RarityEnum, RoomTypeEnum
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.models.crafting_order import CraftingOrder
@@ -136,10 +136,11 @@ class CraftingService:
 
     @staticmethod
     def _usable_junk(junk: list[Junk], types: list[str]) -> dict[str, list[Junk]]:
-        """The junk a recipe accepts, grouped by the material's own rarity.
+        """The junk a recipe accepts, grouped by the junk's own rarity.
 
         Only the item's listed junk types count, so scrap of the wrong kind cannot
-        pay for the order; each rarity tier stays separate.
+        pay for the order. The rarity groups are a stock view; ``_spend_plan`` may
+        spend a higher rarity on a lower tier.
         """
         allowed = {junk_type.lower() for junk_type in types}
         pools: dict[str, list[Junk]] = {}
@@ -151,21 +152,31 @@ class CraftingService:
 
     @classmethod
     def _spend_plan(cls, junk: list[Junk], rarity: RarityEnum, types: list[str]) -> tuple[list[Junk], dict[str, int]]:
-        """Pick the exact materials this rarity needs, plus any per-material shortfall.
+        """Pick the materials this recipe needs, plus any per-material shortfall.
 
-        Each tier requires its own rarity, so cheaper scrap cannot substitute for
-        a legendary requirement. Within a material rarity the cheapest pieces go first.
+        A material tier may be paid by junk of that rarity or better. Tiers are filled
+        in ascending rarity so cheap stock absorbs the cheap requirements first, and
+        candidates for one tier are ordered by (rarity, value, name) so exactly
+        matching junk is spent before better stock.
         """
         recipe = game_config.crafting.junk_recipe(rarity.value)
+        tiers = sorted(recipe.items(), key=lambda tier: _RARITY_ORDER[RarityEnum(tier[0])])
         pools = cls._usable_junk(junk, types)
+        remaining = sorted(
+            (item for pool in pools.values() for item in pool),
+            key=lambda item: (_RARITY_ORDER[RarityEnum(item.rarity)], item.value or 0, item.name),
+        )
 
         plan: list[Junk] = []
         shortfall: dict[str, int] = {}
-        for material, needed in recipe.items():
-            pool = sorted(pools.get(material, []), key=lambda item: (item.value or 0, item.name))
-            plan.extend(pool[:needed])
-            if len(pool) < needed:
-                shortfall[material] = needed - len(pool)
+        for material, needed in tiers:
+            floor = _RARITY_ORDER[RarityEnum(material)]
+            chosen = [item for item in remaining if _RARITY_ORDER[RarityEnum(item.rarity)] >= floor][:needed]
+            plan.extend(chosen)
+            if len(chosen) < needed:
+                shortfall[material] = needed - len(chosen)
+            spent_ids = {id(item) for item in chosen}
+            remaining = [item for item in remaining if id(item) not in spent_ids]
         return plan, shortfall
 
     @staticmethod
@@ -222,7 +233,6 @@ class CraftingService:
             missing = sum(shortfall.values())
             required_stat = self._required_stat(entry)
             ability_sum = sum(int(getattr(dweller, required_stat, 0) or 0) for dweller in crew)
-            available = self._available_by_rarity(junk, craft_types)
             materials = game_config.crafting.junk_recipe(rarity.value)
             recipes.append(
                 CraftingRecipeRead(
@@ -233,7 +243,10 @@ class CraftingService:
                     stat=required_stat,
                     junk_types=craft_types,
                     junk_materials=materials,
-                    available_junk={material: available.get(material, 0) for material in materials},
+                    # Tiers compete for the same stock, so report what this recipe's stock can actually fill.
+                    available_junk={
+                        material: needed - shortfall.get(material, 0) for material, needed in materials.items()
+                    },
                     ability_sum=ability_sum,
                     duration_seconds=self.order_duration_seconds(rarity, ability_sum),
                     junk_cost=junk_cost,
@@ -245,15 +258,18 @@ class CraftingService:
                     unlock_hint=hint,
                     style=self._theme_style(entry) if item_type == "theme" else None,
                     owned=owned,
+                    damage_min=entry.get("damage_min"),
+                    damage_max=entry.get("damage_max"),
+                    special=self._special_bonus(entry),
                 )
             )
 
         return sorted(recipes, key=lambda recipe: (_RARITY_ORDER[recipe.rarity], recipe.name))
 
-    @classmethod
-    def _available_by_rarity(cls, junk: list[Junk], types: list[str]) -> dict[str, int]:
-        """How much usable junk the vault holds, per material rarity."""
-        return {material: len(pool) for material, pool in cls._usable_junk(junk, types).items()}
+    @staticmethod
+    def _special_bonus(entry: dict[str, Any]) -> dict[str, int]:
+        """Non-zero SPECIAL bonuses the crafted item grants; weapons and themes carry none."""
+        return {stat: int(entry[stat]) for stat in SPECIAL_STATS if entry.get(stat)}
 
     @staticmethod
     def _required_stat(entry: dict[str, Any]) -> str:
@@ -330,14 +346,18 @@ class CraftingService:
         required_stat = self._required_stat(entry)
         ability_sum = sum(int(getattr(dweller, required_stat, 0) or 0) for dweller in workers)
         now = utcnow()
+        duration = timedelta(seconds=self.order_duration_seconds(rarity, ability_sum))
+        # A workshop has one bench: a new order waits for the bench to clear, so the queue runs in
+        # sequence instead of every order racing its own clock from the moment it was paid for.
+        starts_at = await self._bench_free_at(db_session, vault_id, item_type, now)
         order = CraftingOrder(
             vault_id=vault_id,
             room_id=room.id,
             item_name=str(entry["name"]),
             item_type=item_type,
             rarity=rarity,
-            started_at=now,
-            estimated_completion_at=now + timedelta(seconds=self.order_duration_seconds(rarity, ability_sum)),
+            started_at=starts_at,
+            estimated_completion_at=starts_at + duration,
             required_stat=required_stat,
             ability_sum_at_start=ability_sum,
             item_snapshot=dict(entry),
@@ -358,18 +378,53 @@ class CraftingService:
         """Every order for a vault, newest first."""
         return await crud.crafting_order.get_by_vault(db_session, vault_id)
 
+    async def _bench_free_at(self, db_session: AsyncSession, vault_id: UUID, item_type: str, now: datetime) -> datetime:
+        """When this workshop's bench clears: now, or the end of the last order still queued on it.
+
+        Read without a row lock on purpose: the caller already holds the vault lock, which
+        serialises starts and cancels, and locking order rows here would invert the lock order
+        ``cancel_order`` uses (order, then vault).
+        """
+        active = await crud.crafting_order.get_active_by_vault(db_session, vault_id)
+        ends = [order.estimated_completion_at for order in active if order.item_type == item_type]
+        return max([now, *ends])
+
+    async def _rechain_bench(
+        self, db_session: AsyncSession, vault_id: UUID, item_type: str, *, order_id: UUID, now: datetime
+    ) -> None:
+        """Pull a workshop's queue forward after a cancellation frees the bench.
+
+        The order already running keeps its clock. Everything still waiting moves up to start when
+        the order before it ends — immediately when the bench is already idle. Durations are kept.
+        """
+        # Sessions run without autoflush, and the row-locked read below replaces instance state:
+        # flush first so the cancellation is what the query sees.
+        await db_session.flush()
+        active = await crud.crafting_order.get_active_by_vault_for_update(db_session, vault_id, skip_locked=False)
+        on_bench = [order for order in active if order.item_type == item_type and order.id != order_id]
+        running = [order for order in on_bench if order.started_at <= now]
+        cursor = max([now, *(order.estimated_completion_at for order in running)])
+        for waiting in sorted((order for order in on_bench if order.started_at > now), key=lambda o: o.started_at):
+            duration = waiting.estimated_completion_at - waiting.started_at
+            waiting.started_at = cursor
+            waiting.estimated_completion_at = cursor + duration
+            db_session.add(waiting)
+            cursor = waiting.estimated_completion_at
+
     async def cancel_order(self, db_session: AsyncSession, vault_id: UUID, order_id: UUID) -> CraftingOrder:
         """Cancel an active order and refund the caps and junk it consumed.
 
         Completed orders must be collected; collected and cancelled orders cannot
         be cancelled again.
         """
+        # Lock the vault before any order row: start_order takes the same lock first, and taking the
+        # order first while another cancel holds the vault is how two cancels deadlock.
+        vault = await crud.vault.lock_for_update(db_session, vault_id)
         order = await crud.crafting_order.get_for_vault_for_update(db_session, order_id, vault_id)
         order = ensure_found(order, CraftingOrder, order_id)
         if not order.is_active():
             raise ValidationException(f"Only active orders can be cancelled; this order is {order.status}")
 
-        vault = await crud.vault.lock_for_update(db_session, vault_id)
         if order.caps_spent:
             await vault_service.deposit_caps(
                 db_session=db_session,
@@ -399,6 +454,8 @@ class CraftingService:
         order.cancelled_at = utcnow()
         order.progress = 0.0
         db_session.add(order)
+        # The bench is free now; everything behind this order moves up instead of idling.
+        await self._rechain_bench(db_session, vault_id, order.item_type, order_id=order.id, now=order.cancelled_at)
         await db_session.commit()
         await db_session.refresh(order)
         logger.info(f"Cancelled {order.item_type} '{order.item_name}' for vault {vault_id}")
@@ -428,13 +485,13 @@ class CraftingService:
 
     async def collect_order(self, db_session: AsyncSession, vault_id: UUID, order_id: UUID) -> CraftResultRead:
         """Move a finished order's item into storage."""
+        # Vault lock before the order row, the same order cancel_order and start_order use.
+        await crud.vault.lock_for_update(db_session, vault_id)
         order = await crud.crafting_order.get_for_vault_for_update(db_session, order_id, vault_id)
         order = ensure_found(order, CraftingOrder, order_id)
         if not order.is_completed():
             raise ValidationException("Order is not ready to collect")
 
-        # Lock the vault so a concurrent collect cannot claim the same free slot.
-        await crud.vault.lock_for_update(db_session, vault_id)
         snapshot = order.item_snapshot or {}
 
         if order.item_type == "theme":

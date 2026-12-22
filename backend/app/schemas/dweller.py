@@ -20,6 +20,7 @@ from app.core.enums import (
     RarityEnum,
     RelationshipTypeEnum,
     SPECIALEnum,
+    WeaponSubtypeEnum,
     WeaponTypeEnum,
 )
 from app.models.dweller import DwellerBase
@@ -151,7 +152,7 @@ class DwellerTemplate(DwellerBase):
     """Curated dweller JSON template: persistable fields plus creation-only map metadata.
 
     origin_place/visited_places are not Dweller columns — callers pass them to
-    map_service.register_bio_places. visual_attributes may be null (companions).
+    bio_registration.register_bio_places. visual_attributes may be null (companions).
     """
 
     template_id: str = Field(min_length=2, max_length=64, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -252,6 +253,15 @@ class BioAddendumRequest(SQLModel):
     text: str = Field(min_length=8, max_length=240)
 
 
+class DwellerHealthRead(BaseModel):
+    """Current health for a link to this vault's medical controls."""
+
+    id: UUID
+    display_name: str
+    health: int
+    effective_max_health: int
+
+
 class DwellerReadLess(SQLModel):
     id: UUID
     first_name: str
@@ -281,6 +291,8 @@ class DwellerReadLess(SQLModel):
     luck: int
 
     weapon_type: WeaponTypeEnum | None = None
+    weapon_subtype: WeaponSubtypeEnum | None = None
+    weapon_family: str | None = None
     combat_power: float | None = None
     pet: PetRead | None = Field(default=None, validation_alias="pet_loaded")
     partner_id: UUID | None = None
@@ -348,10 +360,6 @@ class DwellerRead(DwellerBase):
         return IdentityModifiersRead.model_validate(identity_modifiers_for(self), from_attributes=True)
 
 
-class DwellerReadWithVaultID(DwellerRead):
-    vault_id: UUID
-
-
 class DwellerReadWithRoomID(DwellerRead):
     room_id: UUID
 
@@ -359,6 +367,7 @@ class DwellerReadWithRoomID(DwellerRead):
 
 
 class DwellerReadFull(DwellerRead):
+    room_id: UUID | None
     vault_id: UUID
     vault: VaultRead
     room: RoomRead | None

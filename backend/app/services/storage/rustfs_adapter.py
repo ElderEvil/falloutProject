@@ -6,15 +6,15 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-from app.core.config import DEFAULT_RUSTFS_HOSTNAME, settings
-from app.utils.exceptions import BucketNotFoundError, FileDownloadError, FileUploadError
+from app.core.config import rustfs_endpoint_hostname, settings
+from app.utils.exceptions import BucketNotFoundError, FileUploadError
 from app.utils.image_processing import generate_thumbnail
 
 logger = logging.getLogger(__name__)
 
 
 class RustFSAdapter:
-    """RustFS storage adapter implementing the StorageService interface using boto3."""
+    """RustFS storage adapter over boto3."""
 
     def __init__(self):
         self._client = None
@@ -52,7 +52,7 @@ class RustFSAdapter:
 
     def _get_endpoint_url(self) -> str:
         """Internal S3 endpoint for boto3 client connections."""
-        hostname = getattr(settings, "RUSTFS_HOSTNAME", None) or DEFAULT_RUSTFS_HOSTNAME
+        hostname = rustfs_endpoint_hostname()
         port = getattr(settings, "RUSTFS_PORT", "")
         use_https = getattr(settings, "RUSTFS_USE_HTTPS", False)
         scheme = "https" if use_https else "http"
@@ -180,25 +180,6 @@ class RustFSAdapter:
             bucket_name=bucket_name,
         )
 
-    def download_file(
-        self,
-        *,
-        file_name: str,
-        bucket_name: str | None = None,
-    ) -> bytes:
-        if not self.enabled or not self.client:
-            logger.warning(f"RustFS disabled, cannot download {file_name}")
-            msg = "RustFS is not available"
-            raise FileDownloadError(msg)
-
-        bucket_name = bucket_name or self.default_bucket_name
-        try:
-            response = self.client.get_object(Bucket=bucket_name, Key=file_name)
-            return response["Body"].read()
-        except ClientError as e:
-            error_msg = f"Error downloading file from RustFS: {e}"
-            raise FileDownloadError(error_msg) from e
-
     def public_url(
         self,
         *,
@@ -249,24 +230,3 @@ class RustFSAdapter:
             return False
         else:
             return True
-
-    def list_files(
-        self,
-        *,
-        prefix: str = "",
-        bucket_name: str | None = None,
-    ) -> list[str]:
-        if not self.enabled or not self.client:
-            return []
-
-        bucket_name = bucket_name or self.default_bucket_name
-        try:
-            response = self.client.list_objects_v2(
-                Bucket=bucket_name,
-                Prefix=prefix,
-            )
-            contents = response.get("Contents", [])
-            return [obj["Key"] for obj in contents if obj.get("Key")]
-        except ClientError:
-            logger.exception("Error listing files from RustFS")
-            return []

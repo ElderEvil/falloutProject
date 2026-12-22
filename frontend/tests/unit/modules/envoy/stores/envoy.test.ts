@@ -9,14 +9,18 @@ import type {
   Raid,
 } from '@/modules/envoy/models/envoy'
 import { useEnvoyStore } from '@/modules/envoy/stores/envoy'
+import { useToast } from '@/core/composables/useToast'
 
 const api = vi.hoisted(() => ({
+  defence: vi.fn(),
   signals: vi.fn(),
   hail: vi.fn(),
   fileTreaty: vi.fn(),
   declareWar: vi.fn(),
   launchRaid: vi.fn(),
+  scoutRaid: vi.fn(),
   raids: vi.fn(),
+  activeRaids: vi.fn(),
   respond: vi.fn(),
   log: vi.fn(),
   config: vi.fn(),
@@ -63,6 +67,8 @@ const CONFIG: EnvoyConfig = {
   raid_loot_min: 25,
   raid_loot_max: 500,
   raid_item_name: 'Scrap Metal',
+  raid_base_xp: 30,
+  raid_win_xp: 60,
 }
 
 function signal(overrides: Partial<EnvoySignal>): EnvoySignal {
@@ -106,7 +112,9 @@ function raid(overrides: Partial<Raid> = {}): Raid {
     resolves_at: '2026-01-05T00:00:00Z',
     outcome: null,
     loot_caps: 0,
+    xp_per_survivor: 0,
     loot_item: null,
+    loot_carrier: null,
     casualties: [],
     created_at: '2026-01-04T00:00:00Z',
     resolved_at: null,
@@ -150,6 +158,20 @@ describe('envoy store', () => {
     api.raids.mockResolvedValue([])
   })
 
+  it.each(['switch', 'logout'])('discards a delayed defence after a %s', async (change) => {
+    const store = useEnvoyStore()
+    await store.load('vault-1')
+    const pending = deferred<unknown>()
+    api.defence.mockReturnValueOnce(pending.promise)
+    const read = store.loadDefence()
+    if (change === 'switch') await store.load('vault-2')
+    else store.clearSession()
+    pending.resolve({ room_name: 'Diner', guards: [], total_power: 0 })
+    await read
+    expect(store.defence).toBeNull()
+    expect(store.defenceLoading).toBe(false)
+  })
+
   it('loads the band, applies the server knobs and orders the roster', async () => {
     const store = useEnvoyStore()
     await store.start('vault-1')
@@ -167,6 +189,123 @@ describe('envoy store', () => {
     expect(polling.resume).toHaveBeenCalledTimes(1)
   })
 
+  it('discards older guard reports after changing targets, vaults or accounts', async () => {
+    const store = useEnvoyStore()
+    await store.load('vault-1')
+    const pending = deferred<unknown>()
+    api.scoutRaid.mockReturnValue(pending.promise)
+    const first = store.scoutRaid('a')
+    expect(store.guardReport).toEqual({ state: 'checking' })
+    api.scoutRaid.mockResolvedValueOnce({
+      band: 'elite',
+      min_power: 300,
+      max_power_exclusive: null,
+    })
+    await store.scoutRaid('b')
+    const light = { band: 'light', min_power: null, max_power_exclusive: 75 }
+    pending.resolve(light)
+    await first
+    expect(store.guardReport).toEqual({ state: 'ready', estimate: 'Elite · 300+ power' })
+    for (const change of ['vault', 'account']) {
+      const next = deferred<unknown>()
+      api.scoutRaid.mockReturnValueOnce(next.promise)
+      const read = store.scoutRaid('a')
+      if (change === 'vault') await store.load('vault-2')
+      else store.clearSession()
+      next.resolve(light)
+      await read
+      expect(store.guardReport).toBeNull()
+    }
+  })
+
+  it('keeps travel reads scoped to the current vault and fetches a result once', async () => {
+    const store = useEnvoyStore()
+    const late = deferred<Raid[]>()
+    api.activeRaids
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValueOnce([raid()])
+      .mockResolvedValue([])
+    const previous = store.start('previous', 'travel')
+    await store.start('vault-1', 'travel')
+    late.resolve([])
+    await previous
+    expect(store.travelling).toHaveLength(1)
+    expect(api.signals).not.toHaveBeenCalled()
+    expect(api.raids).not.toHaveBeenCalled()
+    api.raids.mockResolvedValueOnce([raid({ status: 'RESOLVED', outcome: 'attacker' })])
+    await store.refresh()
+    await store.refresh()
+    expect(store.travelling).toHaveLength(0)
+    expect(api.raids).toHaveBeenCalledTimes(1)
+    await store.start('vault-1')
+    expect(api.config).toHaveBeenCalledWith('vault-1')
+  })
+
+  it('announces a raid that settled between sweeps, once', async () => {
+    const store = useEnvoyStore()
+    const toast = useToast()
+    toast.toasts.value = []
+
+    api.raids.mockResolvedValueOnce([raid()])
+    await store.start('vault-1')
+    expect(toast.toasts.value).toHaveLength(0)
+
+    const settled = raid({
+      status: 'RESOLVED',
+      outcome: 'attacker',
+      loot_caps: 100,
+      xp_per_survivor: 60,
+      loot_item: 'Scrap Metal',
+      loot_carrier: 'Ada',
+      resolved_at: '2026-01-05T00:30:00Z',
+    })
+    api.raids.mockResolvedValueOnce([settled])
+    await store.refresh()
+
+    expect(toast.toasts.value.map((entry) => entry.message)).toEqual([
+      'Raid on Vault 3 won — 100 caps · Scrap Metal (Ada) · +60 XP per survivor',
+    ])
+
+    store.announceRaid('vault-1', 'raid-1', 'Repeated stream result')
+    expect(toast.toasts.value).toHaveLength(1)
+    // The next sweep finds the same result already known: no second announcement.
+    api.raids.mockResolvedValueOnce([settled])
+    await store.refresh()
+    expect(toast.toasts.value).toHaveLength(1)
+    store.clearSession()
+    store.announceRaid('vault-1', 'raid-1', 'Unread after signing in')
+    expect(toast.toasts.value.at(-1)?.message).toBe('Unread after signing in')
+  })
+
+  it('puts the most recently active pair above a merely closer stranger', async () => {
+    const store = useEnvoyStore()
+    api.signals.mockResolvedValue([
+      signal({ vault_id: 'vault-7', number: 7, distance: 0.2 }),
+      signal({
+        vault_id: 'vault-8',
+        number: 8,
+        distance: 8,
+        status: 'ACCORD',
+        last_activity: '2026-12-11T12:00:00Z',
+      }),
+      signal({
+        vault_id: 'vault-9',
+        number: 9,
+        distance: 9,
+        status: 'CONTACT',
+        last_activity: '2026-12-11T09:00:00Z',
+      }),
+    ])
+
+    await store.start('vault-1')
+
+    expect(store.sortedSignals.map((entry) => entry.vault_id)).toEqual([
+      'vault-8',
+      'vault-9',
+      'vault-7',
+    ])
+  })
+
   it('files a hail and marks that vault as awaiting a reply', async () => {
     const store = useEnvoyStore()
     await store.start('vault-1')
@@ -176,7 +315,7 @@ describe('envoy store', () => {
 
     await expect(store.hail('vault-2')).resolves.toBe(true)
 
-    expect(api.hail).toHaveBeenCalledWith('vault-1', 'vault-2')
+    expect(api.hail).toHaveBeenCalledWith('vault-1', 'vault-2', undefined)
     expect(store.awaitingTargets.has('vault-2')).toBe(true)
     expect(store.filings[0]?.filing_id).toBe('filing-1')
     expect(store.actionError).toBeNull()

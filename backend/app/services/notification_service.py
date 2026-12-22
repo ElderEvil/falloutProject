@@ -15,9 +15,38 @@ from app.crud.notification import notification as notification_crud
 from app.crud.room import room as room_crud
 from app.crud.user_profile import profile_crud
 from app.models.notification import Notification, NotificationCreate
+from app.models.vault import Vault
 from app.utils.serialize import serialize_utc_datetime
 
 logger = logging.getLogger(__name__)
+
+
+# A busy vault produced hundreds of these a day, mostly unread: a new one folds the vault's unread
+# entry of the same type in, so the bell keeps one row per type instead of a pile.
+_FOLDED_TYPES = frozenset({NotificationType.LEVEL_UP, NotificationType.OBJECTIVES_REFRESHED})
+_DIGEST_NAMES = 3
+
+
+def _fold(
+    previous: Notification,
+    title: str,
+    message: str,
+    meta_data: dict[str, Any] | None,
+    from_dweller_id: UUID | None,
+) -> tuple[str, str, dict[str, Any] | None, UUID | None]:
+    """Merge ``previous`` into the incoming row; a refresh simply replaces, a level-up joins the roster."""
+    if previous.notification_type != NotificationType.LEVEL_UP:
+        return title, message, meta_data, from_dweller_id
+    incoming = (meta_data or {}).get("dwellers", [])
+    ids = {entry["id"] for entry in incoming}
+    earlier = [entry for entry in (previous.meta_data or {}).get("dwellers", []) if entry["id"] not in ids]
+    dwellers = incoming + earlier
+    if len(dwellers) == 1:
+        return title, message, {**(meta_data or {}), "dwellers": dwellers}, from_dweller_id
+    named = ", ".join(f"{entry['name']} ({entry['level']})" for entry in dwellers[:_DIGEST_NAMES])
+    rest = len(dwellers) - _DIGEST_NAMES
+    summary = f"{named} and {rest} more" if rest > 0 else named
+    return f"{len(dwellers)} dwellers leveled up", f"New levels: {summary}.", {"dwellers": dwellers}, None
 
 
 class NotificationService:
@@ -101,6 +130,14 @@ class NotificationService:
             logger.info("Suppressed %s notification for user %s by preference", notification_type, user_id)
             return None
 
+        supersedes = None
+        if notification_type in _FOLDED_TYPES and vault_id is not None:
+            previous = await notification_crud.get_latest_unread_for_update(db, user_id, vault_id, notification_type)
+            if previous is not None:
+                title, message, meta_data, from_dweller_id = _fold(previous, title, message, meta_data, from_dweller_id)
+                await notification_crud.dismiss(db, previous.id, user_id, commit=False)
+                supersedes = str(previous.id)
+
         vault_prefix = await NotificationService._get_vault_prefix(db, vault_id)
         prefixed_message = f"{vault_prefix}{message}"
 
@@ -137,6 +174,8 @@ class NotificationService:
                 "meta_data": notification.meta_data,
                 "created_at": serialize_utc_datetime(notification.created_at),
             },
+            # The unread row this one folds in; the client drops it instead of counting a new unread.
+            "supersedes": supersedes,
         }
 
         if commit:
@@ -168,7 +207,7 @@ class NotificationService:
             logger.exception(f"Failed to send SSE notification {payload['notification']['id']} to user {user_id}")
 
     @staticmethod
-    async def _commit_and_deliver_transaction(db: AsyncSession) -> None:
+    async def commit_and_deliver_transaction(db: AsyncSession) -> None:
         """Commit the staged notification rows once, then push every parked delivery."""
         try:
             await db.commit()
@@ -282,7 +321,10 @@ class NotificationService:
             priority=NotificationPriority.HIGH,
             title=f"{dweller_name} Leveled Up!",
             message=f"{dweller_name} reached level {new_level}!",
-            meta_data=meta_data,
+            meta_data={
+                **(meta_data or {}),
+                "dwellers": [{"id": str(dweller_id), "name": dweller_name, "level": new_level}],
+            },
             commit=commit,
         )
 
@@ -299,14 +341,18 @@ class NotificationService:
         """Explain whether a finished round continues or reached its goal."""
         metadata = meta_data or {}
         outcome = "Training complete"
+        explanation = "Training complete."
         if metadata.get("training_continues"):
             outcome = "Training continues"
+            explanation = "Training continues toward the goal."
         elif metadata.get("goal_reached"):
             outcome = "Goal reached"
+            explanation = "Goal reached, training finished."
         old_value, new_value = metadata.get("old_value"), metadata.get("new_value")
         message = f"{dweller_name} finished training {stat_name}!"
         if isinstance(old_value, int) and isinstance(new_value, int):
-            message = f"{stat_name.capitalize()} +{new_value - old_value} ({new_value}). {outcome}."
+            # Spell the numbers out: "Strength +1 (5)" reads like a code to anyone who was not watching the bar.
+            message = f"{stat_name.capitalize()} improved by {new_value - old_value}, now {new_value}. {explanation}"
         return await NotificationService.create_and_send(
             db,
             user_id=user_id,
@@ -378,7 +424,7 @@ class NotificationService:
             commit=False,
         )
         if commit:
-            await NotificationService._commit_and_deliver_transaction(db)
+            await NotificationService.commit_and_deliver_transaction(db)
 
     @staticmethod
     async def notify_baby_born(
@@ -453,7 +499,7 @@ class NotificationService:
             )
             await NotificationService.notify_room_unlocks(db, user_id, vault_id, commit=False)
             if commit:
-                await NotificationService._commit_and_deliver_transaction(db)
+                await NotificationService.commit_and_deliver_transaction(db)
         except BaseException:
             NotificationService.discard_deferred_notifications(db)
             if commit:
@@ -578,9 +624,10 @@ class NotificationService:
         vault_id: UUID,
         quest_id: UUID,
         quest_title: str,
+        scene: str,
         meta_data: dict[str, Any] | None = None,
     ):
-        """Notify user that a quest party has returned and rewards are claimable."""
+        """Notify user that a quest party has returned, telling its scene, and rewards are claimable."""
         return await NotificationService.create_and_send(
             db,
             user_id=user_id,
@@ -588,7 +635,7 @@ class NotificationService:
             notification_type=NotificationType.QUEST_COMPLETE,
             priority=NotificationPriority.HIGH,
             title="Quest Party Returned",
-            message=f"'{quest_title}' party has returned! Rewards are ready to claim.",
+            message=f"'{quest_title}': {scene} Rewards are ready to claim.",
             meta_data={
                 "quest_id": str(quest_id),
                 "vault_id": str(vault_id),
@@ -607,10 +654,10 @@ class NotificationService:
         *,
         event_id: UUID,
         event_title: str,
-        reward_summary: str,
+        caps: int,
         commit: bool = False,
     ):
-        """Notify the owner that the event finished and rewards are claimable.
+        """Tell the owner the week is over and what its bounty paid.
 
         commit=False: raised inside the lifecycle actor's transaction, which delivers after its commit.
         """
@@ -620,14 +667,52 @@ class NotificationService:
             vault_id=vault_id,
             notification_type=NotificationType.WORLD_EVENT_COMPLETED,
             priority=NotificationPriority.HIGH,
-            title=f"{event_title} Complete",
-            message=f"Rewards are ready to claim: {reward_summary}.",
-            meta_data={
-                "event_id": str(event_id),
-                "vault_id": str(vault_id),
-                "reward_summary": reward_summary,
-            },
+            title=f"{event_title} is over",
+            message=f"{event_title} is over: the shared bounty paid your vault {caps} caps.",
+            meta_data={"event_id": str(event_id), "vault_id": str(vault_id), "caps": caps},
             commit=commit,
+        )
+
+    @staticmethod
+    async def notify_world_event_started(
+        db: AsyncSession,
+        user_id: UUID,
+        vault_id: UUID,
+        *,
+        event_id: UUID,
+        event_title: str,
+        boon: str,
+        commit: bool = False,
+    ):
+        """Announce a new week; staged inside the lifecycle actor's transaction like completion."""
+        return await NotificationService.create_and_send(
+            db,
+            user_id=user_id,
+            vault_id=vault_id,
+            notification_type=NotificationType.WORLD_EVENT_STARTED,
+            priority=NotificationPriority.NORMAL,
+            title=f"{event_title} begins",
+            message=f"{event_title} begins. {boon}",
+            meta_data={"event_id": str(event_id), "vault_id": str(vault_id)},
+            commit=commit,
+        )
+
+    @staticmethod
+    async def notify_vote(
+        db: AsyncSession, vault: Vault, kind: NotificationType, *, from_dweller_id: UUID | None, message: str
+    ):
+        """Announce a Vault 99 election or a Vault 66 assembly ruling; staged inside the vote's transaction."""
+        return await NotificationService.create_and_send(
+            db,
+            user_id=vault.user_id,
+            vault_id=vault.id,
+            notification_type=kind,
+            priority=NotificationPriority.NORMAL,
+            title="Election results" if kind == NotificationType.OVERSEER_ELECTED else "Assembly ruling",
+            message=message,
+            from_dweller_id=from_dweller_id,
+            meta_data={"vault_id": str(vault.id)},
+            commit=False,
         )
 
     @staticmethod

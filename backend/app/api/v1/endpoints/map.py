@@ -9,7 +9,7 @@ from app.api.deps import CurrentActiveUser, DBSession, get_user_vault_or_403
 from app.models.vault import Vault
 from app.schemas.wasteland_location import VaultMapResponse, WastelandLocationWithDwellers
 from app.schemas.world_snapshot import WorldSnapshotRead
-from app.services.map_service import map_service
+from app.services.map import reads
 from app.services.world_snapshot_service import world_snapshot_service
 
 router = APIRouter(prefix="/map", tags=["Map"])
@@ -40,7 +40,7 @@ async def get_vault_map(
     dweller links.  The default (False) returns every location regardless of
     unlock state so the frontend can style locked markers.
     """
-    return await map_service.get_vault_map(db_session, vault, unlocked_only=unlocked_only)
+    return await reads.get_vault_map(db_session, vault, unlocked_only=unlocked_only)
 
 
 @router.get("/vault/{vault_id}/locations/{location_id}", response_model=WastelandLocationWithDwellers)
@@ -50,4 +50,4 @@ async def get_location_detail(
     db_session: DBSession,
 ) -> WastelandLocationWithDwellers:
     """Return a single location with its linked dweller references."""
-    return await map_service.get_location_detail(db_session, vault, location_id)
+    return await reads.get_location_detail(db_session, vault, location_id)

@@ -9,6 +9,7 @@ import type {
   ExpeditionSiteMarkerRead,
   PlaceGroup,
   PlayerVaultMarkerRead,
+  TollboothRead,
   VaultMapResponse,
   VaultMarkerRead,
   WastelandLocationWithDwellers,
@@ -16,6 +17,8 @@ import type {
 } from '../models/map'
 import * as mapService from '../services/mapService'
 import { isKnownLocation } from '../utils/visibility'
+import { decodeExploredMask } from '../utils/fog'
+import { serverIconName } from '@/core/icons/server-icons'
 import { handleStoreError } from '@/core/utils/errorHandler'
 import { useToast } from '@/core/composables/useToast'
 import { useAuthStore } from '@/modules/auth/stores/auth'
@@ -29,8 +32,12 @@ export const useMapStore = defineStore('map', () => {
   const vaultMarkers = ref<VaultMarkerRead[]>([])
   const playerVaults = ref<PlayerVaultMarkerRead[]>([])
   const discoveryRoutes = ref<DiscoveryRouteRead[]>([])
+  /** Fog of war, row-major tiles (1 = explored), as the backend serves it with the map. */
+  const explored = ref<Uint8Array>(new Uint8Array(0))
   const expeditionSites = ref<ExpeditionSiteMarkerRead[]>([])
   const combatZone = ref<CombatZoneMarkerRead | null>(null)
+  /** Raider tollbooths on found roads; empty while the feature is dark. */
+  const tollbooths = ref<TollboothRead[]>([])
   const placeGroups = ref<PlaceGroup[]>([])
   // The vault whose rows the state above currently holds. A load for another vault clears
   // it first, so a slow or failed switch cannot render the previous vault's map under the
@@ -103,6 +110,9 @@ export const useMapStore = defineStore('map', () => {
   const placeGroupByKey = computed(
     () => new Map(placeGroups.value.map((group) => [group.key, group]))
   )
+  const groupIconByKey = computed(
+    () => new Map(placeGroups.value.map((group) => [group.key, group.icon]))
+  )
 
   function isUnseenDiscovery(loc: WastelandLocationWithDwellers): boolean {
     return (
@@ -132,9 +142,16 @@ export const useMapStore = defineStore('map', () => {
     vaultMarkers.value = data.vault_markers
     playerVaults.value = data.player_vaults ?? []
     discoveryRoutes.value = data.discovery_routes ?? []
+    explored.value = decodeExploredMask(data.explored ?? '')
     expeditionSites.value = data.expedition_sites ?? []
     combatZone.value = data.combat_zone ?? null
-    placeGroups.value = data.place_groups ?? []
+    tollbooths.value = data.tollbooths ?? []
+    // Server glyphs are normalised once, here: an unbundled name renders as nothing, and every
+    // consumer (markers, legend, list, filter chips) would inherit the blank.
+    placeGroups.value = (data.place_groups ?? []).map((group) => ({
+      ...group,
+      icon: serverIconName(group.icon),
+    }))
     collectibleSets.value = data.collectible_sets ?? []
   }
 
@@ -146,7 +163,9 @@ export const useMapStore = defineStore('map', () => {
       vaultMarkers.value = []
       playerVaults.value = []
       discoveryRoutes.value = []
+      explored.value = new Uint8Array(0)
       expeditionSites.value = []
+      tollbooths.value = []
       placeGroups.value = []
       collectibleSets.value = []
     }
@@ -254,13 +273,16 @@ export const useMapStore = defineStore('map', () => {
 
   return {
     locations,
+    explored,
     vaultMarkers,
     playerVaults,
     discoveryRoutes,
     expeditionSites,
     combatZone,
+    tollbooths,
     placeGroups,
     placeGroupByKey,
+    groupIconByKey,
     collectibleSets,
     isLoading,
     error,

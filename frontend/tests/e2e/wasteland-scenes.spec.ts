@@ -9,16 +9,15 @@ for (const width of [390, 1280]) {
     await page.getByRole('combobox', { name: 'Preview pet' }).click()
     await page.getByRole('option', { name: 'CX404', exact: true }).click()
     await page.getByRole('button', { name: 'Preview briefing', exact: true }).click()
-    await expect(
-      page.getByRole('dialog').getByAltText('CX404, Lucy MacLean’s pet', { exact: true })
-    ).toBeVisible()
+    await expect(page.getByRole('dialog').locator('canvas[data-pet="dog"]')).toBeVisible()
     await page.getByRole('button', { name: 'Close preview', exact: true }).click()
     await page.getByRole('button', { name: 'Preview combat layout', exact: true }).click()
     const dialog = page.getByRole('dialog')
-    const pet = dialog.getByAltText('CX404, Lucy MacLean’s pet', { exact: true })
+    const pet = dialog.locator('.combat-pet canvas[data-pet="dog"]')
+    await expect(pet).toBeVisible()
     await expect
-      .poll(() => pet.evaluate((image: HTMLImageElement) => image.naturalWidth))
-      .toBeGreaterThan(0)
+      .poll(() => pet.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL()))
+      .not.toBe('')
     await expect(dialog.locator('.fighter-meters')).toHaveCount(2)
     const companion = (await pet.boundingBox())!
     const portrait = (await dialog.locator('.fighter-portrait').first().boundingBox())!
@@ -77,13 +76,11 @@ test('raiders match dweller height and both scale when the scene container resiz
   await page.getByRole('button', { name: 'Preview combat layout', exact: true }).click()
   const dialog = page.getByRole('dialog')
   const scene = dialog.getByRole('region', { name: 'Abandoned supermarket', exact: true })
-  const dweller = scene.getByAltText('Lucy MacLean', { exact: true })
-  const raider = scene.getByAltText('Raider', { exact: true })
-  for (const actor of [dweller, raider]) {
-    await expect
-      .poll(() => actor.evaluate((el: HTMLImageElement) => el.naturalWidth))
-      .toBeGreaterThan(0)
-  }
+  const dweller = scene.locator('canvas[data-body]')
+  const raider = scene.locator('canvas[data-raider]')
+  await expect(dweller).toBeVisible()
+  await expect(raider).toBeVisible()
+  await expect(raider).toHaveAttribute('data-clip', 'idle')
   await page.waitForTimeout(150)
   const before = {
     scene: (await scene.boundingBox())!,
@@ -247,7 +244,9 @@ test('the development menu links to the scene preview', async ({ page }) => {
   await page.route('**/api/v1/**', (route) => route.fulfill({ json: {} }))
   await blockStatic(page)
   await page.goto('/dev')
-  const previewLink = page.getByRole('link', { name: /Wasteland scenes/ })
+  const previewLink = page
+    .getByRole('navigation', { name: 'Art and motion pages' })
+    .getByRole('link', { name: /Wasteland scenes/ })
   await expect(previewLink).toHaveAttribute('href', '/dev/wasteland-scenes')
   await previewLink.click()
   await expect(page.getByRole('heading', { name: 'Wasteland scenes', exact: true })).toBeVisible()
@@ -288,11 +287,9 @@ for (const width of [390, 1280]) {
     for (const label of ['Vault-Tec', 'RobCo Industries', 'Poseidon Energy']) {
       await expect(dialog.getByRole('button', { name: label, exact: true })).toBeVisible()
     }
-    const raider = dialog.getByAltText('Raider posing the question', { exact: true })
+    const raider = dialog.locator('canvas[data-raider]')
     await expect(raider).toBeVisible()
-    await expect
-      .poll(() => raider.evaluate((image: HTMLImageElement) => image.naturalWidth))
-      .toBeGreaterThan(0)
+    await expect(raider).toHaveAttribute('data-clip', 'special')
     // On phones the dialog body is the intentional scroll region, so bring the last
     // answer into view first; the three stacked answers then share the viewport.
     await dialog

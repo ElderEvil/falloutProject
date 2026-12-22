@@ -12,18 +12,17 @@ from typing import Annotated, Any
 import typer
 
 from app.cli.simulate_common import (
-    CurvesMixin,
-    banner,
+    BatchResult,
+    Curve,
+    Metric,
+    Scenario,
+    Section,
+    config_section,
     fmt_stats,
+    last,
     print_hourly_curves,
-    run_simulate_command,
+    run_lifecycle,
     stats,
-)
-from app.cli.simulate_common import (
-    print_sweep_report as shared_print_sweep_report,
-)
-from app.cli.simulate_common import (
-    run_parameter_sweep as shared_run_parameter_sweep,
 )
 
 DEFAULT_TICK_INTERVAL = 60
@@ -587,144 +586,63 @@ class Milestones:
             self.total_map_points_at_72h = total
 
 
-BatchResult = dict[str, Any]
+CHECKPOINTS = ("1h", "4h", "24h", "72h")
+
+EXPLORATION_METRICS = (
+    Metric("discoveries", lambda r: r.total_discovery_events),
+    Metric("explorations", lambda r: r.total_explorations),
+    Metric("recruits", lambda r: sum(r.recruits_by_hour)),
+    Metric("discovery_points", lambda r: len(r.discovery_points)),
+    Metric("origin_points", lambda r: len(r.origin_points)),
+    Metric("visited_points", lambda r: len(r.visited_points)),
+    Metric("total_map_points", lambda r: r.total_map_points),
+    Metric("population", lambda r: r.final_population),
+    Metric("deaths", lambda r: r.final_deaths),
+    Metric("births", lambda r: r.final_births),
+    Metric("incidents", lambda r: r.total_incidents),
+    Metric("resource_warnings", lambda r: r.resource_warnings),
+    Metric("final_power", lambda r: last(r.power_by_hour)),
+    Metric("final_food", lambda r: last(r.food_by_hour)),
+    Metric("final_water", lambda r: last(r.water_by_hour)),
+    Metric("final_happiness", lambda r: last(r.happiness_by_hour)),
+)
+
+EXPLORATION_CURVES = (
+    Curve("cumulative_curve", lambda r, h: r.discoveries_by_hour[h]),
+    Curve("total_map_curve", lambda r, h: r.total_map_points),
+    Curve("pop_curve", lambda r, h: r.population_by_hour[h]),
+    Curve("death_curve", lambda r, h: r.deaths_by_hour[h]),
+    Curve("incident_curve", lambda r, h: r.incidents_by_hour[h]),
+    Curve("power_curve", lambda r, h: r.power_by_hour[h]),
+    Curve("food_curve", lambda r, h: r.food_by_hour[h]),
+    Curve("water_curve", lambda r, h: r.water_by_hour[h]),
+    Curve("happiness_curve", lambda r, h: r.happiness_by_hour[h]),
+)
 
 
 @dataclasses.dataclass
-class _Aggregates:
-    discoveries: list[int] = dataclasses.field(default_factory=list)
-    explorations: list[int] = dataclasses.field(default_factory=list)
-    total_map_points: list[int] = dataclasses.field(default_factory=list)
-    discovery_points: list[int] = dataclasses.field(default_factory=list)
-    origin_points: list[int] = dataclasses.field(default_factory=list)
-    visited_points: list[int] = dataclasses.field(default_factory=list)
-    recruits: list[int] = dataclasses.field(default_factory=list)
-    final_pop: list[int] = dataclasses.field(default_factory=list)
-    final_deaths: list[int] = dataclasses.field(default_factory=list)
-    final_births: list[int] = dataclasses.field(default_factory=list)
-    total_incidents: list[int] = dataclasses.field(default_factory=list)
-    resource_warnings: list[int] = dataclasses.field(default_factory=list)
-    final_power: list[float] = dataclasses.field(default_factory=list)
-    final_food: list[float] = dataclasses.field(default_factory=list)
-    final_water: list[float] = dataclasses.field(default_factory=list)
-    final_happiness: list[float] = dataclasses.field(default_factory=list)
+class MilestoneSeries:
+    """Milestone samples per checkpoint, summarised as ``{label: {discoveries, total_map}}``."""
 
-    def collect(self, result: SimulationResult) -> None:
-        self.discoveries.append(result.total_discovery_events)
-        self.explorations.append(result.total_explorations)
-        self.total_map_points.append(result.total_map_points)
-        self.discovery_points.append(len(result.discovery_points))
-        self.origin_points.append(len(result.origin_points))
-        self.visited_points.append(len(result.visited_points))
-        self.recruits.append(sum(result.recruits_by_hour))
-        self.final_pop.append(result.final_population)
-        self.final_deaths.append(result.final_deaths)
-        self.final_births.append(result.final_births)
-        self.total_incidents.append(result.total_incidents)
-        self.resource_warnings.append(result.resource_warnings)
-        self.final_power.append(result.power_by_hour[-1] if result.power_by_hour else 0)
-        self.final_food.append(result.food_by_hour[-1] if result.food_by_hour else 0)
-        self.final_water.append(result.water_by_hour[-1] if result.water_by_hour else 0)
-        self.final_happiness.append(result.happiness_by_hour[-1] if result.happiness_by_hour else 0)
+    samples: dict[str, list[int]] = dataclasses.field(
+        default_factory=lambda: {
+            f"{kind}_{label}": [] for label in CHECKPOINTS for kind in ("discoveries", "total_map")
+        }
+    )
 
+    def collect(self, result: SimulationResult, run_index: int) -> None:
+        for label in CHECKPOINTS:
+            self.samples[f"discoveries_{label}"].append(getattr(result, f"discoveries_at_{label}"))
+            self.samples[f"total_map_{label}"].append(getattr(result, f"total_map_points_at_{label}"))
 
-@dataclasses.dataclass
-class _Curves(CurvesMixin):
-    cumulative: list[float] = dataclasses.field(default_factory=list)
-    total_map: list[float] = dataclasses.field(default_factory=list)
-    pop: list[float] = dataclasses.field(default_factory=list)
-    death: list[float] = dataclasses.field(default_factory=list)
-    incident: list[float] = dataclasses.field(default_factory=list)
-    power: list[float] = dataclasses.field(default_factory=list)
-    food: list[float] = dataclasses.field(default_factory=list)
-    water: list[float] = dataclasses.field(default_factory=list)
-    happiness: list[float] = dataclasses.field(default_factory=list)
-
-    def add_result(self, result: SimulationResult, hours: int) -> None:
-        for h in range(hours):
-            self.cumulative[h] += result.discoveries_by_hour[h]
-            self.total_map[h] += result.total_map_points
-            self.pop[h] += result.population_by_hour[h]
-            self.death[h] += result.deaths_by_hour[h]
-            self.incident[h] += result.incidents_by_hour[h]
-            self.power[h] += result.power_by_hour[h]
-            self.food[h] += result.food_by_hour[h]
-            self.water[h] += result.water_by_hour[h]
-            self.happiness[h] += result.happiness_by_hour[h]
-
-
-@dataclasses.dataclass
-class _MilestoneLists:
-    discoveries_1h: list[int] = dataclasses.field(default_factory=list)
-    discoveries_4h: list[int] = dataclasses.field(default_factory=list)
-    discoveries_24h: list[int] = dataclasses.field(default_factory=list)
-    discoveries_72h: list[int] = dataclasses.field(default_factory=list)
-    total_map_1h: list[int] = dataclasses.field(default_factory=list)
-    total_map_4h: list[int] = dataclasses.field(default_factory=list)
-    total_map_24h: list[int] = dataclasses.field(default_factory=list)
-    total_map_72h: list[int] = dataclasses.field(default_factory=list)
-
-    def collect(self, result: SimulationResult) -> None:
-        self.discoveries_1h.append(result.discoveries_at_1h)
-        self.discoveries_4h.append(result.discoveries_at_4h)
-        self.discoveries_24h.append(result.discoveries_at_24h)
-        self.discoveries_72h.append(result.discoveries_at_72h)
-        self.total_map_1h.append(result.total_map_points_at_1h)
-        self.total_map_4h.append(result.total_map_points_at_4h)
-        self.total_map_24h.append(result.total_map_points_at_24h)
-        self.total_map_72h.append(result.total_map_points_at_72h)
-
-
-def run_monte_carlo(config: ExplorationConfig, simulation_hours: int, runs: int) -> BatchResult:
-    sim = VaultSimulator(config)
-    ag = _Aggregates()
-    curves = _Curves.zeroed(simulation_hours)
-    milestones = _MilestoneLists()
-
-    for i in range(runs):
-        result = sim.run(simulation_hours, seed=i)
-        ag.collect(result)
-        curves.add_result(result, simulation_hours)
-        milestones.collect(result)
-
-    curves.divide(runs)
-
-    return {
-        "config": config,
-        "runs": runs,
-        "simulation_hours": simulation_hours,
-        "discoveries": stats(ag.discoveries),
-        "explorations": stats(ag.explorations),
-        "recruits": stats(ag.recruits),
-        "discovery_points": stats(ag.discovery_points),
-        "origin_points": stats(ag.origin_points),
-        "visited_points": stats(ag.visited_points),
-        "total_map_points": stats(ag.total_map_points),
-        "population": stats(ag.final_pop),
-        "deaths": stats(ag.final_deaths),
-        "births": stats(ag.final_births),
-        "incidents": stats(ag.total_incidents),
-        "resource_warnings": stats(ag.resource_warnings),
-        "final_power": stats(ag.final_power),
-        "final_food": stats(ag.final_food),
-        "final_water": stats(ag.final_water),
-        "final_happiness": stats(ag.final_happiness),
-        "milestones": {
-            "1h": {"discoveries": stats(milestones.discoveries_1h), "total_map": stats(milestones.total_map_1h)},
-            "4h": {"discoveries": stats(milestones.discoveries_4h), "total_map": stats(milestones.total_map_4h)},
-            "24h": {"discoveries": stats(milestones.discoveries_24h), "total_map": stats(milestones.total_map_24h)},
-            "72h": {"discoveries": stats(milestones.discoveries_72h), "total_map": stats(milestones.total_map_72h)},
-        },
-        "cumulative_curve": curves.cumulative,
-        "total_map_curve": curves.total_map,
-        "pop_curve": curves.pop,
-        "death_curve": curves.death,
-        "incident_curve": curves.incident,
-        "power_curve": curves.power,
-        "food_curve": curves.food,
-        "water_curve": curves.water,
-        "happiness_curve": curves.happiness,
-    }
+    def summary(self) -> dict[str, dict[str, dict[str, float]]]:
+        return {
+            label: {
+                "discoveries": stats(self.samples[f"discoveries_{label}"]),
+                "total_map": stats(self.samples[f"total_map_{label}"]),
+            }
+            for label in CHECKPOINTS
+        }
 
 
 SWEEP_RANGES: dict[str, list[Any]] = {
@@ -738,19 +656,6 @@ SWEEP_RANGES: dict[str, list[Any]] = {
     "conception_chance_per_tick": [0.0, 0.10, 0.20, 0.30, 0.50],
     "base_production_rate": [0.05, 0.08, 0.10, 0.15, 0.20],
 }
-
-
-def run_parameter_sweep(
-    param_name: str, baseline: ExplorationConfig, simulation_hours: int, runs: int
-) -> list[BatchResult]:
-    return shared_run_parameter_sweep(
-        param_name,
-        baseline,
-        simulation_hours,
-        runs,
-        sweep_ranges=SWEEP_RANGES,
-        run_monte_carlo=run_monte_carlo,
-    )
 
 
 def _print_params(cfg: ExplorationConfig) -> None:
@@ -814,7 +719,8 @@ def _print_final_resources(batch: BatchResult) -> None:
     print()
 
 
-def _print_milestones(batch: BatchResult, hours: int) -> None:
+def _print_milestones(batch: BatchResult) -> None:
+    hours = batch["simulation_hours"]
     print("Milestone discoveries & total map points:")
     for label, key in [("1h", "1h"), ("4h", "4h"), ("24h", "24h"), ("72h", "72h")]:
         if hours >= int(label[:-1]):
@@ -824,11 +730,12 @@ def _print_milestones(batch: BatchResult, hours: int) -> None:
     print()
 
 
-def _print_hourly_curves(batch: BatchResult, hours: int) -> None:
-    print_hourly_curves(batch, hours, deaths_key="death_curve", incidents_key="incident_curve")
+def _print_hourly_curves(batch: BatchResult) -> None:
+    print_hourly_curves(batch, batch["simulation_hours"], deaths_key="death_curve", incidents_key="incident_curve")
 
 
-def _print_balance_assessment(batch: BatchResult, hours: int) -> None:
+def _print_balance_assessment(batch: BatchResult) -> None:
+    hours = batch["simulation_hours"]
     mean_discoveries = batch["discoveries"]["mean"]
     mean_total = batch["total_map_points"]["mean"]
     rate = mean_discoveries / hours if hours > 0 else 0
@@ -850,38 +757,6 @@ def _print_balance_assessment(batch: BatchResult, hours: int) -> None:
     print(f"  Total map growth={total_rate:.2f} points/hour (all sources)")
     print(f"  Population change: +{mean_pop - 10:.0f} net over {hours}h (deaths={mean_deaths:.1f})")
     print()
-
-
-def print_report(batch: BatchResult, detailed: bool = False) -> None:
-    cfg: ExplorationConfig = batch["config"]
-    hours = batch["simulation_hours"]
-    runs = batch["runs"]
-
-    print()
-    print(banner(f"Simulation: {hours}h x {runs} runs"))
-    print()
-    _print_params(cfg)
-    _print_theoretical(cfg)
-    _print_aggregate_results(batch)
-    _print_map_points(batch)
-    _print_vault_lifecycle(batch)
-    _print_final_resources(batch)
-    _print_milestones(batch, hours)
-    if detailed:
-        _print_hourly_curves(batch, hours)
-    _print_balance_assessment(batch, hours)
-
-
-def print_sweep_report(results: list[BatchResult], param_name: str) -> None:
-    shared_print_sweep_report(
-        results,
-        param_name,
-        header=(
-            f"{'Value':>12} | {'D/h':>5} | {'T/h':>5} | {'Pop':>5} | {'Death':>5} | {'Inc':>5} | "
-            f"{'Power':>5} | {'Food':>5} | {'Water':>5} | {'Happy':>5} | Verdict"
-        ),
-        render_row=_render_sweep_row,
-    )
 
 
 def _render_sweep_row(value: str, r: BatchResult) -> str:
@@ -910,6 +785,34 @@ def _render_sweep_row(value: str, r: BatchResult) -> str:
         f"{value:>12} | {rate:>5.2f} | {total_rate:>5.2f} | {pop:>5.0f} | {deaths:>5.1f} | {incidents:>5.1f} | "
         f"{power:>5.0f} | {food:>5.0f} | {water:>5.0f} | {happy:>5.1f} | {verdict}"
     )
+
+
+SCENARIO = Scenario(
+    name="exploration",
+    title="Simulation",
+    config_type=ExplorationConfig,
+    simulate=lambda config, hours, seed: VaultSimulator(config).run(hours, seed=seed),
+    metrics=EXPLORATION_METRICS,
+    curves=EXPLORATION_CURVES,
+    sections=(
+        config_section(_print_params),
+        config_section(_print_theoretical),
+        Section(_print_aggregate_results),
+        Section(_print_map_points),
+        Section(_print_vault_lifecycle),
+        Section(_print_final_resources),
+        Section(_print_milestones),
+        Section(_print_hourly_curves, detailed_only=True),
+        Section(_print_balance_assessment),
+    ),
+    sweep_ranges=SWEEP_RANGES,
+    sweep_header=(
+        f"{'Value':>12} | {'D/h':>5} | {'T/h':>5} | {'Pop':>5} | {'Death':>5} | {'Inc':>5} | "
+        f"{'Power':>5} | {'Food':>5} | {'Water':>5} | {'Happy':>5} | Verdict"
+    ),
+    render_sweep_row=_render_sweep_row,
+    collectors=lambda: (("milestones", MilestoneSeries()),),
+)
 
 
 app = typer.Typer(help="Simulate vault balance for the Fallout Shelter game.")
@@ -952,19 +855,7 @@ def simulate(
         base_production_rate=production_rate,
     )
 
-    run_simulate_command(
-        hours=hours,
-        runs=runs,
-        seed=seed,
-        sweep=sweep,
-        detailed=detailed,
-        sweep_ranges=SWEEP_RANGES,
-        baseline=baseline,
-        run_monte_carlo=run_monte_carlo,
-        run_parameter_sweep=run_parameter_sweep,
-        print_report=print_report,
-        print_sweep_report=print_sweep_report,
-    )
+    run_lifecycle(SCENARIO, baseline, hours=hours, runs=runs, sweep=sweep, seed=seed, detailed=detailed)
 
 
 def main() -> None:

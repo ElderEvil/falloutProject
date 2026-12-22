@@ -278,14 +278,14 @@ async def test_complete_exploration_transfers_caps(async_session: AsyncSession, 
 
 
 @pytest.mark.parametrize(
-    ("capacity", "stored", "storage_left", "collect_events"),
+    ("capacity", "stored", "storage_left", "collect_events", "hand"),
     [
-        (10, 2, 5, [{"item_type": "stimpak", "amount": 2}]),
-        (4, 1, None, [{"item_type": "stimpak", "amount": 1}]),
-        (None, 0, 0, []),
+        (10, 2, 5, [{"item_type": "stimpak", "amount": 2}], 15),
+        (4, 1, None, [{"item_type": "stimpak", "amount": 1}], 15),  # 1 stored, the rest sold: hands full
+        (None, 0, 3, [{"item_type": "stimpak", "amount": 2}], 0),  # no Medbay: the party carries both
     ],
 )
-async def test_return_reports_and_credits_only_stored_stimpaks(
+async def test_return_credits_every_kept_stimpak(
     async_session: AsyncSession,
     vault: Vault,
     dweller: Dweller,
@@ -293,12 +293,16 @@ async def test_return_reports_and_credits_only_stored_stimpaks(
     stored: int,
     storage_left: int | None,
     collect_events: list[dict],
+    hand: int,
 ) -> None:
-    # Supplies dropped for lack of medical capacity must not count as collected.
+    # Kept means stored or carried: a vault with no Medbay keeps what the party walks in with, and only
+    # a chem that was sold (nobody could keep it) counts for nothing.
     if capacity is not None:
         await _add_medbay(async_session, vault, capacity=capacity)
     storage = Storage(vault_id=vault.id, stimpack=5, radaway=0)
-    async_session.add(storage)
+    # The ladder reads the hand, so pin it: a seeded dweller's own supply would decide the outcome.
+    dweller.stimpack = hand
+    async_session.add_all([storage, dweller])
     await async_session.commit()
     exploration = await exploration_service.send_dweller(async_session, vault.id, dweller.id, duration=4, stimpaks=2)
     with patch("app.core.event_bus.event_bus.emit", new_callable=AsyncMock) as emit:
@@ -310,6 +314,24 @@ async def test_return_reports_and_credits_only_stored_stimpaks(
     if storage_left is not None:
         await async_session.refresh(storage)
         assert storage.stimpack == storage_left
+
+
+async def test_return_to_a_shrunken_medical_cap_keeps_stock_above_it(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    """A demolished Medbay lowers the cap; handing back supplies must not trim what is already in storage."""
+    await _add_medbay(async_session, vault, capacity=4)
+    storage = Storage(vault_id=vault.id, stimpack=8, radaway=0)
+    dweller.stimpack = 0  # room for the two, so they are carried rather than sold
+    async_session.add_all([storage, dweller])
+    await async_session.commit()
+    exploration = await exploration_service.send_dweller(async_session, vault.id, dweller.id, duration=4, stimpaks=2)
+    with patch("app.core.event_bus.event_bus.emit", new_callable=AsyncMock) as emit:
+        rewards = await _complete_exploration(async_session, exploration)
+    assert rewards.stimpaks_stored == 0  # cap is already exceeded: nothing lands
+    assert _stimpak_collect_events(emit) == [{"item_type": "stimpak", "amount": 2}], "carried, so kept"
+    await async_session.refresh(storage)
+    assert storage.stimpack == 6  # 8 minus the two carried out, not trimmed down to the cap of 4
 
 
 async def test_return_reports_caps_actually_credited_at_wallet_cap(
@@ -590,3 +612,45 @@ async def test_departure_through_a_raw_session_keeps_the_tick_actor_contract(raw
         await exploration_service.send_dweller(raw_session, vault.id, other.id, duration=4, stimpaks=3)
     await raw_session.refresh(storage)
     assert (storage.stimpack, storage.radaway) == (2, 0)
+
+
+async def _fallen(db_session: AsyncSession, vault: Vault, first_name: str, last_name: str) -> Dweller:
+    fallen = Dweller(**{**create_fake_adult_dweller(), "first_name": first_name, "last_name": last_name})
+    fallen.vault_id = vault.id
+    fallen.is_dead = True
+    db_session.add(fallen)
+    await db_session.commit()
+    await db_session.refresh(fallen)
+    return fallen
+
+
+async def test_a_roam_fight_meets_another_vaults_fallen_dweller_once(
+    async_session: AsyncSession,
+    vault: Vault,
+    dweller: Dweller,
+    user_with_vault: tuple,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue 1906: a fallen stranger takes the rolled enemy's place, named by tag only, and is met once."""
+    from app.services.exploration import event_service as event_module
+
+    _, elsewhere = user_with_vault
+    await _fallen(async_session, vault, "Own", "Kin")  # the explorer's own dead never come back
+    stranger = await _fallen(async_session, elsewhere, "Amy", "Wong")
+    monkeypatch.setattr(game_config.exploration, "fallen_encounter_chance", 1.0)
+    rolled = CombatEventSchema(
+        description="Defeated Radroach! Took 3 damage.", health_loss=3, enemy="Radroach", victory=True
+    )
+    monkeypatch.setattr(event_module.event_generator, "generate_event", lambda *_args: rolled)
+    run = await exploration_service.send_dweller(async_session, vault.id, dweller.id, duration=4)
+
+    run = await exploration_service.process_event(async_session, run)
+    met = run.events[-1]
+    assert "Amy W." in met["description"]
+    assert "Wong" not in met["description"]
+    assert met["health_loss"] == 3, "the rolled enemy's damage stands"
+    await async_session.refresh(stranger)
+    assert stranger.fallen_met_at is not None
+
+    run = await exploration_service.process_event(async_session, run)
+    assert run.events[-1]["description"] == "Defeated Radroach! Took 3 damage.", "no one is left to meet"

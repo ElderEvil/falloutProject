@@ -77,12 +77,14 @@ Use these tokens in your CSS/components (mapped in `tailwind.css`):
 | `--color-theme-accent`    | `var(--theme-accent)`    | Hover states, accents         |
 | `--color-theme-glow`      | `var(--theme-glow)`      | Glow effects                  |
 
-Atlas infrastructure uses `--color-terrain-road` (muted sand) for highways and
-`--color-terrain-rail` (`#9baca6`, cool stone) for railroads. Country roads use
-`--color-terrain-road-dim`, a token-derived mix of `--color-terrain-road` and
-`--color-terminal-background`; highways keep the base token. All road paint is drawn as
-one flattened opacity group with opaque strokes, so overlaps never stack alpha. Rail
-sleepers provide a non-color distinction. Both layers sit below fog, trails and markers.
+Atlas infrastructure is painted into the plate, not laid on it: highways are weathered
+asphalt (`--color-terrain-road`, casing `--color-terrain-road-casing`) with faded centre paint
+(`--color-terrain-road-paint`, also route shields, graticule and region labels); country
+tracks are dusty roadbeds (`--color-terrain-road-dim`, casing `--color-terrain-track-casing`); railroads
+are a dark bed (`--color-terrain-rail-bed`) with ties (`--color-terrain-rail-tie`) and a thin
+stone rail (`--color-terrain-rail`). Each pass is one opacity group of opaque strokes, so a
+layer's junctions never stack alpha; casings and ties use `mix-blend-multiply`. Rail ties
+provide a non-color distinction. Both layers sit below fog, trails and markers.
 
 **Legacy aliases** (for backward compatibility):
 

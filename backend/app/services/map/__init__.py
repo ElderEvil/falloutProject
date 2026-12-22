@@ -1,5 +1,1 @@
-"""Map-domain services: bio registration, discovery, and map reads.
-
-The public surface (MapService + map_service singleton) lives in app.services.map_service; this package holds
-the role-named collaborators it orchestrates.
-"""
+"""Map-domain services: bio registration, discovery, and map reads."""

@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils'
 import QuestRushDialog from '@/modules/progression/components/QuestRushDialog.vue'
 import type { VaultQuest } from '@/modules/progression/models/quest'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 const quest = {
   id: 'quest-1',
@@ -63,10 +63,10 @@ describe('QuestRushDialog', () => {
     expect(actions(wrapper).props('confirmDisabled')).toBe(true)
   })
 
-  it('warns that a repelled party still spends the bottles', () => {
+  it('warns that a party that fails still spends the bottles', () => {
     const wrapper = mountDialog()
 
-    expect(wrapper.text()).toContain('A repelled party still spends the bottles')
+    expect(wrapper.text()).toContain('A party that fails still spends the bottles')
     expect(wrapper.text()).toContain('must retry the quest')
   })
 

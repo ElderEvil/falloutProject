@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
+import { Progress } from '@/core/components/ui/progress'
+import { formatStatPoints } from '@/core/utils/format'
 
 interface ProductionInfo {
   resourceType: string
@@ -17,10 +19,11 @@ interface RadioStats {
   estimatedHoursPerRecruit: number
   manualCostCaps: number
   radioMode: string
-  radioHappinessBonus: number
+  radioHappinessRate: number
 }
 
 interface Props {
+  ability?: string
   productionInfo?: ProductionInfo
   radioStats?: RadioStats
   radioMode?: string
@@ -30,7 +33,32 @@ defineProps<Props>()
 </script>
 
 <template>
-  <div class="section">
+  <section
+    v-if="productionInfo"
+    aria-label="Production Statistics"
+    class="rounded-md border border-theme-primary/30 bg-surface-sunken p-3 text-sm text-theme-primary tabular-nums"
+  >
+    <div class="flex items-center justify-between gap-2">
+      <span class="font-bold uppercase">{{ productionInfo.resourceType }}</span>
+      <strong class="text-xl"
+        >{{ productionInfo.productionPerMinute }} <span class="text-sm">/min</span></strong
+      >
+    </div>
+    <Progress
+      class="my-2"
+      label="Staffing"
+      :model-value="productionInfo.efficiency"
+      :value-text="productionInfo.efficiency + '%'"
+    />
+    <div class="flex justify-between gap-2">
+      <span>Staffing {{ productionInfo.efficiency }}%</span>
+      <span class="capitalize"
+        >{{ ability?.toLowerCase() || 'Total Stat Points' }}
+        {{ formatStatPoints(productionInfo.abilitySum) }}</span
+      >
+    </div>
+  </section>
+  <div v-else class="section">
     <h3 class="section-title">
       <Icon icon="mdi:chart-line" class="h-5 w-5" />
       {{ radioStats ? 'Radio Statistics' : 'Production Statistics' }}
@@ -43,9 +71,9 @@ defineProps<Props>()
             <div class="stat-value">Happiness</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">Happiness Bonus</div>
-            <div class="stat-value">+{{ radioStats.radioHappinessBonus.toFixed(1) }}</div>
-            <div class="stat-subvalue">per dweller per tick</div>
+            <div class="stat-label">Happiness Top-up</div>
+            <div class="stat-value">+{{ radioStats.radioHappinessRate.toFixed(1) }} /min</div>
+            <div class="stat-subvalue">per dweller at zero happiness; fades toward the floor</div>
           </div>
         </template>
         <template v-else>
@@ -69,36 +97,6 @@ defineProps<Props>()
             </div>
           </div>
         </template>
-      </template>
-      <template v-else-if="productionInfo">
-        <div class="stat-card">
-          <div class="stat-label">Resource Type</div>
-          <div class="stat-value">
-            {{ productionInfo.resourceType }}
-          </div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Production Rate</div>
-          <div class="stat-value">{{ productionInfo.productionPerMinute }} /min</div>
-          <div class="stat-subvalue">{{ productionInfo.productionPerSecond }} /sec</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Efficiency</div>
-          <div
-            class="stat-value"
-            :class="{
-              'text-success': productionInfo.isFullyStaffed,
-            }"
-          >
-            {{ productionInfo.efficiency }}%
-          </div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Total Stat Points</div>
-          <div class="stat-value">
-            {{ productionInfo.abilitySum }}
-          </div>
-        </div>
       </template>
     </div>
   </div>

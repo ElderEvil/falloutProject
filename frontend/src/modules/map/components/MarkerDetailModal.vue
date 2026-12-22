@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { formatPower, getClearanceOutlook, sumCombatPower } from '../utils/clearanceOutlook'
+import { getClearanceOutlook, sumCombatPower } from '../utils/clearanceOutlook'
 import { riskLabel } from '../utils/dangerStyle'
 import { computed, nextTick, useId, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Badge } from '@/core/components/ui/badge'
 import { Button } from '@/core/components/ui/button'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
@@ -21,7 +21,11 @@ import type {
 } from '../models/map'
 import { useMapStore } from '../stores/map'
 import { isHintLocation, isKnownLocation } from '../utils/visibility'
-import { markerTypeMeta } from '../models/markerTypeMeta'
+import { locationMarkerIcon, markerTypeMeta } from '../models/markerTypeMeta'
+import PartyOutlook from './PartyOutlook.vue'
+import { groupColor } from '../models/groupColors'
+import { useGroupColors } from '@/core/composables/useGroupColors'
+import { getRarityBorderClass, getRarityTextClass } from '@/core/models/items'
 
 interface Props {
   modelValue: boolean
@@ -36,6 +40,10 @@ interface Props {
   maxRadaways?: number
   /** True while the vault/dweller data feeding the Send-team section loads. */
   suppliesLoading?: boolean
+  /** Explorers out on a free roam, who can be turned toward this point (issue 1840). */
+  roamers?: { explorationId: string; name: string }[]
+  /** How long a dispatch from the vault takes, and whether it follows a road; null while unknown. */
+  travel?: { hours: number; on_road: boolean; tollbooths?: string[]; toll?: number } | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -45,6 +53,8 @@ const props = withDefaults(defineProps<Props>(), {
   maxStimpaks: 0,
   maxRadaways: 0,
   suppliesLoading: false,
+  roamers: () => [],
+  travel: null,
 })
 
 const emit = defineEmits<{
@@ -61,6 +71,8 @@ const emit = defineEmits<{
       purpose: 'clear' | 'trade'
     }
   ): void
+  /** Turn this roaming explorer toward the point; the map routes it to the redirect service. */
+  (e: 'redirect', explorationId: string): void
 }>()
 
 const router = useRouter()
@@ -110,6 +122,13 @@ const description = computed(() => {
   if (props.vaultMarker) return props.vaultMarker.description
   if (props.site) return props.site.flavor
   return ''
+})
+
+// Shared-map credit (issue 1908): the earliest explorer discovery among live vaults.
+const firstFind = computed(() => {
+  if (props.location?.found_first) return 'You found it first'
+  const number = props.location?.first_found_by
+  return number == null ? null : `First found by Vault ${String(number).padStart(3, '0')}`
 })
 
 const recordStatus = computed(() => {
@@ -176,31 +195,58 @@ const reclearReady = computed(() => isCleared.value && reclearFinished.value)
 const reclearCountdown = computed(() =>
   reclearSeconds.value > 0 ? formatRemaining(reclearSeconds.value) : ''
 )
-const lootTableLabel = computed(() => clearState.value?.loot_table ?? '')
+// Clears escalate the defenders; the first clear is the baseline, so only a repeat earns a mention.
+const reinforcement = computed(() => clearState.value?.tier ?? 0)
+const missingPiece = computed(() => {
+  const site = props.location
+  if (!site || !isKnownLocation(site)) return null
+  return mapStore.collectibleSets
+    .flatMap((set) => set.items ?? [])
+    .find((item) => !item.found && item.location_id === site.id)
+})
 const lootPreview = computed(() => clearState.value?.loot_preview ?? [])
 const xpPerSurvivor = computed(() => clearState.value?.xp_per_survivor ?? 0)
 
-const lootSummary = computed(() => lootPreview.value.map(lootEntryLabel).join(', '))
+// The icon the map prints for this place, tinted as the map tints it.
+const { groupColors } = useGroupColors()
+const placeIcon = computed(() => {
+  const place = props.location
+  if (!place || isHintLocation(place)) return null
+  return locationMarkerIcon(place.type, place.group_key, mapStore.groupIconByKey, place.name)
+})
+const placeIconColor = computed(
+  () => (groupColors.value && groupColor(props.location?.group_key)) || 'var(--color-theme-primary)'
+)
+const placeRisk = computed(() =>
+  !isLocked.value && placeGroup.value
+    ? riskLabel(placeGroup.value.risk, placeGroup.value.base_difficulty)
+    : null
+)
 
-// Caravan offer (issue 1493): one material, a flat fee, and the single reason it is refused.
-const caravan = computed(() => props.location?.caravan ?? null)
+// Shopping-trip offer (issue 1493): the visiting Canterbury merchant, what the cart hauls, a flat
+// fee, and the single reason it is refused.
+const shopping = computed(() => props.location?.shopping ?? null)
 const isTrade = computed(() => props.location?.action === 'trade')
-const caravanReady = computed(() => caravan.value !== null && caravan.value.refusal_reason === null)
-const caravanMaterial = computed(() =>
-  (caravan.value?.material ?? '').replace(/\b\w/g, (char) => char.toUpperCase())
+const shoppingReady = computed(
+  () => shopping.value !== null && shopping.value.refusal_reason === null
 )
-const caravanBand = computed(() =>
-  caravan.value ? `${caravan.value.band[0]}–${caravan.value.band[1]} per trip` : ''
+const shoppingMerchant = computed(() => shopping.value?.merchant_name ?? '')
+const shoppingTrade = computed(() => shopping.value?.merchant_title ?? '')
+const shoppingStock = computed(() =>
+  (shopping.value?.stock ?? []).map((line) => `${line.quantity} × ${line.item_name}`).join(', ')
 )
-const caravanSecondsSource = computed(() => caravan.value?.cooldown_remaining_seconds ?? 0)
-const { secondsLeft: caravanSeconds } = useCountdown(caravanSecondsSource)
-const caravanCountdown = computed(() =>
-  caravanSeconds.value > 0 ? formatRemaining(caravanSeconds.value) : ''
+const shoppingBand = computed(() =>
+  shopping.value ? `${shopping.value.band[0]}–${shopping.value.band[1]} per trip` : ''
 )
-const caravanProgress = computed(() => {
-  const total = caravan.value?.cooldown_total_seconds ?? 0
+const shoppingSecondsSource = computed(() => shopping.value?.cooldown_remaining_seconds ?? 0)
+const { secondsLeft: shoppingSeconds } = useCountdown(shoppingSecondsSource)
+const shoppingCountdown = computed(() =>
+  shoppingSeconds.value > 0 ? formatRemaining(shoppingSeconds.value) : ''
+)
+const shoppingProgress = computed(() => {
+  const total = shopping.value?.cooldown_total_seconds ?? 0
   if (total <= 0) return 0
-  return Math.min(100, Math.max(0, Math.round(100 - (caravanSeconds.value / total) * 100)))
+  return Math.min(100, Math.max(0, Math.round(100 - (shoppingSeconds.value / total) * 100)))
 })
 
 function lootEntryLabel(entry: {
@@ -214,7 +260,8 @@ function lootEntryLabel(entry: {
     /\b\w/g,
     (char) => char.toUpperCase()
   )
-  return entry.rarity === 'common' ? material : `${entry.rarity.toUpperCase()} ${material}`
+  if (entry.rarity === 'common') return material
+  return `${entry.rarity.charAt(0).toUpperCase()}${entry.rarity.slice(1)} ${material}`
 }
 
 // Send-team state for the in-modal dispatch section. Dispatch mode passes the
@@ -252,7 +299,7 @@ const partyCap = computed(() =>
   isSalvage.value
     ? 1
     : isTrade.value
-      ? (caravan.value?.party_cap ?? props.maxPartySize)
+      ? (shopping.value?.party_cap ?? props.maxPartySize)
       : props.maxPartySize
 )
 const actionable = computed(
@@ -261,7 +308,7 @@ const actionable = computed(
     !dispatchInProgress.value &&
     ((isClearable.value && (!isCleared.value || reclearReady.value)) ||
       isSalvage.value ||
-      caravanReady.value)
+      shoppingReady.value)
 )
 
 // Pre-dispatch clearance outlook (design §7). The hard count gate is derived
@@ -283,6 +330,16 @@ const minParty = computed(() => {
   const value = clearState.value?.min_party
   return typeof value === 'number' && Number.isFinite(value) && value >= 1 ? value : null
 })
+// A redirect sends one dweller, so only a soloable clear offers it.
+const redirectable = computed(
+  () =>
+    actionable.value &&
+    isClearable.value &&
+    !isTrade.value &&
+    !isSalvage.value &&
+    (minParty.value ?? 1) <= 1 &&
+    props.roamers.length > 0
+)
 const requiredPower = computed(() => {
   const value = clearState.value?.required_power
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
@@ -347,20 +404,6 @@ const outlookMessage = computed(() => {
       return ''
   }
 })
-const outlookBadgeClass = computed(() => {
-  switch (outlookBand.value) {
-    case 'clean':
-      return 'border-theme-primary bg-theme-primary/10 text-theme-primary'
-    case 'costly':
-      return 'border-warning/60 bg-warning/10 text-warning'
-    case 'repelled':
-    case 'blocked':
-      return 'border-destructive/60 bg-destructive/10 text-destructive'
-    default:
-      return ''
-  }
-})
-
 watch(
   () => props.modelValue,
   (open) => {
@@ -515,50 +558,76 @@ function dwellerDisplayName(first: string, last: string | null) {
           </div>
         </section>
       </div>
-      <div v-else class="space-y-4">
-        <!-- Identity: archetype, tier, state. Survey trivia does not earn card space. -->
-        <section class="rounded border border-theme-primary/20 bg-surface-sunken p-4">
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-2 sm:justify-between">
-            <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
-              <Badge v-if="!placeGroup" :variant="badgeVariant" :class="badgeClass">{{
-                placeTypeLabel
-              }}</Badge>
-              <span
-                v-if="placeGroup"
-                class="flex items-center gap-1.5 text-sm font-semibold text-theme-primary/85"
-                :title="placeGroup.description"
+      <div v-else class="space-y-3">
+        <!-- Identity: the place's map icon, what it is, its state, then what is known of it. -->
+        <section class="rounded border border-theme-primary/20 bg-surface-sunken p-3">
+          <div class="flex items-start gap-3">
+            <Icon
+              v-if="placeIcon"
+              :icon="placeIcon"
+              class="place-icon mt-0.5 size-9 shrink-0"
+              :style="{ color: placeIconColor }"
+            />
+            <div class="min-w-0 flex-1">
+              <div class="flex items-start justify-between gap-3">
+                <p class="min-w-0 text-sm">
+                  <Badge v-if="!placeGroup" :variant="badgeVariant" :class="badgeClass">{{
+                    placeTypeLabel
+                  }}</Badge>
+                  <span
+                    v-else
+                    class="font-semibold text-theme-primary"
+                    :title="placeGroup.description"
+                    >{{ placeGroup.label }}</span
+                  >
+                  <span v-if="placeRisk" class="text-xs text-theme-primary/60">
+                    · {{ placeRisk }}</span
+                  >
+                  <span
+                    v-if="isClearable && reinforcement > 0"
+                    class="text-xs text-theme-primary/60"
+                    title="Each clear brings tougher defenders next time"
+                  >
+                    · Reinforced +{{ reinforcement }}</span
+                  >
+                </p>
+                <Badge
+                  class="shrink-0 text-[10px]"
+                  :variant="identityStatusVariant"
+                  :class="identityStatusClass"
+                >
+                  {{ identityStatus }}
+                </Badge>
+              </div>
+              <p class="mt-1.5 text-sm leading-6 text-theme-primary/75">{{ description }}</p>
+              <p
+                v-if="firstFind"
+                class="mt-1 flex items-center gap-1.5 text-xs text-theme-primary/55"
               >
-                <Icon :icon="placeGroup.icon" class="size-4 shrink-0" />
-                {{ placeGroup.label }}
-              </span>
-              <span
-                v-if="
-                  !isLocked && placeGroup && riskLabel(placeGroup.risk, placeGroup.base_difficulty)
-                "
-                class="text-xs text-theme-primary/65"
-              >
-                · {{ riskLabel(placeGroup.risk, placeGroup.base_difficulty) }}
-              </span>
-            </div>
-            <div class="flex items-center gap-3">
-              <span
-                v-if="isClearable"
-                class="inline-flex items-center gap-1 whitespace-nowrap text-sm font-semibold text-theme-primary/85"
-                :title="lootTableLabel || undefined"
-              >
-                <Icon icon="mdi:shield-alert" class="size-4" />
-                Tier {{ clearState?.tier }}
-              </span>
-              <Badge class="text-xs" :variant="identityStatusVariant" :class="identityStatusClass">
-                {{ identityStatus }}
-              </Badge>
+                <Icon icon="mdi:flag-checkered" class="h-3.5 w-3.5" />
+                {{ firstFind }}
+              </p>
             </div>
           </div>
+          <p
+            v-if="isVaultMarker"
+            class="mt-3 border-t border-theme-primary/20 pt-3 text-xs leading-5 text-theme-primary/60"
+          >
+            No overseer is recorded for this signal. It is not a travel destination — raids launch
+            from another overseer's vault on the atlas.
+          </p>
+          <p
+            v-if="missingPiece"
+            class="mt-3 flex items-center gap-2 text-sm font-semibold text-theme-primary"
+          >
+            <Icon icon="mdi:map-marker" class="size-4" /> Missing collectible ·
+            {{ missingPiece.name }}
+          </p>
         </section>
 
-        <!-- Caravan offer (issue 1493): the settlement's own material for a flat fee. -->
+        <!-- Shopping-trip offer (issue 1493): the settlement's own material for a flat fee. -->
         <section
-          v-if="caravan"
+          v-if="shopping"
           class="relative overflow-hidden rounded-lg border border-warning/40 bg-gradient-to-br from-warning/10 via-warning/5 to-transparent p-4"
         >
           <Icon
@@ -572,52 +641,101 @@ function dwellerDisplayName(first: string, last: string | null) {
                 class="h-4 w-4"
                 :class="dispatchInProgress && isTrade ? 'animate-pulse' : ''"
               />
-              CARAVAN
+              SHOPPING TRIP
             </p>
             <span
               class="rounded-full border border-warning/40 px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-warning/90"
             >
-              {{ caravanBand }}
+              {{ shoppingBand }}
             </span>
           </div>
           <dl class="mt-3 grid grid-cols-2 gap-3 text-xs">
             <div>
-              <dt class="text-theme-primary/50">Shipment</dt>
-              <dd class="font-semibold text-theme-primary">{{ caravanMaterial }}</dd>
+              <dt class="text-theme-primary/50">Trader</dt>
+              <dd class="font-semibold text-theme-primary">{{ shoppingMerchant }}</dd>
+            </div>
+            <div>
+              <dt class="text-theme-primary/50">Trades in</dt>
+              <dd class="font-semibold text-theme-primary">{{ shoppingTrade }}</dd>
+            </div>
+            <div class="col-span-2">
+              <dt class="text-theme-primary/50">Hauling</dt>
+              <dd class="font-semibold text-theme-primary">{{ shoppingStock }}</dd>
             </div>
             <div>
               <dt class="text-theme-primary/50">Fee</dt>
-              <dd class="font-semibold text-theme-primary">{{ caravan.caps_cost }} caps</dd>
+              <dd class="font-semibold text-theme-primary">{{ shopping.caps_cost }} caps</dd>
             </div>
           </dl>
-          <div v-if="caravanCountdown">
+          <div v-if="shoppingCountdown">
             <p class="mt-3 flex items-center justify-between text-[11px] text-theme-primary/70">
               <span class="flex items-center gap-1.5">
                 <Icon icon="mdi:timer-sand" class="h-3.5 w-3.5" />
-                Next caravan
+                Next trip
               </span>
-              <span class="font-mono text-warning">{{ caravanCountdown }}</span>
+              <span class="font-mono text-warning">{{ shoppingCountdown }}</span>
             </p>
             <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-theme-primary/10">
               <div
                 class="h-full rounded-full bg-warning/70 transition-[width] duration-700 ease-out"
-                :style="{ width: `${caravanProgress}%` }"
+                :style="{ width: `${shoppingProgress}%` }"
               />
             </div>
           </div>
           <p
-            v-else-if="caravanReady"
+            v-else-if="shoppingReady"
             class="mt-3 flex items-center gap-1.5 text-[11px] text-theme-primary/60"
           >
             <Icon icon="mdi:cart-check" class="h-3.5 w-3.5" />
             Ready to load — no XP, no combat
           </p>
           <p
-            v-if="caravan.refusal_reason && caravan.refusal_reason !== 'No caravan ready yet'"
+            v-if="
+              shopping.refusal_reason && shopping.refusal_reason !== 'No shopping trip ready yet'
+            "
             class="mt-3 flex items-center gap-1.5 text-[11px] text-warning"
           >
             <Icon icon="mdi:alert-circle-outline" class="h-3.5 w-3.5" />
-            {{ caravan.refusal_reason }}
+            {{ shopping.refusal_reason }}
+          </p>
+        </section>
+
+        <!-- What a clear pays: each roll on its own, rarer ones in their colour. -->
+        <section
+          v-if="
+            isClearable &&
+            (lootPreview.length || xpPerSurvivor > 0 || (isCleared && reclearCountdown))
+          "
+          class="space-y-2"
+        >
+          <div class="flex items-baseline justify-between gap-3">
+            <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">
+              {{ lootPreview.length ? 'POSSIBLE LOOT' : 'REWARD' }}
+            </p>
+            <span v-if="xpPerSurvivor > 0" class="text-xs text-theme-primary/60"
+              >{{ xpPerSurvivor }} XP per survivor</span
+            >
+          </div>
+          <ul v-if="lootPreview.length" class="flex flex-wrap gap-1.5">
+            <li
+              v-for="(entry, i) in lootPreview"
+              :key="i"
+              class="loot-entry rounded border px-1.5 py-0.5 text-[11px]"
+              :class="
+                entry.rarity === 'common'
+                  ? 'border-theme-primary/25 text-theme-primary/80'
+                  : [getRarityBorderClass(entry.rarity), getRarityTextClass(entry.rarity)]
+              "
+            >
+              {{ lootEntryLabel(entry) }}
+            </li>
+          </ul>
+          <p
+            v-if="isCleared && reclearCountdown"
+            class="flex items-center gap-1.5 text-xs text-theme-primary/75"
+          >
+            <Icon icon="mdi:clock-outline" class="h-3.5 w-3.5 shrink-0" />
+            Re-clear available: {{ reclearCountdown }}
           </p>
         </section>
 
@@ -633,52 +751,49 @@ function dwellerDisplayName(first: string, last: string | null) {
         <section v-if="actionable" class="space-y-3 border-t border-theme-primary/20 pt-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">
-              {{ isSalvage ? 'SEND A SCAVENGER' : isTrade ? 'SEND A CARAVAN' : 'SEND TEAM' }}
+              {{ isSalvage ? 'SEND A SCAVENGER' : isTrade ? 'SEND A PARTY TO SHOP' : 'SEND TEAM' }}
             </p>
-            <span
-              v-if="clearanceAction && minParty !== null"
-              class="text-sm font-semibold text-theme-primary/65"
-            >
-              {{ minParty }} required
+            <span class="flex items-center gap-1.5 text-xs text-theme-primary/65">
+              <template v-if="travel">
+                <Icon
+                  :icon="travel.on_road ? 'mdi:road-variant' : 'mdi:walk'"
+                  class="h-3.5 w-3.5"
+                />
+                {{ travel.hours }} h{{ travel.on_road ? ' by road' : ' away' }}
+              </template>
+              <template v-if="clearanceAction && minParty !== null">
+                <span v-if="travel">·</span>
+                <span class="font-semibold">{{ minParty }} required</span>
+              </template>
             </span>
           </div>
+          <p
+            v-if="travel?.tollbooths?.length"
+            class="flex items-center gap-1.5 text-xs text-warning"
+          >
+            <Icon icon="mdi:boom-gate" class="h-3.5 w-3.5" />
+            {{
+              travel.tollbooths.length === 1
+                ? 'A raider tollbooth'
+                : `${travel.tollbooths.length} raider tollbooths`
+            }}
+            on the way: {{ travel.toll }} caps, or fight or go around
+          </p>
           <PartySlots
             :selected-dwellers="selectedDwellers"
             :selected-count="selectedDwellerIds.length"
             :max-party-size="partyCap"
             @remove="toggleDweller"
           />
-          <section v-if="showOutlook" class="rounded border border-theme-primary/20 bg-surface p-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">
-                CLEARANCE OUTLOOK
-              </p>
-              <Badge :class="outlookBadgeClass">{{ outlookBand?.toUpperCase() }}</Badge>
-            </div>
-            <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-theme-primary/80">
-              <span class="inline-flex items-center gap-1.5">
-                <Icon icon="mdi:sword-cross" class="size-4" />
-                Estimated power {{ partyPower === null ? '—' : formatPower(partyPower) }}
-              </span>
-              <span class="inline-flex items-center gap-1.5">
-                <Icon icon="mdi:shield-alert" class="size-4" />
-                Required {{ requiredPower === null ? '—' : formatPower(requiredPower) }}
-              </span>
-              <span class="inline-flex items-center gap-1.5">
-                <Icon icon="mdi:shield-check" class="size-4" />
-                Clean at {{ completePower === null ? '—' : formatPower(completePower) }}
-              </span>
-            </div>
-            <p
-              class="mt-2 text-sm leading-6 text-theme-primary/80"
-              :class="{ 'sr-only': !outlookMessage }"
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-            >
-              {{ outlookBand?.toUpperCase() }}{{ outlookMessage ? ` — ${outlookMessage}` : '' }}
-            </p>
-          </section>
+          <PartyOutlook
+            v-if="showOutlook"
+            title="CLEARANCE OUTLOOK"
+            :band="outlookBand"
+            :message="outlookMessage"
+            :party-power="partyPower"
+            :required-power="requiredPower"
+            :complete-power="completePower"
+          />
           <AvailableDwellers
             :dwellers="dwellers"
             :selected-ids="selectedDwellerIds"
@@ -701,50 +816,22 @@ function dwellerDisplayName(first: string, last: string | null) {
           />
         </section>
 
-        <!-- Dossier: rewards, site notes, and known dwellers. -->
-        <section
-          v-if="
-            isClearable && (lootSummary || xpPerSurvivor > 0 || (isCleared && reclearCountdown))
-          "
-          class="border-t border-theme-primary/20 pt-4"
-        >
-          <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">CLEAR STATUS</p>
-          <p
-            v-if="lootSummary"
-            class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-theme-primary/80"
-          >
-            <Icon icon="mdi:package-variant-closed-check" class="size-4 shrink-0" />
-            <span>Possible loot: {{ lootSummary }}</span>
-            <span v-if="xpPerSurvivor > 0" class="text-theme-primary/55"
-              >· {{ xpPerSurvivor }} XP per survivor</span
+        <section v-if="redirectable" class="space-y-2 border-t border-theme-primary/20 pt-4">
+          <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">
+            REDIRECT AN EXPLORER
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <Button
+              v-for="roamer in roamers"
+              :key="roamer.explorationId"
+              variant="secondary"
+              size="sm"
+              @click="emit('redirect', roamer.explorationId)"
             >
-          </p>
-          <p
-            v-else-if="xpPerSurvivor > 0"
-            class="mt-2 flex items-center gap-2 text-sm text-theme-primary/80"
-          >
-            <Icon icon="mdi:star-four-points" class="size-4 shrink-0" />
-            {{ xpPerSurvivor }} XP per survivor
-          </p>
-          <p
-            v-if="isCleared && reclearCountdown"
-            class="mt-2 flex items-center gap-2 text-sm text-theme-primary/75"
-          >
-            <Icon icon="mdi:clock-outline" class="size-4 shrink-0" />
-            Re-clear available: {{ reclearCountdown }}
-          </p>
-        </section>
-
-        <section class="border-l-2 border-theme-primary/50 bg-surface p-4">
-          <p class="text-xs font-bold tracking-[0.12em] text-theme-primary/60">SITE NOTES</p>
-          <p class="mt-2 text-sm leading-6 text-theme-primary/85">{{ description }}</p>
-          <p
-            v-if="isVaultMarker"
-            class="mt-3 border-t border-theme-primary/20 pt-3 text-xs leading-5 text-theme-primary/60"
-          >
-            No overseer is recorded for this signal. It is not a travel destination — exhibition
-            duels are arranged from your vault's raid board.
-          </p>
+              <Icon icon="mdi:directions-fork" class="h-4 w-4" />
+              Send {{ roamer.name }} here
+            </Button>
+          </div>
         </section>
 
         <section v-if="linkedDwellers" class="border-t border-theme-primary/20 pt-3">
@@ -792,7 +879,7 @@ function dwellerDisplayName(first: string, last: string | null) {
             :icon="isSalvage ? 'mdi:magnify' : isTrade ? 'mdi:cart-outline' : 'mdi:send'"
             class="h-4 w-4"
           />
-          {{ isSalvage ? 'Search' : isTrade ? 'Send caravan' : 'Dispatch' }}
+          {{ isSalvage ? 'Search' : isTrade ? 'Send party' : 'Dispatch' }}
         </Button>
       </div>
     </template>

@@ -13,8 +13,15 @@ import {
   type ExplorationPartyMember,
   type ExplorationReadShort,
   type ExplorationSendRequest,
+  type RedirectTarget,
+  type PendingToll,
+  type RoutePreview,
+  type TollChoice,
 } from '../api/exploration'
 import type { ExplorationEventType } from '@/modules/exploration/models/exploration'
+import type { components } from '@/core/types/api.generated'
+
+type OverflowActionResponse = components['schemas']['OverflowActionResponse']
 
 export interface ExplorationEvent {
   type: ExplorationEventType
@@ -47,6 +54,8 @@ export interface LootItem {
   quantity: number
   rarity: string
   item_type?: string // 'junk', 'weapon', or 'outfit'
+  /** Catalog price per unit, when the payload carries it; the modal quotes bulk sale totals from it. */
+  value?: number
   found_at: string
   /** Carried in a gear slot rather than the pack; excluded from pack slots used. */
   equipped?: boolean
@@ -92,6 +101,10 @@ export interface Exploration {
   /** Authoritative registry position for spatial runs; absent on legacy runs. */
   pos_x?: number | null
   pos_y?: number | null
+  /** The current leg's planned road path, registry [x, y, hours]; null walks straight. */
+  route?: number[][] | null
+  /** Set while the run waits at a road tollbooth for the player's answer. */
+  pending_toll?: PendingToll | null
 }
 
 /**
@@ -143,6 +156,29 @@ export interface RewardsSummary {
 export interface OverflowResolution {
   caps_granted: number
   unclaimed_loot: LootItem[]
+}
+
+/**
+ * The API hands loot back as open-ended records (the list is shaped by the loot tables), so
+ * normalize them once here instead of casting at every call site.
+ */
+function toLootItem(entry: Record<string, unknown>): LootItem {
+  return {
+    item_name: typeof entry.item_name === 'string' ? entry.item_name : 'Item',
+    quantity: typeof entry.quantity === 'number' ? entry.quantity : 1,
+    rarity: typeof entry.rarity === 'string' ? entry.rarity : 'common',
+    found_at: typeof entry.found_at === 'string' ? entry.found_at : '',
+    ...(typeof entry.item_type === 'string' ? { item_type: entry.item_type } : {}),
+    ...(typeof entry.value === 'number' ? { value: entry.value } : {}),
+    ...(entry.equipped === true ? { equipped: true } : {}),
+  }
+}
+
+function toOverflowResolution(response: OverflowActionResponse): OverflowResolution {
+  return {
+    caps_granted: response.caps_granted,
+    unclaimed_loot: (response.unclaimed_loot ?? []).map(toLootItem),
+  }
 }
 
 export interface PendingOverflow {
@@ -436,6 +472,46 @@ export const useExplorationStore = defineStore('exploration', () => {
       isLoading.value = false
     }
   }
+  async function redirectExploration(
+    explorationId: string,
+    target: RedirectTarget
+  ): Promise<Exploration> {
+    try {
+      const exploration = (await explorationApi.redirect(
+        explorationId,
+        target
+      )) as unknown as Exploration
+      upsertExploration(exploration)
+      return exploration
+    } catch (err) {
+      handleStoreError(err, 'Failed to redirect explorer')
+      throw err
+    }
+  }
+  async function answerTollbooth(
+    vaultId: string,
+    explorationId: string,
+    boothId: string,
+    choice: TollChoice
+  ): Promise<Exploration> {
+    try {
+      const exploration = (await explorationApi.answerTollbooth(
+        vaultId,
+        explorationId,
+        boothId,
+        choice
+      )) as unknown as Exploration
+      upsertExploration(exploration)
+      return exploration
+    } catch (err) {
+      handleStoreError(err, 'Failed to answer the tollbooth')
+      throw err
+    }
+  }
+  /** The way a dispatch to a known place would go: registry waypoints and its travel hours. */
+  function previewRoute(vaultId: string, locationId: string): Promise<RoutePreview> {
+    return explorationApi.previewRoute(vaultId, locationId)
+  }
   async function fetchExplorationsByVault(
     vaultId: string,
     activeOnly = true,
@@ -451,11 +527,15 @@ export const useExplorationStore = defineStore('exploration', () => {
       )
 
       explorations.value = fetched
-      // Update active explorations map
+      // The short list omits vitals received from expedition events.
+      const previous = activeExplorations.value
       activeExplorations.value = {}
       fetched
         .filter((e) => e.status === 'active' || e.status === 'returning')
         .forEach((e) => {
+          const last = previous[e.id]
+          if (last?.health != null) e.health ??= last.health
+          if (last?.radiation != null) e.radiation ??= last.radiation
           activeExplorations.value[e.id] = e
         })
 
@@ -594,15 +674,25 @@ export const useExplorationStore = defineStore('exploration', () => {
     index: number
   ): Promise<OverflowResolution> {
     try {
-      return (await explorationApi.resolveOverflowItem(
-        explorationId,
-        action,
-        index
-      )) as unknown as OverflowResolution
+      return toOverflowResolution(
+        await explorationApi.resolveOverflowItem(explorationId, action, index)
+      )
     } catch (err) {
       // Legacy reports are explained by the reward modal instead of a second error toast.
       if (!isNotFoundError(err)) {
         handleStoreError(err, action === 'take' ? 'Could not take item' : 'Could not sell item')
+      }
+      throw err
+    }
+  }
+
+  async function resolveOverflowBulk(explorationId: string): Promise<OverflowResolution> {
+    try {
+      return toOverflowResolution(await explorationApi.sellOverflowBulk(explorationId))
+    } catch (err) {
+      // Legacy reports are explained by the reward modal instead of a second error toast.
+      if (!isNotFoundError(err)) {
+        handleStoreError(err, 'Could not sell junk and common gear')
       }
       throw err
     }
@@ -632,6 +722,9 @@ export const useExplorationStore = defineStore('exploration', () => {
     // Actions
     sendDwellerToWasteland,
     dispatchToLocation,
+    redirectExploration,
+    answerTollbooth,
+    previewRoute,
     fetchExplorationsByVault,
     fetchPartiesForActiveExplorations,
     refreshActiveExplorations,
@@ -641,6 +734,7 @@ export const useExplorationStore = defineStore('exploration', () => {
     completeExploration,
     fetchPendingOverflow,
     resolveOverflowItem,
+    resolveOverflowBulk,
     startSseSubscription,
     stopSseSubscription,
     clearPendingSseRewards,

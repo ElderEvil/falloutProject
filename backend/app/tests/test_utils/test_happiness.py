@@ -12,8 +12,11 @@ from app.utils.happiness import (
     RESOURCE_LOW,
     RESOURCE_OK,
     DwellerSituation,
+    advance_happiness,
+    clamp_happiness,
     contentment_target,
     drift_share,
+    drift_toward_target,
     production_efficiency,
 )
 
@@ -29,7 +32,6 @@ IDLE_IN_CORRIDOR = {
     "in_combat": False,
     "resource_state": RESOURCE_OK,
     "incident_count": 0,
-    "broadcast_active": False,
 }
 DEVELOPED = {
     "working": True,
@@ -43,7 +45,6 @@ DEVELOPED = {
     "in_combat": False,
     "resource_state": RESOURCE_OK,
     "incident_count": 0,
-    "broadcast_active": False,
 }
 
 
@@ -58,12 +59,12 @@ def situation(**changes) -> DwellerSituation:
         ("idle in living quarters", {"in_living_quarters": True}, 40.0),
         ("basic healthy worker", {"working": True, "healthy": True, "idle": False}, 65.0),
         ("developed dweller", DEVELOPED, 85.0),
-        ("developed dweller with the studio on air", DEVELOPED | {"broadcast_active": True}, 92.0),
+        ("developed dweller with the studio on air", DEVELOPED | {"radio_on_air": True}, 92.0),
         ("developed dweller mid-incident", DEVELOPED | {"incident_count": 1}, 70.0),
         ("developed dweller during a shortage", DEVELOPED | {"resource_state": RESOURCE_LOW}, 55.0),
         (
             "DJ working the booth",
-            {"working": True, "healthy": True, "idle": False, "working_the_booth": True, "broadcast_active": True},
+            {"working": True, "healthy": True, "idle": False, "working_the_booth": True, "radio_on_air": True},
             82.0,
         ),
     ],
@@ -73,16 +74,26 @@ def test_target_matches_the_design_table(name: str, changes: dict, expected: flo
     assert target == pytest.approx(expected), name
 
 
+@pytest.mark.parametrize(("value", "expected"), [(0, HAPPINESS_FLOOR), (9.9, HAPPINESS_FLOOR), (55, 55), (150, 100)])
+def test_clamp_happiness_matches_the_tick_bounds(value: float, expected: float) -> None:
+    assert clamp_happiness(value) == expected
+
+
 def test_parts_add_up_to_the_target() -> None:
     target, parts = contentment_target(situation(**DEVELOPED | {"incident_count": 1}))
     assert sum(parts.values()) == pytest.approx(target)
     assert parts["Incidents"] == pytest.approx(game_config.happiness.target_incident)
 
 
-def test_broadcast_counts_once() -> None:
-    parts_quiet = contentment_target(situation(**DEVELOPED))[1]
-    parts_on_air = contentment_target(situation(**DEVELOPED | {"broadcast_active": True}))[1]
-    assert parts_on_air["Radio broadcast"] - parts_quiet.get("Radio broadcast", 0.0) == pytest.approx(7.0)
+def test_broadcast_lifts_the_target_once_whatever_the_rate() -> None:
+    quiet = contentment_target(situation(**DEVELOPED))[1]
+    on_air = contentment_target(situation(**DEVELOPED | {"radio_on_air": True, "radio_happiness_rate": 1.5}))[1]
+    rate_only = contentment_target(situation(**DEVELOPED | {"radio_happiness_rate": 1.5}))[1]
+    capped_to_zero = contentment_target(situation(**DEVELOPED | {"radio_on_air": True}))[1]
+    assert "Radio broadcast" not in quiet
+    assert "Radio broadcast" not in rate_only
+    assert capped_to_zero["Radio broadcast"] == pytest.approx(game_config.happiness.target_radio_broadcast)
+    assert on_air["Radio broadcast"] == pytest.approx(game_config.happiness.target_radio_broadcast)
 
 
 @pytest.mark.parametrize(("rank", "expected"), [(1, -5.0), (2, -10.0), (3, -15.0)])
@@ -127,3 +138,18 @@ def test_target_never_drops_below_the_floor() -> None:
     # The clamp is named, so the parts still add up to the target the panel reports.
     assert "Floor" in parts
     assert sum(parts.values()) == pytest.approx(target)
+
+
+@pytest.mark.parametrize("minutes", [60, 7.5])
+def test_catch_up_composes_drift_and_top_up_minute_by_minute(minutes: float) -> None:
+    stepped = 50.0
+    whole = int(minutes)
+    for _ in range(whole):
+        stepped = advance_happiness(stepped, 37.0, 1.0, radio_rate=1.2)
+    if minutes > whole:
+        stepped = advance_happiness(stepped, 37.0, minutes - whole, radio_rate=1.2)
+    assert advance_happiness(50.0, 37.0, minutes, radio_rate=1.2) == pytest.approx(stepped)
+
+
+def test_catch_up_without_radio_keeps_closed_form_drift() -> None:
+    assert advance_happiness(50.0, 80.0, 90.0) == pytest.approx(drift_toward_target(50.0, 80.0, 90.0))

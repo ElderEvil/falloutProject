@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Alert, AlertDescription, AlertTitle } from '@/core/components/ui/alert'
 import { Badge } from '@/core/components/ui/badge'
 import { Button } from '@/core/components/ui/button'
@@ -17,10 +17,10 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/core/components/ui/tooltip'
-import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
 import { formatDateTime } from '@/core/utils/format'
-import { canDeclareWar, proposedTreaty } from '../models/envoy'
+import { canSendTape, canDeclareWar, proposedTreaty } from '../models/envoy'
 import type { EnvoySignal, Raid, TreatyKind } from '../models/envoy'
+import { STATUS_LABEL, TREATY_LABEL } from '../models/labels'
 import StandingMeter from './StandingMeter.vue'
 
 const props = withDefaults(
@@ -34,14 +34,14 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
+  tape: []
   hail: []
-  respond: [accept: boolean]
   propose: [kind: TreatyKind]
   declare: []
   raid: []
 }>()
 
-type Action = 'respond' | 'awaiting' | 'transmit' | 'treaty' | 'idle'
+type Action = 'incoming' | 'awaiting' | 'transmit' | 'treaty' | 'idle'
 
 /** The one rung this status offers, or null when the ladder is done or unmet. */
 const treatyKind = computed(() => proposedTreaty(props.signal.status))
@@ -50,31 +50,18 @@ const declareAvailable = computed(() => canDeclareWar(props.signal.status))
 const raidInProgress = computed(() => props.activeRaid?.status === 'TRAVELLING')
 const raidAvailable = computed(() => props.signal.status === 'WAR' && !raidInProgress.value)
 
-/** One primary action per card: answering wins over our own unanswered filing. */
+/** One primary action per card. An incoming hail is answered in the inbox above the list. */
 const action = computed<Action>(() => {
-  if (props.signal.incoming_hail) return 'respond'
+  if (props.signal.incoming_hail) return 'incoming'
   if (props.awaiting) return 'awaiting'
   if (props.signal.can_hail) return 'transmit'
   return treatyKind.value ? 'treaty' : 'idle'
 })
 
-const distance = computed(() =>
-  props.signal.distance === null || props.signal.distance === undefined
-    ? 'UNPLOTTED'
-    : `${props.signal.distance.toFixed(1)} U`
-)
-
 // The server keeps returning a lapsed timestamp while it reopens can_hail; only a future one locks.
 const lockedUntil = computed(() => {
   const locked = props.signal.locked_until ?? null
   return locked && new Date(locked) > new Date() ? locked : null
-})
-
-/** An incoming hail is answered in its own row, so the line state would only crowd it. */
-const lineState = computed(() => {
-  if (props.signal.incoming_hail) return null
-  if (lockedUntil.value) return 'LINE LOCKED'
-  return props.signal.status === 'UNMET' ? 'NO LINE' : 'LINE OPEN'
 })
 
 /** At WAR the server has already ramped the drain; name it so it reads as a war bill. */
@@ -98,7 +85,7 @@ const ceasefireLabel = computed(() => {
   if (hours <= 0) return null
   const days = Math.floor(hours / 24)
   const rest = hours % 24
-  return days > 0 ? `CEASEFIRE ${days}D${rest ? ` ${rest}H` : ''}` : `CEASEFIRE ${hours}H`
+  return days > 0 ? `TRUCE ${days}D${rest ? ` ${rest}H` : ''}` : `TRUCE ${hours}H`
 })
 </script>
 
@@ -109,33 +96,59 @@ const ceasefireLabel = computed(() => {
         <CardTitle class="text-lg font-bold tabular-nums text-theme-primary">
           VAULT {{ signal.number }}
         </CardTitle>
-        <CardDescription class="mt-1 text-xs text-theme-primary/60">
+        <CardDescription class="mt-1 break-all text-sm text-theme-primary/80">
           OVERSEER
           <span class="font-bold text-theme-primary/80">{{ signal.owner_username }}</span>
         </CardDescription>
       </div>
       <Badge variant="outline" class="border-theme-primary/40 tracking-[0.12em] text-theme-primary">
-        {{ signal.status }}
+        {{ STATUS_LABEL[signal.status] }}
       </Badge>
     </CardHeader>
 
     <CardContent class="flex flex-col gap-3 px-4 pb-4">
-      <div class="grid grid-cols-2 gap-2">
-        <TerminalMetric icon="mdi:map-marker-distance" label="DISTANCE" :value="distance" compact />
-        <TerminalMetric
-          icon="mdi:account-voice"
-          label="STANDING"
-          :value="signal.standing"
-          compact
-        />
+      <div
+        v-if="
+          action !== 'idle' || (signal.status === 'UNMET' && !lockedUntil) || canSendTape(signal)
+        "
+        class="flex flex-wrap items-center gap-2"
+      >
+        <p v-if="action === 'incoming'" class="w-full text-sm">
+          <Icon icon="mdi:radio-tower" :ariaHidden="true" class="inline h-4 w-4" />
+          Hailed you. Answer it above.
+        </p>
+
+        <template v-else>
+          <Button v-if="canSendTape(signal)" class="w-full min-h-11" @click="emit('tape')"
+            >Send holotape</Button
+          >
+          <p v-if="action === 'idle' && signal.status === 'UNMET' && !lockedUntil" class="text-sm">
+            Out of range. Enter their radio code above or send a dweller to explore near their
+            vault.
+          </p>
+          <Button v-if="action === 'awaiting'" size="sm" variant="secondary" disabled>
+            <Icon icon="mdi:timer-sand" :ariaHidden="true" />
+            AWAITING REPLY
+          </Button>
+
+          <Button
+            v-else-if="action === 'transmit'"
+            class="w-full min-h-11"
+            :disabled="busy"
+            @click="emit('hail')"
+          >
+            <Icon icon="mdi:radio-tower" :ariaHidden="true" />
+            TRANSMIT HAIL
+          </Button>
+        </template>
       </div>
+      <!-- Standing only moves once a line exists; an unmet vault would read a flat neutral bar. -->
+      <StandingMeter v-if="signal.status !== 'UNMET'" :standing="signal.standing" compact />
 
-      <StandingMeter :standing="signal.standing" compact />
-
-      <div class="flex flex-wrap items-center gap-2">
-        <span v-if="lineState" class="text-xs font-bold tracking-[0.12em] text-theme-primary/50">
-          {{ lineState }}
-        </span>
+      <div
+        v-if="upkeepLabel || warDaysLabel || ceasefireLabel || signal.trade_locked"
+        class="flex flex-wrap items-center gap-2"
+      >
         <Badge
           v-if="upkeepLabel"
           variant="outline"
@@ -185,67 +198,47 @@ const ceasefireLabel = computed(() => {
         </AlertDescription>
       </Alert>
 
-      <div class="flex flex-wrap items-center justify-end gap-2">
-        <template v-if="action === 'respond'">
-          <Button size="sm" variant="secondary" :disabled="busy" @click="emit('respond', false)">
-            REFUSE
-          </Button>
-          <Button size="sm" :disabled="busy" @click="emit('respond', true)">
-            <Icon icon="mdi:check" :ariaHidden="true" />
-            ACCEPT
-          </Button>
-        </template>
+      <div
+        v-if="
+          action !== 'incoming' &&
+          (action === 'treaty' || signal.status === 'WAR' || declareAvailable)
+        "
+        class="flex flex-wrap items-center justify-end gap-2"
+      >
+        <Button
+          v-if="action === 'treaty' && treatyKind"
+          variant="outline"
+          size="sm"
+          :disabled="busy"
+          @click="emit('propose', treatyKind)"
+        >
+          <Icon icon="mdi:handshake-outline" :ariaHidden="true" />
+          PROPOSE {{ TREATY_LABEL[treatyKind] }}
+        </Button>
 
-        <template v-else>
-          <Button v-if="action === 'awaiting'" size="sm" variant="secondary" disabled>
-            <Icon icon="mdi:timer-sand" :ariaHidden="true" />
-            AWAITING REPLY
-          </Button>
+        <Button
+          v-if="signal.status === 'WAR'"
+          size="sm"
+          variant="destructive"
+          class="tracking-[0.12em]"
+          :disabled="busy || !raidAvailable"
+          @click="emit('raid')"
+        >
+          <Icon :icon="raidInProgress ? 'mdi:shield-alert' : 'mdi:sword'" :ariaHidden="true" />
+          {{ raidInProgress ? 'RAID IN PROGRESS' : `RAID VAULT ${signal.number}` }}
+        </Button>
 
-          <Button
-            v-else-if="action === 'transmit'"
-            size="sm"
-            :disabled="busy"
-            @click="emit('hail')"
-          >
-            <Icon icon="mdi:radio-tower" :ariaHidden="true" />
-            TRANSMIT
-          </Button>
-
-          <Button
-            v-else-if="action === 'treaty' && treatyKind"
-            size="sm"
-            :disabled="busy"
-            @click="emit('propose', treatyKind)"
-          >
-            <Icon icon="mdi:handshake-outline" :ariaHidden="true" />
-            PROPOSE {{ treatyKind }}
-          </Button>
-
-          <Button
-            v-if="signal.status === 'WAR'"
-            size="sm"
-            variant="destructive"
-            class="tracking-[0.12em]"
-            :disabled="busy || !raidAvailable"
-            @click="emit('raid')"
-          >
-            <Icon :icon="raidInProgress ? 'mdi:shield-alert' : 'mdi:sword'" :ariaHidden="true" />
-            {{ raidInProgress ? 'RAID IN PROGRESS' : `RAID VAULT ${signal.number}` }}
-          </Button>
-
-          <Button
-            v-if="declareAvailable"
-            size="sm"
-            variant="destructive"
-            class="tracking-[0.12em]"
-            :disabled="busy"
-            @click="emit('declare')"
-          >
-            <Icon icon="mdi:sword-cross" :ariaHidden="true" />
-            DECLARE WAR
-          </Button>
-        </template>
+        <Button
+          v-if="declareAvailable"
+          size="sm"
+          variant="destructive"
+          class="tracking-[0.12em]"
+          :disabled="busy"
+          @click="emit('declare')"
+        >
+          <Icon icon="mdi:sword-cross" :ariaHidden="true" />
+          DECLARE WAR
+        </Button>
       </div>
     </CardContent>
   </Card>

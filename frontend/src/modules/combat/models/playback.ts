@@ -1,3 +1,10 @@
+import type { petStrike } from '@/modules/pets/models/pet'
+import type { CombatBeat } from '@fallout/rigby2d/renderer'
+import type { InjectionKey } from 'vue'
+import { meleeAttackClip, meleeReactionClip } from '@fallout/rigby2d/motion'
+import { isMeleeWeapon, meleeFamilies, type StudyWeapon } from '@fallout/rigby2d/weapons'
+import type { RAIDER_WEAPONS } from '@/core/utils/creatureAssets'
+import type { SoundKey } from '@/core/audio/soundManifest'
 import type { components } from '@/core/types/api.generated'
 
 export type CombatAction = components['schemas']['CombatAction']
@@ -19,5 +26,193 @@ export interface CombatPlaybackSnapshot {
 
 export interface PlayingCombatAction extends CombatPlaybackEvent {
   action: CombatAction
+  petAttack?: ReturnType<typeof petStrike>
+  running?: boolean
+  startRun?: (ms: number) => void
   accelerated?: boolean
+  rate?: number
+  /** Per-actor strike count used to cycle combo variants. */
+  strike?: number
+}
+
+export type { CombatBeat }
+export const combatBeat: InjectionKey<() => CombatBeat | undefined> = Symbol('combatBeat')
+export const isMeleeEffect = (effect: CombatEffect) =>
+  ['strike', 'thrust', 'punch', 'sweep'].includes(effect)
+// Three fighter heights per second. A short step can fit inside the windup.
+export function approachMs(distance: number, height: number, windup: number) {
+  const ms = height > 0 ? Math.ceil((Math.abs(distance) * 1000) / (3 * height)) : 0
+  return ms > windup ? ms : 0
+}
+export const windupMs = (event: PlayingCombatAction) =>
+  event.petAttack ? 350 : event.action.skill ? 250 : 150
+export const impactMs = (event: PlayingCombatAction) =>
+  event.petAttack ? 400 : event.action.skill ? 300 : 200
+
+/** Pick the impact sound for a resolved combat action from its visual effect. */
+export function combatImpactSound(action: CombatAction): SoundKey {
+  if (action.skill) return 'arenaSkill'
+  switch (action.effect) {
+    case 'punch':
+      return 'combatPunch'
+    case 'shot':
+      return 'combatGun'
+    case 'burst':
+      return 'combatBurst'
+    case 'beam':
+      return 'combatLaser'
+    case 'pulse':
+      return 'combatPlasma'
+    case 'flame':
+      return 'combatFlamer'
+    case 'blast':
+      return 'combatExplosion'
+    case 'debris':
+      return 'combatJunkJet'
+    default:
+      return 'incidentHit'
+  }
+}
+
+// The sheet has fewer silhouettes than the item catalog. Prefer the equipped
+// family, then keep the right grip for variants and older snapshots.
+const familyWeapons = new Map<string, StudyWeapon>([
+  ['.44', 'revolver'],
+  ['scoped .44', 'scopedRevolver'],
+  ['alien blaster', 'alienBlaster'],
+  ['assault rifle', 'assaultRifle'],
+  ['bos assault rifle', 'assaultRifle'],
+  ['sniper rifle', 'sniperRifle'],
+  ['combat shotgun', 'combatShotgun'],
+  ['lever-action rifle', 'leverAction'],
+  ['butcher knife', 'cleaver'],
+  ['kitchen knife', 'knife'],
+  ['pool cue', 'pipe'],
+  ['pickaxe', 'pickaxe'],
+  ['fire hydrant bat', 'hydrant'],
+  ['power fist', 'none'],
+  ['gatling laser', 'gatlingLaser'],
+  ['ultracite gatling laser', 'gatlingLaser'],
+  ['fat man', 'fatMan'],
+  ['junk jet', 'junkJet'],
+])
+const skillWeapons: Record<CombatSkillIcon, StudyWeapon> = {
+  'gun-pistol': 'pistol',
+  'gun-rifle': 'rifle',
+  'gun-shotgun': 'shotgun',
+  'energy-pistol': 'laserPistol',
+  'energy-rifle': 'laserRifle',
+  'melee-blunt': 'bat',
+  'melee-edged': 'sword',
+  'melee-pointed': 'pipe',
+  'heavy-automatic': 'minigun',
+  'heavy-flamer': 'flamer',
+  'heavy-explosive': 'missile',
+  unarmed: 'none',
+}
+
+// Older roster snapshots carry only the broad weapon class.
+const roomWeapons = {
+  gun: 'pistol',
+  melee: 'bat',
+  heavy: 'minigun',
+  energy: 'laserPistol',
+} as const
+
+export function roomWeapon(dweller: components['schemas']['DwellerReadLess']): StudyWeapon {
+  const { weapon_type: type, weapon_subtype: subtype, weapon_family: family } = dweller
+  if (!type) return 'none'
+  const icon = `${type}-${subtype}` as CombatSkillIcon
+  return familyWeapons.get(family ?? '') ?? skillWeapons[icon] ?? roomWeapons[type]
+}
+
+export function arenaWeapon(fighter: components['schemas']['ArenaFighter']) {
+  const icon = fighter.active_skill?.icon
+  return familyWeapons.get(fighter.weapon_family ?? '') ?? (icon ? skillWeapons[icon] : undefined)
+}
+
+function targetClip(
+  event: PlayingCombatAction | null | undefined,
+  phase: CombatBeat['phase'] | null | undefined,
+  fighterId: string,
+  weapon?: (typeof RAIDER_WEAPONS)[keyof typeof RAIDER_WEAPONS] | 'pistol' | 'melee' | null
+) {
+  const action = event?.action
+  if (!action || !phase || !action.targets.some((target) => target.target_id === fighterId))
+    return undefined
+  const { effect, skill_icon: icon } = action
+  if (phase === 'prepare') return effect === 'blast' || effect === 'flame' ? 'cower' : undefined
+  if (weapon && isMeleeWeapon(weapon)) return meleeReactionClip(meleeFamilies[weapon])
+  if (effect === 'punch' || icon === 'unarmed') return 'hit'
+  if (icon?.startsWith('melee-')) return 'hitMelee'
+  if (icon === 'gun-pistol' || icon === 'energy-pistol') return 'hitGun'
+  if (icon) return 'hitRifle'
+  if (effect === 'shot' || effect === 'pulse') return 'hitGun'
+  if (effect === 'strike' || effect === 'thrust' || effect === 'sweep') return 'hitMelee'
+  return 'hitRifle'
+}
+
+/** Pick the Rigby2D clip for a participant during structured combat playback. */
+export function combatActorClip(
+  action: PlayingCombatAction | null | undefined,
+  phase: 'prepare' | 'impact' | null | undefined,
+  fighterId: string,
+  pet = false,
+  weapon?: StudyWeapon
+) {
+  const attacking = action?.action.actor_id === fighterId
+  if (pet) return attacking ? 'Fight_Attack' : 'Idle01'
+  if (attacking && action) {
+    if (action.running) return isMeleeEffect(action.action.effect) ? 'run' : 'idle'
+    const { skill_icon: icon, effect } = action.action
+    const strike = action.strike ?? 1
+    // Incident rounds address their shared opponent as "threat".
+    if (
+      effect === 'punch' &&
+      !action.action.skill &&
+      !icon &&
+      action.action.targets.some((target) => target.target_id === 'threat')
+    )
+      return 'kick'
+    if (effect === 'punch' || icon === 'unarmed') return 'attack'
+    if (weapon && isMeleeWeapon(weapon)) return meleeAttackClip(meleeFamilies[weapon], strike)
+    if (icon === 'melee-edged') return meleeAttackClip('Sword', strike)
+    if (icon === 'melee-pointed') return meleeAttackClip('Knife', strike)
+    if (icon === 'melee-blunt') return meleeAttackClip('Bat', strike)
+    if (effect === 'debris') return 'attackJunkJet'
+    if (icon === 'heavy-automatic') return effect === 'beam' ? 'attackGatlin' : 'attackMinigun'
+    if (icon === 'heavy-flamer' || effect === 'flame') return 'attackFlamer'
+    if (icon === 'heavy-explosive' || effect === 'blast') return 'attackMissile'
+    if (icon === 'energy-pistol' || (!icon && effect === 'pulse')) return 'attackInstitutePistol'
+    if (icon === 'energy-rifle' || (!icon && effect === 'beam')) return 'attackInstituteRifle'
+    if (!icon && effect === 'burst') return 'attackRifle'
+    if (!icon && effect === 'sweep') return meleeAttackClip('Sword', strike)
+    if (!icon && effect === 'thrust') return meleeAttackClip('Pipe', strike)
+    if (!icon && effect === 'strike') return meleeAttackClip('Bat', strike)
+    return 'attack'
+  }
+  return targetClip(action, phase, fighterId) ?? 'idle'
+}
+
+/** Pick a raider rig clip from its carried weapon and the current combat beat. */
+export function raiderCombatClip(
+  action: PlayingCombatAction | null | undefined,
+  phase: 'prepare' | 'impact' | null | undefined,
+  fighterId: string,
+  weapon: (typeof RAIDER_WEAPONS)[keyof typeof RAIDER_WEAPONS] | 'pistol' | 'melee' | null,
+  special = false
+) {
+  if (special) return 'special'
+  const attacking = action?.action.actor_id === fighterId
+  const family = weapon && isMeleeWeapon(weapon) ? meleeFamilies[weapon] : null
+  if (attacking) {
+    if (action?.running) return 'run'
+    if (family) return meleeAttackClip(family, action?.strike ?? 1)
+    return weapon === 'pistol'
+      ? 'attackGun'
+      : weapon === 'rifle' || weapon === 'shotgun'
+        ? 'attackRifle'
+        : 'attack'
+  }
+  return targetClip(action, phase, fighterId, weapon) ?? (family ? `idle${family}` : 'idle')
 }

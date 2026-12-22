@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Any, Literal, Protocol
+from urllib.parse import urlparse
 
 from pydantic import AliasChoices, EmailStr, Field, PostgresDsn, field_validator, model_validator
 from pydantic_core.core_schema import FieldValidationInfo
@@ -46,6 +47,13 @@ class Settings(BaseSettings):
     # The only large request bodies are voice uploads. Cap the transport as well as the transcribed
     # payload, so neither can be grown into a memory spike.
     MAX_REQUEST_BODY_BYTES: int = Field(default=10 * 1024 * 1024, ge=1024)
+    # Multipart parse bounds (FastAPI 0.165+). Only the voice route parses a form body: one file
+    # part plus query-string options, so the counts are generous and the part size only governs
+    # text parts (file parts stream straight to spooled storage and stay bounded by
+    # MAX_REQUEST_BODY_BYTES).
+    MAX_FORM_FIELDS: int = Field(default=32, ge=1)
+    MAX_FORM_FILES: int = Field(default=8, ge=1)
+    MAX_FORM_PART_SIZE: int = Field(default=1024 * 1024, ge=1024)
 
     POSTGRES_SERVER: str
     POSTGRES_USER: str
@@ -68,11 +76,11 @@ class Settings(BaseSettings):
     API_DB_SESSION_CONCURRENCY: int = Field(default=10, ge=1)
     API_DB_POOL_TIMEOUT: float = Field(default=10.0, gt=0, allow_inf_nan=False)
 
-    # Dramatiq worker task engines. The worker manifest runs 2 processes with
+    # Dramatiq worker task engines. The worker manifest runs 3 processes with
     # Dramatiq's default 8 threads each; every thread keeps one event loop and
     # therefore one task pool. A tick can hold one session while a nested
-    # objective handler opens a second, so production raises the pool to 4
-    # (3 reserved + 15 API + 2*8*4 task = 82 < POSTGRES_MAX_CONNECTIONS).
+    # objective handler opens a second, so production raises the pool to 3
+    # (3 reserved + 15 API + 3*8*3 task = 90 < POSTGRES_MAX_CONNECTIONS).
     DRAMATIQ_PROCESSES: int = Field(default=2, ge=1)
     DRAMATIQ_THREADS: int = Field(default=8, ge=1)
     TASK_DB_POOL_SIZE: int = Field(default=2, ge=1)
@@ -99,6 +107,7 @@ class Settings(BaseSettings):
         "outfit-images",
         "weapon-images",
         "room-images",
+        "user-avatars",
     ]
 
     PYDANTIC_AI_GATEWAY_API_KEY: str | None = None
@@ -109,7 +118,15 @@ class Settings(BaseSettings):
     AI_PROVIDER: Literal["openai", "ollama", "lmstudio"] = "openai"
     AI_MODEL: str = "gpt-4o"
     AI_IMAGE_MODEL: str = "gpt-image-1"
+    AI_IMAGE_TOKEN_COST: int = Field(default=25_000, ge=0)
     OPENAI_API_KEY: str | None = None
+    # Transcription is OpenAI-compatible but never routed through the Gateway (it has no
+    # Whisper endpoint). Point these at any provider serving POST /audio/transcriptions
+    # (Groq's whisper-large-v3, a self-hosted whisper server) to keep voice chat working
+    # when the OpenAI account cannot bill the request. Unset = OpenAI whisper-1.
+    TRANSCRIPTION_API_KEY: str | None = None
+    TRANSCRIPTION_BASE_URL: str | None = None
+    TRANSCRIPTION_MODEL: str = "whisper-1"
     OLLAMA_BASE_URL: str = "http://localhost:11434/v1"
     LMSTUDIO_BASE_URL: str = "http://localhost:1234/v1"
 
@@ -229,6 +246,18 @@ class Settings(BaseSettings):
     NOTIFICATION_READ_RETENTION_DAYS: int = Field(default=30, ge=1)
     NOTIFICATION_UNREAD_RETENTION_DAYS: int = Field(default=90, ge=1)
     CLEANUP_BATCH_SIZE: int = Field(default=500, ge=1, le=10_000)
+
+    # Ambient social journal (Tier 1). Rows are written only when a pair's ambient kind changes, so
+    # a week is a season of memory rather than an archive; the read path shows the newest one per pair.
+    SOCIAL_EVENTS_ENABLED: bool = True
+    SOCIAL_EVENT_RETENTION_DAYS: int = Field(default=7, ge=1)
+
+    # Tier 3: LLM-voiced lines for social milestone transitions (dark). When on, the
+    # tick writer enqueues one background generation per allowed kind; the frontend
+    # prefers the voiced line and falls back to the catalog copy until it lands.
+    SOCIAL_VOICE_LINES_ENABLED: bool = False
+    # Kinds the LLM may voice. Silent kinds (quiet_company/awkward/null) never cost tokens.
+    SOCIAL_VOICE_KINDS: list[str] = ["bonding", "romance", "friction", "rivalry", "feud"]
 
     # Crafting is wall-clock-driven (``advance_orders`` only detects completion), so the checker can run every Nth
     # tick without changing completion times.
@@ -352,5 +381,65 @@ class Settings(BaseSettings):
 # it as well (guarded by app/tests/test_infra/test_asset_csp.py).
 DEFAULT_RUSTFS_HOSTNAME = "s3.evillab.dev"
 
+AVATAR_HOST_SUFFIX = "evillab.tech"
+
+
+def rustfs_endpoint_hostname() -> str:
+    """Host the S3 client talks to; ``public_url`` falls back to it when no public URL is set."""
+    hostname = getattr(settings, "RUSTFS_HOSTNAME", None) or DEFAULT_RUSTFS_HOSTNAME
+    return hostname.lower()
+
+
+def allowed_avatar_hosts() -> frozenset[str]:
+    """Exact hosts an ``avatar_url`` may point at, derived from the storage config in one place.
+
+    The public host alone is not enough: ``RustFSAdapter.public_url`` falls back to the
+    internal endpoint when ``RUSTFS_PUBLIC_URL`` is unset, so an imported avatar would
+    otherwise be rejected by the very validator that guards its own column.
+    """
+    hosts = {rustfs_endpoint_hostname()}
+    public_url = getattr(settings, "RUSTFS_PUBLIC_URL", None)
+    if public_url:
+        public_host = urlparse(public_url).hostname
+        if public_host:
+            hosts.add(public_host.lower())
+    return frozenset(hosts)
+
+
+def is_our_avatar_host(host: str) -> bool:
+    """True for a hostname our own storage or CDN serves avatars from."""
+    normalised = host.lower()
+    return normalised in allowed_avatar_hosts() or normalised.endswith(f".{AVATAR_HOST_SUFFIX}")
+
+
+def is_allowed_avatar_url(avatar_url: str) -> bool:
+    """Only relative paths and our own https hosts stay settable; external images are imported."""
+    # urlparse strips tab, CR, LF and NUL, so ``/\t//evil.example/a.png`` parses as a relative path while a
+    # browser strips the same character and resolves it off-site. Reject every C0 control before parsing.
+    if "\\" in avatar_url or any(ord(character) < 0x20 or ord(character) == 0x7F for character in avatar_url):
+        return False
+    try:
+        parsed = urlparse(avatar_url)
+    except ValueError:
+        return False
+    if parsed.scheme == "" and parsed.netloc == "":
+        # Exactly one leading slash: ``//host`` and ``///host`` are scheme-relative and a
+        # browser resolves them off-site.
+        return avatar_url.startswith("/") and not avatar_url.startswith("//")
+    # Absolute must be https: the frontend CSP allows https://*.evillab.tech only, and an http
+    # avatar would be blocked as mixed content on the https page anyway.
+    if parsed.scheme != "https":
+        return False
+    return is_our_avatar_host(parsed.hostname or "")
+
 
 settings = Settings()
+
+
+def voice_line_kind_allowed(kind: str | None) -> bool:
+    """Whether a journal transition earns an LLM line: dark flag plus the kind allowlist.
+
+    The single answer to that question; the tick writer, the generator and the actor's
+    eligibility check all defer to it so the rule cannot drift between them.
+    """
+    return settings.SOCIAL_VOICE_LINES_ENABLED and kind is not None and kind in settings.SOCIAL_VOICE_KINDS

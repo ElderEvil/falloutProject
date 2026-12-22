@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from app.utils.dweller_assets import HAIR_DYES
+
 LEGENDARY_DWELLER_IMAGE_FILES = {
     "76 overseer": "FOS_Dw_76_Overseer.png",
     "abraham washington": "FOS_Dw_Abraham_Washington.png",
@@ -27,6 +29,7 @@ LEGENDARY_DWELLER_IMAGE_FILES = {
     "james": "FOS_Dw_James.png",
     "jericho": "FOS_Dw_Jericho.png",
     "legate": "FOS_Dw_Legate.png",
+    "liam binet": "FOS_Dw_Liam_Binet.png",
     "luc the human": "FOS_Dw_Luc_the_Human.png",
     "lucas simms": "FOS_Dw_Lucas_Simms.png",
     "lucy maclean": "FOS_Dw_Lucy_MacLean.png",
@@ -67,3 +70,33 @@ def get_legendary_dweller_image_url(name: str | None) -> str | None:
     filename = LEGENDARY_DWELLER_IMAGE_FILES.get(name.strip().casefold()) if name else None
     filename = filename or _FALLBACK_IMAGE_FILE
     return f"/static/legendary_dweller_images/{filename}" if (_IMAGE_DIR / filename).exists() else None
+
+
+def _portrait_sets() -> dict[str, dict[str, str]]:
+    sets = {}
+    for filename in LEGENDARY_DWELLER_IMAGE_FILES.values():
+        variants = {dye: f"{dye}/{Path(filename).stem}.webp" for dye in HAIR_DYES}
+        variants["original"] = filename
+        if all((_IMAGE_DIR / path).is_file() for path in variants.values()):
+            for cut in ("spikes", "mohawk", "flat", "bearded"):
+                path = f"{cut}/{Path(filename).stem}.webp"
+                if (_IMAGE_DIR / path).is_file():
+                    variants[cut] = path
+            urls = {key: f"/static/legendary_dweller_images/{path}" for key, path in variants.items()}
+            sets.update(dict.fromkeys(urls.values(), urls))
+    return sets
+
+
+_PORTRAIT_SETS = _portrait_sets()
+
+
+def legendary_hair_portrait(url: str | None, color: str, cut: str | None) -> str | None:
+    """Only switch between known variants of the same curated portrait."""
+    variants = _PORTRAIT_SETS.get(url or "")
+    if not variants:
+        return None
+    if cut and cut != "none":
+        return variants.get(cut)
+    if cut is None and color not in HAIR_DYES and url not in (variants["original"], *(variants[d] for d in HAIR_DYES)):
+        return url
+    return variants.get(color, variants["original"])

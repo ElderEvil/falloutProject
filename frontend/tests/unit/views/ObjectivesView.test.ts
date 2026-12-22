@@ -445,6 +445,7 @@ describe('ObjectivesView', () => {
         .findAll('[role="tab"]')
         .find((candidate) => candidate.find('[data-slot="badge"]').exists())
       tab?.element.dispatchEvent(new FocusEvent('focus'))
+      await flushPromises()
       await nextTick()
       expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
         '1 reward ready to claim'

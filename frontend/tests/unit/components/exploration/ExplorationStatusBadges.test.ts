@@ -1,14 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createIconifyMock } from '../../helpers/mocks'
 import { createExploration } from '../../helpers/explorationFixtures'
-import { mount } from '@vue/test-utils'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
 import ExplorationStatusBadges from '@/modules/exploration/components/ExplorationStatusBadges.vue'
 import type { Exploration } from '@/modules/exploration/stores/exploration'
 import type { Dweller } from '@/modules/dwellers/models/dweller'
 
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<span class="icon-mock" />', props: [] })
 )
+
+enableAutoUnmount(afterEach)
 
 const exploration = createExploration()
 
@@ -92,5 +94,13 @@ describe('ExplorationStatusBadges', () => {
 
     expect(wrapper.text()).toContain('AT RISK')
     expect(wrapper.find('[aria-label="Dweller at risk"]').exists()).toBe(true)
+  })
+
+  it('flags a run stopped at a tollbooth so the list leads to the answer', () => {
+    atClock('2026-01-01T01:00:00Z')
+    const toll = { id: 'booth-a', x: 1, y: 2, tier: 2, toll: 10, deadline: '2026-01-01T01:30:00Z' }
+
+    expect(mountBadges({ pending_toll: toll }).text()).toContain('TOLLBOOTH')
+    expect(mountBadges().text()).not.toContain('TOLLBOOTH')
   })
 })

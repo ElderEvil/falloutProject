@@ -20,9 +20,23 @@ from app.models.quest import Quest
 from app.models.quest_requirement import QuestRequirement
 from app.models.quest_reward import QuestReward
 from app.models.vault_quest import VaultQuestCompletionLink
-from app.schemas.quest import QuestCreate, QuestRead, QuestRequirementRead, QuestRewardRead, QuestUpdate
+from app.schemas.quest import (
+    QuestCreate,
+    QuestEncounterRead,
+    QuestRead,
+    QuestRequirementRead,
+    QuestRewardRead,
+    QuestUpdate,
+)
+from app.utils.combat import total_combat_power
 from app.utils.dweller_availability import DwellerAction, available_dweller_conditions, purposeful_action_error
-from app.utils.quest_duration import STATE_QUEST_CATEGORIES, effective_quest_duration_minutes
+from app.utils.encounter import mandatory_party_floor, quest_encounter_profile
+from app.utils.quest_duration import (
+    STATE_QUEST_CATEGORIES,
+    effective_quest_duration_minutes,
+    quest_duration_range,
+    resolve_quest_duration_minutes,
+)
 from app.utils.quest_rush import remaining_rush_minutes, rush_price_bottles
 from app.utils.time import utcnow
 
@@ -69,16 +83,36 @@ async def _batch_load_quest_details(
     return reqs_by_quest, rewards_by_quest
 
 
+def _encounter_for_read(quest: Quest, requirements: Sequence[QuestRequirement]) -> QuestEncounterRead | None:
+    """The thresholds ``QuestService._danger_snapshot`` will band the party against at start."""
+    profile = quest_encounter_profile(
+        quest.quest_category, quest.chain_id, quest.chain_order, requirements, quest.danger
+    )
+    if profile is None:
+        return None
+    # Power comes from the strongest profile; the floor from every gate start enforces.
+    return QuestEncounterRead(
+        min_party=max(profile.min_party, mandatory_party_floor(requirements)),
+        required_power=profile.required_power,
+        complete_power=profile.complete_power,
+    )
+
+
 def _build_quest_read(
     quest: Quest, requirements: Sequence[QuestRequirement], rewards: Sequence[QuestReward]
 ) -> QuestRead:
     """Global quest read schema; vault fields keep their defaults."""
+    duration = effective_quest_duration_minutes(
+        resolve_quest_duration_minutes(quest_duration_range(quest), by_party=False), quest_type=quest.quest_type
+    )
     return QuestRead(
         **quest.model_dump(exclude={"duration_minutes"}),
-        duration_minutes=effective_quest_duration_minutes(quest.duration_minutes),
+        duration_minutes=duration,
+        estimated_duration_minutes=duration,
         quest_requirements=[QuestRequirementRead(**req.model_dump(exclude={"quest_id"})) for req in requirements]
         or None,
         quest_rewards=[QuestRewardRead(**rew.model_dump(exclude={"quest_id"})) for rew in rewards] or None,
+        encounter=_encounter_for_read(quest, requirements),
     )
 
 
@@ -110,14 +144,45 @@ def _rush_price_for_read(
     return rush_price_bottles(remaining, config)
 
 
+def _duration_for_party(
+    quest: Quest,
+    requirements: Sequence[QuestRequirement],
+    party: Sequence[Dweller],
+    *,
+    office_tier: int | None,
+) -> int:
+    """Effective quest duration for a selected party; non-combat or flag-off lands on the midpoint."""
+    by_party = game_config.features.quest_duration_by_party
+    profile = (
+        quest_encounter_profile(quest.quest_category, quest.chain_id, quest.chain_order, requirements, quest.danger)
+        if by_party and party
+        else None
+    )
+    party_power = total_combat_power(list(party)) if profile is not None else None
+    selected = resolve_quest_duration_minutes(
+        quest_duration_range(quest), party_power=party_power, profile=profile, by_party=by_party
+    )
+    return effective_quest_duration_minutes(selected, office_tier=office_tier, quest_type=quest.quest_type)
+
+
 def _build_vault_quest_read(
     quest: Quest,
     link: VaultQuestCompletionLink | None,
     requirements: Sequence[QuestRequirement],
     rewards: Sequence[QuestReward],
     office_tier: int | None,
+    party: Sequence[Dweller] = (),
 ) -> QuestRead:
     """Vault-scoped quest read: the global template plus this vault's link state."""
+    base_duration = effective_quest_duration_minutes(
+        resolve_quest_duration_minutes(quest_duration_range(quest), by_party=False),
+        office_tier=office_tier,
+        quest_type=quest.quest_type,
+    )
+    estimated_duration = _duration_for_party(quest, requirements, party, office_tier=office_tier)
+    if link is not None and link.duration_minutes is not None:
+        base_duration = link.duration_minutes
+        estimated_duration = link.duration_minutes
     return QuestRead(
         id=quest.id,
         title=quest.title,
@@ -129,6 +194,7 @@ def _build_vault_quest_read(
         quest_category=quest.quest_category,
         chain_id=quest.chain_id,
         chain_order=quest.chain_order,
+        danger=quest.danger,
         previous_quest_id=_previous_quest_id(quest, list(requirements)),
         next_quest_id=quest.next_quest_id,
         created_at=quest.created_at,
@@ -142,9 +208,9 @@ def _build_vault_quest_read(
         completed_at=link.completed_at if link else None,
         granted_rewards=link.granted_rewards if link else None,
         rush_price_bottles=_rush_price_for_read(quest, link),
-        duration_minutes=link.duration_minutes
-        if link and link.duration_minutes is not None
-        else effective_quest_duration_minutes(quest.duration_minutes, office_tier=office_tier),
+        encounter=_encounter_for_read(quest, requirements),
+        duration_minutes=base_duration,
+        estimated_duration_minutes=estimated_duration,
         quest_requirements=[
             QuestRequirementRead(
                 id=req.id,
@@ -210,8 +276,11 @@ class CRUDQuest(
             return None
         quest = await self.get(db_session, quest_id)
         reqs_by_quest, rewards_by_quest = await _batch_load_quest_details(db_session, [quest.id])
+        from app.crud.team import team_crud
+
+        party = await team_crud.get_quest_team_dwellers(db_session, quest_id, vault_id)
         return _build_vault_quest_read(
-            quest, link, reqs_by_quest.get(quest.id, []), rewards_by_quest.get(quest.id, []), office_tier
+            quest, link, reqs_by_quest.get(quest.id, []), rewards_by_quest.get(quest.id, []), office_tier, party
         )
 
     async def get_multi_for_vault(
@@ -250,6 +319,14 @@ class CRUDQuest(
             link_result = await db_session.execute(link_stmt)
             links_by_quest = {link.quest_id: link for link in link_result.scalars().all()}
 
+        party_by_quest: dict[UUID, list[Dweller]] = {}
+        if quest_ids:
+            from app.crud.team import team_crud
+
+            party_by_quest = await team_crud.get_quest_team_dwellers_by_quest(
+                db_session, vault_id=vault_id, quest_ids=quest_ids
+            )
+
         return [
             _build_vault_quest_read(
                 quest,
@@ -257,6 +334,7 @@ class CRUDQuest(
                 reqs_by_quest.get(quest.id, []),
                 rewards_by_quest.get(quest.id, []),
                 office_tier,
+                party_by_quest.get(quest.id, []),
             )
             for quest in quests
         ]

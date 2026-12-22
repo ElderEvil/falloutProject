@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 import type { VaultQuest } from '../models/quest'
@@ -48,8 +48,8 @@ const short = computed(
       <p class="flex items-start gap-2 text-sm text-warning" role="note">
         <Icon icon="mdi:alert-outline" class="mt-0.5 size-4 shrink-0" ariaHidden="true" />
         <span>
-          A repelled party still spends the bottles: the rush buys the encounter's resolution, not a
-          win. If the party is repelled you keep no rewards and must retry the quest.
+          A party that fails still spends the bottles: the rush buys the quest's outcome, not a win.
+          If the party fails you keep no rewards and must retry the quest.
         </span>
       </p>
 

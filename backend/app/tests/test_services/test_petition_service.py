@@ -1,6 +1,7 @@
 """Petition derivation, ranking and rulings against the in-memory schema."""
 
 from datetime import timedelta
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -22,10 +23,11 @@ from app.core.enums import (
     TrainingStatus,
 )
 from app.core.game_config import game_config
+from app.crud.relationship import relationship_crud
 from app.models.notification import Notification
 from app.models.relationship import Relationship
 from app.models.vault import Vault
-from app.options.petitions import CASE_COOLDOWN_HOURS, RECONCILE_AFFINITY, RECONCILE_CAPS
+from app.options.petitions import CASE_CAPACITY_BASE, CASE_COOLDOWN_HOURS, RECONCILE_AFFINITY, RECONCILE_CAPS
 from app.schemas.dweller import DwellerCreate
 from app.schemas.room import RoomCreate
 from app.services.game_loop_service import game_loop_service
@@ -421,6 +423,27 @@ async def test_quiet_tick_notifies_once_the_cooldown_lapses(async_session, vault
     assert await _notified() == 1
 
 
+async def test_tick_builds_the_board_from_the_roster_it_already_loaded(async_session, vault) -> None:
+    """Notify and neglect reuse the tick's dwellers; only neglect re-reads the pairs, after its vault lock."""
+    room = await _training_room(async_session, vault)
+    first, second = await _adult(async_session, vault, "Ada"), await _adult(async_session, vault, "Bea")
+    await _pair(async_session, first, second, affinity=-90, room=room)
+
+    with (
+        patch.object(crud.dweller, "get_by_ids_in_vault", wraps=crud.dweller.get_by_ids_in_vault) as dweller_lookup,
+        patch.object(relationship_crud, "get_by_vault", wraps=relationship_crud.get_by_vault) as pair_lookup,
+    ):
+        stats = await game_loop_service._update_room_relationships(async_session, vault.id)
+
+    assert stats["neglect"]["ignored"] == 1
+    notified = await async_session.execute(
+        select(Notification).where(Notification.notification_type == NotificationType.PETITION_OPENED.value)
+    )
+    assert len(notified.scalars().all()) == 1
+    assert dweller_lookup.await_count == 0
+    assert pair_lookup.await_count == 1
+
+
 async def test_limit_truncates_the_ranked_board(async_session, vault) -> None:
     room = await _training_room(async_session, vault)
     dwellers = [await _adult(async_session, vault, name) for name in ("Ada", "Bea", "Cid", "Dee")]
@@ -433,6 +456,29 @@ async def test_limit_truncates_the_ranked_board(async_session, vault) -> None:
     assert ids(await petition_service.get_open_cases(async_session, vault.id, limit=1)) == [feud.id]
     assert ids(await petition_service.get_open_cases(async_session, vault.id, limit=2)) == [feud.id, friction.id]
     assert await petition_service.get_open_cases(async_session, vault.id, limit=0) == []
+
+
+async def test_a_pair_off_the_board_cannot_be_ruled(async_session, vault) -> None:
+    """The board is capacity-bounded, so a pair it does not render has no case to rule."""
+    room = await _training_room(async_session, vault)
+    room_id = room.id
+    dwellers = [await _adult(async_session, vault, name) for name in ("Ada", "Bea", "Cid", "Dee")]
+    await _pair(async_session, dwellers[0], dwellers[1], affinity=-90, room=room)
+    off_board = await _pair(async_session, dwellers[2], dwellers[3], affinity=-10, room=room)
+    caps_before = vault.bottle_caps
+
+    board = await petition_service.get_open_cases(async_session, vault.id, limit=CASE_CAPACITY_BASE)
+    assert off_board.id not in {case.relationship_id for case in board}, "a vacant chair renders the feud only"
+
+    for option_key in ("reconcile", "separate"):
+        with pytest.raises(ResourceConflictException):
+            await petition_service.rule(async_session, vault.id, off_board.id, option_key)
+
+    await async_session.rollback()
+    await async_session.refresh(vault)
+    await async_session.refresh(dwellers[3])
+    assert vault.bottle_caps == caps_before, "no caps spent on a petition that is not on the board"
+    assert dwellers[3].room_id == room_id, "the subject keeps its posting"
 
 
 async def test_neglect_locks_the_vault_before_it_reads_the_board(async_session, vault) -> None:

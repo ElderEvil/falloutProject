@@ -4,7 +4,7 @@ import { mount, type VueWrapper } from '@vue/test-utils'
 import PetCarrierOpenModal from '@/modules/storage/components/PetCarrierOpenModal.vue'
 import type { components } from '@/core/types/api.generated'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 type PetCarrierOpened = components['schemas']['PetCarrierOpened']
 

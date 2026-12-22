@@ -86,6 +86,19 @@ def test_profile_update_rejects_non_boolean_incident_pause(value):
         ProfileUpdate(preferences={"pause_on_incident": value})
 
 
+@pytest.mark.parametrize("value", [None, "false", 0, [], {}])
+def test_profile_update_rejects_non_boolean_classic_legendary_portraits(value):
+    with pytest.raises(ValueError, match="classic_legendary_portraits must be a boolean"):
+        ProfileUpdate(preferences={"classic_legendary_portraits": value})
+
+
+def test_profile_update_accepts_boolean_classic_legendary_portraits():
+    for value in (True, False):
+        assert ProfileUpdate(preferences={"classic_legendary_portraits": value}).preferences == {
+            "classic_legendary_portraits": value
+        }
+
+
 @pytest.mark.parametrize("kind", [NotificationType.STORAGE_ITEM_UPGRADED, NotificationType.STORAGE_ITEM_DEGRADED])
 def test_storage_variant_changes_remain_visible_when_routine_categories_are_muted(kind):
     preferences = {"notifications": {"version": 1, "disabled_categories": list(NotificationCategory)}}

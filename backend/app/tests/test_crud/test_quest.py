@@ -251,6 +251,46 @@ async def test_quest_cannot_complete_before_its_duration(async_session: AsyncSes
         await quest_service.claim_quest_rewards(async_session, quest.id, vault.id)
 
 
+async def test_claim_quest_rewards_rolls_back_when_a_later_reward_fails(async_session: AsyncSession) -> None:
+    # Caps land before the item reward blows up: the rollback must leave no caps, no completion and no event.
+    vault = await _vault(async_session)
+    async_session.add(Storage(vault_id=vault.id, max_space=10))
+    quest = await _quest(async_session, "Late failure rollback", requirements="No prerequisites", rewards="100 caps")
+    async_session.add_all(
+        [
+            QuestReward(quest_id=quest.id, reward_type=RewardType.CAPS, reward_data={"amount": 100}, reward_chance=1.0),
+            QuestReward(
+                quest_id=quest.id,
+                reward_type=RewardType.ITEM,
+                reward_data={"item_type": "armor", "name": "Broken Plate"},
+                reward_chance=1.0,
+            ),
+        ]
+    )
+    link = await _assign(async_session, quest, vault)
+    link.is_reward_ready = True
+    await async_session.commit()
+    initial_caps = vault.bottle_caps
+    events: list[dict] = []
+
+    async def capture_event(_event_type, _vault_id, data) -> None:
+        events.append(data)
+
+    event_bus.subscribe(GameEvent.QUEST_COMPLETED, capture_event)
+    try:
+        with pytest.raises(ValueError, match="Unsupported item_type: armor"):
+            await quest_service.claim_quest_rewards(async_session, quest.id, vault.id)
+    finally:
+        event_bus.unsubscribe(GameEvent.QUEST_COMPLETED, capture_event)
+
+    await async_session.refresh(vault)
+    await async_session.refresh(link)
+    assert vault.bottle_caps == initial_caps
+    assert (link.is_completed, link.is_reward_ready) == (False, True)
+    assert (await async_session.execute(select(Weapon))).scalars().all() == []
+    assert events == []
+
+
 async def test_timed_quest_completion_simulation(async_session: AsyncSession) -> None:
     user = await crud.user.create(async_session, obj_in=UserCreate(**create_fake_user()))
     vault_data = create_fake_vault()

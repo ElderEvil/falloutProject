@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Card, CardContent, CardHeader, CardTitle } from '@/core/components/ui/card'
 import { Alert } from '@/core/components/ui/alert'
 import { Progress } from '@/core/components/ui/progress'

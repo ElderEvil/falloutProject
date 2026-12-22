@@ -61,7 +61,9 @@ async def test_equipped_outfit_raises_combat_power(async_session, vault) -> None
     await _equip_strength_outfit(async_session, dweller.id)
     dweller = await crud.dweller.get(async_session, dweller.id)
     strength_weight = game_config.combat.weapon_stat_weights["unarmed"]["strength"]
-    assert combat_power(dweller) == pytest.approx(base_power + 5 * strength_weight)
+    # The +5 strength raises both the unarmed stat weight and the fists themselves.
+    fist_gain = 5 * game_config.combat.unarmed_damage_per_strength
+    assert combat_power(dweller) == pytest.approx(base_power + 5 * strength_weight + fist_gain)
 
 
 async def test_outfit_bonus_reaches_production_rate(async_session, vault) -> None:

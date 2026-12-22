@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
-import { mount, flushPromises } from '@vue/test-utils'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vite-plus/test'
+import { enableAutoUnmount, mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import HomeView from '@/modules/vault/views/HomeView.vue'
@@ -7,9 +7,11 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useProfileStore } from '@/modules/profile/stores/profile'
 import type { UserProfile } from '@/models/profile'
+import { audioManager } from '@/core/audio/audioManager'
 import axios from '@/core/plugins/axios'
 
 vi.mock('@/core/plugins/axios')
+enableAutoUnmount(afterEach)
 
 const vault = (overrides: Record<string, unknown> = {}) => ({
   id: 'vault-1',
@@ -92,6 +94,7 @@ describe('HomeView', () => {
 
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.clearAllMocks()
+    vi.mocked(axios.post).mockReset()
     serveApi()
   })
 
@@ -180,7 +183,7 @@ describe('HomeView', () => {
       const wrapper = mountView()
       await settleView()
 
-      expect(wrapper.text()).toContain('Welcome to Fallout Shelter')
+      expect(wrapper.text()).toContain('Welcome to Fallout Project')
     })
 
     it('renders the create vault form', async () => {
@@ -293,7 +296,23 @@ describe('HomeView', () => {
       const back = async () => buttonWithText(wrapper, 'Back')!.trigger('click')
 
       expect(experiment().exists()).toBe(true)
+      await experiment().trigger('focusin')
+      expect(wrapper.text()).toContain('eight female residents and one male resident')
+      expect(wrapper.get<HTMLInputElement>('input[type="number"]').element.value).toBe('')
+      expect(wrapper.get('[aria-current="step"]').text()).toContain('Vault number')
+      await experiment().trigger('focusout')
+      expect(wrapper.text()).toContain('Your first shift')
       await wrapper.get('input[type="number"]').setValue('69')
+      const tick = async () => wrapper.get('svg[overflow] g').trigger('animationend')
+      const sound = vi.spyOn(audioManager, 'play')
+      await tick()
+      expect(sound).toHaveBeenCalledWith('tabSwitch', 'ui')
+      sound.mockClear()
+      await experiment().trigger('focusin')
+      await experiment().trigger('focusout')
+      await tick()
+      expect(sound).not.toHaveBeenCalled()
+      sound.mockRestore()
       await continueStep(wrapper)
       await wrapper.get('#boosted-start').trigger('click')
       expect(wrapper.get('#boosted-start').attributes('aria-checked')).toBe('true')
@@ -437,6 +456,25 @@ describe('HomeView', () => {
   })
 
   describe('Vault number validation', () => {
+    it('reviews the same integer the vault number field accepts', async () => {
+      const wrapper = mountView()
+      await settleView()
+      await wrapper.get('input[type="number"]').setValue('100.5')
+      await goToReview(wrapper)
+      expect(wrapper.text()).toContain('Vault 100')
+    })
+
+    it('keeps boosted guidance when going back to the vault number', async () => {
+      const wrapper = mountView()
+      await settleView()
+      await wrapper.get('input[type="number"]').setValue('123')
+      await continueStep(wrapper)
+      await wrapper.get('#boosted-start').trigger('click')
+      await clickButton(wrapper, 'Back')
+      expect(wrapper.text()).toContain('legendary dwellers')
+      expect(wrapper.text()).not.toContain('earn your first recruit')
+    })
+
     it.each([
       ['123', false],
       ['-1', true],
@@ -530,7 +568,7 @@ describe('HomeView', () => {
       await wrapper.get('input[type="number"]').setValue('123')
       await goToReview(wrapper)
 
-      wrapper.get('form').trigger('submit')
+      await wrapper.get('form').trigger('submit')
       await wrapper.vm.$nextTick()
 
       expect(wrapper.get('button[type="submit"]').text()).toContain('Creating...')
@@ -563,9 +601,10 @@ describe('HomeView', () => {
       await wrapper.get('input[type="number"]').setValue('123')
       await goToReview(wrapper)
 
-      wrapper.get('form').trigger('submit')
-      wrapper.get('form').trigger('submit')
-      wrapper.get('form').trigger('submit')
+      // Three rapid submits: the button disables on the first, so the extra two must be no-ops.
+      void wrapper.get('form').trigger('submit')
+      void wrapper.get('form').trigger('submit')
+      void wrapper.get('form').trigger('submit')
       await settleView()
 
       expect(axios.post).toHaveBeenCalledTimes(1)
@@ -609,17 +648,32 @@ describe('HomeView', () => {
 
   describe('Commissioning steps', () => {
     it('creates an ordinary boosted vault after review', async () => {
+      const play = vi.spyOn(audioManager, 'play')
       vi.mocked(axios.post).mockResolvedValueOnce({ data: { id: 'vault-68' } })
       const wrapper = mountView()
       await settleView()
       await wrapper.get('input[type="number"]').setValue('68')
       await continueStep(wrapper)
       await wrapper.get('#boosted-start').trigger('click')
-      await continueStep(wrapper)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        await wrapper.get('form').trigger('submit')
+        expect(play).not.toHaveBeenCalledWith('cardDrop', 'ui')
+        await vi.advanceTimersByTimeAsync(300)
+        expect(play).toHaveBeenCalledWith('cardDrop', 'ui')
+      } finally {
+        vi.useRealTimers()
+      }
       expect(wrapper.text()).toContain('Boosted Start')
+      expect(wrapper.text()).toContain('legendary dwellers')
+      expect(wrapper.text()).toContain('skip the starter objectives')
+      expect(play).toHaveBeenCalledWith('upgrade', 'ui')
+      expect(play).not.toHaveBeenCalledWith('vaultBuild', 'sfx')
       expect(wrapper.text()).not.toContain('earn your first recruit')
       await wrapper.get('form').trigger('submit')
       await settleView()
+      expect(play).toHaveBeenCalledWith('vaultBuild', 'sfx')
+      play.mockRestore()
       expect(axios.post).toHaveBeenCalledWith('/api/v1/vaults/initiate', {
         number: 68,
         boosted: true,

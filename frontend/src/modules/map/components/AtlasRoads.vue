@@ -2,7 +2,12 @@
 import { computed, useId } from 'vue'
 import type { WorldSnapshotRead } from '../models/map'
 import { MIN_ZOOM } from '../composables/useMapZoomPan'
-import { MAP_UNITS, registryToWire } from '../utils/atlasProjection'
+import {
+  MAP_UNITS,
+  registryToWire,
+  riverCrossings,
+  type RiverCrossing,
+} from '../utils/atlasProjection'
 
 const props = defineProps<{
   snapshot: WorldSnapshotRead | null
@@ -19,10 +24,45 @@ const props = defineProps<{
 const OVERVIEW_ZOOM = 2
 const DETAIL_ZOOM = 4
 
-// One isolated opacity group for the whole road network: SVG flattens the
-// children first, unions their fully opaque strokes, then applies this once.
-// That keeps shared endpoints and crossings from stacking alpha.
-const ROAD_OPACITY = 0.72
+// Weathered asphalt highways and dusty tracks over the painted plate. Every pass is one
+// opacity group of opaque strokes, so a layer's own junctions never stack alpha.
+// Casings and sleepers multiply into the paint beneath; cores stay normal so
+// they survive dark forest. A pass carries the fog clip itself: a clipped parent
+// would isolate it from the plate and cancel the blend.
+interface StrokePass {
+  width: number
+  opacity: number
+  tone: string
+  dash?: string
+}
+
+const PASSES: Record<
+  RoadLayer['kind'],
+  { casing: StrokePass; ties?: StrokePass; core: StrokePass }
+> = {
+  highway: {
+    casing: { width: 1, opacity: 0.7, tone: 'stroke-terrain-road-casing' },
+    core: { width: 0.66, opacity: 0.9, tone: 'stroke-terrain-road' },
+  },
+  country: {
+    casing: { width: 0.56, opacity: 0.6, tone: 'stroke-terrain-track-casing' },
+    core: { width: 0.32, opacity: 0.8, tone: 'stroke-terrain-road-dim' },
+  },
+  railroad: {
+    casing: { width: 0.54, opacity: 0.7, tone: 'stroke-terrain-rail-bed' },
+    ties: { width: 0.78, opacity: 0.7, tone: 'stroke-terrain-rail-tie', dash: '0.12 0.55' },
+    core: { width: 0.16, opacity: 0.85, tone: 'stroke-terrain-rail' },
+  },
+}
+
+// The deck stands out past the road on both sides, so its pale parapets read beside the core.
+const BRIDGE_SHOULDER = 0.22
+// A bridge deck is the casing tone laid opaque over the river, so the core runs across it.
+const BRIDGE_DECK: Record<RoadLayer['kind'], string> = {
+  highway: 'fill-terrain-road-casing',
+  country: 'fill-terrain-track-casing',
+  railroad: 'fill-terrain-rail-bed',
+}
 
 // Survey graticule: every 16 units across the 160-unit viewBox (11 lines each way).
 const GRATICULE_STEPS = Array.from({ length: 11 }, (_, index) => index * 16)
@@ -43,16 +83,39 @@ const overview = computed(() => zoom.value < OVERVIEW_ZOOM)
 const detailed = computed(() => zoom.value >= DETAIL_ZOOM)
 
 const clipId = `roads-explored-${useId()}`
+const fogClip = computed(() => (props.fogDisabled ? undefined : `url(#${clipId})`))
 
 interface RoadSegment {
   id: string
   condition: number
   points: string
+  bridges: RiverCrossing[]
+}
+
+interface RoadTunnel {
+  id: string
+  points: string
+  /** Both portal arches, each bulging into the rock. */
+  portals: string
 }
 
 interface RoadLayer {
   kind: 'railroad' | 'country' | 'highway'
+  /** Open road: every pass, bridge, shield and decay mark. */
   segments: RoadSegment[]
+  /** Straight bores through high ground, drawn as a dashed line between portals. */
+  tunnels: RoadTunnel[]
+}
+
+/** An arch at each end of a tunnel, as wide as the road casing, bulging into the bore. */
+function tunnelPortals(line: [number, number][], width: number): string {
+  const [a, b] = [line[0], line[line.length - 1]]
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+  const [ux, uy] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length]
+  const r = width / 2 + 0.15
+  const arch = ([x, y]: [number, number], s: number) =>
+    `M${x - uy * r} ${y + ux * r}Q${x + s * ux * 2 * r} ${y + s * uy * 2 * r} ${x + uy * r} ${y - ux * r}`
+  return arch(a, 1) + arch(b, -1)
 }
 
 /** Deterministic per-segment wear, so the same snapshot always looks the same. */
@@ -66,22 +129,45 @@ const layers = computed<RoadLayer[]>(() => {
   const snapshot = props.snapshot
   const roads = snapshot?.roads
   if (!roads || roads.base_checksum !== snapshot?.snapshot_checksum) return []
+  const wire = (line: [number, number][]) =>
+    line.map(([x, y]): [number, number] => [registryToWire(x), registryToWire(y)])
+  const lines = roads.segments.map((road) => wire(road.points))
+  const rivers = (snapshot.river_courses ?? []).map(({ points, widths }) => ({
+    points: wire(points),
+    widths: widths.map(registryToWire),
+  }))
+  const bridges = riverCrossings(lines, rivers)
+  const segments = roads.segments.map((road, index) => ({
+    kind: road.kind,
+    tunnel: road.tunnel === true,
+    id: road.id,
+    condition: conditionFor(road.id),
+    // Geometry (including rounding) is backend-owned. No client smoothing.
+    points: lines[index].map(([x, y]) => `${x},${y}`).join(' '),
+    bridges: road.tunnel ? [] : bridges[index],
+    portals: road.tunnel ? tunnelPortals(lines[index], PASSES[road.kind].casing.width) : '',
+  }))
   return (['railroad', 'country', 'highway'] as const).map((kind) => ({
     kind,
-    segments: roads.segments
-      .filter((road) => road.kind === kind)
-      .map((road) => ({
-        id: road.id,
-        condition: conditionFor(road.id),
-        // Geometry (including rounding) is backend-owned. No client smoothing.
-        points: road.points.map(([x, y]) => `${registryToWire(x)},${registryToWire(y)}`).join(' '),
-      })),
+    segments: segments.filter((road) => road.kind === kind && !road.tunnel),
+    tunnels: segments.filter((road) => road.kind === kind && road.tunnel),
   }))
 })
 
 const visibleLayers = computed(() =>
   zoom.value > MIN_ZOOM ? layers.value : layers.value.filter((layer) => layer.kind !== 'country')
 )
+
+/** Both parapets of a bridge along its deck, splaying out at each end like a map's bridge mark. */
+function bridgeRails(span: number, width: number): string {
+  const [end, side, flare] = [span / 2 + 0.5, width / 2 + BRIDGE_SHOULDER, 0.25]
+  return [1, -1]
+    .map(
+      (s) =>
+        `M${-end - flare} ${s * (side + flare)}L${-end} ${s * side}H${end}L${end + flare} ${s * (side + flare)}`
+    )
+    .join('')
+}
 
 interface RouteShield {
   id: string
@@ -235,13 +321,13 @@ const exploredClip = computed(() => {
         <path :d="exploredClip" />
       </clipPath>
     </defs>
-    <g
-      :clip-path="fogDisabled ? undefined : `url(#${clipId})`"
-      fill="none"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <g v-bind="{ 'data-role': 'graticule' }" :opacity="0.07" class="stroke-terrain-road">
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <g
+        v-bind="{ 'data-role': 'graticule' }"
+        :clip-path="fogClip"
+        :opacity="0.07"
+        class="stroke-terrain-road-paint"
+      >
         <line
           v-for="step in GRATICULE_STEPS"
           :key="`graticule-v-${step}`"
@@ -265,8 +351,9 @@ const exploredClip = computed(() => {
       <g
         v-if="!overview"
         v-bind="{ 'data-role': 'region-labels' }"
+        :clip-path="fogClip"
         :opacity="0.1"
-        class="fill-terrain-road font-mono"
+        class="fill-terrain-road-paint font-mono"
       >
         <text
           v-for="region in regionLabels"
@@ -283,69 +370,137 @@ const exploredClip = computed(() => {
         </text>
       </g>
 
-      <g v-bind="{ 'data-role': 'road-paint' }" :opacity="ROAD_OPACITY">
+      <g v-bind="{ 'data-role': 'road-paint' }" class="road-paint">
         <g v-for="layer in visibleLayers" :key="layer.kind" v-bind="{ 'data-layer': layer.kind }">
-          <polyline
-            v-for="road in layer.segments"
-            :key="`${road.id}-casing`"
-            :points="road.points"
-            class="stroke-terminal-background"
-            :stroke-width="layer.kind === 'country' ? 0.68 : 1.36"
-            v-bind="{ 'data-role': 'casing' }"
-          />
-          <template v-if="layer.kind === 'railroad'">
+          <g
+            :clip-path="fogClip"
+            :opacity="PASSES[layer.kind].casing.opacity"
+            :class="PASSES[layer.kind].casing.tone"
+            class="mix-blend-multiply"
+            :stroke-width="PASSES[layer.kind].casing.width"
+          >
+            <polyline
+              v-for="road in layer.segments"
+              :key="`${road.id}-casing`"
+              :points="road.points"
+              v-bind="{ 'data-role': 'casing' }"
+            />
+          </g>
+          <g
+            v-if="PASSES[layer.kind].ties"
+            :clip-path="fogClip"
+            :opacity="PASSES[layer.kind].ties?.opacity"
+            :class="PASSES[layer.kind].ties?.tone"
+            class="mix-blend-multiply"
+            :stroke-width="PASSES[layer.kind].ties?.width"
+            :stroke-dasharray="PASSES[layer.kind].ties?.dash"
+            stroke-linecap="butt"
+          >
             <polyline
               v-for="road in layer.segments"
               :key="`${road.id}-sleepers`"
               :points="road.points"
-              stroke-linecap="butt"
-              stroke-width="1.1"
-              stroke-dasharray="0.14 0.8"
-              class="stroke-terrain-rail"
+              v-bind="{ 'data-role': 'sleepers' }"
             />
-          </template>
-          <polyline
-            v-for="road in layer.segments"
-            :key="road.id"
-            :points="road.points"
-            :class="
-              layer.kind === 'railroad'
-                ? 'stroke-terrain-rail'
-                : layer.kind === 'highway'
-                  ? 'stroke-terrain-road'
-                  : 'stroke-terrain-road-dim'
-            "
-            :stroke-width="layer.kind === 'railroad' ? 0.24 : layer.kind === 'highway' ? 0.8 : 0.36"
-            v-bind="{ 'data-role': 'road' }"
-          />
-          <template v-if="layer.kind === 'highway' && !overview">
+          </g>
+          <!-- Bridges sit between the casing and the core; the clip stays outside the transforms. -->
+          <g :clip-path="fogClip" stroke-linecap="butt">
+            <template v-for="road in layer.segments" :key="`${road.id}-bridges`">
+              <g
+                v-for="(bridge, index) in road.bridges"
+                :key="index"
+                :transform="`translate(${bridge.x} ${bridge.y}) rotate(${bridge.angle})`"
+                v-bind="{ 'data-role': 'bridge' }"
+              >
+                <rect
+                  :x="-(bridge.span / 2 + 0.5)"
+                  :y="-(PASSES[layer.kind].casing.width / 2 + BRIDGE_SHOULDER)"
+                  :width="bridge.span + 1"
+                  :height="PASSES[layer.kind].casing.width + 2 * BRIDGE_SHOULDER"
+                  :class="BRIDGE_DECK[layer.kind]"
+                  stroke="none"
+                />
+                <path
+                  :d="bridgeRails(bridge.span, PASSES[layer.kind].casing.width)"
+                  stroke-width="0.16"
+                  class="stroke-terrain-road-paint"
+                />
+              </g>
+            </template>
+          </g>
+          <g
+            :clip-path="fogClip"
+            :opacity="PASSES[layer.kind].core.opacity"
+            :class="PASSES[layer.kind].core.tone"
+            :stroke-width="PASSES[layer.kind].core.width"
+          >
             <polyline
               v-for="road in layer.segments"
-              :key="`${road.id}-dashes`"
+              :key="road.id"
               :points="road.points"
-              stroke-width="0.14"
-              stroke-linecap="butt"
-              stroke-dasharray="0.7 0.9"
-              class="stroke-terrain-road"
-              v-bind="{ 'data-role': 'highway-dashes' }"
+              v-bind="{ 'data-role': 'road' }"
             />
-          </template>
-          <template v-if="detailed">
+            <template v-if="layer.kind === 'highway' && detailed">
+              <polyline
+                v-for="road in layer.segments"
+                :key="`${road.id}-dashes`"
+                :points="road.points"
+                stroke-width="0.1"
+                stroke-linecap="butt"
+                stroke-dasharray="0.7 0.9"
+                class="stroke-terrain-road-paint"
+                v-bind="{ 'data-role': 'highway-dashes' }"
+              />
+            </template>
+          </g>
+          <g
+            v-if="layer.tunnels.length"
+            :clip-path="fogClip"
+            stroke-linecap="butt"
+            v-bind="{ 'data-role': 'tunnels' }"
+          >
+            <template v-for="road in layer.tunnels" :key="road.id">
+              <polyline
+                :points="road.points"
+                :stroke-width="PASSES[layer.kind].core.width"
+                stroke-dasharray="0.6 0.45"
+                :opacity="0.8"
+                class="stroke-terrain-ink"
+                v-bind="{ 'data-role': 'tunnel' }"
+              />
+              <path
+                :d="road.portals"
+                stroke-width="0.22"
+                class="stroke-terrain-road-paint"
+                v-bind="{ 'data-role': 'tunnel-portals' }"
+              />
+            </template>
+          </g>
+          <g
+            v-if="detailed"
+            :clip-path="fogClip"
+            :opacity="0.5"
+            class="stroke-terrain-ink mix-blend-multiply"
+          >
             <polyline
               v-for="road in layer.segments.filter((segment) => segment.condition < 0.5)"
               :key="`${road.id}-decay`"
               :points="road.points"
-              :stroke-width="layer.kind === 'country' ? 0.18 : 0.32"
+              :stroke-width="layer.kind === 'country' ? 0.16 : 0.28"
               stroke-dasharray="0.4 1.2"
               stroke-linecap="butt"
-              class="stroke-terminal-background"
               v-bind="{ 'data-role': 'road-decay' }"
             />
-          </template>
+          </g>
         </g>
       </g>
 
-      <g v-if="detailed" v-bind="{ 'data-role': 'route-shields' }" :opacity="0.8">
+      <g
+        v-if="detailed"
+        v-bind="{ 'data-role': 'route-shields' }"
+        :clip-path="fogClip"
+        :opacity="0.8"
+      >
         <g
           v-for="shield in routeShields"
           :key="`shield-${shield.id}`"
@@ -356,7 +511,7 @@ const exploredClip = computed(() => {
             d="M -2.2 -2 H 2.2 L 2.2 0.4 Q 2.2 2.4 0 2.8 Q -2.2 2.4 -2.2 0.4 Z"
             stroke-width="0.22"
             stroke-linejoin="round"
-            class="fill-terminal-background stroke-terrain-road"
+            class="fill-terrain-ink stroke-terrain-road-paint"
           />
           <text
             x="0"
@@ -365,7 +520,7 @@ const exploredClip = computed(() => {
             letter-spacing="0.15"
             text-anchor="middle"
             dominant-baseline="middle"
-            class="fill-terrain-road font-mono"
+            class="fill-terrain-road-paint font-mono"
           >
             OLD
           </text>
@@ -376,54 +531,57 @@ const exploredClip = computed(() => {
             letter-spacing="0.1"
             text-anchor="middle"
             dominant-baseline="middle"
-            class="fill-terrain-road font-mono"
+            class="fill-terrain-road-paint font-mono"
           >
             {{ shield.route }}
           </text>
         </g>
       </g>
 
-      <g
-        v-for="stop in railStops"
-        :key="stop.key"
-        :transform="`translate(${stop.x} ${stop.y})`"
-        v-bind="{ 'data-role': 'rail-stop' }"
-      >
-        <template v-if="stop.kind === 'station'">
-          <rect
-            x="-1.6"
-            y="-1.6"
-            width="3.2"
-            height="3.2"
-            stroke-width="0.18"
-            class="fill-terminal-background stroke-terrain-rail/80"
-          />
-        </template>
-        <template v-else>
-          <circle
-            cx="0"
-            cy="-2.2"
-            r="1.1"
-            stroke-width="0.18"
-            class="fill-terminal-background stroke-terrain-rail/80"
-          />
-          <line
-            x1="-0.8"
-            y1="-1.1"
-            x2="-0.8"
-            y2="0.8"
-            stroke-width="0.18"
-            class="stroke-terrain-rail/80"
-          />
-          <line
-            x1="0.8"
-            y1="-1.1"
-            x2="0.8"
-            y2="0.8"
-            stroke-width="0.18"
-            class="stroke-terrain-rail/80"
-          />
-        </template>
+      <!-- The clip sits outside the translated stops: userSpaceOnUse would move it with them. -->
+      <g :clip-path="fogClip">
+        <g
+          v-for="stop in railStops"
+          :key="stop.key"
+          :transform="`translate(${stop.x} ${stop.y})`"
+          v-bind="{ 'data-role': 'rail-stop' }"
+        >
+          <template v-if="stop.kind === 'station'">
+            <rect
+              x="-1.6"
+              y="-1.6"
+              width="3.2"
+              height="3.2"
+              stroke-width="0.18"
+              class="fill-terrain-ink stroke-terrain-rail/80"
+            />
+          </template>
+          <template v-else>
+            <circle
+              cx="0"
+              cy="-2.2"
+              r="1.1"
+              stroke-width="0.18"
+              class="fill-terrain-ink stroke-terrain-rail/80"
+            />
+            <line
+              x1="-0.8"
+              y1="-1.1"
+              x2="-0.8"
+              y2="0.8"
+              stroke-width="0.18"
+              class="stroke-terrain-rail/80"
+            />
+            <line
+              x1="0.8"
+              y1="-1.1"
+              x2="0.8"
+              y2="0.8"
+              stroke-width="0.18"
+              class="stroke-terrain-rail/80"
+            />
+          </template>
+        </g>
       </g>
     </g>
   </g>

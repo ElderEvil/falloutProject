@@ -1,7 +1,7 @@
-from typing import TYPE_CHECKING
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, StringConstraints
 
 from app.models.user import UserBase
 from app.utils.partial import optional
@@ -28,12 +28,11 @@ class DeathStatsResponse(BaseModel):
     permanently_dead_count: int = 0
 
 
-if TYPE_CHECKING:
-    from app.schemas.vault import VaultRead
+NewPassword = Annotated[str, StringConstraints(min_length=8, max_length=128)]
 
 
 class UserCreate(UserBase):
-    password: str = Field(min_length=8, max_length=128)
+    password: NewPassword
 
 
 class UserRead(UserBase):
@@ -50,16 +49,6 @@ class UserWithTokens(UserRead):
     token_type: str
 
 
-class UserReadWithVaults(UserRead):
-    vaults: list["VaultRead"] = Field(default_factory=list)
-
-
 @optional()
 class UserUpdate(UserBase):
     password: str | None
-
-
-class UserAdminUpdate(UserBase):
-    """Schema for admin-only updates including quota management."""
-
-    monthly_token_limit: int | None = None

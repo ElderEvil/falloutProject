@@ -1,9 +1,10 @@
 """Wire models for the Envoy Terminal: signals, filings and the effective knobs."""
 
-from typing import Any, Literal
+import base64
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.enums import DiplomaticFilingKind, DiplomaticFilingStatus, VaultRelationStatus
 from app.utils.serialize_types import OptionalUTCDateTimeJSON, UTCDateTimeJSON
@@ -30,6 +31,9 @@ class EnvoySignalRead(BaseModel):
     war_days: int | None = Field(default=None, description="Whole days at WAR; null unless at war")
     fatigue_reached: bool = Field(default=False, description="True once the war outlasts the fatigue clock")
     ceasefire_until: OptionalUTCDateTimeJSON = None
+    last_activity: OptionalUTCDateTimeJSON = Field(
+        default=None, description="Last filing either side sent or answered; null when never in touch"
+    )
 
 
 class EnvoyFilingRead(BaseModel):
@@ -47,8 +51,23 @@ class EnvoyFilingRead(BaseModel):
     responded_at: OptionalUTCDateTimeJSON = None
 
 
+Code = Annotated[str, Field(pattern="^[A-F0-9]{12}$")]
+
+
+class RadioCode(BaseModel):
+    code: Code
+
+
+class RadioContact(BaseModel):
+    vault_id: UUID
+    number: int
+    owner_username: str
+
+
 class EnvoyHailCreate(BaseModel):
-    """Open a line to one vault in radio range."""
+    """Request contact in range or with a private invitation."""
+
+    radio_code: Code | None = None
 
     target_vault_id: UUID
 
@@ -70,13 +89,6 @@ class EnvoyDeclareWar(BaseModel):
     """A declaration is an act, not an offer: nobody answers it."""
 
     target_vault_id: UUID
-
-
-class EnvoyStakeDuelCreate(BaseModel):
-    """Wager caps against a belligerent: the server prices the stake, you pick the party."""
-
-    target_vault_id: UUID
-    dweller_ids: list[UUID]
 
 
 class EnvoyRelationRead(BaseModel):
@@ -118,3 +130,30 @@ class EnvoyConfigRead(BaseModel):
     raid_loot_min: int
     raid_loot_max: int
     raid_item_name: str
+    raid_base_xp: int
+    raid_win_xp: int
+
+
+class HolotapeAudio(BaseModel):
+    """Unsigned 8-bit mono samples at 12 kHz. No uploaded file headers or codecs."""
+
+    pcm: str = Field(min_length=4000, max_length=240000)
+
+    @field_validator("pcm")
+    @classmethod
+    def validate_samples(cls, value: str) -> str:
+        if not 3000 <= len(base64.b64decode(value, validate=True)) <= 180000:
+            raise ValueError("Record between a quarter second and 15 seconds.")
+        return value
+
+
+class HolotapeCreate(HolotapeAudio):
+    target_vault_id: UUID
+
+
+class HolotapeRead(HolotapeAudio):
+    id: UUID
+    sender: str
+    from_vault_id: UUID
+    from_number: int
+    recorded_at: UTCDateTimeJSON

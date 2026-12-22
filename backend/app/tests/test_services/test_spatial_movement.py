@@ -14,7 +14,7 @@ from app.models.vault import Vault
 from app.models.vault_slot import VaultSlot
 from app.services.exploration_service import exploration_service
 from app.services.game_tick.dwellers_tick import process_explorations
-from app.services.map_service import map_service
+from app.services.map import bio_registration
 from app.services.world_snapshot_service import world_snapshot_service
 from app.utils.exceptions import ValidationException
 from app.utils.serialize import serialize_naive_utc_datetime
@@ -43,7 +43,11 @@ async def _depart(
     async_session: AsyncSession, vault: Vault, dweller: Dweller, *, heading: float | None = 0, slot_index=None
 ):
     idx = await _claim_slot(async_session, vault, slot_index)
-    await world_snapshot_service.get_or_generate(async_session)
+    snapshot = await world_snapshot_service.get_or_generate(async_session)
+    # These tests pin straight-heading movement; a roam that finds a road follows it instead (covered with the
+    # road routes in test_exploration_dispatch.py), so this world has none.
+    snapshot.roads = None
+    await _save(async_session, snapshot)
     exploration = await exploration_service.send_dweller(
         async_session, vault.id, dweller.id, duration=4, heading_degrees=heading
     )
@@ -66,7 +70,7 @@ class TestSpatialMovement:
 
     async def test_home_marker_agrees_with_the_slot(self, async_session: AsyncSession, vault: Vault) -> None:
         slot_index = await _claim_slot(async_session, vault)
-        home = await map_service.ensure_home_marker(async_session, vault)
+        home = await bio_registration.ensure_home_marker(async_session, vault)
         assert (home.coord_x, home.coord_y) == slot_coords(slot_index)
         assert await exploration_service._vault_origin(async_session, vault.id) == (home.coord_x, home.coord_y)
 

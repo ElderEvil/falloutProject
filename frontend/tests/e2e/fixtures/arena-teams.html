@@ -16,6 +16,8 @@
       import { useArenaRoom } from '../../../src/modules/rooms/composables/useArenaRoom'
       import { useArenaMatchDraft } from '../../../src/modules/rooms/composables/useArenaMatchDraft'
       import { useAuthStore } from '../../../src/modules/auth/stores/auth'
+      import { loadOfflineIcons } from '../../../src/core/icons/offline'
+      await loadOfflineIcons()
       const pinia = createPinia()
       const app = createApp({
         setup() {

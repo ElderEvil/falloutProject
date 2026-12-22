@@ -32,8 +32,7 @@ from app.schemas.incident import IncidentRoundResult
 from app.schemas.quest import QuestCreate
 from app.schemas.room import RoomCreate
 from app.schemas.user import UserCreate
-from app.schemas.vault import VaultCreateWithUserID
-from app.services.combat import incident_math
+from app.services.combat import incident_math, incident_spawning
 from app.services.combat.incident_service import incident_service
 from app.services.dweller_service import dweller_service
 from app.services.team_service import team_service
@@ -254,7 +253,7 @@ async def test_incident_does_not_spread_into_an_excluded_room(async_session, vau
         async_session, vault.id, exclude_room_id=source.id, coord_x=6, coord_y=1
     )
     assert blocked.id not in {room.id for room in adjacent}
-    await incident_service._spread_incident(async_session, incident)
+    await incident_spawning.spread_incident(async_session, incident)
     assert blocked.id not in await crud.incident_crud.get_rooms_with_active_incidents(async_session, vault.id)
 
 
@@ -347,6 +346,169 @@ async def test_radscorpion_deals_health_and_radiation_damage(async_session, room
     assert dweller.radiation < 10
 
 
+def _set_race(dweller, race: str, state: str | None = None) -> None:
+    """Stamp a race (and optional state) onto a dweller's visual attributes."""
+    attrs = {**(dweller.visual_attributes or {}), "race": race}
+    if state is not None:
+        attrs["state_of_being"] = state
+    dweller.visual_attributes = attrs
+
+
+async def _radscorpion_round(async_session, room, dwellers, damage: float):
+    incident = await _spawn(async_session, room.vault_id, IncidentType.RADSCORPION_ATTACK)
+    with _damage(damage):
+        result = await incident_service.process_incident(async_session, incident, 2)
+    for dweller in dwellers:
+        await async_session.refresh(dweller)
+    await async_session.refresh(incident)
+    return incident, result
+
+
+@pytest.mark.asyncio
+async def test_radscorpion_heals_a_ghoul_and_doses_a_human(async_session, room_with_dwellers):
+    room, dwellers = room_with_dwellers["room"], room_with_dwellers["dwellers"]
+    ghoul, human = dwellers
+    _set_race(ghoul, "ghoul")
+    for dweller in dwellers:
+        dweller.health = dweller.max_health = 100
+        dweller.radiation = 0
+    await _commit(async_session, *dwellers)
+
+    incident, result = await _radscorpion_round(async_session, room, dwellers, 20.0)
+
+    # 20 damage splits 10/10; RAD = min(10 - 1, 10 // 2) = 5, so the ghoul heals max(1, round(5 * 0.5)) = 2.
+    assert result.dwellers_damaged == 2
+    assert ghoul.health == 92
+    assert human.health == 90
+    assert ghoul.health > human.health
+    assert ghoul.radiation == 0
+    assert human.radiation == 5
+    # Stats stay honest: the responder took the full 10 each, healing is not netted into the tally.
+    assert incident.damage_dealt == 20
+
+
+@pytest.mark.asyncio
+async def test_radscorpion_ghoul_ladder_still_advances_from_the_same_dose(
+    async_session, room_with_dwellers, monkeypatch
+):
+    monkeypatch.setattr(game_config.features, "state_progression", True)
+    room, dwellers = room_with_dwellers["room"], room_with_dwellers["dwellers"]
+    ghoul = dwellers[0]
+    _set_race(ghoul, "ghoul", state="sane")
+    for dweller in dwellers:
+        dweller.health = dweller.max_health = 100
+        dweller.radiation = 0
+    await _commit(async_session, *dwellers)
+
+    await _radscorpion_round(async_session, room, dwellers, 8.0)
+
+    # 8 damage splits 4/4 -> RAD 2, below the 5-point roll floor: exposure accrues, no promotion roll.
+    assert ghoul.health == 97
+    assert ghoul.radiation == 0
+    assert ghoul.visual_attributes["progression"] == 1
+    assert ghoul.visual_attributes["state_of_being"] == "sane"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("race", ["super_mutant", "synth"])
+async def test_radscorpion_immunity_is_not_affinity(async_session, room_with_dwellers, race):
+    room, dwellers = room_with_dwellers["room"], room_with_dwellers["dwellers"]
+    immune, human = dwellers
+    _set_race(immune, race)
+    for dweller in dwellers:
+        dweller.health = dweller.max_health = 100
+        dweller.radiation = 0
+    await _commit(async_session, *dwellers)
+
+    await _radscorpion_round(async_session, room, dwellers, 20.0)
+
+    # Immune races neither accrue RAD nor heal; the human beside them degrades as usual.
+    assert immune.health == 90
+    assert immune.radiation == 0
+    assert human.health == 90
+    assert human.radiation == 5
+
+
+@pytest.mark.asyncio
+async def test_fire_incident_never_heals_a_ghoul(async_session, room_with_dwellers):
+    room, dwellers = room_with_dwellers["room"], room_with_dwellers["dwellers"]
+    _set_race(dwellers[0], "ghoul")
+    for dweller in dwellers:
+        dweller.health = dweller.max_health = 100
+        dweller.radiation = 0
+    await _commit(async_session, *dwellers)
+
+    incident = await _spawn(async_session, room.vault_id, IncidentType.FIRE)
+    with (
+        patch("app.services.combat.incident_math.containment_damage", return_value=20.0),
+        patch(PROGRESS, return_value=0.0),
+    ):
+        await incident_service.process_incident(async_session, incident, 2)
+    for dweller in dwellers:
+        await async_session.refresh(dweller)
+
+    # Pure damage: no radiation channel means no dose and no glow.
+    assert dwellers[0].health == 90
+    assert dwellers[0].radiation == 0
+
+
+@pytest.mark.asyncio
+async def test_ghoul_glow_heal_clamps_at_effective_max_health(async_session, room_with_dwellers):
+    room, dwellers = room_with_dwellers["room"], room_with_dwellers["dwellers"]
+    ghoul = dwellers[0]
+    _set_race(ghoul, "ghoul")
+    for dweller in dwellers:
+        dweller.radiation = 0
+    ghoul.max_health, ghoul.health = 91, 100
+    dwellers[1].health = dwellers[1].max_health = 100
+    await _commit(async_session, *dwellers)
+
+    await _radscorpion_round(async_session, room, dwellers, 20.0)
+
+    # 10 damage clamps 100 -> 91, then the 2 HP heal cannot exceed the ceiling (92 would overshoot it).
+    assert ghoul.health == 91
+    assert ghoul.effective_max_health == 91
+
+
+@pytest.mark.asyncio
+async def test_ghoul_glow_can_pull_a_ghoul_back_from_zero(async_session, room_with_dwellers):
+    room, dwellers = room_with_dwellers["room"], room_with_dwellers["dwellers"]
+    ghoul = dwellers[0]
+    _set_race(ghoul, "ghoul")
+    for dweller in dwellers:
+        dweller.health = dweller.max_health = 100
+        dweller.radiation = 0
+    ghoul.health = 3
+    await _commit(async_session, *dwellers)
+
+    incident, result = await _radscorpion_round(async_session, room, dwellers, 20.0)
+
+    # 10 damage takes the ghoul to 0; the 2 HP glow lands before the death check, so it survives at 2.
+    assert ghoul.health == 2
+    assert ghoul.is_dead is False
+    assert result.dwellers_killed == 0
+
+
+@pytest.mark.asyncio
+async def test_zero_glow_fraction_reproduces_pre_ghoul_behaviour(async_session, room_with_dwellers, monkeypatch):
+    monkeypatch.setattr(game_config.incident, "ghoul_glow_heal_fraction", 0.0)
+    room, dwellers = room_with_dwellers["room"], room_with_dwellers["dwellers"]
+    ghoul, human = dwellers
+    _set_race(ghoul, "ghoul")
+    for dweller in dwellers:
+        dweller.health = dweller.max_health = 100
+        dweller.radiation = 0
+    await _commit(async_session, *dwellers)
+
+    await _radscorpion_round(async_session, room, dwellers, 20.0)
+
+    # Fraction 0: the ghoul is still immune to RAD but heals nothing, exactly as before this mechanic.
+    assert ghoul.health == 90
+    assert ghoul.radiation == 0
+    assert human.health == 90
+    assert human.radiation == 5
+
+
 @pytest.mark.asyncio
 async def test_process_incident_does_not_damage_child(async_session, room_with_dwellers, dweller_data):
     # Children in an incident room do not join combat or receive combat damage.
@@ -415,6 +577,42 @@ async def test_generate_loot(async_session):
     # An intrusion pays caps scaled by difficulty.
     loot_high = incident_math.generate_loot(difficulty=10, incident_type=IncidentType.RAIDER_ATTACK)
     assert 250 <= loot_high["caps"] <= 525
+
+
+@pytest.mark.parametrize("kind", [IncidentType.FIRE, IncidentType.RAIDER_ATTACK])
+async def test_squad_failure_preserves_both_postings_and_roster(async_session, room_with_dwellers, dweller_data, kind):
+    from sqlalchemy import event
+
+    room = room_with_dwellers["room"]
+    pair = [await _dweller(async_session, room.vault_id, dweller_data) for _ in range(2)]
+    incident = await _incident(async_session, room, kind, 3)
+    incident_id, vault_id = incident.id, room.vault_id
+    origins = {d.id: (d.room_id, d.status) for d in pair}
+    await async_session.commit()
+    moves = 0
+
+    def fail_second_move(_conn, _cursor, statement, _params, _ctx, _many):
+        nonlocal moves
+        if statement.lower().startswith("update dweller set") and "room_id" in statement.lower():
+            moves += 1
+            if moves == 2:
+                raise SQLAlchemyError("second move failed")
+
+    engine = async_session.get_bind()
+    event.listen(engine, "before_cursor_execute", fail_second_move)
+    try:
+        with pytest.raises(SQLAlchemyError, match="second move failed"):
+            await incident_service.assign_responders(async_session, incident, list(origins))
+    finally:
+        event.remove(engine, "before_cursor_execute", fail_second_move)
+    await async_session.rollback()
+    async_session.expire_all()
+    assert not await crud.team_crud.get_incident_team(async_session, incident_id, vault_id)
+    for member_id, posting in origins.items():
+        member = await crud.dweller.get(async_session, member_id)
+        assert (member.room_id, member.status) == posting
+    journal = await async_session.exec(select(IncidentEvent).where(IncidentEvent.incident_id == incident_id))
+    assert not any(entry.kind == "responders_assigned" for entry in journal)
 
 
 @pytest.mark.asyncio
@@ -562,8 +760,8 @@ async def test_assign_responders_rejections_write_no_team(async_session, room_wi
         await incident_service.assign_responders(async_session, incident, [])
     # A dweller from another vault is rejected.
     other_user = await crud.user.create(async_session, obj_in=UserCreate(**create_fake_user()))
-    other_vault = await crud.vault.create(
-        async_session, obj_in=VaultCreateWithUserID(**create_fake_vault(), user_id=other_user.id)
+    other_vault = await crud.vault.create_with_user_id(
+        db_session=async_session, obj_in=create_fake_vault(), user_id=other_user.id
     )
     foreign = await _dweller(async_session, other_vault.id, dweller_data)
     with pytest.raises(ValidationException, match="do not belong"):
@@ -619,7 +817,7 @@ async def test_spread_skips_elevator(async_session, vault, dweller_data):
     await _dweller(async_session, vault.id, dweller_data)
     await async_session.commit()
     incident = await _incident(async_session, incident_room, IncidentType.FIRE, 5)
-    await incident_service._spread_incident(async_session, incident)
+    await incident_spawning.spread_incident(async_session, incident)
     active_incidents = await crud.incident_crud.get_active_by_vault(async_session, vault.id)
     for inc in active_incidents:
         assert inc.room_id != elevator.id
@@ -638,7 +836,7 @@ async def test_spread_respects_active_incident_cap(async_session, vault):
         await _incident(async_session, room, IncidentType.FIRE, 1)
     cap = game_config.incident.max_active_incidents
     assert await _active_count(async_session, vault.id) == cap
-    assert await incident_service._spread_incident(async_session, active_incident) is False
+    assert await incident_spawning.spread_incident(async_session, active_incident) is False
     assert await _active_count(async_session, vault.id) == cap
 
 
@@ -946,3 +1144,32 @@ async def test_incident_does_not_pull_a_fighter_out_of_arena(async_session, room
         await incident_service.assign_responders(async_session, incident, [helper.id])
     assert helper.status == DwellerStatusEnum.FIGHTING
     assert await crud.team_crud.get_incident_team(async_session, incident.id, room.vault_id) == []
+
+
+async def test_fast_tick_visits_only_vaults_with_an_online_unpaused_player(async_session: AsyncSession, vault: Vault):
+    """Offline and paused vaults return before any work, so the tick must not load them every 2 seconds."""
+    vaults = {"online": vault}
+    for label in ("offline", "paused", "never_ticked"):
+        owner = await crud.user.create(async_session, obj_in=UserCreate(**create_fake_user()))
+        vaults[label] = await crud.vault.create_with_user_id(
+            db_session=async_session, obj_in=create_fake_vault(), user_id=owner.id
+        )
+    now = utcnow()
+    async_session.add_all(
+        [
+            GameState(vault_id=vaults["online"].id, last_activity_time=now),
+            GameState(vault_id=vaults["offline"].id, last_activity_time=now - timedelta(hours=1)),
+            GameState(vault_id=vaults["paused"].id, last_activity_time=now, is_paused=True),
+        ]
+    )
+    await async_session.commit()
+
+    with patch(
+        "app.services.combat.incident_tick.process_vault_incidents",
+        new=AsyncMock(return_value={"spawned": 0, "resolved": 0}),
+    ) as visit:
+        result = await incident_service.process_all_vaults_incidents(async_session, 2)
+
+    visited = {call.args[2] for call in visit.await_args_list}
+    assert visited == {vaults["online"].id, vaults["never_ticked"].id}
+    assert result["vaults"] == 2

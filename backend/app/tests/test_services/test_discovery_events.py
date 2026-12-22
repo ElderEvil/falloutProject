@@ -18,7 +18,7 @@ from app.models.world_location import VaultLocationState
 from app.schemas.exploration_event import DiscoveryEventSchema, ExplorationEvent
 from app.services.exploration.event_generator import event_generator
 from app.services.exploration_service import exploration_service
-from app.services.map_service import map_service
+from app.services.map import discovery, reads
 from app.utils.time import utcnow
 
 _CRATER = "Glowing Crater"
@@ -37,7 +37,7 @@ async def _exploration(async_session, vault, dweller):
 
 async def test_map_routes_preserve_repeated_discoveries_from_event_history(async_session, vault, dweller):
     exploration = await _exploration(async_session, vault, dweller)
-    location = await map_service.register_discovery(async_session, vault.id, exploration.id, dweller.id, "Rusty Depot")
+    location = await discovery.register_discovery(async_session, vault.id, exploration.id, dweller.id, "Rusty Depot")
     assert location is not None
 
     for description in ("First discovery.", "Rediscovered on a later leg."):
@@ -52,7 +52,7 @@ async def test_map_routes_preserve_repeated_discoveries_from_event_history(async
     async_session.add(exploration)
     await async_session.commit()
 
-    map_payload = await map_service.get_vault_map(async_session, vault)
+    map_payload = await reads.get_vault_map(async_session, vault)
     assert len(map_payload.discovery_routes) == 1
     route = map_payload.discovery_routes[0]
     assert route.exploration_id == exploration.id
@@ -77,7 +77,7 @@ async def test_discovery_schema_and_existing_event_weights_untouched():
 
 
 @pytest.mark.parametrize("mode", ["raise", "import"])
-async def test_process_event_survives_map_service_failure(async_session, vault, dweller, mode):
+async def test_process_event_survives_map_registration_failure(async_session, vault, dweller, mode):
     exploration = await _exploration(async_session, vault, dweller)
     _expire(exploration)
     mock_event = DiscoveryEventSchema(
@@ -85,11 +85,11 @@ async def test_process_event_survives_map_service_failure(async_session, vault, 
     )
     failure = (
         patch(
-            "app.services.map_service.map_service.register_discovery",
+            "app.services.map.discovery.register_discovery",
             AsyncMock(side_effect=RuntimeError("DB connection lost")),
         )
         if mode == "raise"
-        else patch.dict(sys.modules, {"app.services.map_service": None})
+        else patch.dict(sys.modules, {"app.services.map": None})
     )
 
     with patch.object(event_generator, "generate_event", return_value=mock_event), failure:

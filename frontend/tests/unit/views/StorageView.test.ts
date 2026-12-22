@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vite-plus/test'
 import { createIconifyMock, createToastMock } from '../helpers/mocks'
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount, flushPromises, enableAutoUnmount, type VueWrapper } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { useStorageStore } from '@/modules/storage/stores/storage'
@@ -29,65 +29,62 @@ vi.mock('@/modules/auth/services/authService', async (importOriginal) => {
 })
 
 // Mock Iconify so icon-only assertions read the resolved icon name
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
-// Composables outside the scope of the pets-bucket tests
 const mockToast = createToastMock()
-vi.mock('@/core/composables/useToast', () => ({
-  useToast: () => mockToast,
-}))
+vi.mock('@/core/composables/useToast', () => ({ useToast: () => mockToast }))
 vi.mock('@/core/composables/useSidePanel', () => ({
   useSidePanel: () => ({ isCollapsed: { value: false } }),
 }))
 
-const spaceData = {
-  used_space: 0,
-  max_space: 100,
-  available_space: 100,
-  utilization_pct: 0,
-  stimpack: 0,
-  radaway: 0,
-}
+enableAutoUnmount(afterEach)
+
+type Ov = Record<string, unknown>
+
+const spaceData = Object.assign(
+  { used_space: 0, max_space: 100, available_space: 100 },
+  { utilization_pct: 0, stimpack: 0, radaway: 0 }
+)
 
 /** Every bucket the storage payload carries, empty. */
 const noItems = () => ({ weapons: [], outfits: [], junk: [], items: [], pets: [] })
-
-const withSupplies = (...items: Record<string, unknown>[]) => ({ ...noItems(), items })
-
+const withSupplies = (...items: Ov[]) => ({ ...noItems(), items })
+const withWeapons = (weapons: Ov[]) => ({ ...noItems(), weapons })
+const withOutfits = (outfits: Ov[]) => ({ ...noItems(), outfits })
+const withPets = (pets: Ov[]) => ({ ...noItems(), pets })
 const lunchbox = { id: 'box-1', name: 'Lunchbox', item_type: 'lunchbox', value: 500 }
 const petCarrier = { id: 'carrier-1', name: 'Pet Carrier', item_type: 'pet_carrier', value: 10 }
-
 const lunchboxResult = { items: [], dweller: { name: 'Lucy', rarity: 'rare' } }
 
-const petFixture = (overrides: Record<string, unknown> = {}) => ({
-  id: 'pet-1',
-  name: 'Dogmeat',
-  rarity: 'legendary',
-  value: 500,
-  image_url: '/static/pet_images/dogmeat.png',
-  created_at: '2026-10-01T00:00:00Z',
-  updated_at: '2026-10-01T00:00:00Z',
-  dweller_id: null,
-  storage_id: 'storage-1',
-  effect: {
-    strength: 0,
-    perception: 0,
-    endurance: 0,
-    charisma: 0,
-    intelligence: 0,
-    agility: 0,
-    luck: 0,
-    max_health: 0,
-    damage_pct: 0,
-    incident_response_pct: 0,
-    radiation_resist_pct: 0,
-    happiness: 0,
-    caps_pct: 0,
-    xp_pct: 0,
-    training_speed_pct: 0,
-  },
-  ...overrides,
+/** A zero-filled stat block, built from a space-separated key list. */
+const zeros = (keys: string) => Object.fromEntries(keys.split(' ').map((key) => [key, 0]))
+const SPECIAL = 'strength perception endurance charisma intelligence agility luck'
+const PET_EFFECT = `${SPECIAL} max_health damage_pct incident_response_pct radiation_resist_pct happiness caps_pct xp_pct training_speed_pct`
+const special = (endurance = 0) => ({ ...zeros(SPECIAL), endurance })
+
+// A full weapon payload: everything the storage card renders.
+const gunBase = { id: 'w1', name: 'Pipe rifle', rarity: 'common', value: 10 }
+const gunClass = { weapon_type: 'gun', weapon_subtype: 'rifle', stat: 'agility' }
+const gunDamage = { damage_min: 10, damage_max: 14, description: 'A rifle made of pipe.' }
+const weaponFixture = (o: Ov = {}) => ({ ...gunBase, ...gunClass, ...gunDamage, ...o })
+
+/** A full outfit payload, including its SPECIAL bonuses. */
+const suitBase = { id: 'o1', name: 'Vault suit', rarity: 'common', value: 20 }
+const suitType = { outfit_type: 'common_outfit', gender: null, fire_resist: 0 }
+const suitWorn = { radiation_resist: null, description: 'Standard vault issue.' }
+const outfitFixture = (o: Ov = {}) => ({
+  ...suitBase,
+  ...suitType,
+  ...suitWorn,
+  ...special(1),
+  ...o,
 })
+
+const petBase = { id: 'pet-1', name: 'Dogmeat', rarity: 'legendary', value: 500 }
+const petArt = { image_url: '/static/pet_images/dogmeat.png', storage_id: 'storage-1' }
+const petStamps = { created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z' }
+const petRest = { dweller_id: null, effect: zeros(PET_EFFECT) }
+const petFixture = (o: Ov = {}) => ({ ...petBase, ...petArt, ...petStamps, ...petRest, ...o })
 
 describe('StorageView', () => {
   let router: ReturnType<typeof createRouter>
@@ -96,7 +93,6 @@ describe('StorageView', () => {
   beforeEach(() => {
     localStorage.clear()
     setActivePinia(createPinia())
-
     // Seed a cached session before initializing the store; the mocked
     // getCurrentUser refreshes it with the same identity.
     localStorage.setItem('token', 'test-token')
@@ -104,33 +100,26 @@ describe('StorageView', () => {
       'user',
       JSON.stringify({ id: 'test-user-id', username: 'testuser', email: 'test@example.com' })
     )
-
     useAuthStore()
     vaultStore = useVaultStore()
     // The vault store would open an SSE stream on load; the pets bucket does
     // not depend on vault state, so keep the load/refresh no-ops.
     vi.spyOn(vaultStore, 'ensureVaultLoaded').mockResolvedValue(undefined)
     vi.spyOn(vaultStore, 'refreshVault').mockResolvedValue(undefined)
-
     router = createRouter({
       history: createMemoryHistory(),
       routes: [{ path: '/vault/:id/storage', component: StorageView }],
     })
-
     vi.clearAllMocks()
   })
 
-  async function mountWith(
-    items: Record<string, unknown[]>,
-    maintenance: Record<string, unknown> = { enabled: false }
-  ) {
+  async function mountWith(items: Record<string, unknown[]>, maintenance: Ov = { enabled: false }) {
     vi.mocked(axios.get).mockImplementation(async (url: string) => {
       if (url.includes('/maintenance')) return { data: maintenance }
       if (url.includes('/space')) return { data: spaceData }
       if (url.includes('/items')) return { data: items }
       return { data: {} }
     })
-
     await router.push('/vault/vault-1/storage')
     await router.isReady()
     const wrapper = mount(StorageView, { global: { plugins: [router] } })
@@ -138,7 +127,10 @@ describe('StorageView', () => {
     return wrapper
   }
 
-  const clickTab = async (wrapper: ReturnType<typeof mount>, label: string) => {
+  const cardsOf = (wrapper: VueWrapper) => wrapper.findAllComponents({ name: 'StorageItemCard' })
+  const cardOf = (wrapper: VueWrapper) => wrapper.findComponent({ name: 'StorageItemCard' })
+
+  const clickTab = async (wrapper: VueWrapper, label: string) => {
     // reka-ui TabsTrigger activates on mousedown (left button), not click
     const trigger = wrapper.findAll('button').find((button) => button.text().includes(label))!
     await trigger.trigger('mousedown')
@@ -146,10 +138,10 @@ describe('StorageView', () => {
   }
 
   /** Mount with one sealed supply, switch to its tab and open the preview. */
-  async function openPreview(item: Record<string, unknown>) {
+  async function openPreview(item: Ov) {
     const wrapper = await mountWith(withSupplies(item))
     await clickTab(wrapper, 'Supplies')
-    wrapper.findComponent({ name: 'StorageItemCard' }).vm.$emit('open')
+    cardOf(wrapper).vm.$emit('open')
     await flushPromises()
     return wrapper
   }
@@ -170,20 +162,16 @@ describe('StorageView', () => {
         hourly_chance: chance,
         trial_interval_seconds: 3600,
       })
-
       expect(wrapper.text()).toContain(mode.charAt(0).toUpperCase() + mode.slice(1))
       expect(wrapper.text()).toContain(
         `${workers} workers · ${(chance * 100).toFixed(1)}% per trial`
       )
-      wrapper.unmount()
     }
   )
 
   it('hides the maintenance badge when disabled', async () => {
     const wrapper = await mountWith(noItems())
-
     expect(wrapper.text()).not.toContain('per trial')
-    wrapper.unmount()
   })
 
   it('opens a pet carrier through its own reveal', async () => {
@@ -191,34 +179,29 @@ describe('StorageView', () => {
       data: { reward_type: 'pet_carrier', pet: petFixture({ name: 'Husky', rarity: 'rare' }) },
     })
     const wrapper = await openPreview(petCarrier)
-
     const modal = wrapper.findComponent(PetCarrierOpenModal)
     expect(modal.props('show')).toBe(true)
     expect(axios.post).not.toHaveBeenCalled()
 
     modal.vm.$emit('reveal')
     await flushPromises()
-
     expect(axios.post).toHaveBeenCalledWith('/api/v1/storage/vault/vault-1/pet-carrier/open', {
       item_id: 'carrier-1',
     })
     expect(modal.props('result')?.pet.name).toBe('Husky')
-    wrapper.unmount()
   })
 
   it('keeps a lunchbox unopened when its sealed preview is dismissed', async () => {
     vi.mocked(axios.post).mockResolvedValue({ data: lunchboxResult })
     const wrapper = await openPreview(lunchbox)
-
-    expect(wrapper.findComponent(LunchboxOpenModal).props('show')).toBe(true)
+    const modal = wrapper.findComponent(LunchboxOpenModal)
+    expect(modal.props('show')).toBe(true)
     expect(axios.post).not.toHaveBeenCalled()
 
-    wrapper.findComponent(LunchboxOpenModal).vm.$emit('close')
+    modal.vm.$emit('close')
     await flushPromises()
-
     expect(axios.post).not.toHaveBeenCalled()
-    expect(wrapper.findComponent(LunchboxOpenModal).props('show')).toBe(false)
-    wrapper.unmount()
+    expect(modal.props('show')).toBe(false)
   })
 
   it('opens only on reveal, ignores repeat reveals and close while waiting, then refreshes inventory', async () => {
@@ -230,8 +213,8 @@ describe('StorageView', () => {
         })
     )
     const wrapper = await openPreview(lunchbox)
-
     const modal = wrapper.findComponent(LunchboxOpenModal)
+
     modal.vm.$emit('reveal')
     modal.vm.$emit('reveal')
     await flushPromises()
@@ -253,14 +236,13 @@ describe('StorageView', () => {
     modal.vm.$emit('close')
     await flushPromises()
     expect(vaultStore.refreshVault).toHaveBeenCalledWith('vault-1')
-    wrapper.unmount()
   })
 
   it('keeps opening errors in the sealed preview and lets the player retry', async () => {
     vi.mocked(axios.post).mockRejectedValueOnce(new Error('Not enough storage'))
     const wrapper = await openPreview(lunchbox)
-
     const modal = wrapper.findComponent(LunchboxOpenModal)
+
     modal.vm.$emit('reveal')
     await flushPromises()
     expect(modal.props('show')).toBe(true)
@@ -272,21 +254,17 @@ describe('StorageView', () => {
     await flushPromises()
     expect(modal.props('error')).toBeNull()
     expect(modal.props('result')?.dweller.name).toBe('Lucy')
-    wrapper.unmount()
   })
 
   it.each(['sell', 'scrap'] as const)(
     'keeps surviving cards mounted during a %s refresh',
     async (action) => {
-      const items = {
-        ...noItems(),
-        weapons: [
-          { id: 'w1', name: 'Pistol', rarity: 'common', value: 10 },
-          { id: 'w2', name: 'Rifle', rarity: 'common', value: 20 },
-        ],
-      }
+      const items = withWeapons([
+        { id: 'w1', name: 'Pistol', rarity: 'common', value: 10 },
+        { id: 'w2', name: 'Rifle', rarity: 'common', value: 20 },
+      ])
       const wrapper = await mountWith(items)
-      const cards = wrapper.findAllComponents({ name: 'StorageItemCard' })
+      const cards = cardsOf(wrapper)
       const survivor = cards[1]!.element
       let finishRefresh!: (value: unknown) => void
       vi.mocked(axios.post).mockResolvedValue({ data: {} })
@@ -301,7 +279,7 @@ describe('StorageView', () => {
       cards[0]!.vm.$emit(action)
       await flushPromises()
       expect(wrapper.text()).not.toContain('Loading storage...')
-      expect(wrapper.findAllComponents({ name: 'StorageItemCard' })[1]!.element).toBe(survivor)
+      expect(cardsOf(wrapper)[1]!.element).toBe(survivor)
       for (const button of cards[0]!.findAll('button')) {
         expect(button.attributes('disabled')).toBeDefined()
         await button.trigger('click')
@@ -310,46 +288,86 @@ describe('StorageView', () => {
 
       finishRefresh({ data: { ...items, weapons: [items.weapons[1]] } })
       await flushPromises()
-      expect(wrapper.findAllComponents({ name: 'StorageItemCard' })[0]!.element).toBe(survivor)
+      expect(cardsOf(wrapper)[0]!.element).toBe(survivor)
       expect(wrapper.text()).not.toContain('Pistol')
-      for (const button of wrapper.findComponent({ name: 'StorageItemCard' }).findAll('button')) {
+      for (const button of cardOf(wrapper).findAll('button')) {
         expect(button.attributes('disabled')).toBeUndefined()
       }
       expect(vaultStore.refreshVault).toHaveBeenCalled()
-      wrapper.unmount()
     }
   )
 
-  it('stacks identical weapons and sells the whole stack at once', async () => {
-    const items = {
-      ...noItems(),
-      weapons: [
-        { id: 'w1', name: 'Pipe rifle', rarity: 'common', value: 10 },
-        { id: 'w2', name: 'Pipe rifle', rarity: 'common', value: 10 },
-        { id: 'w3', name: 'Pipe rifle', rarity: 'rare', value: 40 },
-      ],
-    }
-    const wrapper = await mountWith(items)
+  const soldUrls = () => vi.mocked(axios.post).mock.calls.map(([url]) => url)
 
-    const cards = wrapper.findAllComponents({ name: 'StorageItemCard' })
-    // Two commons stack; the rare one is a different item and stays alone.
+  it('stacks weapons whose rendered stats are identical and sells the whole stack', async () => {
+    const items = withWeapons([
+      weaponFixture({ id: 'w1' }),
+      weaponFixture({ id: 'w2' }),
+      weaponFixture({ id: 'w3', rarity: 'rare', value: 40 }),
+    ])
+    const wrapper = await mountWith(items)
+    const cards = cardsOf(wrapper)
+    // Two identical commons stack; only the rarity badge differs on the third.
     expect(cards).toHaveLength(2)
     expect(cards[0]!.props('count')).toBe(2)
+    expect(cards[0]!.text()).toContain('10-14')
     expect(cards[1]!.props('count')).toBe(1)
 
     vi.mocked(axios.post).mockResolvedValue({ data: {} })
     cards[0]!.vm.$emit('sellAll')
     await flushPromises()
+    expect(soldUrls()).toEqual(['/api/v1/weapons/w1/sell/', '/api/v1/weapons/w2/sell/'])
+  })
 
-    expect(axios.post).toHaveBeenCalledTimes(2)
-    wrapper.unmount()
+  it('keeps weapons that differ only in damage as separate rows that sell on their own', async () => {
+    const items = withWeapons([
+      weaponFixture({ id: 'w1', damage_min: 10, damage_max: 14 }),
+      weaponFixture({ id: 'w2', damage_min: 30, damage_max: 40 }),
+    ])
+    const wrapper = await mountWith(items)
+    const cards = cardsOf(wrapper)
+    expect(cards).toHaveLength(2)
+    expect(cards.every((card) => card.props('count') === 1)).toBe(true)
+    expect(cards[0]!.text()).toContain('10-14')
+    expect(cards[1]!.text()).toContain('30-40')
+    // A single-instance row offers no "Sell all", so the better rifle cannot be swept up unseen.
+    expect(wrapper.text()).not.toContain('Sell all')
+
+    vi.mocked(axios.post).mockResolvedValue({ data: {} })
+    cards[1]!.vm.$emit('sellAll')
+    await flushPromises()
+    expect(soldUrls()).toEqual(['/api/v1/weapons/w2/sell/'])
+  })
+
+  it('stacks outfits with identical bonuses but keeps differing bonuses apart', async () => {
+    const items = withOutfits([
+      outfitFixture({ id: 'o1' }),
+      outfitFixture({ id: 'o2' }),
+      outfitFixture({ id: 'o3', endurance: 3 }),
+    ])
+    const wrapper = await mountWith(items)
+    await clickTab(wrapper, 'Outfits')
+    const cards = cardsOf(wrapper)
+    expect(cards).toHaveLength(2)
+    expect(cards[0]!.props('count')).toBe(2)
+    expect(cards[1]!.props('count')).toBe(1)
+    expect(cards[0]!.text()).toContain('+1')
+    expect(cards[1]!.text()).toContain('+3')
+
+    vi.mocked(axios.post).mockResolvedValue({ data: {} })
+    cards[0]!.vm.$emit('sellAll')
+    await flushPromises()
+    cards[1]!.vm.$emit('sellAll')
+    await flushPromises()
+    expect(soldUrls()).toEqual([
+      '/api/v1/outfits/o1/sell/',
+      '/api/v1/outfits/o2/sell/',
+      '/api/v1/outfits/o3/sell/',
+    ])
   })
 
   it('does not show a load error when a tick supersedes a sell refresh', async () => {
-    const items = {
-      ...noItems(),
-      weapons: [{ id: 'w1', name: 'Pistol', rarity: 'common', value: 10 }],
-    }
+    const items = withWeapons([{ id: 'w1', name: 'Pistol', rarity: 'common', value: 10 }])
     const wrapper = await mountWith(items)
     const pending: Array<{ url: string; resolve: (response: { data: unknown }) => void }> = []
     vi.mocked(axios.get).mockImplementation(
@@ -360,7 +378,7 @@ describe('StorageView', () => {
     )
     vi.mocked(axios.post).mockResolvedValue({ data: {} })
 
-    wrapper.findComponent({ name: 'StorageItemCard' }).vm.$emit('sell')
+    cardOf(wrapper).vm.$emit('sell')
     await flushPromises()
     expect(pending).toHaveLength(3)
     useStorageStore().refreshIfActive('vault-1')
@@ -380,6 +398,7 @@ describe('StorageView', () => {
     await flushPromises()
     expect(mockToast.error).not.toHaveBeenCalled()
 
+    // Once the view is gone a tick has nothing left to refresh.
     wrapper.unmount()
     vi.mocked(axios.get).mockClear()
     useStorageStore().refreshIfActive('vault-1')
@@ -387,32 +406,27 @@ describe('StorageView', () => {
   })
 
   it('renders returned pets with name and art in the pets tab', async () => {
-    const wrapper = await mountWith({
-      ...noItems(),
-      pets: [
+    const wrapper = await mountWith(
+      withPets([
         petFixture(),
         petFixture({ id: 'pet-2', name: 'CX404', image_url: null, rarity: 'rare' }),
-      ],
-    })
-
+      ])
+    )
     expect(wrapper.text()).toContain('Pets (2)')
     await clickTab(wrapper, 'Pets')
-
-    // Name + rarity render on the card
     expect(wrapper.text()).toContain('Dogmeat')
     expect(wrapper.text()).toContain('CX404')
     expect(wrapper.text()).toContain('Pet • legendary')
 
-    // Pet art renders as an image when image_url is present
     const img = wrapper.find('img')
     expect(img.exists()).toBe(true)
     expect(img.attributes('src')).toContain('dogmeat.png')
 
     // Pets without art fall back to the paw icon
-    const pawIcons = wrapper
+    const paws = wrapper
       .findAll('.icon-mock')
       .filter((icon) => icon.attributes('data-icon') === 'mdi:paw')
-    expect(pawIcons).toHaveLength(1)
+    expect(paws).toHaveLength(1)
   })
 
   it('shows the pets empty state when no pets are stored', async () => {
@@ -420,16 +434,13 @@ describe('StorageView', () => {
       ...noItems(),
       junk: [{ id: 'j1', name: 'Desk Fan', rarity: 'common', value: 10 }],
     })
-
     await clickTab(wrapper, 'Pets')
-
     expect(wrapper.text()).toContain('No pets Found')
     expect(wrapper.text()).not.toContain('Dogmeat')
   })
 
   it('offers header help about vault storage', async () => {
     const wrapper = await mountWith(noItems())
-
     // PageHelp loads asynchronously, so poll instead of assuming mountWith's
     // single flush settles the dynamic import.
     await vi.waitFor(() => {
@@ -447,6 +458,5 @@ describe('StorageView', () => {
     expect(document.body.textContent?.replace(/\s+/g, ' ')).toContain(
       'eligible weapons have up to a 2% hourly chance'
     )
-    wrapper.unmount()
   })
 })

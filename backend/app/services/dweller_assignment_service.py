@@ -434,6 +434,8 @@ class DwellerAssignmentService:
         """Intelligently assign unassigned dwellers to production rooms based on SPECIAL stats.
         Priority order: Power Plant (Strength) -> Diner (Agility) -> Water Treatment (Perception).
         """
+        # Vault row first: quest start takes vault-then-dweller, so every writer must match or deadlock.
+        await crud.dweller.lock_vault(db_session, vault_id)
         await self._ensure_overseers_office(db_session, vault_id)
         all_production_rooms = [
             room
@@ -488,6 +490,7 @@ class DwellerAssignmentService:
         age_group: AgeGroupEnum | None = None,
     ) -> dict[str, int | list[dict[str, str]]]:
         """Assign idle dwellers to training rooms, prioritizing their lowest eligible SPECIAL stat."""
+        await crud.dweller.lock_vault(db_session, vault_id)
         await self._ensure_overseers_office(db_session, vault_id)
         training_rooms = await crud.room.get_by_category(db_session, vault_id, RoomTypeEnum.TRAINING)
         unassigned_dwellers = self._workers_only(
@@ -514,6 +517,7 @@ class DwellerAssignmentService:
         age_group: AgeGroupEnum | None = None,
     ) -> dict[str, int | list[dict[str, str]]]:
         """Fill crafting rooms with unassigned adults ranked by total SPECIAL (highest first)."""
+        await crud.dweller.lock_vault(db_session, vault_id)
         await self._ensure_overseers_office(db_session, vault_id)
         crafting_rooms = await crud.room.get_by_category(db_session, vault_id, RoomTypeEnum.CRAFTING)
         unassigned_dwellers = self._workers_only(
@@ -537,6 +541,7 @@ class DwellerAssignmentService:
         Utility rooms come after training so adding them cannot starve a vault's progression, and crafting
         stays last because its rooms have no SPECIAL of their own.
         """
+        await crud.dweller.lock_vault(db_session, vault_id)
         await self._ensure_overseers_office(db_session, vault_id)
         all_rooms = await crud.room.get_by_categories(
             db_session,

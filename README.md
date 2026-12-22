@@ -6,7 +6,7 @@ vault thriving. Built with modern Python tooling.
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/charliermarsh/ruff/main/assets/badge/v2.json)](https://github.com/charliermarsh/ruff)
 [![Backend Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fgist.githubusercontent.com%2FElderEvil%2F7cc382e5dbf89fbe5bc026b6d8a0ab88%2Fraw%2Fcoverage-badge.json)](https://github.com/ElderEvil/falloutProject/actions/workflows/backend-coverage.yml)
 [![Frontend Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fgist.githubusercontent.com%2FElderEvil%2F7cc382e5dbf89fbe5bc026b6d8a0ab88%2Fraw%2Fcoverage-badge-fe.json)](https://github.com/ElderEvil/falloutProject/actions/workflows/frontend-coverage.yml)
-[![Python 3.14](https://img.shields.io/badge/python-3.14-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.14 | 3.15](https://img.shields.io/badge/python-3.14%20%7C%203.15-blue.svg)](https://www.python.org/downloads/)
 [![PostgreSQL 18](https://img.shields.io/badge/postgresql-18-blue.svg)](https://www.postgresql.org/)
 [![Vue 3.5](https://img.shields.io/badge/vue-3.5-00ff00.svg)](https://vuejs.org/)
 [![TypeScript](https://img.shields.io/badge/typescript-6.0-00ff00.svg)](https://www.typescriptlang.org/)
@@ -33,14 +33,14 @@ See [docs/ROADMAP.md](./docs/ROADMAP.md) for recent updates and upcoming feature
 ## 📋 Prerequisites
 
 **Required:**
-- [Python 3.14](https://www.python.org/downloads/)
+- [Python 3.14 or 3.15](https://www.python.org/downloads/)
 - [Node.js 26](https://nodejs.org/) (recommended; Node 22.22.2+ still works during the transition)
 - [Podman](https://podman.io/) with Compose support (primary; use `podman compose`)
 - [Docker Compose](https://docs.docker.com/compose/install/) (alternative; v2 - use `docker compose`, not `docker-compose`)
 
-Python 3.14 is the development and release runtime for the 3.0 platform boundary.
-Run `uv sync --python 3.14 --locked` from `backend/`; backend test and production-image CI
-run on 3.14 only.
+Python 3.15 is the development and release runtime; 3.14 remains the supported floor.
+Run `uv sync --locked` from `backend/` (uses `.python-version`); backend test and
+production-image CI run on both 3.14 and 3.15.
 
 **Installation:**
 - **uv** (Python package manager):
@@ -82,14 +82,13 @@ uv run alembic upgrade head
 uv run fastapi dev main.py
 ```
 
-`alembic upgrade head` applies the single squashed baseline revision. A database created
-before the squash must first reach the frozen legacy head and be adopted once (writers
-stopped), then upgraded:
+`alembic upgrade head` applies the single baseline revision, which creates the whole
+schema and the migration-owned seeds. A database stamped at that revision is already
+current and needs no further step; a database from before the squash must be restored
+or upgraded with a release tag that still ships the historical graph:
 
 ```bash
-uv run alembic -c alembic-legacy.ini upgrade head
-uv run python -m app.alembic.baseline_tools check --database fallout_db
-uv run python -m app.alembic.baseline_tools adopt --database fallout_db --apply
+uv run python -m app.alembic.baseline_tools prepare --database fallout_db
 uv run alembic upgrade head
 ```
 
@@ -375,6 +374,7 @@ podman compose start fastapi dramatiq_worker
   - `PYDANTIC_AI_GATEWAY_BASE_URL` - Regional Gateway proxy URL, such as `https://gateway-eu.pydantic.dev/proxy`
   - `AI_PROVIDER` - `openai` (default), `ollama`, or `lmstudio` (local/free)
   - `OPENAI_API_KEY` - Required for OpenAI image generation, TTS, and transcription; also enables legacy direct chat when no Gateway key is set
+  - `TRANSCRIPTION_API_KEY` / `TRANSCRIPTION_BASE_URL` / `TRANSCRIPTION_MODEL` - Point voice-chat transcription at any OpenAI-compatible provider (for example Groq: `https://api.groq.com/openai/v1` with `whisper-large-v3`, or a self-hosted whisper server). Unset keeps `OPENAI_API_KEY` with `whisper-1`; the Gateway has no transcription endpoint, so this path never routes through it
   - Database: `POSTGRES_SERVER`, `POSTGRES_DB`, `POSTGRES_USER`
   - Redis: `REDIS_HOST`, `REDIS_PORT`
 

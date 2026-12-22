@@ -19,12 +19,15 @@ from app.core.enums import (
     LifecycleEnum,
     RarityEnum,
     SPECIALEnum,
+    WeaponSubtypeEnum,
     WeaponTypeEnum,
 )
 from app.models.base import BaseUUIDModel, SoftDeleteMixin, SPECIALModel, TimeStampMixin
 from app.options.pet_modifiers import pet_modifiers_for
 from app.utils.dweller_assets import is_default_dweller_image, resolve_dweller_image_urls
+from app.utils.happiness import split_happiness
 from app.utils.types import UTCDateTime
+from app.utils.weapon_naming import family_key
 
 BIO_MAX_CHARS = 2_048
 
@@ -68,10 +71,23 @@ class DwellerBaseWithoutStats(SQLModel):
 
     level: int = Field(default=1, ge=1, le=50)
     experience: int = Field(default=0, ge=0)
-    max_health: int = Field(default=50, ge=50, le=1_500)  # Increased to allow for leveling gains
+    max_health: int = Field(default=50, ge=1, le=1_500)  # ge=1: an elder's decline can reach the elder floor
     health: int = Field(default=50, ge=0, le=1_500)
     radiation: int = Field(default=0, ge=0, le=1_500)  # saturates at max_health
     happiness: int = Field(default=50, ge=0, le=100)
+    # The sub-point part of a drift the int above cannot hold; added back on the next tick.
+    happiness_remainder: float = Field(
+        default=0.0, ge=0.0, lt=1.0, sa_column=sa.Column(sa.Float, nullable=False, server_default=sa.text("0"))
+    )
+
+    @property
+    def effective_happiness(self) -> float:
+        """The persisted int plus the sub-point carry the next tick must see."""
+        return self.happiness + self.happiness_remainder
+
+    def set_happiness(self, value: float) -> None:
+        """Persist an effective value; the split clamps to the tick's floor/ceiling and drops a bound's carry."""
+        self.happiness, self.happiness_remainder = split_happiness(value)
 
     @property
     def effective_max_health(self) -> int:
@@ -151,6 +167,8 @@ class Dweller(BaseUUIDModel, DwellerBase, TimeStampMixin, SoftDeleteMixin, table
     )
 
     vault_id: UUID | None = Field(default=None, foreign_key="vault.id", ondelete="CASCADE", index=True)
+    # When another vault's explorer met this fallen dweller in the wasteland (issue 1906); NULL until then.
+    fallen_met_at: datetime | None = Field(sa_type=UTCDateTime, default=None)
     vault: "Vault" = Relationship(
         back_populates="dwellers", sa_relationship_kwargs={"foreign_keys": "Dweller.vault_id"}
     )
@@ -228,6 +246,16 @@ class Dweller(BaseUUIDModel, DwellerBase, TimeStampMixin, SoftDeleteMixin, table
     def weapon_type(self) -> WeaponTypeEnum | None:
         weapon = self.__dict__.get("weapon")
         return weapon.weapon_type if weapon is not None else None
+
+    @property
+    def weapon_subtype(self) -> WeaponSubtypeEnum | None:
+        weapon = self.__dict__.get("weapon")
+        return weapon.weapon_subtype if weapon is not None else None
+
+    @property
+    def weapon_family(self) -> str | None:
+        weapon = self.__dict__.get("weapon")
+        return family_key(weapon.name) if weapon is not None else None
 
     @property
     def combat_power(self) -> float:

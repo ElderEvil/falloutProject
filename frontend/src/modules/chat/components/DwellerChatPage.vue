@@ -5,7 +5,8 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import DwellerChat from './DwellerChat.vue'
-import { isMature, type Dweller } from '@/modules/dwellers/models/dweller'
+import type { Dweller } from '@/modules/dwellers/models/dweller'
+import { exclusionReason } from '@/modules/dwellers/models/eligibility'
 import { useAsyncAction } from '@/core/composables/useAsyncAction'
 import PageNavigation from '@/core/components/common/PageNavigation.vue'
 import PageContentRail from '@/core/components/common/PageContentRail.vue'
@@ -70,7 +71,7 @@ onMounted(async () => {
           history-first
           :breadcrumbs="breadcrumbs"
         />
-        <div class="chat-container">
+        <div class="chat-page-body">
           <DwellerChat
             :dweller-id="dwellerId"
             :dweller-name="dweller.first_name"
@@ -79,7 +80,7 @@ onMounted(async () => {
             :vault-id="vaultId"
             :dweller-status="dweller.status"
             :room-name="dweller.room?.name"
-            :dweller-can-explore="isMature(dweller)"
+            :dweller-can-explore="!exclusionReason(dweller, 'chat-command')"
             :is-dead="dweller.is_dead"
             :is-permanently-dead="dweller.is_permanently_dead"
           />
@@ -98,7 +99,9 @@ onMounted(async () => {
 .dweller-chat-page {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: calc(100vh - var(--chrome-height));
+  height: calc(100dvh - var(--chrome-height));
+  min-height: 0;
   overflow: hidden;
   box-sizing: border-box;
   background-color: var(--color-surface-dark);
@@ -113,7 +116,7 @@ onMounted(async () => {
   flex-direction: column;
 }
 
-.chat-container {
+.chat-page-body {
   flex: 1;
   min-height: 0;
   display: flex;

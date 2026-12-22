@@ -347,7 +347,7 @@ export const useQuestStore = defineStore('quest', () => {
       return 'claimable'
     }
     toast.warning(
-      `"${rushed.title}" was repelled: ${result.bottles_spent} Nuka-Cola spent and the party came home empty-handed. Retry the quest when you are ready.`
+      `"${rushed.title}" failed: ${result.bottles_spent} Nuka-Cola spent and the party came home empty-handed. Retry the quest when you are ready.`
     )
     return 'repelled'
   }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import {
   Tooltip,
@@ -150,7 +150,7 @@ const handleAutoAssign = async (target: keyof typeof bulkAssignActions) => {
 </script>
 
 <template>
-  <div class="bulk-actions-toolbar">
+  <div class="bulk-actions-toolbar flex-wrap">
     <TooltipProvider :delay-duration="200">
       <Tooltip>
         <TooltipTrigger as-child>

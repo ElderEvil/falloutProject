@@ -4,13 +4,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 
-from app.core.enums import AgeGroupEnum
+from app import crud
+from app.core.enums import AgeGroupEnum, RoomTypeEnum, SPECIALEnum
 from app.crud.storage import storage as storage_crud
 from app.options.appearance import background_options, body_type_options, haircuts, pose_options, skin_tone_options
 from app.options.factions import faction_restrictions
 from app.options.presets import archetypes
 from app.options.races import RaceOption, race_descriptions
 from app.schemas.dweller import DwellerVisualAttributes
+from app.schemas.room import RoomCreate
 from app.services.dweller_ai_service import dweller_ai, restrict_equipment_fields
 from app.tests.test_services.test_dweller_ai_helpers import SVC, ai_env, fake_db, make_dweller, make_user
 from app.utils.exceptions import AIProviderException
@@ -23,7 +25,32 @@ def test_substantial_with_height() -> None:
     )
 
 
+async def _add_science_lab(async_session, vault_id, capacity: int = 2) -> None:
+    await crud.room.create(
+        db_session=async_session,
+        obj_in=RoomCreate(
+            vault_id=vault_id,
+            name="Science Lab",
+            category=RoomTypeEnum.PRODUCTION,
+            ability=SPECIALEnum.INTELLIGENCE,
+            base_cost=100,
+            incremental_cost=50,
+            t2_upgrade_cost=500,
+            t3_upgrade_cost=1500,
+            capacity=capacity,
+            output=10,
+            size_min=1,
+            size_max=3,
+            size=1,
+            tier=1,
+            coordinate_x=1,
+            coordinate_y=1,
+        ),
+    )
+
+
 async def test_avatar_race_change_normalizes_age_and_medical_inventory(async_session, dweller) -> None:
+    await _add_science_lab(async_session, dweller.vault_id)
     dweller.age_group = AgeGroupEnum.ELDER
     dweller.radiation = 30
     dweller.radaway = 2

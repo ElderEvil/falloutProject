@@ -1,13 +1,19 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useDocumentVisibility } from '@vueuse/core'
-import type { CombatPlaybackSnapshot, PlayingCombatAction } from '../models/playback'
+import {
+  windupMs,
+  impactMs,
+  type CombatPlaybackSnapshot,
+  type PlayingCombatAction,
+} from '../models/playback'
 
-const duration = (event: PlayingCombatAction) => (event.action.skill ? 550 : 350)
+const duration = (event: PlayingCombatAction) => windupMs(event) + impactMs(event)
 
 /** Plays resolved facts locally; never advances combat or writes server state. */
 export function useCombatPlayback(
   source: () => CombatPlaybackSnapshot | null,
-  onImpact?: (event: PlayingCombatAction) => void
+  onImpact?: (event: PlayingCombatAction) => void,
+  petAttack?: (event: PlayingCombatAction) => PlayingCombatAction['petAttack']
 ) {
   const health = ref<Record<string, number>>({})
   const active = ref<PlayingCombatAction | null>(null)
@@ -16,6 +22,7 @@ export function useCombatPlayback(
   const visibility = useDocumentVisibility()
   const queue: PlayingCombatAction[] = []
   const timers = new Set<ReturnType<typeof setTimeout>>()
+  const strikes = new Map<string, number>()
   const unconfirmedHealth = new Map<string, { before: Set<number>; after: number }>()
   let latest: CombatPlaybackSnapshot | null = null
   let lastEventId: string | undefined
@@ -30,6 +37,7 @@ export function useCombatPlayback(
       callback()
     }, ms)
     timers.add(timer)
+    return timer
   }
 
   const reset = () => {
@@ -37,6 +45,7 @@ export function useCombatPlayback(
     timers.clear()
     unconfirmedHealth.clear()
     queue.length = 0
+    strikes.clear()
     active.value = null
     phase.value = null
     damageNumbers.value = []
@@ -63,8 +72,14 @@ export function useCombatPlayback(
   }
 
   const playNext = () => {
-    const event = queue.shift()
-    active.value = event ? { ...event, accelerated: rate > 1 } : null
+    const next = queue.shift()
+    // Keep catch-up timing independent of cosmetic assists.
+    const event = next && rate === 1 && petAttack ? { ...next, petAttack: petAttack(next) } : next
+    if (event) {
+      const strike = (strikes.get(event.action.actor_id) ?? 0) + 1
+      strikes.set(event.action.actor_id, strike)
+      active.value = { ...event, rate, accelerated: rate > 1, strike }
+    } else active.value = null
     if (!event) {
       phase.value = null
       reconcileHealth()
@@ -75,8 +90,8 @@ export function useCombatPlayback(
       if (target.health_before != null) health.value[target.target_id] = target.health_before
     }
     const actionDuration = duration(event) / rate
-    const windup = (event.action.skill ? 250 : 150) / rate
-    later(() => {
+    const windup = windupMs(event) / rate
+    const applyImpact = () => {
       phase.value = 'impact'
       for (const target of event.action.targets) {
         if (target.health_after != null) {
@@ -99,7 +114,21 @@ export function useCombatPlayback(
       }
       onImpact?.(event)
       later(playNext, actionDuration - windup)
-    }, windup)
+    }
+    // The rendered formation knows the distance only after Vue lays out the turn.
+    // Let it insert one run before the windup, keeping every cue on the same clock.
+    const timer = later(applyImpact, windup)
+    const playing = active.value!
+    if (rate === 1)
+      playing.startRun = (ms) => {
+        if (ms <= 0 || !timers.delete(timer)) return
+        clearTimeout(timer)
+        playing.running = true
+        later(() => {
+          playing.running = false
+        }, ms)
+        later(applyImpact, ms + windup)
+      }
   }
 
   watch(

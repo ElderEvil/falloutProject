@@ -53,6 +53,25 @@ describe('buildExplorerTracks', () => {
     expect(tracks[0].lastKnown).toBeNull()
   })
 
+  it('carries the planned road route in wire units, empty for a straight walk', () => {
+    const [routed, straight] = build([
+      {
+        id: 'roads',
+        route: [
+          [10, 20, 0],
+          [30, 20, 1],
+        ],
+      },
+      { id: 'straight', route: null },
+    ])
+
+    expect(routed!.plannedRoute).toEqual([
+      [16, 32],
+      [48, 32],
+    ])
+    expect(straight!.plannedRoute).toEqual([])
+  })
+
   it('uses the LAST discovery point as the free-roam last known position', () => {
     const tracks = build(
       { target_location_id: null },

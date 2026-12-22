@@ -14,6 +14,9 @@ export const AUTH_USER: TestUser = {
 export type ResourceWarning = { type: string; message: string }
 
 /** A healthy vault: every resource above its warning band. */
+/** The fog mask the backend serves with the vault map: the whole 80x80 atlas explored. */
+export const EXPLORED_ALL = '1'.repeat(80 * 80)
+
 export const VAULT = {
   id: 'vault-1',
   number: 42,
@@ -126,6 +129,15 @@ export const standardApi = (options: StandardApiOptions = {}): ApiStub[] => {
       reply: json({ google: false, github: false }),
     },
     { path: '/api/v1/vaults/my', reply: json(options.vaults ?? (user ? [VAULT] : [])) },
+    {
+      suffix: '/envoy/defence',
+      reply: json({ room_name: null, guards: [], total_power: 0 }),
+    },
+    // A place's dispatch preview: walk straight, nothing drawn.
+    {
+      path: '/api/v1/explorations/route-preview',
+      reply: json({ points: [], hours: 1, on_road: false }),
+    },
     { path: '/api/v1/notifications/unread-count', reply: json({ count: 0 }) },
     { path: '/api/v1/notifications/', reply: json([]) },
     { prefix: '/api/v1/stream/', reply: sse() },

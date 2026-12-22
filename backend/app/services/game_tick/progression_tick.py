@@ -20,9 +20,16 @@ from app.core.enums import RaceEnum
 from app.core.game_config import game_config
 from app.crud import dweller as crud_dweller
 from app.models.dweller import Dweller
-from app.options.races import bump_progression, progression_of, race_of, state_of_being_of
+from app.options.races import (
+    bump_progression,
+    health_multiplier_for,
+    progression_of,
+    race_of,
+    state_of_being_of,
+)
 from app.options.state_progression import STATE_PROGRESSION, next_state
 from app.schemas.dweller import DwellerUpdate
+from app.utils.dwellers import round_health
 from app.utils.time import as_naive_utc, utcnow
 
 logger = logging.getLogger(__name__)
@@ -50,6 +57,26 @@ def promotion_probability(days: int, seconds_passed: int) -> float:
     growth = STATE_PROGRESSION.slope * min(max(days, 0) / DAYS_PER_YEAR, 1.0)
     p_day = min(STATE_PROGRESSION.base_probability + growth, 1.0)
     return 1.0 - (1.0 - p_day) ** (seconds_passed / SECONDS_PER_DAY)
+
+
+def _with_promoted_body_health(dweller: Dweller, attributes: dict | None, update: DwellerUpdate) -> DwellerUpdate:
+    """Carry the bigger body's health into the promotion write.
+
+    A behemoth holds 2.5x the human curve where a super mutant holds 1.5x, so promoting
+    ``average`` to ``behemoth`` has to lift the maximum too — otherwise the body changes while
+    the health bar does not, and every later level-up adds behemoth gains to a mutant-sized
+    pool. Both numbers scale by the ratio between the two bodies, so a wound keeps its
+    proportion and a template-supplied maximum keeps its shape. ``mild`` -> ``average`` is the
+    same 1.5x body on both sides, so it is a no-op by construction rather than by a special case.
+    """
+    old_body, new_body = health_multiplier_for(dweller), health_multiplier_for(attributes)
+    if new_body == old_body:
+        return update
+    ratio = new_body / old_body
+    max_health = round_health(dweller.max_health * ratio)
+    return update.model_copy(
+        update={"max_health": max_health, "health": min(max_health, round_health(dweller.health * ratio))}
+    )
 
 
 async def process_state_progression(
@@ -97,5 +124,8 @@ async def process_state_progression(
             attrs = {**(attrs or {}), "state_of_being": next_being}
 
         if delta > 0 or promoted:
-            await crud_dweller.update(db_session, dweller.id, DwellerUpdate(visual_attributes=attrs), commit=False)
+            update = DwellerUpdate(visual_attributes=attrs)
+            if promoted:
+                update = _with_promoted_body_health(dweller, attrs, update)
+            await crud_dweller.update(db_session, dweller.id, update, commit=False)
             logger.info(f"Dweller {dweller.id} progression: {days} days, promoted={promoted}")

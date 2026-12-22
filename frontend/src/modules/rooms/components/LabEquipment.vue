@@ -4,7 +4,7 @@ import type { ProductionLayout } from '../models/productionLayouts'
 
 const props = defineProps<{ layout: ProductionLayout; rushing: boolean }>()
 const light = computed(() => {
-  if (!props.layout.spotlight) return
+  if (!props.layout.spotlight) return undefined
   const [x, y, tx, ty] = props.layout.spotlight
   const radius = (ty - y) * 0.36
   return `M${x - radius * 0.36} ${y}h${radius * 0.72}L${tx + radius} ${ty}h${-2 * radius}Z`

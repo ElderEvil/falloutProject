@@ -31,3 +31,21 @@ def generate_thumbnail(image_bytes: bytes, max_size: tuple[int, int] = (256, 256
     thumbnail_bytes = io.BytesIO()
     image.save(thumbnail_bytes, format="JPEG")
     return thumbnail_bytes.getvalue()
+
+
+# Extension and content type per container signature. The header alone is attacker-controlled.
+_SIGNATURES: tuple[tuple[bytes, str, str], ...] = (
+    (b"\xff\xd8\xff", "jpg", "image/jpeg"),
+    (b"\x89PNG\r\n\x1a\n", "png", "image/png"),
+    (b"GIF8", "gif", "image/gif"),
+)
+
+
+def detect_image_format(data: bytes) -> tuple[str, str] | None:
+    """Return ``(extension, content_type)`` from magic bytes, or None when unrecognised."""
+    for signature, extension, content_type in _SIGNATURES:
+        if data.startswith(signature):
+            return extension, content_type
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp", "image/webp"
+    return None

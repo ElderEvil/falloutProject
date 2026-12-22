@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, provide, watch } from 'vue'
+import { computed, defineAsyncComponent, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DefaultLayout from '@/modules/vault/components/shell/DefaultLayout.vue'
 import { Toaster } from '@/core/components/ui/toast'
@@ -16,14 +16,22 @@ import { useResourceWarnings } from '@/modules/vault/composables/useResourceWarn
 import { useVersionDetection } from '@/core/composables/useVersionDetection'
 import { useGaryMode } from '@/core/composables/useGaryMode'
 import { useFakeCrash } from '@/core/composables/useFakeCrash'
+import { isDesktopShell } from '@/core/utils/desktop'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useProfileStore } from '@/modules/profile/stores/profile'
 import { useSoundProfileSync } from '@/modules/profile/composables/useSoundProfileSync'
+import { useSound } from '@/core/composables/useSound'
 
 // Kept out of the initial payload: the changelog only ever appears when a new
 // version is detected, so its chunk must not be preloaded on every boot.
 const ChangelogModal = defineAsyncComponent(
   () => import('@/modules/profile/components/ChangelogModal.vue')
+)
+
+// Desktop-only signed updates; the chunk never loads in the browser build
+// because the composable stays idle without Tauri.
+const DesktopUpdateModal = defineAsyncComponent(
+  () => import('@/core/components/common/DesktopUpdateModal.vue')
 )
 
 // Dweller chat opens as a modal over the current view (dweller detail, map,
@@ -113,10 +121,39 @@ watch([() => authStore.token, dwellerVaultId], () => useVaultBoyFeedback().clear
 
 // Version detection and changelog system
 const isAuthRoute = computed(() => route.meta?.authRoute === true)
+// Auth screens (login, register, recovery, verification) share the source main-menu themes.
+const { playMusic } = useSound()
+watch(
+  isAuthRoute,
+  (auth) => {
+    if (auth) playMusic('mainMenu')
+  },
+  { immediate: true }
+)
 const { showChangelogModal, versionInfo, markVersionAsSeen, hideChangelog } = useVersionDetection({
   isAuthenticated: () => authStore.isAuthenticated,
   isAuthRoute: () => isAuthRoute.value,
 })
+
+// Signed desktop updates: silent when current, and never on an auth screen.
+// Loaded lazily — the browser build must not pay for the updater's state machine
+// on the initial payload (scripts/check-bundle-budget.mjs gates that path).
+const showDesktopUpdate = ref(false)
+if (isDesktopShell()) {
+  void import('@/core/composables/useDesktopUpdate').then(({ useDesktopUpdate }) => {
+    const state = useDesktopUpdate({
+      isAuthenticated: () => authStore.isAuthenticated,
+      isAuthRoute: () => isAuthRoute.value,
+    })
+    watch(
+      state.visible,
+      (value) => {
+        showDesktopUpdate.value = value
+      },
+      { immediate: true }
+    )
+  })
+}
 
 // Easter eggs
 const { isGaryMode } = useGaryMode()
@@ -150,15 +187,22 @@ provide('availableThemes', availableThemes)
       :vault-id="dwellerVaultId"
     />
 
-    <!-- Changelog Modal (lazy: only fetched once a new version is detected) -->
+    <!-- Changelog Modal (lazy: only fetched once a new version is detected).
+         Suppressed while the update prompt is visible: its overlay sits above the
+         update dialog, so on a release day it would hide the prompt and share the
+         Escape key with it. -->
     <ChangelogModal
-      v-if="showChangelogModal"
+      v-if="showChangelogModal && !showDesktopUpdate"
       :show="showChangelogModal"
       :current-version="versionInfo.current"
       :last-seen-version="versionInfo.lastSeen ?? undefined"
       @close="hideChangelog"
       @mark-as-seen="markVersionAsSeen"
     />
+
+    <!-- Desktop update prompt: rendered only when a signed update is available
+         and the player is still on a signed-in, non-auth screen. -->
+    <DesktopUpdateModal v-if="showDesktopUpdate && authStore.isAuthenticated && !isAuthRoute" />
 
     <DwellerDetailModal
       v-if="authStore.isAuthenticated && detailDwellerId"

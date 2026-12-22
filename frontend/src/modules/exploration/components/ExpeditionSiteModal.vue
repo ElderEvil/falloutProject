@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { useSound } from '@/core/composables/useSound'
+import { explorationMusicForScene } from '@/core/audio/soundManifest'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { Progress } from '@/core/components/ui/progress'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
@@ -48,6 +50,7 @@ interface Props {
   show: boolean
   explorationId: string
   dwellerName?: string
+  dwellerModel?: string
   dwellerImageUrl?: string | null
   dwellerThumbnailUrl?: string | null
   explorationActive?: boolean
@@ -57,6 +60,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   dwellerName: '',
+  dwellerModel: undefined,
   dwellerImageUrl: null,
   dwellerThumbnailUrl: null,
   explorationActive: true,
@@ -70,6 +74,7 @@ const emit = defineEmits<{
 }>()
 
 const store = useExpeditionSiteStore()
+const { playMusic } = useSound()
 const confirmingRetreat = ref(false)
 const closing = ref(false)
 const fighting = ref(false)
@@ -238,7 +243,20 @@ watch(
   { immediate: true }
 )
 
-onUnmounted(() => clearTimeout(damageFlashTimer))
+// Follow the entered site's scene track; closing returns to the exploration rotation.
+watch(
+  [() => props.show, () => room.value?.scene_id],
+  ([visible, sceneId]) => {
+    if (visible) playMusic(explorationMusicForScene(sceneId))
+    else playMusic('exploration')
+  },
+  { immediate: true }
+)
+
+onUnmounted(() => {
+  clearTimeout(damageFlashTimer)
+  if (props.show) playMusic('exploration')
+})
 
 watch(
   () => props.show,
@@ -584,6 +602,7 @@ const terminalBanner = computed(() => {
         v-else-if="isTriviaEncounter"
         :room="room"
         :dweller-name="dwellerName"
+        :dweller-model="dwellerModel"
         :dweller-image-url="dwellerImageUrl"
         :dweller-thumbnail-url="dwellerThumbnailUrl"
         :busy="store.isLoading"
@@ -620,6 +639,7 @@ const terminalBanner = computed(() => {
             :heading="room.site_name"
             :description="hasArenaCombat ? undefined : room.flavor"
             :dweller-name="dwellerName"
+            :dweller-model="dwellerModel"
             :image-url="dwellerImageUrl"
             :thumbnail-url="dwellerThumbnailUrl"
             :pet="room.combat_state?.fighters[0]?.pet"

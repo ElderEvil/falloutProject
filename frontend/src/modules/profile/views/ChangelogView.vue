@@ -3,7 +3,7 @@
  * ChangelogView - Full changelog page
  */
 import { ref, onMounted, computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Card, CardContent } from '@/core/components/ui/card'
 import { Button } from '@/core/components/ui/button'
 import { Input } from '@/core/components/ui/input'
@@ -15,7 +15,7 @@ import PageNavigation from '@/core/components/common/PageNavigation.vue'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { changelogService, type ChangelogEntry } from '@/modules/profile/services/changelogService'
 import { groupChangesByCategory } from '@/modules/profile/models/changelog'
-import FormattedChangeDescription from '@/modules/profile/components/FormattedChangeDescription.vue'
+import FormattedChangeDescription from '@/core/components/common/FormattedChangeDescription.vue'
 import { getChangelogCategoryIcon } from '@/modules/profile/components/changelogCategoryIcons'
 
 const breadcrumbs = [{ label: 'Home', to: '/' }, { label: 'Changelog' }]
@@ -115,7 +115,7 @@ onMounted(() => {
       <PageHeader
         title="Changelog"
         icon="mdi:history"
-        subtitle="Version history and release notes for Fallout Shelter."
+        subtitle="Version history and release notes for Fallout Project."
       >
         <template #back>
           <PageNavigation back-label="Back to Home" back-to="/" :breadcrumbs="breadcrumbs" />

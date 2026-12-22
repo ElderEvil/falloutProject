@@ -9,7 +9,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app import crud
 from app.core.config import settings
 from app.core.enums import CraftingOrderStatus, GenderEnum, JunkTypeEnum, NotificationType, RarityEnum, RoomTypeEnum
+from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
+from app.models.crafting_order import CraftingOrder
 from app.models.dweller import Dweller
 from app.models.junk import Junk
 from app.models.notification import Notification
@@ -32,6 +34,7 @@ from app.utils.time import utcnow
 
 COMMON_WEAPON = "Pipe pistol"
 RARE_WEAPON = "Baseball bat"
+LEGENDARY_WEAPON = "Power fist"
 COMMON_OUTFIT = "Mechanic jumpsuit"
 UNCRAFTABLE_OUTFIT = "RobCo R&D suit"
 THEME_WORKSHOP = "Theme workshop"
@@ -106,8 +109,10 @@ async def _add_worker(async_session, vault, room: Room, index: int = 0, **stats:
     return dweller
 
 
-async def _add_junk(session, storage: Storage, rarity: RarityEnum, count: int, junk_type=JunkTypeEnum.STEEL) -> None:
-    value = game_config.exploration.get_junk_value(rarity.value)
+async def _add_junk(
+    session, storage: Storage, rarity: RarityEnum, count: int, junk_type=JunkTypeEnum.STEEL, value: int | None = None
+) -> None:
+    value = game_config.exploration.get_junk_value(rarity.value) if value is None else value
     session.add_all(
         Junk(
             name=f"{junk_type.value[:6]}{rarity.value}{index}",
@@ -265,10 +270,120 @@ async def test_only_the_items_junk_types_count(async_session, vault) -> None:
         await crafting_service.start_order(async_session, vault.id, RARE_WEAPON, "weapon")
 
 
-async def test_each_tier_needs_its_own_rarity(async_session, vault) -> None:
-    await _rare(async_session, vault, count=10)
+async def test_each_tier_accepts_its_rarity_or_better(async_session, vault) -> None:
+    # A rare recipe needs 3 common + 3 rare; rare stock alone pays both tiers.
+    await _ready(async_session, vault, [(RarityEnum.RARE, RARE_JUNK + 1)], caps=1_000)
+    recipe = game_config.crafting.junk_recipe("rare")
+    order = await crafting_service.start_order(async_session, vault.id, RARE_WEAPON, "weapon")
+    assert order.junk_spent == sum(recipe.values())
+    assert await _junk_rarities(async_session) == [RarityEnum.RARE]
+
+
+async def test_failed_start_order_rolls_back_caps_and_substituted_junk(async_session, vault) -> None:
+    from sqlalchemy import event
+
+    await _ready(async_session, vault, [(RarityEnum.RARE, RARE_JUNK + 1)], caps=1_000)
+    junk_before = sorted(
+        (row.id, row.name, row.rarity) for row in (await async_session.execute(select(Junk))).scalars().all()
+    )
+    vault_id = vault.id
+    caps_before = (await crud.vault.get(async_session, vault_id)).bottle_caps
+    observed = []
+
+    async def success_event(kind, event_vault_id, data):
+        if event_vault_id == vault_id:
+            observed.append((kind, data))
+
+    def fail_commit(_session):
+        raise RuntimeError("Crafting start commit failed")
+
+    for kind in (GameEvent.RESOURCE_COLLECTED, GameEvent.ITEM_COLLECTED):
+        event_bus.subscribe(kind, success_event)
+    event.listen(async_session.sync_session, "before_commit", fail_commit)
+    try:
+        with pytest.raises(RuntimeError, match="Crafting start commit failed"):
+            await crafting_service.start_order(async_session, vault_id, RARE_WEAPON, "weapon")
+        assert observed == []
+    finally:
+        for kind in (GameEvent.RESOURCE_COLLECTED, GameEvent.ITEM_COLLECTED):
+            event_bus.unsubscribe(kind, success_event)
+        event.remove(async_session.sync_session, "before_commit", fail_commit)
+        await async_session.rollback()
+
+    assert (await crud.vault.get(async_session, vault_id)).bottle_caps == caps_before
+    junk_after = sorted(
+        (row.id, row.name, row.rarity) for row in (await async_session.execute(select(Junk))).scalars().all()
+    )
+    assert junk_after == junk_before
+    assert await crud.crafting_order.get_by_vault(async_session, vault_id) == []
+    notices = (
+        (await async_session.execute(select(Notification).where(Notification.vault_id == vault_id))).scalars().all()
+    )
+    assert [notice for notice in notices if notice.notification_type == NotificationType.CRAFTING_COMPLETE] == []
+
+
+async def test_exact_rarity_is_spent_before_better_stock(async_session, vault) -> None:
+    recipe = game_config.crafting.junk_recipe("legendary")
+    await _ready(
+        async_session,
+        vault,
+        [
+            (RarityEnum.COMMON, recipe["common"] + 2),
+            (RarityEnum.RARE, recipe["rare"] + 2),
+            (RarityEnum.LEGENDARY, recipe["legendary"] + 2),
+        ],
+        caps=1_000,
+    )
+    await _unlock_weapon(async_session, vault, LEGENDARY_WEAPON)
+    order = await crafting_service.start_order(async_session, vault.id, LEGENDARY_WEAPON, "weapon")
+    assert order.junk_spent == sum(recipe.values())
+    rarities = await _junk_rarities(async_session)
+    assert (
+        rarities.count(RarityEnum.COMMON),
+        rarities.count(RarityEnum.RARE),
+        rarities.count(RarityEnum.LEGENDARY),
+    ) == (
+        2,
+        2,
+        2,
+    )
+
+
+async def test_insufficient_stock_still_reports_a_shortfall(async_session, vault) -> None:
+    storage = await _make_storage(async_session, vault)
+    await _add_junk(async_session, storage, RarityEnum.RARE, RARE_JUNK - 1)
+    recipe = game_config.crafting.junk_recipe("rare")
+    recipes = await crafting_service.list_recipes(async_session, vault.id, "weapon")
+    rare = next(recipe_view for recipe_view in recipes if recipe_view.name == RARE_WEAPON)
+    # The common tier absorbs three rare pieces; the rare tier is one short.
+    assert rare.available_junk == {"common": recipe["common"], "rare": recipe["rare"] - 1}
+    assert rare.missing_junk == 1
+    await _add_workshop(async_session, vault, WEAPON_SHOP)
     with pytest.raises(InsufficientResourcesException):
         await crafting_service.start_order(async_session, vault.id, RARE_WEAPON, "weapon")
+
+
+async def test_legendary_recipe_needs_the_scrapped_item(async_session, vault) -> None:
+    materials = [(RarityEnum(rarity), count) for rarity, count in game_config.crafting.junk_recipe("legendary").items()]
+    await _ready(async_session, vault, materials, caps=1_000)
+    recipes = await crafting_service.list_recipes(async_session, vault.id, "weapon")
+    power_fist = next(recipe for recipe in recipes if recipe.name == LEGENDARY_WEAPON)
+    assert power_fist.unlocked is False
+    with pytest.raises(ValidationException, match="learn"):
+        await crafting_service.start_order(async_session, vault.id, LEGENDARY_WEAPON, "weapon")
+    await _unlock_weapon(async_session, vault, LEGENDARY_WEAPON)
+    order = await crafting_service.start_order(async_session, vault.id, LEGENDARY_WEAPON, "weapon")
+    assert order.junk_spent == game_config.crafting.junk_cost("legendary")
+
+
+async def test_available_junk_reflects_tier_contention(async_session, vault) -> None:
+    await _ready(async_session, vault, [(RarityEnum.RARE, 4)])
+    recipes = await crafting_service.list_recipes(async_session, vault.id, "weapon")
+    power_fist = next(recipe for recipe in recipes if recipe.name == LEGENDARY_WEAPON)
+    assert power_fist.junk_materials == {"common": 3, "rare": 3, "legendary": 3}
+    # Three rare pieces fill the common tier, leaving one for the rare tier.
+    assert power_fist.available_junk == {"common": 3, "rare": 1, "legendary": 0}
+    assert power_fist.missing_junk == 5
 
 
 async def test_recipe_reports_stock_and_projected_time(async_session, vault) -> None:
@@ -277,10 +392,23 @@ async def test_recipe_reports_stock_and_projected_time(async_session, vault) -> 
     recipes = await crafting_service.list_recipes(async_session, vault.id, "weapon")
     pipe_pistol = next(recipe for recipe in recipes if recipe.name == COMMON_WEAPON)
     assert pipe_pistol.junk_types == ["circuitry", "steel"]
-    assert (pipe_pistol.junk_materials, pipe_pistol.available_junk) == ({"common": 3}, {"common": 5})
+    assert (pipe_pistol.junk_materials, pipe_pistol.available_junk) == ({"common": 3}, {"common": 3})
     assert pipe_pistol.ability_sum == 8
     assert pipe_pistol.duration_seconds == crafting_service.order_duration_seconds(RarityEnum.COMMON, 8)
     assert pipe_pistol.duration_seconds < crafting_service.order_duration_seconds(RarityEnum.COMMON, 0)
+
+
+async def test_recipe_payload_carries_damage_and_special_stats(async_session, vault) -> None:
+    await _make_storage(async_session, vault)
+    weapons = await crafting_service.list_recipes(async_session, vault.id, "weapon")
+    pipe_pistol = next(recipe for recipe in weapons if recipe.name == COMMON_WEAPON)
+    assert (pipe_pistol.damage_min, pipe_pistol.damage_max, pipe_pistol.special) == (1, 3, {})
+    outfits = await crafting_service.list_recipes(async_session, vault.id, "outfit")
+    jumpsuit = next(recipe for recipe in outfits if recipe.name == COMMON_OUTFIT)
+    assert jumpsuit.special == {"strength": 1, "charisma": 1}
+    assert (jumpsuit.damage_min, jumpsuit.damage_max) == (None, None)
+    themes = await crafting_service.list_recipes(async_session, vault.id, "theme")
+    assert all(recipe.special == {} for recipe in themes)
 
 
 @pytest.mark.parametrize(
@@ -558,3 +686,127 @@ async def test_crafting_tick_does_not_revive_a_cancelled_order(async_session, va
     assert stats["completed"] == 0
     await async_session.refresh(order)
     assert order.status == CraftingOrderStatus.CANCELLED
+
+
+async def test_a_second_order_waits_for_the_bench(async_session, vault) -> None:
+    await _weapon(async_session, vault, count=20)
+    first = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    second = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    duration = first.estimated_completion_at - first.started_at
+
+    assert first.started_at <= utcnow()
+    assert second.started_at == first.estimated_completion_at
+    assert second.estimated_completion_at - second.started_at == duration
+
+
+async def test_the_tick_completes_only_the_order_on_the_bench(async_session, vault) -> None:
+    await _weapon(async_session, vault, count=20)
+    first = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    second = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    first.started_at = utcnow() - timedelta(hours=2)
+    first.estimated_completion_at = utcnow() - timedelta(seconds=1)
+    async_session.add(first)
+    await async_session.commit()
+
+    completed = await crafting_service.advance_orders(async_session, vault.id)
+    active = {order.id: order for order in await crud.crafting_order.get_active_by_vault(async_session, vault.id)}
+    await async_session.refresh(first)
+
+    assert completed == 1
+    assert first.status == CraftingOrderStatus.COMPLETED
+    assert second.id in active
+    assert active[second.id].progress == 0.0
+
+
+async def test_cancelling_the_bench_order_pulls_the_queue_forward(async_session, vault) -> None:
+    await _weapon(async_session, vault, count=20)
+    first = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    second = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    duration = second.estimated_completion_at - second.started_at
+
+    await crafting_service.cancel_order(async_session, vault.id, first.id)
+    active = await crud.crafting_order.get_active_by_vault(async_session, vault.id)
+
+    assert [order.id for order in active] == [second.id]
+    assert active[0].started_at <= utcnow()
+    assert active[0].estimated_completion_at - active[0].started_at == duration
+
+
+async def test_pause_compensation_keeps_the_queue_spaced(async_session, vault) -> None:
+    from app.crud.crafting_order import crafting_order as crafting_order_crud
+
+    storage, room = await _weapon(async_session, vault, count=20)
+    resumed_at = utcnow()
+    paused_from = resumed_at - timedelta(hours=1)
+    first = CraftingOrder(
+        vault_id=vault.id,
+        room_id=room.id,
+        item_name=COMMON_WEAPON,
+        item_type="weapon",
+        rarity=RarityEnum.COMMON,
+        required_stat="agility",
+        started_at=paused_from - timedelta(minutes=1),
+        estimated_completion_at=paused_from + timedelta(minutes=9),
+    )
+    second = CraftingOrder(
+        vault_id=vault.id,
+        room_id=room.id,
+        item_name=COMMON_WEAPON,
+        item_type="weapon",
+        rarity=RarityEnum.COMMON,
+        required_stat="agility",
+        started_at=paused_from + timedelta(minutes=9),
+        estimated_completion_at=paused_from + timedelta(minutes=19),
+    )
+    async_session.add(first)
+    async_session.add(second)
+    await async_session.commit()
+
+    await crafting_order_crud.shift_completion_clocks(
+        async_session, vault.id, paused=timedelta(hours=1), now=resumed_at
+    )
+    await async_session.commit()
+    await async_session.refresh(second)
+
+    assert second.started_at >= first.estimated_completion_at
+    assert second.estimated_completion_at - second.started_at == timedelta(minutes=10)
+
+
+async def test_failed_cancellation_leaves_caps_junk_and_the_queue_untouched(async_session, vault, monkeypatch) -> None:
+    """The refund and the queue shift are one write: a failure after both must undo both."""
+    # Capture the ids first: the rollback below expires every instance in the session, so reading
+    # an attribute afterwards would emit sync IO and raise MissingGreenlet.
+    vault_id = vault.id
+    storage, _ = await _theme(async_session, vault, count=6, caps=1_000)
+    await _add_junk(async_session, storage, RarityEnum.RARE, 3, JunkTypeEnum.CLOTH)
+    first = await crafting_service.start_order(async_session, vault_id, "Halloween theme", "theme")
+    second = await crafting_service.start_order(async_session, vault_id, PARTY_THEME, "theme")
+    first_id, second_id = first.id, second.id
+    # start_order already committed the crafting cost, so snapshot the committed balance here: the
+    # cancel's refund must not survive the failed transaction.
+    await async_session.refresh(vault)
+    caps_before = vault.bottle_caps
+    junk_before = sorted(str(item.id) for item in (await async_session.execute(select(Junk))).scalars().all())
+    second_window = (second.started_at, second.estimated_completion_at)
+
+    # Wrap the real re-chain instead of mocking CRUD: the row-locked read still runs, and the
+    # failure lands after both the refund and the queue shift so the rollback has to undo both.
+    real_rechain = crafting_service._rechain_bench
+
+    async def fail_after_rechain(*args, **kwargs):
+        await real_rechain(*args, **kwargs)
+        raise RuntimeError("Queue re-chain failed")
+
+    monkeypatch.setattr(crafting_service, "_rechain_bench", fail_after_rechain)
+    with pytest.raises(RuntimeError, match="Queue re-chain failed"):
+        await crafting_service.cancel_order(async_session, vault_id, first_id)
+    await async_session.rollback()
+
+    refreshed = await crud.vault.get(async_session, vault_id)
+    junk_after = sorted(str(item.id) for item in (await async_session.execute(select(Junk))).scalars().all())
+    orders = {order.id: order for order in await crud.crafting_order.get_active_by_vault(async_session, vault_id)}
+
+    assert refreshed.bottle_caps == caps_before
+    assert junk_after == junk_before
+    assert first_id in orders
+    assert (orders[second_id].started_at, orders[second_id].estimated_completion_at) == second_window

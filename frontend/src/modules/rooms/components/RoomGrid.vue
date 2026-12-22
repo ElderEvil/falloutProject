@@ -1,14 +1,26 @@
 <script setup lang="ts">
 import { notifyErrorOnce } from '@/core/utils/errorHandler'
 
-import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
+import { useMediaQuery } from '@vueuse/core'
 import { useRoomStore } from '../stores/room'
+import { useIncidentStore } from '@/modules/combat/stores/incident'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
+import { useDwellerTravel } from '@/modules/dwellers/composables/useDwellerTravel'
+import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { exclusionReason } from '@/modules/dwellers/models/eligibility'
 import { useTrainingStore } from '@/modules/progression/stores/training'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
@@ -17,8 +29,10 @@ import { useHoverPreview } from '../composables/useHoverPreview'
 import { useRoomRendering } from '@/core/composables/useRoomRendering'
 import { useToast } from '@/core/composables/useToast'
 import ComponentLoader from '@/core/components/common/ComponentLoader.vue'
+import { Button } from '@/core/components/ui/button'
+import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
 import { TooltipProvider } from '@/core/components/ui/tooltip'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import type { Incident } from '@/modules/combat/models/incident'
 import type { OverseerBriefingData } from '@/modules/vault/models/overseerBriefing'
 import type { Room } from '../models/room'
@@ -62,9 +76,29 @@ const authStore = useAuthStore()
 const vaultStore = useVaultStore()
 const { filter: dwellerStore, management: dwellerManagementStore } = useDwellerStore()
 const roster = useVaultRoster()
+const incidentStore = useIncidentStore()
+// Living vault prototype: a dweller who changes rooms walks there (off unless enabled in Preferences).
+const { livingVault, livingVaultPace } = useVisualEffects()
+useDwellerTravel(roster, livingVault, { speed: livingVaultPace })
 const trainingStore = useTrainingStore()
 const toast = useToast()
+const { selected: selectedDweller, clear: clearSelection } = useDwellerTapMove()
 const rooms = computed(() => (Array.isArray(roomStore.rooms) ? roomStore.rooms : []))
+
+// Picking from the tray leaves the page above the rooms on a landscape phone. Bring the
+// grid (and its "tap a room" banner) under the thumb; a pick made inside a room already
+// has the grid on screen and keeps its scroll position.
+const isCompactViewport = useMediaQuery('(max-height: 620px), (pointer: coarse)')
+const gridContainer = ref<HTMLElement | null>(null)
+
+watch(selectedDweller, async (dweller) => {
+  if (!dweller || dweller.currentRoomId || !isCompactViewport.value) return
+  await nextTick()
+  gridContainer.value?.scrollIntoView({
+    behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    block: 'start',
+  })
+})
 
 const powerRoomId = computed(() => findProductionRoom(rooms.value, 'power')?.id ?? null)
 const vaultId = computed(() => (route?.params.id as string) ?? '')
@@ -201,59 +235,107 @@ const handleDragLeave = () => {
   draggingOverRoomId.value = null
 }
 
+interface DwellerDropPayload {
+  dwellerId: string
+  firstName: string
+  lastName: string
+  currentRoomId?: string
+}
+
+const assignDwellerToRoom = async (data: DwellerDropPayload, roomId: string): Promise<boolean> => {
+  const { dwellerId, firstName, lastName } = data
+  const dweller = roster.value.find((d) => d.id === dwellerId)
+
+  // The roster is the current source of truth; a selection captured before an
+  // earlier move can still point at the old room.
+  const currentRoomId = dweller?.room_id ?? data.currentRoomId
+  if (currentRoomId === roomId) {
+    return false
+  }
+
+  const targetRoom = rooms.value.find((r) => r.id === roomId)
+
+  // Check room capacity. Youth apprentices sit outside worker capacity
+  // (backend policy: one per production room) — gate adults on staffed
+  // slots only; apprentices never count toward them.
+  // A drop or tap could carry anyone a card was rendered for; the layer decides
+  // who is on the floor.
+  if (dweller) {
+    const blocked = exclusionReason(dweller, 'room-move')
+    if (blocked) {
+      toast.warning(`${firstName} ${lastName} cannot be moved: ${blocked.toLowerCase()}`)
+      return false
+    }
+  }
+  if (targetRoom && (!dweller || ADULT_AGE_GROUPS.has(dweller.age_group))) {
+    const capacity = getTrainingRoomCapacity(targetRoom)
+    const staffedDwellers = roster.value.filter(
+      (d) => d.room_id === roomId && !d.apprentice_stat
+    ).length
+    if (staffedDwellers >= capacity) {
+      toast.warning(`${targetRoom.name} is full (${staffedDwellers}/${capacity})`)
+      return false
+    }
+  }
+
+  await dwellerManagementStore.assignDwellerToRoom(dwellerId, roomId)
+
+  // The server starts the session with the move; refresh so the training counts include it.
+  if (targetRoom?.category?.toLowerCase() === 'training' && vaultId.value) {
+    void trainingStore.fetchVaultTrainings(vaultId.value)
+  }
+
+  const action = currentRoomId ? 'moved' : 'assigned'
+  toast.success(`${firstName} ${lastName} ${action} successfully!`)
+  return true
+}
+
 const handleDrop = async (event: DragEvent, roomId: string) => {
   event.preventDefault()
   draggingOverRoomId.value = null
 
   try {
     const data = JSON.parse(event.dataTransfer!.getData('application/json'))
-    const { dwellerId, firstName, lastName, currentRoomId } = data
-
-    // Check if moving to same room
-    if (currentRoomId === roomId) {
-      return
-    }
-
-    // Find the target room
-    const targetRoom = rooms.value.find((r) => r.id === roomId)
-
-    // Check room capacity. Youth apprentices sit outside worker capacity
-    // (backend policy: one per production room) — gate adults on staffed
-    // slots only; apprentices never count toward them.
-    const dweller = roster.value.find((d) => d.id === dwellerId)
-    // A drop could carry anyone a card was rendered for; the layer decides who is on the floor.
-    if (dweller) {
-      const blocked = exclusionReason(dweller, 'room-move')
-      if (blocked) {
-        toast.warning(`${firstName} ${lastName} cannot be moved: ${blocked.toLowerCase()}`)
-        return
-      }
-    }
-    if (targetRoom && (!dweller || ADULT_AGE_GROUPS.has(dweller.age_group))) {
-      const capacity = getTrainingRoomCapacity(targetRoom)
-      const staffedDwellers = roster.value.filter(
-        (d) => d.room_id === roomId && !d.apprentice_stat
-      ).length
-      if (staffedDwellers >= capacity) {
-        toast.warning(`${targetRoom.name} is full (${staffedDwellers}/${capacity})`)
-        return
-      }
-    }
-
-    // Assign dweller to room
-    await dwellerManagementStore.assignDwellerToRoom(dwellerId, roomId)
-
-    // If it's a training room, start a training session
-    if (targetRoom?.category?.toLowerCase() === 'training') {
-      await trainingStore.startTraining(dwellerId, roomId)
-    }
-
-    const action = currentRoomId ? 'moved' : 'assigned'
-    toast.success(`${firstName} ${lastName} ${action} successfully!`)
+    const assigned = await assignDwellerToRoom(data, roomId)
+    if (assigned && selectedDweller.value?.id === data.dwellerId) clearSelection()
   } catch (error) {
     notifyErrorOnce(error, 'Failed to assign dweller to room')
   }
 }
+
+const assignSelectedDweller = async (room: Room) => {
+  const dweller = selectedDweller.value
+  if (!dweller) return
+  try {
+    const assigned = await assignDwellerToRoom(
+      {
+        dwellerId: dweller.id,
+        firstName: dweller.firstName,
+        lastName: dweller.lastName,
+        currentRoomId: dweller.currentRoomId,
+      },
+      room.id
+    )
+    // A rejected destination leaves the pick active so another room can be tried.
+    if (assigned && selectedDweller.value?.id === dweller.id) clearSelection()
+  } catch (error) {
+    notifyErrorOnce(error, 'Failed to assign dweller to room')
+  }
+}
+
+const unassignSelectedDweller = async () => {
+  const dweller = selectedDweller.value
+  if (!dweller?.currentRoomId) return
+  try {
+    await dwellerManagementStore.unassignDwellerFromRoom(dweller.id)
+    toast.success(`${dweller.firstName} ${dweller.lastName} unassigned from room`)
+    if (selectedDweller.value?.id === dweller.id) clearSelection()
+  } catch (error) {
+    notifyErrorOnce(error, 'Failed to unassign dweller')
+  }
+}
+
+onBeforeUnmount(clearSelection)
 
 const getRoomIncident = (roomId: string) => {
   return (incidents ?? []).find((incident) => incident.room_id === roomId)
@@ -319,6 +401,11 @@ const handleRoomClick = (room: Room, event: MouseEvent | KeyboardEvent) => {
     return
   }
 
+  if (selectedDweller.value) {
+    void assignSelectedDweller(room)
+    return
+  }
+
   openRoomOverlay(room.id)
 }
 
@@ -346,7 +433,11 @@ const closeDetailModal = () => {
 
 <template>
   <TooltipProvider :delay-duration="200">
-    <div class="room-grid-container">
+    <div
+      ref="gridContainer"
+      class="room-grid-container isolate"
+      v-bind="{ 'data-vault-scene': '' }"
+    >
       <!-- Room Detail Modal -->
       <RoomDetailModal
         v-if="showDetailModal"
@@ -359,9 +450,27 @@ const closeDetailModal = () => {
         @review-incidents="emit('reviewIncidents')"
       />
 
+      <div v-if="selectedDweller" class="touch-move-banner">
+        <Icon icon="mdi:account-arrow-right" class="h-5 w-5 shrink-0" />
+        <p class="min-w-0 flex-1">
+          Moving
+          <strong>{{ selectedDweller.firstName }} {{ selectedDweller.lastName }}</strong> — tap a
+          room to assign
+        </p>
+        <Button
+          v-if="selectedDweller.currentRoomId"
+          variant="outline"
+          size="xs"
+          @click.stop="unassignSelectedDweller"
+        >
+          Unassign
+        </Button>
+        <Button variant="ghost" size="xs" @click.stop="clearSelection">Cancel</Button>
+      </div>
+
       <div
         class="room-grid"
-        :class="{ 'critical-power': isPowerOutage }"
+        :class="{ 'critical-power': isPowerOutage, 'touch-assign-active': !!selectedDweller }"
         :style="{
           gridTemplateColumns: `repeat(${floorUnits}, minmax(0, 1fr))`,
           gridTemplateRows: `repeat(${buildRowCount}, 104px) repeat(${lockedRowCount}, 60px)`,
@@ -370,11 +479,19 @@ const closeDetailModal = () => {
         <RoomGridCell
           v-for="room in rooms"
           :key="room.id"
+          v-bind="livingVault && room.name.toLowerCase() === 'elevator' ? { 'data-shaft': '' } : {}"
           :room="room"
           :onboarding-anchor="powerRoomId === room.id ? 'room-power' : undefined"
           :show-room-images="showRoomImages"
           :is-power-outage="isPowerOutage"
           :incident="getRoomIncident(room.id)"
+          :shaft-x="shaftX"
+          :aftermath="livingVault ? incidentStore.aftermathForRoom(room.id) : undefined"
+          :nearby-fire="
+            livingVault
+              ? incidents?.find((i) => i.type === 'fire' && i.rooms_affected?.includes(room.id))
+              : undefined
+          "
           :overseer-attention-count="overseerAttentionCount"
           :petition-case-count="petitionCaseCount"
           :selected="selectedRoomId === room.id"
@@ -466,6 +583,7 @@ const closeDetailModal = () => {
     :title="destroyTitle"
     message="Dwellers will be unassigned. You will receive a partial refund."
     confirm-label="Destroy room"
+    destructive
     @confirm="confirmDestroy()"
     @cancel="cancelDestroy()"
   />

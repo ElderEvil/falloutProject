@@ -379,6 +379,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vaults/{vault_id}/caravan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Caravan
+         * @description Who is in town (or next), the shelf with remaining counts, and when the caravan returns.
+         */
+        get: operations["get_caravan_api_v1_vaults__vault_id__caravan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vaults/{vault_id}/caravan/buy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Buy From Caravan
+         * @description Buy a quantity of one SKU from the trader in town; caps leave, the item is granted.
+         */
+        post: operations["buy_from_caravan_api_v1_vaults__vault_id__caravan_buy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/oauth/providers": {
         parameters: {
             query?: never;
@@ -1660,6 +1700,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/explorations/route-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Route
+         * @description The way a dispatch (or, with exploration_id, a redirect) to a known place would go, and its hours.
+         */
+        get: operations["preview_route_api_v1_explorations_route_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/explorations/vault/{vault_id}": {
         parameters: {
             query?: never;
@@ -1801,6 +1861,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/explorations/{exploration_id}/redirect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redirect Dweller
+         * @description Steer a solo explorer under way toward a known clearable map point, or a roamer onto a new heading.
+         *
+         *     Raises:
+         *         ResourceNotFoundException: If the exploration or the location is unknown to this vault.
+         *         ValidationException: If the run cannot be steered, or the point cannot be cleared now.
+         */
+        post: operations["redirect_dweller_api_v1_explorations__exploration_id__redirect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/explorations/{exploration_id}/tollbooth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Tollbooth
+         * @description Answer a road tollbooth stop: pay the toll, fight the gang, or detour around it.
+         *
+         *     Raises:
+         *         ResourceNotFoundException: If the exploration is unknown to this vault.
+         *         ResourceConflictException: If the explorer is not stopped at a tollbooth.
+         *         ValidationException: If the vault cannot pay the toll.
+         */
+        post: operations["answer_tollbooth_api_v1_explorations__exploration_id__tollbooth_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/explorations/{exploration_id}/complete": {
         parameters: {
             query?: never;
@@ -1861,6 +1970,28 @@ export interface paths {
          * @description Sell one unclaimed overflow item for caps. Needs no storage space.
          */
         post: operations["sell_overflow_item_api_v1_explorations__exploration_id__overflow_sell_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/explorations/{exploration_id}/overflow/sell-bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sell Overflow Bulk
+         * @description Sell all junk and common-rarity gear in the overflow list for caps.
+         *
+         *     Rare and legendary gear stays held, so a full vault can clear clutter in one click.
+         */
+        post: operations["sell_overflow_bulk_api_v1_explorations__exploration_id__overflow_sell_bulk_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2227,7 +2358,9 @@ export interface paths {
          * @description Manually trigger a game tick for a vault.
          *
          *     Superuser only: this runs the full production tick, so a vault owner must not
-         *     be able to accelerate their own vault by calling it.
+         *     be able to accelerate their own vault by calling it. It takes the same per-vault
+         *     lease as the scheduled tick, because two overlapping ticks would both read the
+         *     notification guard as clear and both open the same petition ping.
          */
         post: operations["manual_tick_api_v1_game_vaults__vault_id__tick_post"];
         delete?: never;
@@ -2987,6 +3120,70 @@ export interface paths {
          */
         post: operations["unequip_pet_api_v1_pets__pet_id__unequip__post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/petition/vault/{vault_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Petition Board
+         * @description Return the board: capacity, the seated Overseer, and up to that many open cases.
+         */
+        get: operations["get_petition_board_api_v1_petition_vault__vault_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/petition/vault/{vault_id}/rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rule Petition
+         * @description Rule on one open case; a pair outside the board is refused with 409.
+         */
+        post: operations["rule_petition_api_v1_petition_vault__vault_id__rule_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/overseer/vault/{vault_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Appoint Overseer
+         * @description Seat a living adult of this vault; re-appointing the holder is a no-op.
+         */
+        post: operations["appoint_overseer_api_v1_overseer_vault__vault_id__post"];
+        /**
+         * Recall Overseer
+         * @description Clear the chair; recalling an empty chair is a no-op.
+         */
+        delete: operations["recall_overseer_api_v1_overseer_vault__vault_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3835,6 +4032,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/relationships/{relationship_id}/quarters/{room_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Move Together
+         * @description Assign both dwellers to the same Living Quarters.
+         */
+        put: operations["move_together_api_v1_relationships__relationship_id__quarters__room_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/relationships/{relationship_id}/romance": {
         parameters: {
             query?: never;
@@ -4328,6 +4545,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/storage/vault/{vault_id}/gear-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Gear Plan
+         * @description Allocate spare weapons and outfits to the dwellers who lack them.
+         *
+         *     Recipients are walked in level order, so the best people are armed first, and each
+         *     item is given once, so the rows are distinct dwellers. ``capacity`` counts the whole
+         *     vault rather than the capped lists. Requires vault ownership or superuser privileges.
+         *
+         *     Returns:
+         *         Vault-wide capacity counts and the allocation rows per kind.
+         *
+         *     Raises:
+         *         AccessDeniedException: If the user lacks access to the vault.
+         */
+        get: operations["get_gear_plan_api_v1_storage_vault__vault_id__gear_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/storage/vault/{vault_id}/medical/transfer": {
         parameters: {
             query?: never;
@@ -4541,66 +4788,6 @@ export interface paths {
         get: operations["stream_incidents_api_v1_stream_incidents__vault_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vaults/{vault_id}/trading-post/market": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Trading Market
-         * @description List soft-deleted dwellers on the market plus this vault's own listings.
-         */
-        get: operations["get_trading_market_api_v1_vaults__vault_id__trading_post_market_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vaults/{vault_id}/trading-post/sell": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Sell Dweller
-         * @description Sell one of this vault's soft-deleted dwellers for caps.
-         */
-        post: operations["sell_dweller_api_v1_vaults__vault_id__trading_post_sell_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vaults/{vault_id}/trading-post/buy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Buy Dweller
-         * @description Buy a soft-deleted dweller listed by another vault; caps go to the seller.
-         */
-        post: operations["buy_dweller_api_v1_vaults__vault_id__trading_post_buy_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4842,7 +5029,7 @@ export interface paths {
         get: operations["read_user_me_api_v1_users_me_get"];
         /**
          * Update User Me
-         * @description Update current user.
+         * @description Update current user's username or email. Passwords change only through PUT /auth/change-password.
          */
         put: operations["update_user_me_api_v1_users_me_put"];
         post?: never;
@@ -4922,6 +5109,29 @@ export interface paths {
          */
         put: operations["update_my_profile_api_v1_users_me_profile_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/profile/avatar/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import My Avatar
+         * @description Copy an external image into RustFS and set it as the current user's avatar.
+         *
+         *     The download waits on a third-party host, so this route uses the uncapped session the SSE streams
+         *     use: a request-scoped permit would otherwise be held for the whole fetch.
+         */
+        post: operations["import_my_avatar_api_v1_users_me_profile_avatar_import_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5015,6 +5225,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vaults/reserved-numbers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Reserved Vault Numbers
+         * @description Vault numbers claimed by seeded wasteland signals; creation refuses them.
+         */
+        get: operations["list_reserved_vault_numbers_api_v1_vaults_reserved_numbers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vaults/scenarios": {
         parameters: {
             query?: never;
@@ -5049,7 +5279,7 @@ export interface paths {
         get: operations["read_vault_api_v1_vaults__vault_id__get"];
         /**
          * Update Vault
-         * @description Update a vault.
+         * @description Update the player-owned vault settings; economy columns are server-derived.
          */
         put: operations["update_vault_api_v1_vaults__vault_id__put"];
         post?: never;
@@ -5222,6 +5452,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vaults/{vault_id}/guest-pass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite Guest
+         * @description Replace this vault's guest pass with a fresh one-hour invitation.
+         */
+        post: operations["invite_guest_api_v1_vaults__vault_id__guest_pass_post"];
+        /**
+         * Revoke Guest Pass
+         * @description Disable future visits through the current link.
+         */
+        delete: operations["revoke_guest_pass_api_v1_vaults__vault_id__guest_pass_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vaults/{vault_id}/visit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Visit Vault
+         * @description Read a room-only snapshot. The pass travels in the body to keep it out of request URLs.
+         */
+        post: operations["visit_vault_api_v1_vaults__vault_id__visit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/weapons/": {
         parameters: {
             query?: never;
@@ -5387,113 +5661,9 @@ export interface paths {
         };
         /**
          * Get World Event
-         * @description Return global progress plus this vault's contribution and claim eligibility.
+         * @description Return the running week, the shared bounty, this vault's standing and next week.
          */
         get: operations["get_world_event_api_v1_vaults__vault_id__world_event_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vaults/{vault_id}/world-event/claim": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Claim World Event
-         * @description Pay the completed event's reward list to a qualifying vault exactly once.
-         */
-        post: operations["claim_world_event_api_v1_vaults__vault_id__world_event_claim_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vaults/{vault_id}/pvp-duels": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Pvp Duels
-         * @description List open challenges this vault may accept.
-         */
-        get: operations["list_pvp_duels_api_v1_vaults__vault_id__pvp_duels_get"];
-        put?: never;
-        /**
-         * Post Pvp Duel
-         * @description Post one open exhibition challenge for this vault.
-         */
-        post: operations["post_pvp_duel_api_v1_vaults__vault_id__pvp_duels_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vaults/{vault_id}/pvp-duels/{duel_id}/accept": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Accept Pvp Duel
-         * @description Accept a challenge, settle it and write the challenger's result notification.
-         */
-        post: operations["accept_pvp_duel_api_v1_vaults__vault_id__pvp_duels__duel_id__accept_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vaults/{vault_id}/pvp-duels/current": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Current Pvp Duel
-         * @description Return this vault's open challenge, if any.
-         */
-        get: operations["get_current_pvp_duel_api_v1_vaults__vault_id__pvp_duels_current_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vaults/{vault_id}/pvp-duels/{duel_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Pvp Duel
-         * @description Read one duel with its frozen parties and journal for replay.
-         */
-        get: operations["get_pvp_duel_api_v1_vaults__vault_id__pvp_duels__duel_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5522,6 +5692,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vaults/{vault_id}/envoy/radio-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue Radio Code
+         * @description Replace the vault's private ten-minute invitation.
+         */
+        post: operations["issue_radio_code_api_v1_vaults__vault_id__envoy_radio_code_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vaults/{vault_id}/envoy/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find Radio Contact
+         * @description Preview the invite owner without opening a line.
+         */
+        post: operations["find_radio_contact_api_v1_vaults__vault_id__envoy_find_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vaults/{vault_id}/envoy/hail": {
         parameters: {
             query?: never;
@@ -5533,7 +5743,7 @@ export interface paths {
         put?: never;
         /**
          * Hail Vault
-         * @description File a hail at one vault in radio range.
+         * @description Send a hail to a nearby vault or the owner of a private code.
          */
         post: operations["hail_vault_api_v1_vaults__vault_id__envoy_hail_post"];
         delete?: never;
@@ -5582,20 +5792,20 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/vaults/{vault_id}/envoy/stake-duel": {
+    "/api/v1/vaults/{vault_id}/envoy/defence": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
         /**
-         * Post Stake Duel
-         * @description Wager caps on a bout against a belligerent; the server prices the stake and escrows it.
+         * Preview Raid Defence
+         * @description Preview this vault's guards for the next raid.
          */
-        post: operations["post_stake_duel_api_v1_vaults__vault_id__envoy_stake_duel_post"];
+        get: operations["preview_raid_defence_api_v1_vaults__vault_id__envoy_defence_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5678,6 +5888,94 @@ export interface paths {
          * @description Read the effective diplomacy knobs.
          */
         get: operations["get_envoy_config_api_v1_vaults__vault_id__envoy_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vaults/{vault_id}/envoy/holotapes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Holotapes
+         * @description List the vault's private voice messages.
+         */
+        get: operations["read_holotapes_api_v1_vaults__vault_id__envoy_holotapes_get"];
+        put?: never;
+        /**
+         * Leave Holotape
+         * @description Leave a voice message on an open radio line.
+         */
+        post: operations["leave_holotape_api_v1_vaults__vault_id__envoy_holotapes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vaults/{vault_id}/envoy/holotapes/{tape_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Erase Holotape
+         * @description Erase one voice message.
+         */
+        delete: operations["erase_holotape_api_v1_vaults__vault_id__envoy_holotapes__tape_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vaults/{vault_id}/raids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Raids
+         * @description Settle due raids and list both directions, optionally limited to travelling parties.
+         */
+        get: operations["list_raids_api_v1_vaults__vault_id__raids_get"];
+        put?: never;
+        /**
+         * Launch Raid
+         * @description Launch a raid against a vault found on the atlas; the raid declares the war.
+         */
+        post: operations["launch_raid_api_v1_vaults__vault_id__raids_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vaults/{vault_id}/raids/{target_vault_id}/recon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Scout Raid Defence
+         * @description Estimate the guard strength of one discovered raid target.
+         */
+        get: operations["scout_raid_defence_api_v1_vaults__vault_id__raids__target_vault_id__recon_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5925,6 +6223,8 @@ export interface components {
             max_health: number;
             /** Power */
             power: number;
+            /** Weapon Family */
+            weapon_family?: string | null;
             active_skill?: components["schemas"]["ArenaActiveSkill"] | null;
             /**
              * Is Creature
@@ -5944,6 +6244,8 @@ export interface components {
             age_group?: string | null;
             /** Race */
             race?: string | null;
+            /** Gender */
+            gender?: string | null;
             pet?: components["schemas"]["CombatPet"] | null;
         };
         /**
@@ -6077,7 +6379,10 @@ export interface components {
             age_group?: string | null;
             /** Race */
             race?: string | null;
+            /** Gender */
+            gender?: string | null;
             active_skill?: components["schemas"]["ArenaActiveSkill"] | null;
+            pet?: components["schemas"]["CombatPet"] | null;
             /** Room Id */
             room_id?: string | null;
             /** Room Name */
@@ -6111,6 +6416,40 @@ export interface components {
         ArenaState: {
             /** Rooms */
             rooms: components["schemas"]["ArenaRoomState"][];
+        };
+        /**
+         * AssemblySessionRead
+         * @description Vault 66's last assembly session; null times mean no session yet.
+         */
+        AssemblySessionRead: {
+            /** Held At */
+            held_at?: string | null;
+            /** Next Session At */
+            next_session_at?: string | null;
+            /**
+             * Voters
+             * @default 0
+             */
+            voters: number;
+            /** Ruling */
+            ruling?: string | null;
+            /** Case */
+            case?: string | null;
+            /**
+             * Separate
+             * @default 0
+             */
+            separate: number;
+            /**
+             * Reconcile
+             * @default 0
+             */
+            reconcile: number;
+            /**
+             * Unaffordable
+             * @default false
+             */
+            unaffordable: boolean;
         };
         /**
          * AssignToRoomAction
@@ -6182,6 +6521,11 @@ export interface components {
             /** Threat */
             threat?: ("low" | "moderate" | "high") | null;
         };
+        /** AvatarImportRequest */
+        AvatarImportRequest: {
+            /** Url */
+            url: string;
+        };
         /**
          * BarbershopChangeRequest
          * @description A requested skin-tone / hair-color change.
@@ -6191,6 +6535,8 @@ export interface components {
             skin_tone: string;
             /** Hair Color */
             hair_color: string;
+            /** Hair Cut */
+            hair_cut?: ("none" | "spikes" | "mohawk" | "flat" | "bearded") | null;
         };
         /**
          * BarbershopChangeResponse
@@ -6325,8 +6671,6 @@ export interface components {
         Body_update_user_me_api_v1_users_me_put: {
             /** Username */
             username?: string | null;
-            /** Password */
-            password?: string | null;
             /** Email */
             email?: string | null;
         };
@@ -6337,7 +6681,10 @@ export interface components {
         };
         /** Body_voice_chat_with_dweller_api_v1_chat__dweller_id__voice_post */
         Body_voice_chat_with_dweller_api_v1_chat__dweller_id__voice_post: {
-            /** Audio File */
+            /**
+             * Audio File
+             * Format: binary
+             */
             audio_file: string;
         };
         /**
@@ -6385,6 +6732,109 @@ export interface components {
             reward_type: "caps";
             /** Amount */
             amount: number;
+        };
+        /**
+         * CaravanMerchantRead
+         * @description The trader in town, named the way the settlement roster names them.
+         */
+        CaravanMerchantRead: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Title */
+            title: string;
+            /** Specialty */
+            specialty: string;
+        };
+        /**
+         * CaravanStockLineRead
+         * @description One cart line the visiting merchant would unload: a single SKU and how many of it.
+         */
+        CaravanStockLineRead: {
+            /** Item Name */
+            item_name: string;
+            /** Rarity */
+            rarity: string;
+            /** Quantity */
+            quantity: number;
+            /** Unit Value */
+            unit_value: number;
+        };
+        /**
+         * CaravanVisitBuyRead
+         * @description The receipt: what left the cart, what it cost and what is left of that SKU.
+         */
+        CaravanVisitBuyRead: {
+            /** Item Name */
+            item_name: string;
+            /** Quantity */
+            quantity: number;
+            /** Caps Spent */
+            caps_spent: number;
+            /** Bottle Caps */
+            bottle_caps: number;
+            /** Remaining */
+            remaining: number;
+        };
+        /**
+         * CaravanVisitBuyRequest
+         * @description What to take off the cart.
+         */
+        CaravanVisitBuyRequest: {
+            /** Item Name */
+            item_name: string;
+            /** Quantity */
+            quantity: number;
+        };
+        /**
+         * CaravanVisitStateRead
+         * @description The caravan page: who is in town (or next), the shelf, and the vault's caps.
+         *
+         *     ``status`` is ``in_town`` only between the window's arrival and departure; ``next_arrival_at``
+         *     is always answerable because the schedule is derived, never stored.
+         */
+        CaravanVisitStateRead: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "in_town" | "away";
+            merchant?: components["schemas"]["CaravanMerchantRead"] | null;
+            /** Departure At */
+            departure_at?: string | null;
+            /**
+             * Next Arrival At
+             * Format: date-time
+             */
+            next_arrival_at: string;
+            /**
+             * Stock
+             * @default []
+             */
+            stock: components["schemas"]["CaravanVisitStockLineRead"][];
+            /** Bottle Caps */
+            bottle_caps: number;
+        };
+        /**
+         * CaravanVisitStockLineRead
+         * @description One SKU on the cart, how many came, how many are left and what one costs here.
+         */
+        CaravanVisitStockLineRead: {
+            /** Item Name */
+            item_name: string;
+            /** Rarity */
+            rarity: string;
+            /** Item Type */
+            item_type: string;
+            /** Quantity */
+            quantity: number;
+            /** Remaining */
+            remaining: number;
+            /** Unit Price */
+            unit_price: number;
+            /** Image Url */
+            image_url?: string | null;
         };
         /**
          * ChangeEntry
@@ -6574,6 +7024,22 @@ export interface components {
             created_at: string;
         };
         /**
+         * CollectiblePieceRead
+         * @description A catalog piece with a destination only for a discovered, unclaimed find.
+         */
+        CollectiblePieceRead: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Image */
+            image: string;
+            /** Found */
+            found: boolean;
+            /** Location Id */
+            location_id?: string | null;
+        };
+        /**
          * CollectibleSetProgressRead
          * @description One defined set and this vault's progress toward its bonus.
          */
@@ -6588,6 +7054,10 @@ export interface components {
             required: number;
             /** Active */
             active: boolean;
+            /** Bonus Label */
+            bonus_label: string;
+            /** Items */
+            items: components["schemas"]["CollectiblePieceRead"][];
         };
         /** CombatAction */
         CombatAction: {
@@ -7196,6 +7666,17 @@ export interface components {
              * @default false
              */
             owned: boolean;
+            /** Damage Min */
+            damage_min?: number | null;
+            /** Damage Max */
+            damage_max?: number | null;
+            /**
+             * Special
+             * @default {}
+             */
+            special: {
+                [key: string]: number;
+            };
         };
         /**
          * CraftingRecipesRead
@@ -7552,6 +8033,11 @@ export interface components {
              */
             happiness: number;
             /**
+             * Happiness Remainder
+             * @default 0
+             */
+            happiness_remainder: number;
+            /**
              * Stimpack
              * @default 0
              */
@@ -7702,6 +8188,11 @@ export interface components {
              */
             happiness: number;
             /**
+             * Happiness Remainder
+             * @default 0
+             */
+            happiness_remainder: number;
+            /**
              * Stimpack
              * @default 0
              */
@@ -7780,6 +8271,23 @@ export interface components {
             dweller_id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * DwellerHealthRead
+         * @description Current health for a link to this vault's medical controls.
+         */
+        DwellerHealthRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Display Name */
+            display_name: string;
+            /** Health */
+            health: number;
+            /** Effective Max Health */
+            effective_max_health: number;
         };
         /**
          * DwellerIdentityOptions
@@ -7895,6 +8403,11 @@ export interface components {
              * @default 50
              */
             happiness: number;
+            /**
+             * Happiness Remainder
+             * @default 0
+             */
+            happiness_remainder: number;
             /**
              * Stimpack
              * @default 0
@@ -8049,6 +8562,11 @@ export interface components {
              */
             happiness: number;
             /**
+             * Happiness Remainder
+             * @default 0
+             */
+            happiness_remainder: number;
+            /**
              * Stimpack
              * @default 0
              */
@@ -8099,6 +8617,8 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             pet?: components["schemas"]["PetRead"] | null;
+            /** Room Id */
+            room_id: string | null;
             /**
              * Vault Id
              * Format: uuid
@@ -8168,6 +8688,9 @@ export interface components {
             /** Luck */
             luck: number;
             weapon_type?: components["schemas"]["WeaponTypeEnum"] | null;
+            weapon_subtype?: components["schemas"]["WeaponSubtypeEnum"] | null;
+            /** Weapon Family */
+            weapon_family?: string | null;
             /** Combat Power */
             combat_power?: number | null;
             pet?: components["schemas"]["PetRead"] | null;
@@ -8277,6 +8800,11 @@ export interface components {
              * @default 50
              */
             happiness: number;
+            /**
+             * Happiness Remainder
+             * @default 0
+             */
+            happiness_remainder: number;
             /**
              * Stimpack
              * @default 0
@@ -8539,6 +9067,13 @@ export interface components {
              */
             unlocked_places?: components["schemas"]["UnlockedPlace"][];
         };
+        /** ElectionTallyRead */
+        ElectionTallyRead: {
+            /** Name */
+            name: string;
+            /** Votes */
+            votes: number;
+        };
         /**
          * EligibleDwellerRead
          * @description Eligible dweller for a quest.
@@ -8616,6 +9151,10 @@ export interface components {
             raid_loot_max: number;
             /** Raid Item Name */
             raid_item_name: string;
+            /** Raid Base Xp */
+            raid_base_xp: number;
+            /** Raid Win Xp */
+            raid_win_xp: number;
         };
         /**
          * EnvoyDeclareWar
@@ -8679,9 +9218,11 @@ export interface components {
         };
         /**
          * EnvoyHailCreate
-         * @description Open a line to one vault in radio range.
+         * @description Request contact in range or with a private invitation.
          */
         EnvoyHailCreate: {
+            /** Radio Code */
+            radio_code?: string | null;
             /**
              * Target Vault Id
              * Format: uuid
@@ -8769,19 +9310,11 @@ export interface components {
             fatigue_reached: boolean;
             /** Ceasefire Until */
             ceasefire_until?: string | null;
-        };
-        /**
-         * EnvoyStakeDuelCreate
-         * @description Wager caps against a belligerent: the server prices the stake, you pick the party.
-         */
-        EnvoyStakeDuelCreate: {
             /**
-             * Target Vault Id
-             * Format: uuid
+             * Last Activity
+             * @description Last filing either side sent or answered; null when never in touch
              */
-            target_vault_id: string;
-            /** Dweller Ids */
-            dweller_ids: string[];
+            last_activity?: string | null;
         };
         /**
          * EnvoyTreatyCreate
@@ -9140,10 +9673,13 @@ export interface components {
             trail?: {
                 [key: string]: unknown;
             }[];
+            /** Route */
+            route?: number[][] | null;
             /** Position As Of */
             position_as_of?: string | null;
             /** Paused At */
             paused_at?: string | null;
+            pending_toll?: components["schemas"]["PendingTollRead"] | null;
         };
         /**
          * ExplorationReadShort
@@ -9211,6 +9747,19 @@ export interface components {
             pos_x?: number | null;
             /** Pos Y */
             pos_y?: number | null;
+            /** Route */
+            route?: number[][] | null;
+            pending_toll?: components["schemas"]["PendingTollRead"] | null;
+        };
+        /**
+         * ExplorationRedirectRequest
+         * @description Steer a solo explorer: toward a known clearable map point (issue 1840), or a roamer onto a heading.
+         */
+        ExplorationRedirectRequest: {
+            /** Location Id */
+            location_id?: string | null;
+            /** Heading Degrees */
+            heading_degrees?: number | null;
         };
         /**
          * ExplorationSendRequest
@@ -9279,12 +9828,14 @@ export interface components {
             faction_mechanics: boolean;
             /** World Events */
             world_events: boolean;
-            /** Pvp Duels */
-            pvp_duels: boolean;
             /** Vault Diplomacy */
             vault_diplomacy: boolean;
             /** Combat Zone */
             combat_zone: boolean;
+            /** Dweller Room Seeking */
+            dweller_room_seeking: boolean;
+            /** Quest Duration By Party */
+            quest_duration_by_party: boolean;
         };
         /**
          * GameBalanceResponse
@@ -9371,6 +9922,46 @@ export interface components {
             offline_time: number;
         };
         /**
+         * GearCapacityRead
+         * @description Vault-wide supply and demand behind the plan; counts cover the whole vault.
+         */
+        GearCapacityRead: {
+            /**
+             * Weapons Spare
+             * @description Unassigned weapons in the vault
+             */
+            weapons_spare: number;
+            /**
+             * Weapons Unarmed
+             * @description Eligible dwellers with no weapon
+             */
+            weapons_unarmed: number;
+            /**
+             * Outfits Spare
+             * @description Unassigned outfits in the vault
+             */
+            outfits_spare: number;
+            /**
+             * Outfits Without
+             * @description Eligible dwellers with no outfit
+             */
+            outfits_without: number;
+        };
+        /**
+         * GearPlanResponse
+         * @description Vault-scoped gear plan: whole-vault capacity counts plus one row per armed or dressed dweller.
+         *
+         *     Weapons and outfits are allocated independently, so each list is capped on its own and
+         *     the two are never sorted against each other — their gains are in different units.
+         */
+        GearPlanResponse: {
+            capacity: components["schemas"]["GearCapacityRead"];
+            /** Weapons */
+            weapons?: components["schemas"]["WeaponPlanRead"][];
+            /** Outfits */
+            outfits?: components["schemas"]["OutfitPlanRead"][];
+        };
+        /**
          * GenderEnum
          * @enum {string}
          */
@@ -9448,6 +10039,10 @@ export interface components {
             positive: components["schemas"]["HappinessModifierItem"][];
             /** Negative */
             negative: components["schemas"]["HappinessModifierItem"][];
+            /** Target */
+            target?: number | null;
+            /** Drift Per Tick */
+            drift_per_tick?: number | null;
         };
         /**
          * HappinessReasonCode
@@ -9524,6 +10119,40 @@ export interface components {
         HeadingSuggestion: {
             /** Heading Degrees */
             heading_degrees?: number | null;
+        };
+        /** HolotapeCreate */
+        HolotapeCreate: {
+            /** Pcm */
+            pcm: string;
+            /**
+             * Target Vault Id
+             * Format: uuid
+             */
+            target_vault_id: string;
+        };
+        /** HolotapeRead */
+        HolotapeRead: {
+            /** Pcm */
+            pcm: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Sender */
+            sender: string;
+            /**
+             * From Vault Id
+             * Format: uuid
+             */
+            from_vault_id: string;
+            /** From Number */
+            from_number: number;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
         };
         /**
          * IdentityModifiersRead
@@ -10024,32 +10653,6 @@ export interface components {
             partners: components["schemas"]["LineageMember"][];
         };
         /**
-         * LocationCaravanStateRead
-         * @description What a caravan here would cost and pay, and why it is refused right now (None = available).
-         */
-        LocationCaravanStateRead: {
-            /** Material */
-            material: string;
-            /** Band */
-            band: number[];
-            /** Caps Cost */
-            caps_cost: number;
-            /** Party Cap */
-            party_cap: number;
-            /**
-             * Cooldown Remaining Seconds
-             * @default 0
-             */
-            cooldown_remaining_seconds: number;
-            /**
-             * Cooldown Total Seconds
-             * @default 0
-             */
-            cooldown_total_seconds: number;
-            /** Refusal Reason */
-            refusal_reason?: string | null;
-        };
-        /**
          * LocationClearStateRead
          * @description Read-only projection of VaultLocationState clear fields; availability is
          *     derived from now at read time, never persisted.
@@ -10114,6 +10717,45 @@ export interface components {
              * @default false
              */
             signature: boolean;
+        };
+        /**
+         * LocationShoppingStateRead
+         * @description Who is trading here, what the trip costs and hauls, and why it is refused right now (None = available).
+         */
+        LocationShoppingStateRead: {
+            /** Material */
+            material: string;
+            /** Band */
+            band: number[];
+            /** Caps Cost */
+            caps_cost: number;
+            /** Party Cap */
+            party_cap: number;
+            /** Merchant Id */
+            merchant_id: string;
+            /** Merchant Name */
+            merchant_name: string;
+            /** Merchant Title */
+            merchant_title: string;
+            /** Specialty */
+            specialty: string;
+            /**
+             * Stock
+             * @default []
+             */
+            stock: components["schemas"]["CaravanStockLineRead"][];
+            /**
+             * Cooldown Remaining Seconds
+             * @default 0
+             */
+            cooldown_remaining_seconds: number;
+            /**
+             * Cooldown Total Seconds
+             * @default 0
+             */
+            cooldown_total_seconds: number;
+            /** Refusal Reason */
+            refusal_reason?: string | null;
         };
         /**
          * LocationTypeEnum
@@ -10371,7 +11013,7 @@ export interface components {
          * @description Types of notifications
          * @enum {string}
          */
-        NotificationType: "exploration_update" | "exploration_complete" | "level_up" | "training_complete" | "training_started" | "crafting_complete" | "recipe_unlocked" | "collectible_found" | "storage_item_degraded" | "storage_item_upgraded" | "relationship_formed" | "pregnancy_detected" | "baby_born" | "combat_started" | "combat_victory" | "combat_defeat" | "arena_morale_boost" | "dweller_injured" | "dweller_died" | "dweller_exit_requested" | "hazard_team_joined" | "resource_low" | "resource_critical" | "power_outage" | "rush_succeeded" | "rush_failed" | "quest_complete" | "objective_completed" | "objectives_refreshed" | "room_unlocked" | "achievement_unlocked" | "radio_new_dweller" | "radio_auto_switched_to_happiness" | "map_registration_failed" | "location_cleared" | "location_ready" | "world_event_completed";
+        NotificationType: "exploration_update" | "exploration_complete" | "level_up" | "training_complete" | "training_started" | "crafting_complete" | "recipe_unlocked" | "collectible_found" | "storage_item_degraded" | "storage_item_upgraded" | "relationship_formed" | "petition_opened" | "pregnancy_detected" | "baby_born" | "combat_started" | "combat_victory" | "combat_defeat" | "arena_morale_boost" | "dweller_injured" | "dweller_died" | "dweller_exit_requested" | "hazard_team_joined" | "resource_low" | "resource_critical" | "power_outage" | "rush_succeeded" | "rush_failed" | "quest_complete" | "objective_completed" | "objectives_refreshed" | "room_unlocked" | "achievement_unlocked" | "radio_new_dweller" | "radio_auto_switched_to_happiness" | "map_registration_failed" | "location_cleared" | "location_ready" | "world_event_completed" | "world_event_started" | "overseer_elected" | "assembly_ruled";
         /** OAuthHandoffRequest */
         OAuthHandoffRequest: {
             /** Code */
@@ -10619,6 +11261,45 @@ export interface components {
             /** Storage Id */
             storage_id?: string | null;
         };
+        /**
+         * OutfitPlanRead
+         * @description One spare outfit and the dweller the plan gives it to, plus the room its bonus serves.
+         */
+        OutfitPlanRead: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Item Name */
+            item_name: string;
+            /**
+             * Dweller Id
+             * Format: uuid
+             */
+            dweller_id: string;
+            /** Dweller Name */
+            dweller_name: string;
+            /** Dweller Level */
+            dweller_level: number;
+            /**
+             * Room Name
+             * @description Room the bonus was measured in; null without a room
+             */
+            room_name?: string | null;
+            /**
+             * Room Tier
+             * @description Tier of that room; null without a room
+             */
+            room_tier?: number | null;
+            /**
+             * Gain Label
+             * @description Human-readable gain, e.g. '+2 STR' or '+3 SPECIAL'
+             */
+            gain_label: string;
+            /** Gain Value */
+            gain_value: number;
+        };
         /** OutfitRead */
         OutfitRead: {
             /** Name */
@@ -10774,6 +11455,52 @@ export interface components {
             }[];
         };
         /**
+         * OverseerAppointRequest
+         * @description The dweller to seat; the service refuses a foreign, dead or under-age pick.
+         */
+        OverseerAppointRequest: {
+            /**
+             * Dweller Id
+             * Format: uuid
+             */
+            dweller_id: string;
+        };
+        /**
+         * OverseerElectionRead
+         * @description Vault 99's election clock and last result; null times mean no vote yet.
+         */
+        OverseerElectionRead: {
+            /** Held At */
+            held_at?: string | null;
+            /** Next Election At */
+            next_election_at?: string | null;
+            /**
+             * Voters
+             * @default 0
+             */
+            voters: number;
+            /**
+             * Tally
+             * @default []
+             */
+            tally: components["schemas"]["ElectionTallyRead"][];
+        };
+        /**
+         * OverseerRead
+         * @description Who holds the chair and how many cases that opens.
+         */
+        OverseerRead: {
+            /**
+             * Dweller Id
+             * Format: uuid
+             */
+            dweller_id: string;
+            /** Name */
+            name: string;
+            /** Authority */
+            authority: number;
+        };
+        /**
          * PauseResumeResponse
          * @description Response for pause/resume vault operations.
          */
@@ -10829,6 +11556,24 @@ export interface components {
             unclaimed_loot: {
                 [key: string]: unknown;
             }[];
+        };
+        /**
+         * PendingTollRead
+         * @description The tollbooth a run is stopped at: where, the caps asked, and when it detours on its own.
+         */
+        PendingTollRead: {
+            /** Id */
+            id: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Tier */
+            tier: number;
+            /** Toll */
+            toll: number;
+            /** Deadline */
+            deadline: string;
         };
         /** PetCarrierOpenRequest */
         PetCarrierOpenRequest: {
@@ -10975,6 +11720,101 @@ export interface components {
             readonly description: string | null;
         };
         /**
+         * PetitionBoardRead
+         * @description The board envelope: how many cases fit, who holds the chair, and the cases themselves.
+         */
+        PetitionBoardRead: {
+            /** Capacity */
+            capacity: number;
+            /** Grace Ticks */
+            grace_ticks: number;
+            /** Souring Decays Affinity */
+            souring_decays_affinity: boolean;
+            overseer: components["schemas"]["OverseerRead"] | null;
+            /** Cases */
+            cases: components["schemas"]["PetitionCaseRead"][];
+            election?: components["schemas"]["OverseerElectionRead"] | null;
+            assembly?: components["schemas"]["AssemblySessionRead"] | null;
+        };
+        /**
+         * PetitionCaseRead
+         * @description One open case on the board.
+         */
+        PetitionCaseRead: {
+            /**
+             * Relationship Id
+             * Format: uuid
+             */
+            relationship_id: string;
+            /**
+             * Requester Id
+             * Format: uuid
+             */
+            requester_id: string;
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "friction" | "rivalry" | "feud";
+            /** Quote */
+            quote: string;
+            /** Options */
+            options: components["schemas"]["PetitionOptionRead"][];
+            /** Neglected Ticks */
+            neglected_ticks: number;
+        };
+        /**
+         * PetitionOptionRead
+         * @description One ruling and its price, so the client never re-derives the cost.
+         */
+        PetitionOptionRead: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "separate" | "reconcile";
+            /** Label */
+            label: string;
+            /** Detail */
+            detail: string;
+            /** Cost Caps */
+            cost_caps: number;
+        };
+        /**
+         * PetitionRuleRequest
+         * @description A ruling; an unknown ``option_key`` is rejected by the service with 400.
+         */
+        PetitionRuleRequest: {
+            /**
+             * Relationship Id
+             * Format: uuid
+             */
+            relationship_id: string;
+            /** Option Key */
+            option_key: string;
+        };
+        /**
+         * PetitionRulingRead
+         * @description What the ruling changed, so the client can refresh and toast it.
+         */
+        PetitionRulingRead: {
+            /**
+             * Option Key
+             * @enum {string}
+             */
+            option_key: "separate" | "reconcile";
+            /** Caps Spent */
+            caps_spent: number;
+            /** Affinity */
+            affinity: number;
+            relationship_type: components["schemas"]["RelationshipTypeEnum"];
+        };
+        /**
          * PlaceGroupRead
          * @description A wasteland site-type archetype from the group catalog.
          */
@@ -11026,6 +11866,23 @@ export interface components {
              * @default false
              */
             is_mine: boolean;
+            /**
+             * Raidable
+             * @default false
+             */
+            raidable: boolean;
+            /** Raid Blocked Reason */
+            raid_blocked_reason?: string | null;
+            /**
+             * Vault Mode
+             * @default standard
+             */
+            vault_mode: string;
+            /**
+             * Abandoned
+             * @default false
+             */
+            abandoned: boolean;
         };
         /**
          * PopulationBucket
@@ -11237,122 +12094,6 @@ export interface components {
             } | null;
         };
         /**
-         * PvpDuelAccept
-         * @description The accepting party: same contract, and the same sheet a dispatch would use.
-         */
-        PvpDuelAccept: {
-            /**
-             * Dweller Ids
-             * @description Party of 1-3 dwellers, no leader
-             */
-            dweller_ids: string[];
-        };
-        /**
-         * PvpDuelBoardEntry
-         * @description One open challenge in the discovery list.
-         */
-        PvpDuelBoardEntry: {
-            /**
-             * Duel Id
-             * Format: uuid
-             */
-            duel_id: string;
-            /** Challenger Vault Name */
-            challenger_vault_name: string;
-            /** Party Size */
-            party_size: number;
-            /** Member Names */
-            member_names: string[];
-            /** Power Band */
-            power_band: string;
-            /**
-             * Stake Caps
-             * @default 0
-             */
-            stake_caps: number;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-        };
-        /**
-         * PvpDuelCreate
-         * @description The posting party: same contract as an expedition dispatch — 1-3 dwellers, no leader.
-         */
-        PvpDuelCreate: {
-            /** Defender Vault Id */
-            defender_vault_id?: string | null;
-            /**
-             * Dweller Ids
-             * @description Party of 1-3 dwellers, no leader
-             */
-            dweller_ids: string[];
-        };
-        /**
-         * PvpDuelRead
-         * @description A duel with its frozen parties and (once settled) its journal.
-         */
-        PvpDuelRead: {
-            /**
-             * Duel Id
-             * Format: uuid
-             */
-            duel_id: string;
-            status: components["schemas"]["PvpDuelStatus"];
-            /** Outcome */
-            outcome?: string | null;
-            /**
-             * Challenger Vault Id
-             * Format: uuid
-             */
-            challenger_vault_id: string;
-            /** Defender Vault Id */
-            defender_vault_id?: string | null;
-            challenger_party: components["schemas"]["PvpPartyRead"];
-            defender_party?: components["schemas"]["PvpPartyRead"] | null;
-            /** Journal */
-            journal?: {
-                [key: string]: unknown;
-            }[] | null;
-            /**
-             * Stake Caps
-             * @default 0
-             */
-            stake_caps: number;
-            /** Created At */
-            created_at?: string | null;
-            /** Accepted At */
-            accepted_at?: string | null;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-        };
-        /**
-         * PvpDuelStatus
-         * @description Lifecycle of a cross-vault exhibition duel; stored as VARCHAR, not a PG enum.
-         *
-         *     No DECLINED: a defender who does not want the fight ignores it and it expires.
-         * @enum {string}
-         */
-        PvpDuelStatus: "OPEN" | "ACCEPTED" | "CANCELLED" | "EXPIRED";
-        /**
-         * PvpPartyRead
-         * @description A side as the board may show it: names and a coarse band, never exact power.
-         */
-        PvpPartyRead: {
-            /** Vault Name */
-            vault_name: string;
-            /** Party Size */
-            party_size: number;
-            /** Member Names */
-            member_names: string[];
-            /** Power Band */
-            power_band: string;
-        };
-        /**
          * QuestCompleteResponse
          * @description Response schema for quest completion with granted rewards.
          */
@@ -11397,6 +12138,11 @@ export interface components {
              * @default 60
              */
             duration_minutes: number;
+            /**
+             * Danger
+             * @description Combat danger 1-5 from the quest catalog; None leaves strength to the level gates alone.
+             */
+            danger?: number | null;
             /** Chain Id */
             chain_id?: string | null;
             /**
@@ -11404,6 +12150,18 @@ export interface components {
              * @default 0
              */
             chain_order: number;
+        };
+        /**
+         * QuestEncounterRead
+         * @description Party-power thresholds a combat quest resolves against; only a clean band succeeds.
+         */
+        QuestEncounterRead: {
+            /** Min Party */
+            min_party: number;
+            /** Required Power */
+            required_power: number;
+            /** Complete Power */
+            complete_power: number;
         };
         /** QuestPartyAssign */
         QuestPartyAssign: {
@@ -11466,6 +12224,11 @@ export interface components {
              * @default 60
              */
             duration_minutes: number;
+            /**
+             * Danger
+             * @description Combat danger 1-5 from the quest catalog; None leaves strength to the level gates alone.
+             */
+            danger?: number | null;
             /** Chain Id */
             chain_id?: string | null;
             /**
@@ -11518,11 +12281,18 @@ export interface components {
             quest_requirements?: components["schemas"]["QuestRequirementRead"][] | null;
             /** Quest Rewards */
             quest_rewards?: components["schemas"]["QuestRewardRead"][] | null;
+            /** @description Thresholds the start-time band is computed from, for a party outlook. None means the quest cannot fail on party strength; it can still suffer the baseline mishap. */
+            encounter?: components["schemas"]["QuestEncounterRead"] | null;
             /**
              * Rush Price Bottles
              * @description The server's quote for rushing this quest right now, in stored Nuka-Cola bottles. None means it is not rushable (feature off, no live leg, or a window outside the NUKA_RUSH_* band); clients label the rush from this number and never re-derive the price.
              */
             rush_price_bottles?: number | null;
+            /**
+             * Estimated Duration Minutes
+             * @description Effective duration for the selected team before Start, including the party-strength pick and the Overseer's Office bonus. Null on a quest read without a duration.
+             */
+            estimated_duration_minutes?: number | null;
         };
         /** QuestRequirementRead */
         QuestRequirementRead: {
@@ -11611,6 +12381,11 @@ export interface components {
              * @description Quest duration in minutes
              */
             duration_minutes?: number | null;
+            /**
+             * Danger
+             * @description Combat danger 1-5 from the quest catalog; None leaves strength to the level gates alone.
+             */
+            danger?: number | null;
             /** Chain Id */
             chain_id?: string | null;
             /** Chain Order */
@@ -11659,6 +12434,23 @@ export interface components {
          * @enum {string}
          */
         RaceEnum: "human" | "ghoul" | "super_mutant" | "synth";
+        /** RadioCode */
+        RadioCode: {
+            /** Code */
+            code: string;
+        };
+        /** RadioContact */
+        RadioContact: {
+            /**
+             * Vault Id
+             * Format: uuid
+             */
+            vault_id: string;
+            /** Number */
+            number: number;
+            /** Owner Username */
+            owner_username: string;
+        };
         /**
          * RadioModeEnum
          * @enum {string}
@@ -11694,10 +12486,11 @@ export interface components {
             /** Radio Mode */
             radio_mode: string;
             /**
-             * Radio Happiness Bonus
+             * Radio Happiness Rate
+             * @description Effective per-minute happiness top-up rate at zero happiness; each dweller's share fades toward the contentment floor
              * @default 0
              */
-            radio_happiness_bonus: number;
+            radio_happiness_rate: number;
             /**
              * Raid Risk Per Hour
              * @description Raider-attack chance per hour from a staffed recruitment broadcast; 0 otherwise
@@ -11738,6 +12531,68 @@ export interface components {
              * @description 1-3 adult raiders
              */
             dweller_ids: string[];
+        };
+        /**
+         * RaidDefenceRead
+         * @description The guard detail a new raid would face at this instant.
+         */
+        RaidDefenceRead: {
+            /** Room Name */
+            room_name: string | null;
+            /** Guards */
+            guards: components["schemas"]["RaidGuardRead"][];
+            /** Total Power */
+            total_power: number;
+        };
+        /** RaidGuardRead */
+        RaidGuardRead: {
+            /**
+             * Dweller Id
+             * Format: uuid
+             */
+            dweller_id: string;
+            /** Name */
+            name: string;
+            /** Power */
+            power: number;
+        };
+        /**
+         * RaidJournalEntry
+         * @description One line of the stored fight: a hit, the loot hand-off, or the outcome.
+         *
+         *     Every line shares one shape so the wire type is declared once; `kind` says which
+         *     fields carry meaning. Ids stay strings because snapshots froze them as strings.
+         */
+        RaidJournalEntry: {
+            /** Kind */
+            kind: string;
+            /**
+             * Round Seq
+             * @default 1
+             */
+            round_seq: number;
+            /** Side */
+            side?: string | null;
+            /**
+             * Damage
+             * @default 0
+             */
+            damage: number;
+            /** Actor */
+            actor?: string | null;
+            /** Actor Id */
+            actor_id?: string | null;
+            /** Target */
+            target?: string | null;
+            /** Target Id */
+            target_id?: string | null;
+            /** Carrier */
+            carrier?: string | null;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
         };
         /**
          * RaidRead
@@ -11783,17 +12638,40 @@ export interface components {
              * @default 0
              */
             loot_caps: number;
+            /**
+             * Xp Per Survivor
+             * @default 0
+             */
+            xp_per_survivor: number;
             /** Loot Item */
             loot_item?: string | null;
+            /** Loot Carrier */
+            loot_carrier?: string | null;
             /**
              * Casualties
              * @default []
              */
             casualties: string[];
+            /** Injured */
+            injured?: components["schemas"]["DwellerHealthRead"][];
+            /** Journal */
+            journal?: components["schemas"]["RaidJournalEntry"][] | null;
             /** Created At */
             created_at?: string | null;
             /** Resolved At */
             resolved_at?: string | null;
+        };
+        /**
+         * RaidReconRead
+         * @description Public strength bracket only. The upper bound is exclusive.
+         */
+        RaidReconRead: {
+            /** Band */
+            band: string;
+            /** Min Power */
+            min_power: number | null;
+            /** Max Power Exclusive */
+            max_power_exclusive: number | null;
         };
         /**
          * RaidStatus
@@ -12000,6 +12878,16 @@ export interface components {
             can_afford: boolean;
             /** Vault Caps */
             vault_caps: number;
+        };
+        /** RiverCourseRead */
+        RiverCourseRead: {
+            /** Points */
+            points: [
+                number,
+                number
+            ][];
+            /** Widths */
+            widths: number[];
         };
         /**
          * RoomBuild
@@ -12235,6 +13123,28 @@ export interface components {
          * @enum {string}
          */
         RoomTypeEnum: "capacity" | "crafting" | "misc." | "production" | "quests" | "theme" | "training" | "arena" | "response";
+        /**
+         * RoutePreview
+         * @description The way a leg to a known place would go: registry [x, y] waypoints and its travel hours.
+         */
+        RoutePreview: {
+            /** Points */
+            points: number[][];
+            /** Hours */
+            hours: number;
+            /** On Road */
+            on_road: boolean;
+            /**
+             * Tollbooths
+             * @default []
+             */
+            tollbooths: string[];
+            /**
+             * Toll
+             * @default 0
+             */
+            toll: number;
+        };
         /**
          * SPECIALEnum
          * @enum {string}
@@ -12545,55 +13455,33 @@ export interface components {
             token_type: string;
         };
         /**
-         * TradeMarketResponse
-         * @description Trading Post overview: market offers, own listings, and vault caps.
+         * TollboothAnswerRequest
+         * @description The player's answer to a tollbooth stop, naming the booth so a replayed answer cannot settle a later one.
          */
-        TradeMarketResponse: {
-            /** Market Offers */
-            market_offers: components["schemas"]["TradeOffer"][];
-            /** My Listings */
-            my_listings: components["schemas"]["TradeOffer"][];
-            /** Bottle Caps */
-            bottle_caps: number;
+        TollboothAnswerRequest: {
+            /** Booth Id */
+            booth_id: string;
+            /**
+             * Choice
+             * @enum {string}
+             */
+            choice: "pay" | "fight" | "detour";
         };
         /**
-         * TradeOffer
-         * @description A soft-deleted dweller listed for trade, with its computed price and highlights.
+         * TollboothRead
+         * @description A raider tollbooth on a found road: where it stands and the caps its gang asks.
          */
-        TradeOffer: {
-            dweller: components["schemas"]["DwellerReadLess"];
-            /** Price */
-            price: number;
-            /**
-             * Has Bio
-             * @default false
-             */
-            has_bio: boolean;
-            /**
-             * Places Visited
-             * @default 0
-             */
-            places_visited: number;
-            /**
-             * Trade Locked
-             * @default false
-             */
-            trade_locked: boolean;
-        };
-        /**
-         * TradeResultResponse
-         * @description Result of a sell/buy trade.
-         */
-        TradeResultResponse: {
-            /**
-             * Dweller Id
-             * Format: uuid
-             */
-            dweller_id: string;
-            /** Price */
-            price: number;
-            /** Bottle Caps */
-            bottle_caps: number;
+        TollboothRead: {
+            /** Id */
+            id: string;
+            /** Coord X */
+            coord_x: number;
+            /** Coord Y */
+            coord_y: number;
+            /** Tier */
+            tier: number;
+            /** Toll */
+            toll: number;
         };
         /**
          * TrainingGoalUpdate
@@ -12961,10 +13849,18 @@ export interface components {
              * Format: uuid
              */
             user_id?: string;
+            /** Overseer Id */
+            overseer_id?: string | null;
             /** Last Exit Request At */
             last_exit_request_at?: string | null;
             /** Arena Morale Awarded At */
             arena_morale_awarded_at?: string | null;
+            /** Shielded Until */
+            shielded_until?: string | null;
+            /** Overseer Ballot */
+            overseer_ballot?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** VaultCreate */
         VaultCreate: {
@@ -13055,6 +13951,11 @@ export interface components {
              */
             discovery_routes: components["schemas"]["DiscoveryRouteRead"][];
             /**
+             * Explored
+             * @default
+             */
+            explored: string;
+            /**
              * Place Groups
              * @default []
              */
@@ -13070,6 +13971,11 @@ export interface components {
              */
             collectible_sets: components["schemas"]["CollectibleSetProgressRead"][];
             combat_zone?: components["schemas"]["CombatZoneMarkerRead"] | null;
+            /**
+             * Tollbooths
+             * @default []
+             */
+            tollbooths: components["schemas"]["TollboothRead"][];
         };
         /**
          * VaultMarkerRead
@@ -13149,6 +14055,11 @@ export interface components {
             credited_dweller_ids?: string[];
             /** Reward Snapshot */
             reward_snapshot?: string | null;
+        };
+        /** VaultPass */
+        VaultPass: {
+            /** Token */
+            token: string;
         };
         /** VaultQuestCompletionLink */
         VaultQuestCompletionLink: {
@@ -13546,6 +14457,30 @@ export interface components {
             discomfort_severity?: ("mild" | "moderate" | "strong") | null;
             /** Discomfort Source */
             discomfort_source?: ("feral" | "mutant" | "behemoth" | "synth_gen_1" | "synth_gen_2") | null;
+            /** Tension Tier */
+            tension_tier?: ("friction" | "rivalry" | "feud") | null;
+            /** Tension Next At */
+            tension_next_at?: number | null;
+            /**
+             * Shares Room
+             * @default false
+             */
+            shares_room: boolean;
+            /**
+             * In Living Quarters
+             * @default false
+             */
+            in_living_quarters: boolean;
+            /** Social Blocker */
+            social_blocker?: string | null;
+            /** Ambient Kind */
+            ambient_kind?: ("bonding" | "romance" | "quiet_company" | "awkward" | "friction" | "rivalry" | "feud") | null;
+            /** Ambient Last Kind */
+            ambient_last_kind?: ("bonding" | "romance" | "quiet_company" | "awkward" | "friction" | "rivalry" | "feud") | null;
+            /** Ambient Last At */
+            ambient_last_at?: string | null;
+            /** Ambient Line */
+            ambient_line?: string | null;
         };
         /** VaultScenarioRead */
         VaultScenarioRead: {
@@ -13590,45 +14525,25 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
-        /** VaultUpdate */
-        VaultUpdate: {
-            /** Number */
-            number?: number | null;
-            /** Bottle Caps */
-            bottle_caps?: number | null;
-            /** Happiness */
-            happiness?: number | null;
-            /** Power */
-            power?: number | null;
-            /** Power Max */
-            power_max?: number | null;
-            /** Food */
-            food?: number | null;
-            /** Food Max */
-            food_max?: number | null;
-            /** Water */
-            water?: number | null;
-            /** Water Max */
-            water_max?: number | null;
-            /** Population Max */
-            population_max?: number | null;
-            /** Radio Mode */
-            radio_mode?: string | null;
-            /**
-             * Vault Mode
-             * @description Difficulty mode chosen at creation; immutable thereafter
-             */
-            vault_mode?: string | null;
-            /**
-             * Incidents Disabled
-             * @description Suppresses incident spawns and processing
-             */
-            incidents_disabled?: boolean | null;
-            /**
-             * Continuous Training
-             * @description Repeat training rounds until each dweller reaches their training goal (default 10)
-             */
+        /**
+         * VaultUpdateRequest
+         * @description The only vault fields a player may write.
+         *
+         *     Economy columns (caps, power/food/water and their maxima, storage, population cap) and
+         *     happiness are server-derived: rejected via extra="forbid" rather than silently dropped.
+         *     Economy writes are admin-only through `PUT /vaults/{id}/resources`; system callers use
+         *     VaultUpdate internally.
+         */
+        VaultUpdateRequest: {
+            /** Continuous Training */
             continuous_training?: boolean | null;
+        };
+        /** VaultVisitRead */
+        VaultVisitRead: {
+            /** Number */
+            number: number;
+            /** Rooms */
+            rooms: components["schemas"]["VisitRoomRead"][];
         };
         /**
          * VaultVitalsHistoryResponse
@@ -13669,6 +14584,27 @@ export interface components {
             caps: number;
         };
         /**
+         * VisitRoomRead
+         * @description Only the visible floor plan. Never include room IDs, assignments or production.
+         */
+        VisitRoomRead: {
+            /** Name */
+            name: string;
+            category: components["schemas"]["RoomTypeEnum"];
+            /** Tier */
+            tier: number;
+            /** Size */
+            size: number;
+            /** Coordinate X */
+            coordinate_x: number;
+            /** Coordinate Y */
+            coordinate_y: number;
+            /** Room Style */
+            room_style: string;
+            /** Image Url */
+            image_url: string | null;
+        };
+        /**
          * WastelandLocationWithDwellers
          * @description A location row with its linked dweller references.
          */
@@ -13701,7 +14637,7 @@ export interface components {
             /** Created At */
             created_at: string | null;
             clear_state?: components["schemas"]["LocationClearStateRead"] | null;
-            caravan?: components["schemas"]["LocationCaravanStateRead"] | null;
+            shopping?: components["schemas"]["LocationShoppingStateRead"] | null;
             /**
              * Purpose
              * @default look
@@ -13726,6 +14662,13 @@ export interface components {
              * @default false
              */
             dispatch_in_progress: boolean;
+            /**
+             * Found First
+             * @default false
+             */
+            found_first: boolean;
+            /** First Found By */
+            first_found_by?: number | null;
         };
         /** WeaponCreate */
         WeaponCreate: {
@@ -13746,6 +14689,35 @@ export interface components {
             damage_max: number;
             /** Storage Id */
             storage_id?: string | null;
+        };
+        /**
+         * WeaponPlanRead
+         * @description One spare weapon and the dweller the plan gives it to.
+         */
+        WeaponPlanRead: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Item Name */
+            item_name: string;
+            /**
+             * Dweller Id
+             * Format: uuid
+             */
+            dweller_id: string;
+            /** Dweller Name */
+            dweller_name: string;
+            /** Dweller Level */
+            dweller_level: number;
+            /**
+             * Gain Label
+             * @description Human-readable gain, e.g. '+16.5 damage'
+             */
+            gain_label: string;
+            /** Gain Value */
+            gain_value: number;
         };
         /** WeaponRead */
         WeaponRead: {
@@ -13819,31 +14791,10 @@ export interface components {
             storage_id?: string | null;
         };
         /**
-         * WorldEventClaimRead
-         * @description Outcome of a successful one-time claim.
-         */
-        WorldEventClaimRead: {
-            /**
-             * Event Id
-             * Format: uuid
-             */
-            event_id: string;
-            /**
-             * Claimed
-             * @default true
-             */
-            claimed: boolean;
-            /**
-             * Contribution
-             * @default 0
-             */
-            contribution: number;
-        };
-        /**
          * WorldEventRead
-         * @description Current (or latest) event plus this vault's standing.
+         * @description Current (or latest) week plus this vault's standing.
          *
-         *     Every event field is optional so an empty table yields a valid body instead of an error.
+         *     Every field is optional so an empty table yields a valid body instead of an error.
          */
         WorldEventRead: {
             /** Event Id */
@@ -13854,6 +14805,12 @@ export interface components {
             title?: string | null;
             /** Description */
             description?: string | null;
+            /** Bane */
+            bane?: string | null;
+            /** Boon */
+            boon?: string | null;
+            /** Bounty Label */
+            bounty_label?: string | null;
             /**
              * Target Amount
              * @default 0
@@ -13874,27 +14831,18 @@ export interface components {
              * @default 0
              */
             contribution: number;
-            /**
-             * Personal Min
-             * @default 0
-             */
-            personal_min: number;
-            /**
-             * Can Claim
-             * @default false
-             */
-            can_claim: boolean;
             status?: components["schemas"]["WorldEventStatus"] | null;
             /** Starts At */
             starts_at?: string | null;
             /** Ends At */
             ends_at?: string | null;
-            /** Extended At */
-            extended_at?: string | null;
             /** Reward */
             reward?: {
                 [key: string]: unknown;
             }[];
+            /** Paid Caps */
+            paid_caps?: number | null;
+            next_week?: components["schemas"]["WorldWeekTeaser"] | null;
         };
         /**
          * WorldEventStatus
@@ -13921,6 +14869,11 @@ export interface components {
                 number,
                 number
             ][];
+            /**
+             * Tunnel
+             * @description A straight bore through rock; omitted for open road
+             */
+            tunnel?: boolean | null;
         };
         /**
          * WorldRoadsRead
@@ -13971,6 +14924,27 @@ export interface components {
             /** Slots */
             slots: components["schemas"]["WorldSlotRead"][];
             roads?: components["schemas"]["WorldRoadsRead"] | null;
+            /** Elevation */
+            elevation?: number[] | null;
+            /** Rivers */
+            rivers?: [
+                number,
+                number
+            ][][] | null;
+            /** River Courses */
+            river_courses?: components["schemas"]["RiverCourseRead"][] | null;
+        };
+        /**
+         * WorldWeekTeaser
+         * @description Next week, named in advance.
+         */
+        WorldWeekTeaser: {
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /** Starts At */
+            starts_at?: string | null;
         };
     };
     responses: never;
@@ -14411,6 +15385,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+        };
+    };
+    get_caravan_api_v1_vaults__vault_id__caravan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaravanVisitStateRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    buy_from_caravan_api_v1_vaults__vault_id__caravan_buy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaravanVisitBuyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaravanVisitBuyRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -16328,6 +17368,39 @@ export interface operations {
             };
         };
     };
+    preview_route_api_v1_explorations_route_preview_get: {
+        parameters: {
+            query: {
+                vault_id: string;
+                location_id: string;
+                exploration_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_explorations_by_vault_api_v1_explorations_vault__vault_id__get: {
         parameters: {
             query?: {
@@ -16517,6 +17590,78 @@ export interface operations {
             };
         };
     };
+    redirect_dweller_api_v1_explorations__exploration_id__redirect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exploration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplorationRedirectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_tollbooth_api_v1_explorations__exploration_id__tollbooth_post: {
+        parameters: {
+            query: {
+                vault_id: string;
+            };
+            header?: never;
+            path: {
+                exploration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TollboothAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     complete_exploration_api_v1_explorations__exploration_id__complete_post: {
         parameters: {
             query?: never;
@@ -16597,6 +17742,37 @@ export interface operations {
                 "application/json": components["schemas"]["OverflowActionRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverflowActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sell_overflow_bulk_api_v1_explorations__exploration_id__overflow_sell_bulk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exploration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -18490,6 +19666,136 @@ export interface operations {
             };
         };
     };
+    get_petition_board_api_v1_petition_vault__vault_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PetitionBoardRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rule_petition_api_v1_petition_vault__vault_id__rule_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PetitionRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PetitionRulingRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    appoint_overseer_api_v1_overseer_vault__vault_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverseerAppointRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverseerRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recall_overseer_api_v1_overseer_vault__vault_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_vault_pregnancies_api_v1_pregnancies_vault__vault_id__get: {
         parameters: {
             query?: never;
@@ -19882,6 +21188,36 @@ export interface operations {
             };
         };
     };
+    move_together_api_v1_relationships__relationship_id__quarters__room_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+                relationship_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     initiate_romance_api_v1_relationships__relationship_id__romance_put: {
         parameters: {
             query?: never;
@@ -20571,6 +21907,39 @@ export interface operations {
             };
         };
     };
+    get_gear_plan_api_v1_storage_vault__vault_id__gear_plan_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GearPlanResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     transfer_medical_supplies_api_v1_storage_vault__vault_id__medical_transfer_post: {
         parameters: {
             query?: never;
@@ -20838,103 +22207,6 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_trading_market_api_v1_vaults__vault_id__trading_post_market_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vault_id: string | null;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TradeMarketResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    sell_dweller_api_v1_vaults__vault_id__trading_post_sell_post: {
-        parameters: {
-            query: {
-                dweller_id: string;
-            };
-            header?: never;
-            path: {
-                vault_id: string | null;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TradeResultResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    buy_dweller_api_v1_vaults__vault_id__trading_post_buy_post: {
-        parameters: {
-            query: {
-                dweller_id: string;
-            };
-            header?: never;
-            path: {
-                vault_id: string | null;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TradeResultResponse"];
                 };
             };
             /** @description Validation Error */
@@ -21471,6 +22743,39 @@ export interface operations {
             };
         };
     };
+    import_my_avatar_api_v1_users_me_profile_avatar_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvatarImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_death_statistics_api_v1_users_me_profile_statistics_get: {
         parameters: {
             query?: never;
@@ -21596,6 +22901,26 @@ export interface operations {
             };
         };
     };
+    list_reserved_vault_numbers_api_v1_vaults_reserved_numbers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": number[];
+                };
+            };
+        };
+    };
     list_scenario_options_api_v1_vaults_scenarios_get: {
         parameters: {
             query?: never;
@@ -21658,7 +22983,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VaultUpdate"];
+                "application/json": components["schemas"]["VaultUpdateRequest"];
             };
         };
         responses: {
@@ -21928,6 +23253,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AutoAssignResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    invite_guest_api_v1_vaults__vault_id__guest_pass_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultPass"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_guest_pass_api_v1_vaults__vault_id__guest_pass_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    visit_vault_api_v1_vaults__vault_id__visit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VaultPass"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultVisitRead"];
                 };
             };
             /** @description Validation Error */
@@ -22278,202 +23698,6 @@ export interface operations {
             };
         };
     };
-    claim_world_event_api_v1_vaults__vault_id__world_event_claim_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vault_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorldEventClaimRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_pvp_duels_api_v1_vaults__vault_id__pvp_duels_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vault_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PvpDuelBoardEntry"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    post_pvp_duel_api_v1_vaults__vault_id__pvp_duels_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vault_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PvpDuelCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PvpDuelRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    accept_pvp_duel_api_v1_vaults__vault_id__pvp_duels__duel_id__accept_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vault_id: string;
-                duel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PvpDuelAccept"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PvpDuelRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_current_pvp_duel_api_v1_vaults__vault_id__pvp_duels_current_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vault_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PvpDuelRead"] | null;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_pvp_duel_api_v1_vaults__vault_id__pvp_duels__duel_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vault_id: string;
-                duel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PvpDuelRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_envoy_signals_api_v1_vaults__vault_id__envoy_signals_get: {
         parameters: {
             query?: never;
@@ -22492,6 +23716,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvoySignalRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    issue_radio_code_api_v1_vaults__vault_id__envoy_radio_code_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RadioCode"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    find_radio_contact_api_v1_vaults__vault_id__envoy_find_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RadioCode"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RadioContact"];
                 };
             };
             /** @description Validation Error */
@@ -22610,7 +23900,7 @@ export interface operations {
             };
         };
     };
-    post_stake_duel_api_v1_vaults__vault_id__envoy_stake_duel_post: {
+    preview_raid_defence_api_v1_vaults__vault_id__envoy_defence_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -22619,19 +23909,15 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EnvoyStakeDuelCreate"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PvpDuelRead"];
+                    "application/json": components["schemas"]["RaidDefenceRead"];
                 };
             };
             /** @description Validation Error */
@@ -22796,6 +24082,200 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvoyConfigRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_holotapes_api_v1_vaults__vault_id__envoy_holotapes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HolotapeRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    leave_holotape_api_v1_vaults__vault_id__envoy_holotapes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HolotapeCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    erase_holotape_api_v1_vaults__vault_id__envoy_holotapes__tape_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+                tape_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_raids_api_v1_vaults__vault_id__raids_get: {
+        parameters: {
+            query?: {
+                active_only?: boolean;
+            };
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaidRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    launch_raid_api_v1_vaults__vault_id__raids_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RaidCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaidRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scout_raid_defence_api_v1_vaults__vault_id__raids__target_vault_id__recon_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+                target_vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaidReconRead"];
                 };
             };
             /** @description Validation Error */

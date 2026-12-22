@@ -1,10 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vite-plus/test'
 import { createAxiosMock } from '../../helpers/mocks'
-import { ref } from 'vue'
+import { effectScope, ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 
-const post = vi.hoisted(() => vi.fn())
-vi.mock('@/core/plugins/axios', () => createAxiosMock({ post }))
+const { post, get } = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn() }))
+vi.mock('@/core/plugins/axios', () => createAxiosMock({ post, get }))
 vi.mock('@/core/utils/errorHandler', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/core/utils/errorHandler')>()),
   handleStoreError: () => 'error',
@@ -49,7 +49,7 @@ describe('useChatMessages debug payload', () => {
   })
 
   it('requests and captures the debug payload when enabled', async () => {
-    const { userMessage, sendMessage, lastChatDebug } = useChatMessages({
+    const { userMessage, sendMessage, messages } = useChatMessages({
       dwellerId: 'dweller-1',
       token: 'tok',
       debugEnabled: ref(true),
@@ -58,12 +58,12 @@ describe('useChatMessages debug payload', () => {
     await sendMessage()
 
     expect(post.mock.calls[0][2].params).toEqual({ debug: true })
-    expect(lastChatDebug.value?.total_tokens).toBe(42)
+    expect(messages.value.at(-1)?.debug?.total_tokens).toBe(42)
   })
 
   it('omits debug when disabled', async () => {
     post.mockResolvedValue({ data: { response: 'hi', dweller_message_id: 'm1', debug: null } })
-    const { userMessage, sendMessage, lastChatDebug } = useChatMessages({
+    const { userMessage, sendMessage, messages } = useChatMessages({
       dwellerId: 'dweller-1',
       token: 'tok',
       debugEnabled: ref(false),
@@ -72,7 +72,7 @@ describe('useChatMessages debug payload', () => {
     await sendMessage()
 
     expect(post.mock.calls[0][2].params).toEqual({ debug: undefined })
-    expect(lastChatDebug.value).toBeNull()
+    expect(messages.value.at(-1)?.debug).toBeUndefined()
   })
 
   it('passes the debug flag to the WebSocket send path', async () => {
@@ -89,7 +89,7 @@ describe('useChatMessages debug payload', () => {
     const {
       userMessage,
       sendMessage: send,
-      lastChatDebug,
+      messages,
     } = useChatMessages({
       dwellerId: 'dweller-1',
       token: 'tok',
@@ -107,6 +107,83 @@ describe('useChatMessages debug payload', () => {
       dweller_message_id: 'm1',
       debug: { model: 'gpt-5.4-mini', total_tokens: 7 },
     })
-    expect(lastChatDebug.value?.total_tokens).toBe(7)
+    expect(messages.value.at(-1)).toMatchObject({
+      content: 'hi',
+      messageId: 'm1',
+      debug: { total_tokens: 7, transport: 'WebSocket' },
+    })
+    userMessage.value = 'and then?'
+    const next = send()
+    handlers.token?.({ text: 'next' })
+    handlers.done?.({ dweller_message_id: 'm2', response_text: 'next' })
+    await next
+    expect(messages.value.at(-1)?.debug?.firstTokenMs).toEqual(expect.any(Number))
+    expect(messages.value.at(-1)?.debug?.total_tokens).toBeUndefined()
+    expect(messages.value[1]?.debug?.total_tokens).toBe(7)
+  })
+
+  it('keeps a queued draft intact and re-enables sending after a dropped stream', async () => {
+    const chatWs = { state: ref('connected'), on: vi.fn(), sendMessage: vi.fn() }
+    const { userMessage, canSend, sendMessage, messages } = useChatMessages({
+      dwellerId: 'dweller-1',
+      token: 'tok',
+      chatWs: chatWs as never,
+    })
+    userMessage.value = 'hello'
+    const pending = sendMessage()
+    userMessage.value = 'another question'
+    expect(canSend.value).toBe(false)
+    await sendMessage()
+    expect(chatWs.sendMessage).toHaveBeenCalledTimes(1)
+    chatWs.state.value = 'disconnected'
+    await pending
+    expect(messages.value[0].error).toBe('Connection lost')
+    expect(canSend.value).toBe(true)
+    expect(userMessage.value).toBe('another question')
+  })
+})
+
+describe('chat lifecycle', () => {
+  const page = Array.from({ length: 100 }, (_, i) => ({
+    id: String(i),
+    message_text: 'saved',
+    created_at: '2026-01-01T12:00:00Z',
+  }))
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    get.mockReset()
+  })
+  it('retains earlier messages if the next page fails', async () => {
+    get.mockResolvedValueOnce({ data: page }).mockRejectedValueOnce(new Error('offline'))
+    const chat = useChatMessages({ dwellerId: '1', token: 'tok' })
+    await chat.loadChatHistory()
+    expect(chat.messages.value).toHaveLength(100)
+    expect(chat.loadingHistory.value).toBe(false)
+  })
+  it('does not publish a pending page or request more after disposal', async () => {
+    get.mockResolvedValueOnce({ data: page }).mockResolvedValueOnce({ data: [] })
+    const scope = effectScope()
+    const chat = scope.run(() => useChatMessages({ dwellerId: '1', token: 'tok' }))!
+    const load = chat.loadChatHistory()
+    scope.stop()
+    await load
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(chat.messages.value).toHaveLength(0)
+  })
+  it('releases the composer if a connected socket throws during send', async () => {
+    const chatWs = {
+      state: ref('connected'),
+      on: vi.fn(),
+      sendMessage: vi.fn(() => {
+        throw new Error('closed')
+      }),
+    }
+    const chat = useChatMessages({ dwellerId: '1', token: 'tok', chatWs: chatWs as never })
+    chat.userMessage.value = 'first'
+    await chat.sendMessage()
+    expect(chat.messages.value[0].error).toBeTruthy()
+    chat.userMessage.value = 'next'
+    expect(chat.canSend.value).toBe(true)
+    expect(chat.isTyping.value).toBe(false)
   })
 })

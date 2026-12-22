@@ -65,6 +65,7 @@ class ArenaFighter(BaseModel):
     health: int
     max_health: int
     power: float
+    weapon_family: str | None = None
     active_skill: ArenaActiveSkill | None = None
     is_creature: bool = False
     is_robot: bool = False
@@ -72,6 +73,7 @@ class ArenaFighter(BaseModel):
     thumbnail_url: str | None = None
     age_group: str | None = None
     race: str | None = None
+    gender: str | None = None
     pet: CombatPet | None = None
 
 
@@ -87,7 +89,9 @@ class ArenaRosterEntry(BaseModel):
     thumbnail_url: str | None = None
     age_group: str | None = None
     race: str | None = None
+    gender: str | None = None
     active_skill: ArenaActiveSkill | None = None
+    pet: CombatPet | None = None
     room_id: str | None = None
     room_name: str | None = None
 

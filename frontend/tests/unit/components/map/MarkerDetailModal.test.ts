@@ -4,8 +4,9 @@ import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import MarkerDetailModal from '@/modules/map/components/MarkerDetailModal.vue'
 import SupplySliders from '@/modules/progression/components/party/SupplySliders.vue'
+import { useGroupColors } from '@/core/composables/useGroupColors'
 import { useMapStore } from '@/modules/map/stores/map'
-import { createLocation, createVaultMarker } from '../../helpers/mapFixtures'
+import { createCabinet, createLocation, createVaultMarker } from '../../helpers/mapFixtures'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import type {
   ExpeditionSiteMarkerRead,
@@ -74,6 +75,18 @@ describe('MarkerDetailModal', () => {
       )
     })
 
+    it('names a missing piece only on its discovered site and removes it on claim', async () => {
+      const store = useMapStore()
+      store.collectibleSets = [createCabinet()]
+      const wrapper = mountModal({ location: loc({ is_unlocked: false }) })
+      expect(wrapper.text()).not.toContain('Missing collectible')
+      await wrapper.setProps({ location: loc() })
+      expect(wrapper.text()).toContain('Missing collectible · Strength Bobblehead')
+      store.collectibleSets[0]!.items[0]!.found = true
+      await wrapper.vm.$nextTick()
+      expect(wrapper.text()).not.toContain('Missing collectible')
+    })
+
     it('renders the place name, badge, description and linked dwellers', () => {
       const wrapper = mountModal({ location: loc() })
       expect(wrapper.text()).toContain('Megaton')
@@ -105,6 +118,33 @@ describe('MarkerDetailModal', () => {
       expect(wrapper.text()).toContain('Low risk')
     })
 
+    it('heads the card with the icon the map prints for the place', () => {
+      useMapStore().placeGroups = [
+        {
+          key: 'gas_station',
+          label: 'Gas Station',
+          icon: 'mdi:gas-station',
+          risk: 'low',
+          description: '',
+        },
+      ]
+      const wrapper = mountModal({ location: loc({ group_key: 'gas_station' }) })
+      expect(wrapper.getComponent('.place-icon').props('icon')).toBe('mdi:gas-station')
+    })
+
+    it('tints the place icon in the theme colour unless colourful map markers are on', () => {
+      const { setGroupColors } = useGroupColors()
+      const color = () =>
+        mountModal({ location: loc({ group_key: 'gas_station' }) })
+          .get('.place-icon')
+          .attributes('style')
+      setGroupColors(false)
+      expect(color()).toContain('var(--color-theme-primary)')
+      setGroupColors(true)
+      expect(color()).toContain('var(--color-family-')
+      setGroupColors(false)
+    })
+
     it('lists linked dwellers as keyboard-operable buttons', () => {
       const wrapper = mountModal({ location: loc() })
       const buttons = wrapper.findAll('button.dweller-entry')
@@ -127,7 +167,7 @@ describe('MarkerDetailModal', () => {
       expect(wrapper.text()).toContain('A weak carrier wave out of the north.')
       expect(wrapper.text()).toContain('vault')
       expect(wrapper.text()).toContain('No overseer is recorded')
-      expect(wrapper.text()).toContain("vault's raid board")
+      expect(wrapper.text()).toContain('raids launch')
       expect(wrapper.text()).not.toContain('KNOWN DWELLERS')
     })
   })
@@ -208,7 +248,7 @@ describe('MarkerDetailModal', () => {
 
     it('renders no clear status without clear_state', () => {
       const text = mountWithClearState(null).text()
-      expect(text).not.toContain('CLEAR STATUS')
+      expect(text).not.toContain('POSSIBLE LOOT')
       expect(text).not.toContain('CLEARED')
       expect(text).not.toContain('Dispatch')
     })
@@ -216,13 +256,19 @@ describe('MarkerDetailModal', () => {
     it('shows a Dispatch button for a clearable, not-yet-cleared point', () => {
       const wrapper = mountWithClearState(clearableState)
       expect(wrapper.text()).toContain('UNCLAIMED')
-      expect(wrapper.text()).toContain('Tier 2')
+      expect(wrapper.text()).toContain('Reinforced +2')
       expect(findButton(wrapper, 'Dispatch')).toBeDefined()
       expect(wrapper.text()).not.toContain('CLEARED')
     })
 
-    it('shows the signature roll, incidental drops and base XP per survivor', () => {
-      const text = mountWithClearState({
+    it('says nothing about reinforcement before the first clear', () => {
+      const text = mountWithClearState({ ...clearableState, tier: 0 }).text()
+      expect(text).not.toContain('Reinforced')
+      expect(text).not.toContain('Tier')
+    })
+
+    it('lists the possible loot as separate entries, rarer ones labelled, with XP per survivor', () => {
+      const wrapper = mountWithClearState({
         ...clearableState,
         xp_per_survivor: 34,
         loot_preview: [
@@ -242,15 +288,20 @@ describe('MarkerDetailModal', () => {
           },
           {
             item_type: 'outfit',
-            rarity: 'common',
+            rarity: 'rare',
             junk_types: [],
             weapon_types: [],
             signature: false,
           },
         ],
-      }).text()
-      expect(text).toContain('Possible loot: Adhesive, Steel / Leather, Outfit')
-      expect(text).toContain('34 XP per survivor')
+      })
+      expect(wrapper.text()).toContain('POSSIBLE LOOT')
+      expect(wrapper.findAll('li.loot-entry').map((li) => li.text())).toEqual([
+        'Adhesive',
+        'Steel / Leather',
+        'Rare Outfit',
+      ])
+      expect(wrapper.text()).toContain('34 XP per survivor')
     })
 
     it('hides dispatch and explains while a party is en route', () => {
@@ -417,6 +468,16 @@ describe('MarkerDetailModal', () => {
     })
   })
 
+  it('credits the first vault to find a shared place', () => {
+    expect(mountModal({ location: loc({ found_first: true }) }).text()).toContain(
+      'You found it first'
+    )
+    expect(mountModal({ location: loc({ first_found_by: 7 }) }).text()).toContain(
+      'First found by Vault 007'
+    )
+    expect(mountModal({ location: loc() }).text()).not.toMatch(/found it first|First found by/)
+  })
+
   describe('Send-team section (issue 772 phase 2)', () => {
     const clearableState = {
       clearable: true,
@@ -446,6 +507,44 @@ describe('MarkerDetailModal', () => {
         ...overrides,
       })
     }
+
+    it('offers a roaming explorer the point, and only when one dweller can take it', async () => {
+      const roamers = [{ explorationId: 'exp-9', name: 'Lucy MacLean' }]
+      const wrapper = mountActionable({ roamers })
+      const send = findButton(wrapper, 'Send Lucy MacLean here')
+      expect(send).toBeTruthy()
+      await send!.trigger('click')
+      expect(wrapper.emitted('redirect')).toEqual([['exp-9']])
+
+      const team = mountActionable({
+        roamers,
+        location: loc({ clear_state: { ...clearableState, min_party: 2 } }),
+      })
+      expect(findButton(team, 'Send Lucy MacLean here')).toBeUndefined()
+    })
+
+    it('says how long the dispatch takes and whether it goes by road', async () => {
+      const wrapper = mountActionable({ travel: { hours: 3, on_road: true } })
+      expect(wrapper.text()).toContain('3 h by road')
+      await wrapper.setProps({ travel: { hours: 5, on_road: false } })
+      expect(wrapper.text()).toContain('5 h away')
+      expect(wrapper.text()).not.toContain('by road')
+      await wrapper.setProps({ travel: null })
+      expect(wrapper.text()).not.toContain('5 h')
+    })
+
+    it('warns of the found tollbooths a dispatch would pass and what they ask', async () => {
+      const wrapper = mountActionable({
+        travel: { hours: 3, on_road: true, tollbooths: ['booth-a'], toll: 20 },
+      })
+      expect(wrapper.text()).toContain('A raider tollbooth on the way: 20 caps')
+      await wrapper.setProps({
+        travel: { hours: 3, on_road: true, tollbooths: ['booth-a', 'booth-b'], toll: 25 },
+      })
+      expect(wrapper.text()).toContain('2 raider tollbooths on the way: 25 caps')
+      await wrapper.setProps({ travel: { hours: 3, on_road: true, tollbooths: [], toll: 0 } })
+      expect(wrapper.text()).not.toContain('tollbooth')
+    })
 
     it('renders the party slots, dweller list and supply sliders when actionable', () => {
       const wrapper = mountActionable()
@@ -747,11 +846,16 @@ describe('MarkerDetailModal', () => {
       const trade = mountModal({
         location: loc({
           action: 'trade',
-          caravan: {
+          shopping: {
             material: 'scrap',
             band: [2, 3],
             caps_cost: 150,
             party_cap: 2,
+            merchant_id: 'crazy_wolfgang',
+            merchant_name: 'Crazy Wolfgang',
+            merchant_title: 'junk',
+            specialty: 'junk',
+            stock: [{ item_name: 'Scrap metal', rarity: 'common', quantity: 3, unit_value: 4 }],
             cooldown_remaining_seconds: 0,
             cooldown_total_seconds: 86400,
             refusal_reason: null,
@@ -764,12 +868,17 @@ describe('MarkerDetailModal', () => {
     })
   })
 
-  describe('Caravan section (issue 1493)', () => {
-    const caravanState = {
+  describe('Shopping-trip section (issue 1493)', () => {
+    const shoppingState = {
       material: 'scrap',
       band: [2, 3],
       caps_cost: 150,
       party_cap: 2,
+      merchant_id: 'crazy_wolfgang',
+      merchant_name: 'Crazy Wolfgang',
+      merchant_title: 'junk',
+      specialty: 'junk',
+      stock: [{ item_name: 'Scrap metal', rarity: 'common', quantity: 3, unit_value: 4 }],
       cooldown_remaining_seconds: 0,
       cooldown_total_seconds: 86400,
       refusal_reason: null as string | null,
@@ -777,7 +886,7 @@ describe('MarkerDetailModal', () => {
 
     function mountTrade(overrides: Partial<WastelandLocationWithDwellers> = {}) {
       return mountModal({
-        location: loc({ action: 'trade', caravan: caravanState, ...overrides }),
+        location: loc({ action: 'trade', shopping: shoppingState, ...overrides }),
         dwellers: [
           {
             dweller_id: 'dweller-1',
@@ -800,16 +909,18 @@ describe('MarkerDetailModal', () => {
       })
     }
 
-    it('shows the shipment, the flat fee and the caravan action', () => {
+    it('shows the visiting trader, the haul, the flat fee and the shopping action', () => {
       const text = mountTrade().text()
-      expect(text).toContain('CARAVAN')
-      expect(text).toContain('Scrap')
+      expect(text).toContain('SHOPPING TRIP')
+      expect(text).toContain('Crazy Wolfgang')
+      expect(text).toContain('junk')
+      expect(text).toContain('3 × Scrap metal')
       expect(text).toContain('150 caps')
-      expect(text).toContain('SEND A CARAVAN')
+      expect(text).toContain('SEND A PARTY TO SHOP')
       expect(text).not.toContain('SEND TEAM')
     })
 
-    it('drops the supplies sliders a caravan cannot carry and caps the party at the payload', () => {
+    it('drops the supplies sliders a shopping party cannot carry and caps it at the payload', () => {
       const wrapper = mountTrade()
       expect(wrapper.findAllComponents(SupplySliders)).toHaveLength(0)
       expect(wrapper.text()).toContain('2')
@@ -818,22 +929,22 @@ describe('MarkerDetailModal', () => {
     it('emits trade as the purpose', async () => {
       const wrapper = mountTrade()
       await wrapper.find('.dweller-item').trigger('click')
-      await findButton(wrapper, 'Send caravan')!.trigger('click')
+      await findButton(wrapper, 'Send party')!.trigger('click')
       expect(wrapper.emitted('dispatch')![0][0]).toMatchObject({ purpose: 'trade' })
     })
 
     it('offers no party section while the settlement is cooling down, and says why', () => {
       const text = mountTrade({
         action: 'none',
-        caravan: {
-          ...caravanState,
+        shopping: {
+          ...shoppingState,
           cooldown_remaining_seconds: 3600,
-          refusal_reason: 'No caravan ready yet',
+          refusal_reason: 'No shopping trip ready yet',
         },
       }).text()
-      expect(text).toContain('Next caravan')
+      expect(text).toContain('Next trip')
       expect(text).toContain('1h')
-      expect(text).not.toContain('SEND A CARAVAN')
+      expect(text).not.toContain('SEND A PARTY TO SHOP')
     })
 
     it('prints a readable badge instead of the raw marker type', () => {

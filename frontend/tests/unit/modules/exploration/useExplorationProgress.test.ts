@@ -78,7 +78,8 @@ describe('getTimeRemaining', () => {
 
 describe('action gating', () => {
   it('allows recall only while the run is actively exploring', () => {
-    expect(canRecall(exploration)).toBe(true)
+    expect(canRecall(exploration, at('13:00'))).toBe(true)
+    expect(canRecall(exploration, at('20:00'))).toBe(false)
     expect(canRecall({ ...exploration, status: 'returning' } as Exploration)).toBe(false)
   })
 

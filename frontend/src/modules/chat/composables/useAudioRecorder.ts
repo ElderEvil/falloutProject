@@ -84,8 +84,15 @@ export function useAudioRecorder() {
 
   const stopRecording = (): Promise<Blob> => {
     return new Promise((resolve, reject) => {
-      if (!mediaRecorder.value || recordingState.value === 'idle') {
+      if (!mediaRecorder.value || isIdle.value || isProcessing.value) {
         reject(new Error('No active recording'))
+        return
+      }
+
+      // A disconnected microphone may have fired its final stop event already.
+      if (mediaRecorder.value.state === 'inactive') {
+        release()
+        reject(new Error('Recording interrupted. Check your microphone and try again.'))
         return
       }
 

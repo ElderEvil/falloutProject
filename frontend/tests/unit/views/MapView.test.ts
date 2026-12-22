@@ -168,7 +168,8 @@ describe('MapView', () => {
               'siteTypeFilter',
               'selectedMarkerId',
               'fogDisabled',
-              'readyLocationIds',
+              'matchingLocationIds',
+              'previewRoute',
             ],
             emits: [
               'marker-click',
@@ -176,6 +177,8 @@ describe('MapView', () => {
               'vault-info',
               'player-vault-info',
               'clear-filters',
+              'dweller-click',
+              'map-point',
             ],
           },
           MarkerDetailModal: {
@@ -191,6 +194,7 @@ describe('MapView', () => {
               'maxStimpaks',
               'maxRadaways',
               'suppliesLoading',
+              'travel',
             ],
             emits: ['update:modelValue', 'dispatch'],
           },
@@ -198,7 +202,7 @@ describe('MapView', () => {
             name: 'VaultInfoModal',
             template: '<div class="vault-info-stub"></div>',
             props: ['open', 'vault', 'marker', 'loading'],
-            emits: ['update:open'],
+            emits: ['update:open', 'radio'],
           },
           CombatZonePanel: {
             name: 'CombatZonePanel',
@@ -217,16 +221,6 @@ describe('MapView', () => {
     const wrapper = mountView(withRealHeader)
     await flushPromises()
     return wrapper
-  }
-
-  /** Emit a WorldMap marker click and let the view react. */
-  async function clickMarker(
-    wrapper: ReturnType<typeof mountView>,
-    kind: 'location' | 'vault',
-    data: unknown
-  ) {
-    map(wrapper).vm.$emit('marker-click', { kind, data })
-    await flushPromises()
   }
 
   describe('?place= query param handling', () => {
@@ -313,6 +307,83 @@ describe('MapView', () => {
 
       expect(viewedSpy).toHaveBeenCalledTimes(1)
       expect(mockPush).toHaveBeenCalledTimes(1)
+    })
+
+    it('previews the dispatch route on the map and its hours in the modal while a place is open', async () => {
+      seed()
+      const explorationStore = useExplorationStore()
+      const preview = vi.spyOn(explorationStore, 'previewRoute').mockResolvedValue({
+        points: [
+          [10, 20],
+          [30, 20],
+        ],
+        hours: 3,
+        on_road: true,
+      })
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('marker-click', { kind: 'location', data: mockLocation })
+      await flushPromises()
+
+      expect(preview).toHaveBeenCalledWith('vault-1', 'loc-1')
+      expect(detail(wrapper).props('travel')).toMatchObject({ hours: 3, on_road: true })
+      expect(map(wrapper).props('previewRoute')).toEqual([
+        [16, 32],
+        [48, 32],
+      ])
+
+      detail(wrapper).vm.$emit('update:modelValue', false)
+      await flushPromises()
+      expect(map(wrapper).props('previewRoute')).toBeNull()
+    })
+
+    it('asks no route preview for a place the vault has not unlocked', async () => {
+      const hint = { ...mockLocation, is_unlocked: false }
+      seed([hint])
+      const preview = vi.spyOn(useExplorationStore(), 'previewRoute')
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('marker-click', { kind: 'location', data: hint })
+      await flushPromises()
+
+      expect(preview).not.toHaveBeenCalled()
+    })
+
+    it('drops a preview that answers after the dialog has closed', async () => {
+      seed()
+      let answer!: (preview: { points: number[][]; hours: number; on_road: boolean }) => void
+      vi.spyOn(useExplorationStore(), 'previewRoute').mockReturnValue(
+        new Promise((resolve) => (answer = resolve))
+      )
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('marker-click', { kind: 'location', data: mockLocation })
+      await flushPromises()
+      detail(wrapper).vm.$emit('update:modelValue', false)
+      await flushPromises()
+      answer({
+        points: [
+          [10, 20],
+          [30, 20],
+        ],
+        hours: 3,
+        on_road: true,
+      })
+      await flushPromises()
+
+      expect(map(wrapper).props('previewRoute')).toBeNull()
+    })
+
+    it('shows no preview when the place cannot be dispatched to', async () => {
+      seed()
+      vi.spyOn(useExplorationStore(), 'previewRoute').mockRejectedValue(new Error('unknown place'))
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('marker-click', { kind: 'location', data: mockLocation })
+      await flushPromises()
+
+      expect(detail(wrapper).props('travel')).toBeNull()
+      expect(map(wrapper).props('previewRoute')).toBeNull()
     })
 
     it('should not push a duplicate entry when ?place= already matches', async () => {
@@ -427,6 +498,19 @@ describe('MapView', () => {
       expect(modal.props('marker')).toEqual(marker)
     })
 
+    it('opens the relay at the vault number the summary panel reports', async () => {
+      const { modal } = await openVaultInfo([vaultSummary])
+
+      modal.vm.$emit('radio', 121)
+      await flushPromises()
+
+      expect(mockPush).toHaveBeenCalledWith({
+        name: 'envoyTerminal',
+        params: { id: 'vault-1' },
+        query: { vault: '121' },
+      })
+    })
+
     it('opens a found player vault record without hydrating own vaults', async () => {
       seed()
       const vaultStore = seedVaults([])
@@ -438,7 +522,10 @@ describe('MapView', () => {
         coord_y: 60,
         owner_username: 'bob',
         is_mine: false,
+        vault_mode: 'standard',
+        raidable: true,
       }
+      mapStore.playerVaults = [marker]
       const wrapper = await mountReady()
       map(wrapper).vm.$emit('player-vault-info', marker)
       await flushPromises()
@@ -449,6 +536,9 @@ describe('MapView', () => {
       expect(modal.props('vault')).toBeNull()
       expect(modal.props('loading')).toBe(false)
       expect(fetchSpy).not.toHaveBeenCalled()
+      mapStore.playerVaults = [{ ...marker, raidable: false, raid_blocked_reason: 'Shielded' }]
+      await flushPromises()
+      expect(modal.props('marker').raidable).toBe(false)
     })
 
     it.each([
@@ -535,6 +625,96 @@ describe('MapView', () => {
     })
   })
 
+  describe('steering an explorer from the map', () => {
+    const track = {
+      explorationId: 'expl-1',
+      dwellerId: 'dweller-1',
+      dwellerName: 'Ada',
+      partyNames: [],
+      status: 'active' as const,
+      health: 100,
+      radiation: 0,
+      maxHealth: 100,
+      targetLocationId: null,
+      lastKnown: { coord_x: 50, coord_y: 50 },
+    }
+
+    // Registry 31.25 renders at map 50, where the clicked track sits.
+    const roaming = () => exploration({ pos_x: 31.25, pos_y: 31.25 })
+
+    it('turns a roaming explorer toward the tapped ground', async () => {
+      seed([mockLocation])
+      const explorationStore = useExplorationStore()
+      explorationStore.explorations = [roaming()]
+      const redirect = vi
+        .spyOn(explorationStore, 'redirectExploration')
+        .mockResolvedValue(exploration())
+      vi.spyOn(mapStore, 'refreshMap').mockResolvedValue(undefined)
+      const wrapper = await mountReady()
+
+      // Ground taps do nothing until the player asks to steer.
+      map(wrapper).vm.$emit('map-point', { coord_x: 60, coord_y: 50 })
+      await flushPromises()
+      expect(redirect).not.toHaveBeenCalled()
+
+      map(wrapper).vm.$emit('dweller-click', { track, x: 10, y: 10 })
+      await flushPromises()
+      const steer = wrapper.findAll('button').find((button) => button.text() === 'Steer')
+      await steer!.trigger('click')
+      expect(wrapper.text()).toContain('Tap open ground to turn')
+
+      // The explorer moved on since Steer was pressed: aim from where it is now.
+      explorationStore.explorations = [exploration({ pos_x: 31.25, pos_y: 37.5 })]
+      await flushPromises()
+      map(wrapper).vm.$emit('map-point', { coord_x: 50, coord_y: 40 })
+      await flushPromises()
+      expect(redirect).toHaveBeenCalledWith('expl-1', { heading_degrees: 0 })
+      expect(wrapper.text()).not.toContain('Tap open ground')
+    })
+
+    it('drops steering when the player switches vault', async () => {
+      seed([mockLocation])
+      const explorationStore = useExplorationStore()
+      explorationStore.explorations = [roaming()]
+      const redirect = vi.spyOn(explorationStore, 'redirectExploration')
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('dweller-click', { track, x: 10, y: 10 })
+      await flushPromises()
+      await wrapper
+        .findAll('button')
+        .find((button) => button.text() === 'Steer')!
+        .trigger('click')
+      mockRoute.params = { id: 'vault-2' }
+      try {
+        await flushPromises()
+        map(wrapper).vm.$emit('map-point', { coord_x: 60, coord_y: 50 })
+        await flushPromises()
+        expect(redirect).not.toHaveBeenCalled()
+        expect(wrapper.text()).not.toContain('Tap open ground')
+      } finally {
+        mockRoute.params = { id: 'vault-1' }
+      }
+    })
+
+    it('offers no steering for an explorer bound for a site', async () => {
+      seed([mockLocation])
+      const explorationStore = useExplorationStore()
+      explorationStore.explorations = [
+        exploration({ pos_x: 31, pos_y: 31, target_location_id: 'loc-1' }),
+      ]
+      const wrapper = await mountReady()
+
+      map(wrapper).vm.$emit('dweller-click', {
+        track: { ...track, targetLocationId: 'loc-1' },
+        x: 10,
+        y: 10,
+      })
+      await flushPromises()
+      expect(wrapper.findAll('button').some((button) => button.text() === 'Steer')).toBe(false)
+    })
+  })
+
   describe('dispatch in-flight guard', () => {
     it('sends only one dispatch when confirmed twice while the first is still running', async () => {
       seed([mockLocation])
@@ -584,6 +764,7 @@ describe('MapView', () => {
           age_group: 'adult',
           is_adult: true,
           status: 'idle',
+          health: 100,
         } as never,
       ]
       vi.spyOn(dwellerFilter, 'fetchDwellersByVault').mockResolvedValue(undefined)
@@ -621,6 +802,20 @@ describe('MapView', () => {
       }
     )
 
+    it('offers only dwellers the server lets leave: not raiding, not wounded', async () => {
+      mountWithClearable()
+      const { filter } = useDwellerStore()
+      const base = { last_name: 'X', age_group: 'adult', is_adult: true, health: 100 }
+      filter.dwellers = [
+        { ...base, id: 'fit', first_name: 'Fit', status: 'idle' },
+        { ...base, id: 'raider', first_name: 'Raider', status: 'raiding' },
+        { ...base, id: 'hurt', first_name: 'Hurt', status: 'idle', health: 0 },
+      ] as never
+      const wrapper = await mountReady()
+      const ids = (detail(wrapper).props('dwellers') as { id: string }[]).map((d) => d.id)
+      expect(ids).toEqual(['fit'])
+    })
+
     it('allows members of completed teams and teams in another vault', async () => {
       mountWithClearable()
       const explorationStore = useExplorationStore()
@@ -635,6 +830,22 @@ describe('MapView', () => {
       const wrapper = await mountReady()
       expect(detail(wrapper).props('dwellers')).toHaveLength(1)
     })
+
+    it.each(['salvage', 'trade'])(
+      'loads an uncached roster for a %s destination',
+      async (action) => {
+        const site = { ...mockLocation, action }
+        seed([site])
+        vi.spyOn(useVaultStore(), 'ensureVaultLoaded').mockResolvedValue(undefined)
+        const roster = vi
+          .spyOn(useDwellerStore().filter, 'fetchDwellersByVault')
+          .mockResolvedValue(undefined)
+        const wrapper = await mountReady()
+        map(wrapper).vm.$emit('marker-click', { kind: 'location', data: site })
+        await flushPromises()
+        expect(roster).toHaveBeenCalledWith('vault-1')
+      }
+    )
 
     it('refreshes the dweller roster even when cached candidates already exist', async () => {
       const clearable = mountWithClearable()
@@ -762,6 +973,36 @@ describe('MapView', () => {
   })
 
   describe('map opportunity counters', () => {
+    it('intersects possible loot with ready sites and resets stale loot on refresh', async () => {
+      const roll = { item_type: 'junk', junk_types: ['steel'], weapon_types: [], rarity: 'common' }
+      const steel = { ...readyState, loot_preview: [roll, roll] }
+      seed([
+        { ...mockLocation, id: 'mill', clear_state: steel },
+        { ...mockLocation, id: 'busy', dispatch_in_progress: true, clear_state: steel },
+        { ...mockLocation, id: 'hidden', is_unlocked: false, clear_state: steel },
+        { ...mockLocation, id: 'other', clear_state: readyState },
+      ])
+      const wrapper = await mountReady()
+      wrapper.findComponent({ name: 'Select' }).vm.$emit('update:modelValue', 'Steel')
+      await flushPromises()
+      expect(map(wrapper).props('matchingLocationIds')).toEqual(['mill', 'busy'])
+      await wrapper
+        .findAll('button')
+        .find((b) => b.text() === 'Ready to clear')!
+        .trigger('click')
+      expect(map(wrapper).props('matchingLocationIds')).toEqual(['mill'])
+      const chip = wrapper.get('[aria-label="Clear loot filter"]')
+      expect(chip.element.parentElement?.textContent).toContain('Steel')
+      await chip.trigger('click')
+      expect(map(wrapper).props('matchingLocationIds')).toEqual(['mill', 'other'])
+      wrapper.findComponent({ name: 'Select' }).vm.$emit('update:modelValue', 'Steel')
+      await flushPromises()
+      mapStore.locations = mapStore.locations.slice(2)
+      await flushPromises()
+      expect(wrapper.find('[aria-label="Filter by possible loot"]').exists()).toBe(false)
+      expect(map(wrapper).props('matchingLocationIds')).toEqual(['other'])
+    })
+
     it('counts dispatched parties once and excludes unavailable places from ready sites', async () => {
       seed([
         { ...mockLocation, id: 'ready', clear_state: readyState },
@@ -792,10 +1033,10 @@ describe('MapView', () => {
       expect(wrapper.find('.world-map-stub').text()).not.toContain('Parties out')
       expect(parties.text()).toContain('2')
       await ready.trigger('click')
-      expect(map(wrapper).props('readyLocationIds')).toEqual(['ready', 'reset'])
+      expect(map(wrapper).props('matchingLocationIds')).toEqual(['ready', 'reset'])
       expect(ready.attributes('aria-pressed')).toBe('true')
       await ready.trigger('click')
-      expect(map(wrapper).props('readyLocationIds')).toBeNull()
+      expect(map(wrapper).props('matchingLocationIds')).toBeNull()
     })
 
     it('makes the header counters actionable', async () => {
@@ -808,11 +1049,11 @@ describe('MapView', () => {
 
       await wrapper.get('[aria-label="Filter ready places: 1"]').trigger('click')
       await flushPromises()
-      expect(map(wrapper).props('readyLocationIds')).toEqual(['ready'])
+      expect(map(wrapper).props('matchingLocationIds')).toEqual(['ready'])
 
       await wrapper.get('[aria-label="Clear ready filter: 1"]').trigger('click')
       await flushPromises()
-      expect(map(wrapper).props('readyLocationIds')).toBeNull()
+      expect(map(wrapper).props('matchingLocationIds')).toBeNull()
       wrapper.unmount()
     })
   })
@@ -883,11 +1124,11 @@ describe('MapView', () => {
 
     it('combines the ready filter with a site type and shows removable chips', async () => {
       const wrapper = await mountWithReadyFilter()
-      expect(worldMapProps(wrapper).readyLocationIds).not.toBeNull()
+      expect(worldMapProps(wrapper).matchingLocationIds).not.toBeNull()
       wrapper.findComponent({ name: 'Select' }).vm.$emit('update:modelValue', 'gas_station')
       await flushPromises()
       expect(worldMapProps(wrapper).siteTypeFilter).toBe('gas_station')
-      expect(worldMapProps(wrapper).readyLocationIds).not.toBeNull()
+      expect(worldMapProps(wrapper).matchingLocationIds).not.toBeNull()
       expect(
         wrapper
           .findAll('button')
@@ -901,11 +1142,11 @@ describe('MapView', () => {
       await wrapper.get('[aria-label="Clear site type filter"]').trigger('click')
       await flushPromises()
       expect(worldMapProps(wrapper).siteTypeFilter).toBeNull()
-      expect(worldMapProps(wrapper).readyLocationIds).not.toBeNull()
+      expect(worldMapProps(wrapper).matchingLocationIds).not.toBeNull()
 
       await wrapper.get('[aria-label="Clear ready-to-clear filter"]').trigger('click')
       await flushPromises()
-      expect(worldMapProps(wrapper).readyLocationIds).toBeNull()
+      expect(worldMapProps(wrapper).matchingLocationIds).toBeNull()
       expect(wrapper.find('[aria-label="Clear site type filter"]').exists()).toBe(false)
     })
 
@@ -916,7 +1157,7 @@ describe('MapView', () => {
       localStorage.setItem('map:site-type-filter', 'gas_station')
       const wrapper = await mountWithReadyFilter()
       expect(worldMapProps(wrapper).siteTypeFilter).toBe('gas_station')
-      expect(worldMapProps(wrapper).readyLocationIds).not.toBeNull()
+      expect(worldMapProps(wrapper).matchingLocationIds).not.toBeNull()
 
       if (source === 'clearAllButton') {
         await wrapper
@@ -929,7 +1170,7 @@ describe('MapView', () => {
       await flushPromises()
 
       expect(worldMapProps(wrapper).siteTypeFilter).toBeNull()
-      expect(worldMapProps(wrapper).readyLocationIds).toBeNull()
+      expect(worldMapProps(wrapper).matchingLocationIds).toBeNull()
     })
 
     it('passes a stored site-type filter down and renders the control', async () => {

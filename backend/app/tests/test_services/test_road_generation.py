@@ -6,7 +6,9 @@ from uuid import uuid4
 
 import pytest
 
+from app.services.map import road_generation
 from app.services.map.road_generation import (
+    RoadPlan,
     _geometry,
     generate_roads,
     place_access_road,
@@ -135,6 +137,144 @@ def test_railroad_keeps_open_corridors_straight():
     assert all(y == 50 for _, y in result)
     assert len(result) <= 4
     assert (50.0, 50.0) in result
+
+
+def _ridge_world():
+    """40x40 open land split by a high ridge (x 45-55) with one low pass near the top (y 10-20).
+
+    Returns the ridge's crest (x 47.5-52.5, clear of the pass): curves may graze the ridge's flanks at the pass.
+    """
+    size = 40
+    ridge = {y * size + x for y in range(size) for x in range(18, 22) if not 4 <= y < 8}
+    crest = {y * size + x for y in range(10, size) for x in range(19, 21)}
+    return size, [250 if cell in ridge else 20 for cell in range(size * size)], crest
+
+
+def test_straightened_roads_keep_to_the_pass_instead_of_crossing_a_ridge():
+    size, elevation, crest = _ridge_world()
+    roads = generate_roads(
+        terrain=["wasteland"] * size * size,
+        width=size,
+        height=size,
+        seed=SEED,
+        base_checksum="base",
+        plan=RoadPlan(elevation=elevation, hubs=[(20.0, 60.0), (80.0, 60.0)], stops=[]),
+    )
+
+    trunk = [r for r in roads.segments if r.kind in ("highway", "railroad")]
+    assert {r.kind for r in trunk} == {"highway", "railroad"}
+    for road in trunk:
+        for a, b in pairwise(road.points):
+            for i in range(21):
+                x, y = a[0] + (b[0] - a[0]) * i / 20, a[1] + (b[1] - a[1]) * i / 20
+                assert int(y * size / 100) * size + int(x * size / 100) not in crest, (road.kind, (x, y))
+
+
+def test_neighbouring_places_link_into_loops(monkeypatch):
+    size = 60
+    plan = RoadPlan(
+        elevation=[20] * size * size,
+        hubs=[(15.0, 15.0), (85.0, 15.0)],
+        stops=[(30.0, 70.0), (42.0, 78.0), (55.0, 70.0), (68.0, 78.0)],
+    )
+
+    def country(base):  # a distinct base per call: the suite memoises generation by its arguments
+        roads = generate_roads(
+            terrain=["wasteland"] * size * size, width=size, height=size, seed=SEED, base_checksum=base, plan=plan
+        )
+        return [r.points for r in roads.segments if r.kind == "country"]
+
+    linked = country("linked")
+    monkeypatch.setattr(road_generation, "STOP_LINKS", 0)
+    spurs = country("spurs-only")
+
+    assert len(linked) > len(spurs), "neighbouring places gained no road between them"
+
+    def closed(road, roads):  # both ends meet another road: a loop rather than a dangling spur
+        others = {point for other in roads if other is not road for point in other}
+        return road[0] in others and road[-1] in others
+
+    # Junctions shift with the extra links, so compare loop counts within each network, not road shapes.
+    assert sum(closed(road, linked) for road in linked) > sum(closed(road, spurs) for road in spurs)
+
+
+def test_a_planned_world_runs_roads_off_every_edge():
+    size = 60
+    plan = RoadPlan(elevation=[20] * size * size, hubs=[(35.0, 40.0), (65.0, 60.0)], stops=[(50.0, 30.0)])
+    roads = generate_roads(
+        terrain=["wasteland"] * size * size, width=size, height=size, seed=SEED, base_checksum="edges", plan=plan
+    )
+    rim = 100 / size  # the outermost cell row, in registry units
+
+    def side(point):
+        x, y = point
+        return {"west": x < rim, "east": x > 100 - rim, "north": y < rim, "south": y > 100 - rim}
+
+    def sides(kind):
+        return {
+            name
+            for road in roads.segments
+            if road.kind == kind
+            for end in (road.points[0], road.points[-1])
+            for name, on in side(end).items()
+            if on
+        }
+
+    assert sides("highway") == {"west", "east", "north", "south"}
+    assert sides("country"), "no track leaves the map"
+
+
+def test_a_highway_bores_through_a_thin_range_instead_of_going_around():
+    size = 40
+    # A one-cell mountain wall down the middle, open only near the top and bottom edges.
+    terrain = ["mountains" if x == 20 and 3 <= y <= 36 else "wasteland" for y in range(size) for x in range(size)]
+    plan = RoadPlan(elevation=[20] * size * size, hubs=[(30.0, 50.0), (70.0, 50.0)], stops=[])
+    roads = generate_roads(terrain=terrain, width=size, height=size, seed=SEED, base_checksum="bore", plan=plan)
+
+    tunnels = [road for road in roads.segments if road.tunnel]
+    assert len(tunnels) == 1
+    (ax, ay), (bx, by) = tunnels[0].points
+    assert tunnels[0].kind == "highway"
+    assert ax < 50 < bx  # straight across the wall, not around it
+    assert abs(ay - 50) < 3
+    assert abs(by - 50) < 3
+    # Open road meets the bore at both portals, so the network (and travel over it) runs through.
+    open_points = {point for road in roads.segments if not road.tunnel for point in road.points}
+    assert {(ax, ay), (bx, by)} <= open_points
+
+
+def test_a_bore_never_crosses_water_missed_by_the_hub_line():
+    size = 80
+    terrain = ["wasteland"] * (size * size)
+    for y in range(3, 77):
+        for x in range(39, 44):
+            terrain[y * size + x] = "mountains"
+    terrain[30 * size + 41] = "water"
+    plan = RoadPlan(elevation=[20] * (size * size), hubs=[(25.625, 38.125), (75.625, 39.375)], stops=[])
+    roads = generate_roads(terrain=terrain, width=size, height=size, seed=SEED, base_checksum="bore-water", plan=plan)
+
+    assert [road for road in roads.segments if road.tunnel] == []
+    for road in roads.segments:
+        assert all(road_segment_clear(terrain, size, size, a, b) for a, b in pairwise(road.points))
+
+
+def test_a_bore_pair_is_only_emitted_once():
+    size = 40
+    terrain = ["mountains" if x == 20 and 3 <= y <= 36 else "wasteland" for y in range(size) for x in range(size)]
+    plan = RoadPlan(elevation=[20] * (size * size), hubs=[(25.0, 50.0), (30.0, 50.0), (70.0, 50.0)], stops=[])
+    roads = generate_roads(terrain=terrain, width=size, height=size, seed=SEED, base_checksum="bore-dedup", plan=plan)
+
+    tunnels = [road for road in roads.segments if road.tunnel]
+    assert len(tunnels) == 1
+
+
+def test_open_roads_omit_the_tunnel_field():
+    from app.schemas.world_snapshot import WorldRoadRead
+
+    open_road = WorldRoadRead(id="road-1", kind="highway", points=[(1.0, 2.0), (3.0, 4.0)])
+    bore = WorldRoadRead(id="road-2", kind="highway", points=[(1.0, 2.0), (3.0, 4.0)], tunnel=True)
+    assert "tunnel" not in open_road.model_dump(mode="json")
+    assert bore.model_dump(mode="json")["tunnel"] is True
 
 
 def _access_road_for(origin):

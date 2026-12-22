@@ -16,7 +16,7 @@
       "quest_type": "event",
       "quest_category": "combat",
       "chain_order": 1,
-      "duration_minutes": 60,
+      "duration_minutes": [45, 90],
       "quest_requirements": [
         {
           "requirement_type": "level",
@@ -82,7 +82,7 @@
       "quest_type": "event",
       "quest_category": "exploration",
       "chain_order": 2,
-      "duration_minutes": 60,
+      "duration_minutes": [45, 90],
       "quest_requirements": [
         {
           "requirement_type": "level",
@@ -142,7 +142,7 @@
       "quest_type": "event",
       "quest_category": "combat",
       "chain_order": 3,
-      "duration_minutes": 60,
+      "duration_minutes": [45, 90],
       "quest_requirements": [
         {
           "requirement_type": "level",

@@ -18,6 +18,7 @@ from app.utils.exceptions import (
     ContentNoChangeException,
     InvalidItemAssignmentException,
     ResourceConflictException,
+    ResourceNotFoundException,
     ValidationException,
     ensure_found,
 )
@@ -30,9 +31,15 @@ async def get_items_by_vault[ItemT: (Weapon, Outfit, Pet)](
     model: type[ItemT],
     vault_id: UUID,
     skip: int = 0,
-    limit: int = 100,
+    limit: int | None = 100,
+    *,
+    unassigned_only: bool = False,
 ) -> Sequence[ItemT]:
-    """Get items belonging to a vault: in its storage OR equipped by its dwellers."""
+    """Get items belonging to a vault: in its storage OR equipped by its dwellers.
+
+    ``unassigned_only`` keeps just the rows sitting in storage, which is what the
+    storage suggestion ranking reads; ``limit=None`` reads the whole list.
+    """
     from sqlmodel import or_, select
 
     from app.models.dweller import Dweller
@@ -41,19 +48,27 @@ async def get_items_by_vault[ItemT: (Weapon, Outfit, Pet)](
     storage_subquery = select(Storage.id).where(Storage.vault_id == vault_id).scalar_subquery()
     dweller_subquery = select(Dweller.id).where(Dweller.vault_id == vault_id).scalar_subquery()
 
-    query = (
-        select(model)
-        .where(
-            or_(
-                model.storage_id.in_(storage_subquery),
-                model.dweller_id.in_(dweller_subquery),
-            )
+    query = select(model).where(
+        or_(
+            model.storage_id.in_(storage_subquery),
+            model.dweller_id.in_(dweller_subquery),
         )
-        .offset(skip)
-        .limit(limit)
     )
+    if unassigned_only:
+        query = query.where(model.dweller_id.is_(None))
+    query = query.offset(skip)
+    if limit is not None:
+        query = query.limit(limit)
     result = await db_session.execute(query)
     return list(result.scalars().all())
+
+
+async def lock_item[ItemT: Weapon | Outfit | Pet | Junk](
+    db_session: AsyncSession, model: type[ItemT], item_id: UUID
+) -> ItemT:
+    """Recheck the row after waiting, even when access checks populated the identity map."""
+    item = await db_session.get(model, item_id, with_for_update=True, populate_existing=True)
+    return ensure_found(item, model, identifier=item_id)
 
 
 async def get_item_vault_id(db_session: AsyncSession, item: Weapon | Outfit | Junk | Pet) -> UUID | None:
@@ -70,16 +85,6 @@ async def get_item_vault_id(db_session: AsyncSession, item: Weapon | Outfit | Ju
 class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, UpdateSchemaType: SQLModel](
     CRUDBase[ModelType, CreateSchemaType, UpdateSchemaType]
 ):
-    async def count_in_storage_by_name(self, db_session: AsyncSession, storage_id: UUID, name: str) -> int:
-        """Count items of this type in one storage matching the name case-insensitively."""
-        from sqlalchemy import func
-
-        query = select(func.count(self.model.id)).where(
-            self.model.storage_id == storage_id,
-            func.lower(self.model.name) == name.lower(),
-        )
-        return int((await db_session.execute(query)).scalar_one())
-
     async def count_equipped(self, db_session: AsyncSession, vault_id: UUID, name: str | None = None) -> int:
         from sqlalchemy import func
 
@@ -199,8 +204,14 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
                 detail=f"Only adult dwellers can use equipment; {dweller.first_name} is still a {dweller.age_group.value}."
             )
 
-        item = await db_session.get(self.model, item_id)
-        item = ensure_found(item, self.model, identifier=item_id)
+        item = await lock_item(db_session, self.model, item_id)
+        item_vault_id = await get_item_vault_id(db_session, item)
+        if item_vault_id is not None and item_vault_id != dweller.vault_id:
+            raise ResourceNotFoundException(self.model, item_id)
+        if item.dweller_id is not None and item.dweller_id != dweller_id:
+            raise ResourceConflictException(
+                detail=f"{self.model.__name__} {item_id} is already equipped by another dweller."
+            )
 
         current_item = (
             await db_session.execute(select(self.model).where(self.model.dweller_id == dweller_id))

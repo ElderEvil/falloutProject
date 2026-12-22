@@ -131,6 +131,11 @@ stay relevant. Single-scene expedition sites reuse these attacks and skills with
 
 ## Shared combat playback (2026-10-25)
 
+Combat playback selects the clip and schedules the prepare and impact phases.
+The [@fallout/rigby2d renderer](../../frontend/packages/rigby2d/README.md) samples the pose at
+the corresponding contact time. Use the package's `/weapons` entry point for weapon selection
+and import `CombatBeat` as a type to keep the renderer lazy.
+
 The proposed next pass is the [weapon/race animation matrix](../frontend/COMBAT_ANIMATION_MATRIX.md),
 audited against the item catalog and linked to [#1140](https://github.com/ElderEvil/falloutProject/issues/1140).
 Power armor is the only outfit-related animation modifier in that design.

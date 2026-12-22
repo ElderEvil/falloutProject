@@ -45,7 +45,12 @@ const emit = defineEmits<{
 }>()
 
 const controller = useArenaRoom(props.vaultId, props.room.id)
-const match = useArenaMatchDraft(props.vaultId, props.room.id, controller)
+const match = useArenaMatchDraft(
+  props.vaultId,
+  props.room.id,
+  controller,
+  () => props.dwellerCapacity
+)
 const roomState = controller.roomState
 const managementLocked = computed(() => !roomState.value || match.isFighting)
 // The parent already owns refreshing room/dweller data after a room mutation.
@@ -75,6 +80,7 @@ const confirmStop = async () => {
       v-else
       :match="match"
       :scene-image-url="roomImageUrl ?? getRoomImageUrl(room.image_url)"
+      :skills-enabled="controller.skillsEnabled.value"
       :pending-skills="controller.pendingSkills.value"
       :attacking-team="controller.attackingTeam.value"
       :attacking-fighter-id="controller.attackingFighterId.value"
@@ -96,11 +102,9 @@ const confirmStop = async () => {
     <p v-if="!roomState" class="text-xs text-muted-foreground">
       Room management is unavailable until match state loads.
     </p>
-    <p v-else-if="match.isFighting" class="text-xs text-muted-foreground">
-      Room management is locked until the match finishes.
-    </p>
     <ArenaSupportPanel :match="match" />
     <RoomActions
+      v-show="!match.isFighting"
       :disabled="managementLocked"
       :room="room"
       :upgrade-info="upgradeInfo"

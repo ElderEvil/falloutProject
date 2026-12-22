@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -18,6 +19,7 @@ from app.core.enums import (
 )
 from app.core.game_config import game_config
 from app.crud.relationship import relationship_crud
+from app.crud.social_event import canonical_pair, social_event_crud
 from app.models.dweller import Dweller
 from app.models.relationship import Relationship
 from app.models.vault import Vault
@@ -25,6 +27,7 @@ from app.schemas.dweller import DwellerCreate
 from app.services.bio_service import bio_service
 from app.services.relationship_service import RelationshipService, affinity_change, affinity_chemistry
 from app.utils.exceptions import ValidationException
+from app.utils.happiness import HAPPINESS_FLOOR
 
 CONFIG = game_config.relationship
 ROMANTIC, FRIEND, PARTNER, MARRIED = (
@@ -55,6 +58,8 @@ def _stub_dweller(
         visual_attributes["state_of_being"] = state
     return SimpleNamespace(
         id=uuid4(),
+        first_name="Alex",
+        is_dead=False,
         room_id=room_id,
         level=level,
         happiness=happiness,
@@ -65,12 +70,13 @@ def _stub_dweller(
     )
 
 
-def _stub_progress(monkeypatch, relationships, living, *, by_ids=None) -> None:
+def _stub_progress(monkeypatch, relationships, living, *, by_ids=None, last_events=None) -> None:
     monkeypatch.setattr(relationship_crud, "get_by_vault", AsyncMock(return_value=relationships))
     monkeypatch.setattr(crud.dweller, "get_living_quarters_dwellers", AsyncMock(return_value=living))
     monkeypatch.setattr(
         crud.dweller, "get_by_ids_in_vault", AsyncMock(return_value=by_ids if by_ids is not None else living)
     )
+    monkeypatch.setattr(social_event_crud, "get_latest_by_vault", AsyncMock(return_value=last_events or {}))
 
 
 async def _seed(session: AsyncSession, first, second, kind=None, affinity=None) -> Relationship:
@@ -84,7 +90,7 @@ async def _seed(session: AsyncSession, first, second, kind=None, affinity=None) 
 
 
 async def test_vault_relationship_progress_uses_living_quarters_and_charisma(monkeypatch):
-    """Only a co-located pair changes affinity, using the signed race/Charisma pace."""
+    """Living Quarters use chemistry, apart pairs decay, and other shared rooms hold."""
     room_id = uuid4()
     first = _stub_dweller(room_id=room_id, charisma=10, gender=GenderEnum.FEMALE)
     second = _stub_dweller(room_id=room_id, charisma=10)
@@ -103,7 +109,13 @@ async def test_vault_relationship_progress_uses_living_quarters_and_charisma(mon
     )
     progress = await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4())
     expected = affinity_change(first, second)
-    assert [item.bond_change_per_tick for item in progress] == [expected, 1, 0, 0, 0]
+    assert [item.bond_change_per_tick for item in progress] == [
+        expected,
+        1,
+        -CONFIG.apart_affinity_decay_per_tick,
+        0,
+        0,
+    ]
     assert progress[0].bond_change_per_tick == expected
     assert progress[0].same_race is True
     assert progress[0].average_charisma == 10
@@ -111,6 +123,7 @@ async def test_vault_relationship_progress_uses_living_quarters_and_charisma(mon
     assert all(item.bond_tick_seconds == game_config.game_loop.tick_interval for item in progress)
     assert all(item.conception_potential == "possible" for item in progress)
     assert [item.shares_room for item in progress] == [True, True, False, True, True]
+    assert [item.in_living_quarters for item in progress] == [True, True, False, False, True]
     assert all(item.tension_tier is None for item in progress)
     assert all(item.tension_next_at is None for item in progress)
 
@@ -202,6 +215,7 @@ async def test_vault_relationship_progress_blocks_partner_when_committed(monkeyp
     progress = await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4())
     by_id = {item.id: item for item in progress}
     assert by_id[blocked_romance.id].can_make_partners is False
+    assert by_id[blocked_romance.id].social_blocker == "Alex already has a partner"
     assert by_id[free_romance.id].can_make_partners is True
 
 
@@ -255,6 +269,105 @@ async def test_vault_relationship_progress_names_the_tension_tier(monkeypatch):
     item = (await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4()))[0]
     assert (item.tension_tier, item.tension_next_at) == ("rivalry", -60)
     assert item.shares_room is True
+
+
+async def test_vault_relationship_progress_names_the_ambient_interaction(async_session, vault):
+    """Persisted stages, vault scoping and Living Quarters selection feed the ambient label."""
+    from app.core.enums import RoomTypeEnum
+    from app.schemas.room import RoomCreate
+    from app.tests.factory.dwellers import create_fake_dweller
+    from app.tests.factory.rooms import create_fake_room
+
+    async def room(name: str, category: RoomTypeEnum):
+        data = create_fake_room() | {"name": name, "category": category, "size": 9}
+        return await crud.room.create(async_session, RoomCreate(**data, vault_id=vault.id))
+
+    async def member(room_id, *, race: str = "human", **fields) -> Dweller:
+        # The _stub_dweller baseline: compatibility reads every stat, so random factory values could flip a pair.
+        baseline = dict.fromkeys(SPECIAL_STATS, 5) | {"level": 5, "happiness": 60}
+        data = create_fake_dweller() | {"age_group": AgeGroupEnum.ADULT, "gender": GenderEnum.MALE} | baseline | fields
+        data["visual_attributes"] = {"race": race}
+        created = await crud.dweller.create(async_session, DwellerCreate(**data, vault_id=vault.id))
+        created.room_id = room_id
+        async_session.add(created)
+        return created
+
+    quarters = (await room("Living Quarters", RoomTypeEnum.CAPACITY)).id
+    far = (await room("Weight Room", RoomTypeEnum.TRAINING)).id
+    first, second = await member(quarters, charisma=10), await member(quarters, charisma=10)
+    # Poor chemistry on both sides: a mixed-race pair with nothing else in common drifts
+    # negative, which the committed floor clamps to a zero tick.
+    dull = await member(
+        quarters, race="ghoul", charisma=1, happiness=100, level=1, strength=1, endurance=1, agility=1, luck=1
+    )
+    dull_peer = await member(
+        quarters, charisma=1, happiness=0, level=20, strength=10, endurance=10, agility=10, luck=10
+    )
+    rival, rival_peer = await member(far), await member(far)
+    await async_session.commit()
+    assert affinity_change(first, second) > 0
+    assert affinity_change(dull, dull_peer) < 0
+
+    expected = {
+        (await _seed(async_session, first, second, affinity=40)).id: "bonding",
+        (await _seed(async_session, dull, dull_peer, kind=MARRIED, affinity=0)).id: "quiet_company",
+        (await _seed(async_session, rival, rival_peer, affinity=-60)).id: "feud",
+        (await _seed(async_session, first, rival, affinity=40)).id: None,
+    }
+
+    progress = await RelationshipService.get_vault_relationships_with_progress(async_session, vault.id)
+
+    assert {item.id: item.ambient_kind for item in progress} == expected
+
+
+async def test_vault_relationship_progress_fills_ambient_last_fields(monkeypatch):
+    """ambient_last_kind/at come from the pair's newest journal row; no history reads as both None."""
+    room, far_room = uuid4(), uuid4()
+    first, second = _stub_dweller(room_id=room, charisma=10), _stub_dweller(room_id=room, charisma=10)
+    apart_peer = _stub_dweller(room_id=far_room)
+    together = Relationship(dweller_1_id=first.id, dweller_2_id=second.id, affinity=40)
+    apart = Relationship(dweller_1_id=first.id, dweller_2_id=apart_peer.id, affinity=40)
+    historyless = Relationship(dweller_1_id=second.id, dweller_2_id=apart_peer.id, affinity=10)
+    journaled_at = datetime.now(UTC)
+    _stub_progress(
+        monkeypatch,
+        [together, apart, historyless],
+        [first, second, apart_peer],
+        by_ids=[first, second, apart_peer],
+        last_events={
+            canonical_pair(first.id, second.id): SimpleNamespace(
+                kind="bonding", created_at=journaled_at, voice_line=None
+            ),
+            canonical_pair(first.id, apart_peer.id): SimpleNamespace(
+                kind="friction", created_at=journaled_at, voice_line=None
+            ),
+        },
+    )
+    progress = await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4())
+
+    # The apart pair reads ambient_kind None this tick but keeps its last journal kind.
+    assert [item.ambient_kind for item in progress] == ["bonding", None, None]
+    assert (progress[0].ambient_last_kind, progress[0].ambient_last_at) == ("bonding", journaled_at)
+    assert (progress[1].ambient_last_kind, progress[1].ambient_last_at) == ("friction", journaled_at)
+    assert progress[2].ambient_last_kind is None
+    assert progress[2].ambient_last_at is None
+
+
+async def test_disabled_flag_skips_the_journal_read(monkeypatch):
+    """With SOCIAL_EVENTS_ENABLED off, the read path issues no social_event query."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "SOCIAL_EVENTS_ENABLED", False)
+    first, second = _stub_dweller(room_id=uuid4()), _stub_dweller(room_id=uuid4())
+    _stub_progress(
+        monkeypatch,
+        [Relationship(dweller_1_id=first.id, dweller_2_id=second.id, affinity=40)],
+        [first, second],
+    )
+    progress = await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4())
+
+    social_event_crud.get_latest_by_vault.assert_not_called()
+    assert [item.ambient_last_kind for item in progress] == [None]
 
 
 def test_affinity_change_same_race_beats_cross_race():
@@ -643,6 +756,22 @@ async def test_marry_applies_bonus_once_under_repeated_attempts(async_session, d
     assert notify_count["n"] == 1
 
 
+async def test_marry_never_leaves_happiness_below_the_tick_floor(async_session, dweller, dweller_2, monkeypatch):
+    """The tick clamps persisted happiness to HAPPINESS_FLOOR; the marriage bonus must land in the same range."""
+    monkeypatch.setattr(CONFIG, "partner_happiness_bonus", 0)
+    monkeypatch.setattr(CONFIG, "married_happiness_bonus", 2)
+    partner_rel = await _make_partners(async_session, dweller, dweller_2)
+    partner_rel.affinity = CONFIG.marriage_threshold
+    for partner in (dweller, dweller_2):
+        partner.happiness = 0
+    await async_session.commit()
+
+    await RelationshipService.marry(async_session, partner_rel.id)
+
+    refreshed = await crud.dweller.get(async_session, dweller.id)
+    assert refreshed.happiness == HAPPINESS_FLOOR
+
+
 async def test_marry_records_family_entries(async_session, dweller, dweller_2):
     partner_rel = await _make_partners(async_session, dweller, dweller_2)
     partner_rel.affinity = CONFIG.marriage_threshold
@@ -754,3 +883,51 @@ async def test_break_up_failure_preserves_partner_links_and_relationship(
     assert dweller_2.partner_id == first_id
     assert partner_rel.relationship_type == PARTNER
     assert partner_rel.affinity == affinity
+
+
+@pytest.mark.parametrize("occupied", [False, True])
+async def test_move_together_commits_both_or_neither(async_session, vault, dweller, dweller_2, dweller_3, occupied):
+    from app.core.enums import RoomTypeEnum, SPECIALEnum
+    from app.core.event_bus import GameEvent, event_bus
+    from app.schemas.room import RoomCreate
+    from app.tests.factory.rooms import create_fake_room
+    from app.utils.exceptions import ResourceConflictException
+
+    data = create_fake_room()
+    data.update(
+        name="Living Quarters",
+        category=RoomTypeEnum.CAPACITY,
+        ability=SPECIALEnum.CHARISMA,
+        size=3,
+        size_min=3,
+        size_max=9,
+    )
+    room = await crud.room.create(async_session, RoomCreate(**data, vault_id=vault.id))
+    if occupied:
+        dweller_3.room_id = room.id
+        await async_session.commit()
+    pair = await _seed(async_session, dweller, dweller_2, FRIEND, 45)
+    room_id = room.id
+    ids = (dweller.id, dweller_2.id)
+    before = [(d.room_id, d.status) for d in (dweller, dweller_2)]
+    delivered = []
+
+    async def record(_event, _vault_id, data):
+        delivered.append(data["dweller_id"])
+
+    event_bus.subscribe(GameEvent.DWELLER_ASSIGNED, record)
+    try:
+        if occupied:
+            with pytest.raises(ResourceConflictException, match="capacity"):
+                await RelationshipService.move_together(async_session, pair, room_id)
+        else:
+            await RelationshipService.move_together(async_session, pair, room_id)
+    finally:
+        event_bus.unsubscribe(GameEvent.DWELLER_ASSIGNED, record)
+    assert set(delivered) == (set() if occupied else set(map(str, ids)))
+    async_session.expire_all()
+    members = [await crud.dweller.get(async_session, member_id) for member_id in ids]
+    if occupied:
+        assert [(d.room_id, d.status) for d in members] == before
+    else:
+        assert all(d.room_id == room_id for d in members)

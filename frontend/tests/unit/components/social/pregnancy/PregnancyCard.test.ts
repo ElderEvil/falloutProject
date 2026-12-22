@@ -3,7 +3,7 @@ import { createIconifyMock } from '../../../helpers/mocks'
 import { mount } from '@vue/test-utils'
 import PregnancyCard from '@/modules/social/components/pregnancy/PregnancyCard.vue'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 vi.mock('@/modules/social/stores/pregnancy', () => ({
   usePregnancyStore: () => ({
@@ -86,6 +86,14 @@ describe('PregnancyCard', () => {
     const wrapper = createWrapper({ pregnancy: { ...pregnancy, is_due: true } })
 
     expect(wrapper.text()).toContain('Deliver Baby')
+  })
+
+  it('offers a capacity recheck instead of attempting a blocked delivery', async () => {
+    const wrapper = createWrapper({ pregnancy: { ...pregnancy, is_due: true }, housingShort: true })
+    expect(wrapper.text()).toContain('Recheck space')
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.emitted('recheck')).toHaveLength(1)
+    expect(wrapper.emitted('deliver')).toBeUndefined()
   })
 
   it('hides the deliver button when not due', () => {

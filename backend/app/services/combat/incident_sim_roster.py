@@ -17,6 +17,7 @@ from app.services.combat.incident_sim import DefenderProfile
 from app.services.hazard_team_service import TEAM_OUTFIT_NAMES
 from app.utils.combat import combat_power
 from app.utils.damage_reductions import damage_reductions
+from app.utils.dwellers import _max_health_for_level
 
 if TYPE_CHECKING:
     from app.models.dweller import Dweller
@@ -93,11 +94,10 @@ def synthetic_defenders(
     """Build count synthetic defender profiles without constructing item models.
 
     First team_size hold an active hazard_team place; first outfit_count (default team_size) wear the team outfit
-    — split to isolate place from gear. Production's pure helpers; health = 50 + (level-1) * hp_gain_per_level.
+    — split to isolate place from gear. Production's pure helpers; health follows ``_max_health_for_level``,
+    the same rule vault snapshots read through ``effective_max_health``.
     """
-    from app.core.game_config import game_config
-
-    max_health = 50 + (avg_level - 1) * game_config.leveling.hp_gain_per_level
+    max_health = _max_health_for_level(avg_level)
     wearing = team_size if outfit_count is None else outfit_count
     team_outfit_data = (
         _catalog_outfit(TEAM_OUTFIT_NAMES[hazard_team]) if hazard_team is not None and wearing > 0 else None

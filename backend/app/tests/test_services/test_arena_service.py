@@ -261,6 +261,8 @@ async def test_arena_fighter_includes_equipped_pet_appearance(async_session, are
     )
     view = await _view(async_session, arena_room)
     assert view.team_a[0].pet.name == "CX404"
+    assert next(d for d in view.candidates if d.id == str(fighter_a.id)).pet == view.team_a[0].pet
+    assert next(d for d in view.roster if d.id == str(fighter_a.id)).pet == view.team_a[0].pet
     assert view.team_a[0].pet.image_url == (image_url or "/static/pet_images/FOS CX404.png")
     assert (len(view.team_a), len(view.team_b), view.team_b[0].pet) == (1, 1, None)
 
@@ -275,6 +277,8 @@ def test_arena_catalog_offers_wildlife_and_training_robots():
     assert (creatures["training-eyebot"]["power"], creatures["training-eyebot"]["max_hp"]) == (30, 20)
     assert (creatures["training-mr-handy"]["power"], creatures["training-mr-handy"]["max_hp"]) == (20, 30)
     assert (creatures["training-protectron"]["power"], creatures["training-protectron"]["max_hp"]) == (10, 60)
+    assert (creatures["training-securitron"]["power"], creatures["training-securitron"]["max_hp"]) == (25, 90)
+    assert creatures["training-securitron"]["is_robot"] is True
     assert "Raider gang" in {enemy["name"] for enemy in load_enemies()}
     keys = ["bloatfly", "radstag", "night-stalker", "mirelurk", "yao-guai"]
     assert set(keys).issubset(creatures)
@@ -543,9 +547,9 @@ async def test_process_arena_ticks_fights_once_then_stops(async_session, arena_r
     result = await service.process_arena_ticks(async_session, 3600)
     assert (result["arena"]["rooms"], bool(result["arena"]["rounds"])) == (1, True)
     assert result["arena"]["rounds"][0]["status"] == "finished"
-    # The room is done after one match: the next tick must not re-fight it
+    # The room is done after one match: the next tick must not even visit it
     result_2 = await service.process_arena_ticks(async_session, 3600)
-    assert (result_2["arena"]["rooms"], result_2["arena"]["rounds"]) == (1, [])
+    assert (result_2["arena"]["rooms"], result_2["arena"]["rounds"]) == (0, [])
 
 
 async def test_arena_tick_respects_countdown_and_understaffed_room(async_session, arena_room, fighter_a, fighter_b):
@@ -554,7 +558,22 @@ async def test_arena_tick_respects_countdown_and_understaffed_room(async_session
     assert (await ArenaService().process_arena_ticks(async_session, 3600))["arena"]["rounds"] == []
     await ArenaService().stop_fight(async_session, arena_room.id, arena_room.vault_id)
     await configure_arena(async_session, arena_room, fighter_a_id=None, fighter_b_id=None)
-    assert (await ArenaService().process_arena_ticks(async_session, 60))["arena"] == {"rooms": 1, "rounds": []}
+    assert (await ArenaService().process_arena_ticks(async_session, 60))["arena"] == {"rooms": 0, "rounds": []}
+
+
+async def test_arena_tick_skips_idle_rooms_but_releases_a_stale_fighter(async_session, arena_room, fighter_a):
+    """The 2-second tick must not lock arena rooms with no match and nobody left fighting."""
+    await _place(async_session, arena_room, fighter_a)
+    with patch.object(arena_state_crud, "get_for_update", wraps=arena_state_crud.get_for_update) as lock:
+        result = await ArenaService().process_arena_ticks(async_session, 60)
+    assert (lock.await_count, result["arena"]["rooms"]) == (0, 0)
+
+    fighter_a.status = DwellerStatusEnum.FIGHTING
+    async_session.add(fighter_a)
+    await async_session.commit()
+    assert (await ArenaService().process_arena_ticks(async_session, 60))["arena"]["rooms"] == 1
+    await async_session.refresh(fighter_a)
+    assert fighter_a.status == DwellerStatusEnum.IDLE
 
 
 async def test_start_fight_validates_then_arms_the_room(async_session, arena_room, fighter_a, fighter_b):
@@ -912,7 +931,9 @@ async def test_process_arena_ticks_brawl_resolves_winner(
     assert (fighter_b.health, fighter_d.health) == (1, 1)
     state = await _view(async_session, arena_room)
     assert state.winner_name == f"{fighter_a.display_name} & {fighter_c.display_name}"
-    assert next(e.message for e in state.events if e.kind == "finish") == "Team A defeated Team B!"
+    finish = next(e for e in state.events if e.kind == "finish")
+    assert finish.message == "Team A defeated Team B!"
+    assert finish.actor_id == result["arena"]["rounds"][0]["winner_id"]
 
 
 @pytest.mark.parametrize(("keys", "expected_hp"), [(["radroach-swarm"], [0]), (["yao-guai", "radstag"], [0, 0])])
@@ -1428,6 +1449,7 @@ async def test_skill_charge_persists_and_queued_attack_resolves_once(async_sessi
     view = await _view(async_session, arena_room)
     assert (view.team_a[0].active_skill.charge, view.team_a[0].active_skill.name) == (100, "Haymaker")
     assert view.team_a[0].active_skill.icon == "unarmed"
+    assert view.team_a[0].weapon_family is None
     before = fighter_b.health
     await service.queue_skill(async_session, arena_room.id, fighter_a.id, arena_room.vault_id)
     assert state.skill_charge[str(fighter_a.id)] == 0
@@ -1492,7 +1514,11 @@ async def test_active_skill_targeting_and_nonlethal_finish(
 ):
     for dweller in (fighter_a, fighter_b, fighter_c):
         dweller.room_id = arena_room.id
-    data = {"name": "Arena test weapon", "weapon_type": "gun", "weapon_subtype": "shotgun" if area else "rifle"}
+    data = {
+        "name": "Hardened combat shotgun" if area else "Hardened sniper rifle",
+        "weapon_type": "gun",
+        "weapon_subtype": "shotgun" if area else "rifle",
+    }
     fighter_a.weapon = build_weapon(data, "common")
     await async_session.commit()
     service = ArenaService()
@@ -1508,6 +1534,9 @@ async def test_active_skill_targeting_and_nonlethal_finish(
     state.skill_charge = {str(fighter_a.id): 100}
     state.fight_started_at = utcnow() - timedelta(seconds=60)
     await async_session.commit()
+    view = await _view(async_session, arena_room)
+    assert view.team_a[0].weapon_family == ("combat shotgun" if area else "sniper rifle")
+    assert view.team_b[1].weapon_family is None
     await service.queue_skill(async_session, arena_room.id, fighter_a.id, arena_room.vault_id)
     team_a, team_b = await service.get_teams(async_session, arena_room)
     team_a[0].power = 1000
@@ -1549,7 +1578,7 @@ async def test_skill_endpoint_authorizes_vault_and_queues_once(
     url = f"/arena/vault/{arena_room.vault_id}/rooms/{arena_room.id}/skill"
     payload = {"fighter_id": str(fighter_a.id)}
     forbidden = await async_client.post(url, json=payload, headers=normal_user_token_headers)
-    assert (forbidden.status_code, state.skill_charge[str(fighter_a.id)]) == (403, 100)
+    assert (forbidden.status_code, state.skill_charge[str(fighter_a.id)]) == (404, 100)
     accepted = await async_client.post(url, json=payload, headers=superuser_token_headers)
     assert accepted.status_code == 200
     assert accepted.json() == {"room_id": str(arena_room.id), "fighter_id": str(fighter_a.id)}
@@ -1723,15 +1752,10 @@ async def test_start_preset_assigns_newcomers_and_starts_two_bot_team(async_sess
     assert all(participant.is_robot for participant in teams[1])
 
 
-@pytest.mark.parametrize("failure", ["capacity", "late_write"])
 async def test_preset_start_failure_rolls_back_moves_and_match(
-    async_session, arena_room, fighter_a, fighter_b, fighter_c, monkeypatch, failure
+    async_session, arena_room, fighter_a, fighter_b, monkeypatch
 ):
     source = await prepare_newcomers(async_session, arena_room, (fighter_a, fighter_b))
-    if failure == "capacity":
-        arena_room.size = 3
-        fighter_c.room_id = arena_room.id
-        await async_session.commit()
     room_id, source_id = arena_room.id, source.id
     fighter_ids = [fighter_a.id, fighter_b.id]
     deliver = AsyncMock()
@@ -1742,12 +1766,12 @@ async def test_preset_start_failure_rolls_back_moves_and_match(
     def fail_late(conn, cursor, statement, parameters, context, executemany):
         if statement.startswith("UPDATE dweller"):
             moved.append(True)
-        if failure == "late_write" and moved and statement.startswith("UPDATE arena_state"):
+        if moved and statement.startswith("UPDATE arena_state"):
             raise SQLAlchemyError("late lineup failure")
 
     event.listen(connection, "before_cursor_execute", fail_late)
     try:
-        with pytest.raises(ResourceConflictException if failure == "capacity" else SQLAlchemyError):
+        with pytest.raises(SQLAlchemyError, match="late lineup failure"):
             await ArenaService().start_fight(
                 async_session,
                 room_id,
@@ -1764,6 +1788,40 @@ async def test_preset_start_failure_rolls_back_moves_and_match(
     for fighter_id in fighter_ids:
         reloaded = await crud.dweller.get(async_session, fighter_id)
         assert (reloaded.room_id, reloaded.status) == (source_id, DwellerStatusEnum.WORKING)
+    state = await arena_state_crud.get(async_session, room_id)
+    assert state is None or (state.fighter_a_id is None and state.fight_started_at is None)
+    deliver.assert_not_called()
+
+
+async def test_preset_start_refuses_lineup_that_needs_more_seats_than_are_free(
+    async_session, arena_room, fighter_a, fighter_b, fighter_c, fighter_d
+):
+    """A full Arena rejects the lineup up front instead of failing inside the move loop."""
+    newcomer_ids, seated_ids = (fighter_a.id, fighter_b.id), (fighter_c.id, fighter_d.id)
+    selection = ArenaFightersRequest(
+        mode=ArenaMode.TRAINING,
+        fighter_a_id=fighter_a.id,
+        fighter_c_id=fighter_b.id,
+        opponent_keys=["training-eyebot", "training-protectron"],
+    )
+    source = await prepare_newcomers(async_session, arena_room, (fighter_a, fighter_b))
+    await async_session.refresh(arena_room)
+    arena_room.size = 3  # capacity 2
+    await _place(async_session, arena_room, fighter_c, fighter_d)
+    room_id, source_id = arena_room.id, source.id
+    deliver = AsyncMock()
+    with (
+        patch.object(event_bus, "emit", deliver),
+        pytest.raises(ValidationException, match=r"Arena has 0 of 2 seats free — this lineup needs 2"),
+    ):
+        await ArenaService().start_fight(async_session, room_id, selection=selection)
+    await async_session.rollback()
+    for fighter_id in newcomer_ids:
+        reloaded = await crud.dweller.get(async_session, fighter_id)
+        assert (reloaded.room_id, reloaded.status) == (source_id, DwellerStatusEnum.WORKING)
+    for fighter_id in seated_ids:
+        reloaded = await crud.dweller.get(async_session, fighter_id)
+        assert (reloaded.room_id, reloaded.status) == (room_id, DwellerStatusEnum.IDLE)
     state = await arena_state_crud.get(async_session, room_id)
     assert state is None or (state.fighter_a_id is None and state.fight_started_at is None)
     deliver.assert_not_called()

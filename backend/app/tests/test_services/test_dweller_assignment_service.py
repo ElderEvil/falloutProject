@@ -5,11 +5,22 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
 import pytest
+from sqlalchemy import event
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.enums import AgeGroupEnum, DwellerStatusEnum, RoomTypeEnum, SPECIALEnum
+from app import crud
+from app.core.enums import (
+    AgeGroupEnum,
+    DwellerStatusEnum,
+    GenderEnum,
+    RarityEnum,
+    RoomTypeEnum,
+    SPECIALEnum,
+)
 from app.models.dweller import Dweller
 from app.models.room import Room
+from app.schemas.dweller import DwellerCreate
+from app.schemas.room import RoomCreate
 from app.services.dweller_assignment_service import (
     ABILITY_TO_STAT_MAP,
     MEDSCI_ABILITIES,
@@ -20,6 +31,7 @@ from app.services.dweller_assignment_service import (
     dweller_assignment_service,
 )
 from app.utils.exceptions import OverseersOfficeRequiredException, VaultOperationException
+from app.utils.time import utcnow
 
 SVC = "app.services.dweller_assignment_service"
 
@@ -302,13 +314,15 @@ class TestAutoAssignProductionRooms:
 
     @pytest.mark.asyncio
     async def test_apprentice_pass_locks_vault_and_commits_once(self, svc, mock_db):
-        # The vault row is locked for the pass, so two runs cannot both see the same vacant slot.
+        # The vault row is locked first for the pass, then re-locked by the apprentice pass for direct
+        # callers; both hold until the single commit, so two runs cannot see the same vacant slot.
         room = _make_room(_id=_R_STR, size=3)
         youth = _make_dweller(strength=4)
         youth.is_mature = False
         with _assignment_env(rooms=[room], youth=[youth], occupants=0) as env:
             await svc.auto_assign_production_rooms(mock_db, "v1")
-        env["lock"].assert_awaited_once_with(mock_db, "v1")
+        assert env["lock"].await_count == 2
+        assert env["lock"].await_args_list[0].args == (mock_db, "v1"), "the entry point locks before any dweller write"
         assert env["update"].call_args.kwargs["commit"] is False
         mock_db.commit.assert_awaited_once()
 
@@ -574,6 +588,96 @@ class TestTrainingReleaseOnReassignment:
 
         assert claimed is False
         assert assignments == []
+
+
+class TestLockOrder:
+    """Quest start locks the vault row then the party; every auto-assign pass must use that same order.
+
+    SQLite drops ``FOR UPDATE``, so the order of the emitted statements is the only evidence the
+    test can see — and it is the evidence that matters: the lock has to precede the first dweller write.
+    """
+
+    @staticmethod
+    async def _create_adult(async_session: AsyncSession, vault, first_name: str = "Ada"):
+        return await crud.dweller.create(
+            async_session,
+            DwellerCreate(
+                first_name=first_name,
+                last_name="Assignable",
+                gender=GenderEnum.FEMALE,
+                rarity=RarityEnum.COMMON,
+                age_group=AgeGroupEnum.ADULT,
+                birth_date=utcnow(),
+                vault_id=vault.id,
+            ),
+        )
+
+    @staticmethod
+    async def _create_room(async_session: AsyncSession, vault, name: str, category: RoomTypeEnum, ability):
+        return await crud.room.create(
+            async_session,
+            RoomCreate(
+                name=name,
+                category=category,
+                ability=ability,
+                base_cost=100,
+                incremental_cost=50,
+                t2_upgrade_cost=500,
+                t3_upgrade_cost=1500,
+                capacity=4,
+                output=1,
+                size_min=1,
+                size_max=3,
+                size=3,
+                vault_id=vault.id,
+            ),
+        )
+
+    @staticmethod
+    async def _record(async_session: AsyncSession, call) -> list[str]:
+        statements: list[str] = []
+        connection = await async_session.connection()
+
+        def record(_conn, _cursor, statement, _parameters, _context, _executemany):
+            statements.append(statement.lower())
+
+        event.listen(connection.sync_connection, "before_cursor_execute", record)
+        try:
+            await call()
+        finally:
+            event.remove(connection.sync_connection, "before_cursor_execute", record)
+        return statements
+
+    @pytest.mark.parametrize(
+        "entry_point",
+        [
+            "auto_assign_production_rooms",
+            "auto_assign_training_rooms",
+            "auto_assign_crafting_rooms",
+            "auto_assign_all_rooms",
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_vault_lock_precedes_every_dweller_write(self, async_session, vault, entry_point):
+        await self._create_room(async_session, vault, "Overseer's Office", RoomTypeEnum.MISC, None)
+        await self._create_room(async_session, vault, "Power Generator", RoomTypeEnum.PRODUCTION, SPECIALEnum.STRENGTH)
+        await self._create_room(async_session, vault, "Weight room", RoomTypeEnum.TRAINING, SPECIALEnum.ENDURANCE)
+        await self._create_room(async_session, vault, "Workbench", RoomTypeEnum.CRAFTING, None)
+        await self._create_adult(async_session, vault)
+
+        def first(predicate) -> int | None:
+            return next((index for index, statement in enumerate(statements) if predicate(statement)), None)
+
+        statements = await self._record(
+            async_session, lambda: getattr(dweller_assignment_service, entry_point)(async_session, vault.id)
+        )
+
+        # lock_vault reads the single vault row; eager loads select vault by `vault.id in (...)`.
+        vault_lock = first(lambda s: s.startswith("select") and "from vault" in s and "where vault.id = ?" in s)
+        dweller_write = first(lambda s: s.startswith("update dweller"))
+        assert dweller_write is not None, "the pass assigned nobody, so the order would prove nothing"
+        assert vault_lock is not None, "the pass never took the vault row lock"
+        assert vault_lock < dweller_write, "vault-then-dweller is the one order every writer uses"
 
 
 class TestModuleConstants:

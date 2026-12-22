@@ -133,6 +133,7 @@ export interface IncidentAftermath {
   enemiesDefeated: number
   damageDealt: number
   rounds: number
+  helperIds?: string[]
   scene?: Incident
   sceneLoading?: boolean
 }
@@ -173,7 +174,9 @@ export function getIncidentParticipants(
     const dweller = dwellers.find((dweller) => dweller.id === member.dweller_id)
     return (
       !dweller ||
-      (dweller.room_id === roomId && !['exploring', 'questing'].includes(dweller.status))
+      (dweller.room_id === roomId &&
+        dweller.health > 0 &&
+        !['dead', 'exploring', 'questing'].includes(dweller.status))
     )
   })
   const helperIds = new Set(helpers.map((member) => member.dweller_id))

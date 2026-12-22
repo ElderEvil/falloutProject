@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import type { components } from '@/core/types/api.generated'
 import { useFallbackImage } from '@/modules/rooms/composables/useFallbackImage'
@@ -19,6 +20,7 @@ const props = withDefaults(
     heading: string
     description?: string
     dwellerName?: string
+    dwellerModel?: string
     imageUrl?: string | null
     thumbnailUrl?: string | null
     compact?: boolean
@@ -28,6 +30,7 @@ const props = withDefaults(
     frame: 'wide',
     description: '',
     dwellerName: '',
+    dwellerModel: undefined,
     imageUrl: null,
     thumbnailUrl: null,
     compact: false,
@@ -86,17 +89,26 @@ const { url: sceneImage, onError: imageFailed } = useFallbackImage(() => [fullIm
         :aria-label="`${dwellerName} on expedition`"
         role="group"
       >
-        <DwellerPortrait
-          :image-url="imageUrl"
-          :thumbnail-url="thumbnailUrl"
-          :alt="dwellerName"
-          prefer-thumbnail
-          :zoom="false"
-          class="block h-full w-full drop-shadow-[0_4px_3px_rgba(0,0,0,0.6)]"
-          image-class="h-full w-full object-contain"
-          fallback-class="h-full w-full text-theme-primary"
-          fallback-icon="mdi:account"
-        />
+        <VaultActor
+          :model="dwellerModel ?? dwellerName"
+          :portrait-url="thumbnailUrl ?? imageUrl"
+          clip="idle"
+          facing="right"
+          :label="dwellerName"
+          variant="fill"
+        >
+          <DwellerPortrait
+            :image-url="imageUrl"
+            :thumbnail-url="thumbnailUrl"
+            :alt="dwellerName"
+            prefer-thumbnail
+            :zoom="false"
+            class="block h-full w-full drop-shadow-[0_4px_3px_rgba(0,0,0,0.6)]"
+            image-class="h-full w-full object-contain"
+            fallback-class="h-full w-full text-theme-primary"
+            fallback-icon="mdi:account"
+          />
+        </VaultActor>
         <CombatPet v-if="pet" :pet="pet" :owner-name="dwellerName" facing="right" />
       </div>
     </div>

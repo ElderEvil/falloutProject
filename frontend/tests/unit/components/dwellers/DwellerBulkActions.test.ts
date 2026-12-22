@@ -8,7 +8,7 @@ import DwellerBulkActions from '@/modules/dwellers/components/DwellerBulkActions
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 vi.mock('@/core/plugins/axios', () => createAxiosMock())
 
 vi.mock('@/core/components/ui/tooltip', () => {
@@ -90,7 +90,9 @@ describe('DwellerBulkActions counts', () => {
 
     const wrapper = mountToolbar()
     // Unassign stays available; only the passes are gated.
-    const passButtons = wrapper.findAll('button').filter((button) => button.text().includes('Assign'))
+    const passButtons = wrapper
+      .findAll('button')
+      .filter((button) => button.text().includes('Assign'))
     expect(passButtons.length).toBeGreaterThan(0)
     expect(passButtons.every((button) => button.attributes('disabled') !== undefined)).toBe(true)
   })
@@ -102,7 +104,9 @@ describe('DwellerBulkActions counts', () => {
     filter.allDwellersLoadedVaultId = 'vault-1'
 
     const wrapper = mountToolbar()
-    const disabled = wrapper.findAll('button').map((button) => button.attributes('disabled') !== undefined)
+    const disabled = wrapper
+      .findAll('button')
+      .map((button) => button.attributes('disabled') !== undefined)
     expect(disabled[0]).toBe(false)
   })
 

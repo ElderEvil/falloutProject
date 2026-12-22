@@ -71,7 +71,7 @@ random exploration events; it is not part of the single-scene encounter and is e
 | Journal storage | `ArenaMatchEvent` (`kind`, `actor_id`, `message`, `action` JSON) | `IncidentEvent` (`kind`, `message`, `data` JSON incl. `data.action`) | `flags.combat.events[]` with `action`, capped at 60 |
 | Journal writer | `_resolve_attacks` → `ArenaMatchEvent` | `incident_publishing.record_event(s)` | `resolve_turn` builds the event list |
 | XP | `_award_combat_xp` | `award_combat_xp` (own) | none |
-| Loot / rewards | arena stats and morale | `incident_math.generate_loot` + `reward_service` | `_pay_reward_vault` + `loot_calculator` |
+| Loot / rewards | arena stats and morale | `incident_math.generate_loot` + `rewards.settlement` | `_pay_reward_vault` + `loot_calculator` |
 | Delivery | arena result | `incident_publishing.notify_resolution` + `publish_sse` | `notification_service` + deferred delivery |
 
 ## 5. Frontend components and composables

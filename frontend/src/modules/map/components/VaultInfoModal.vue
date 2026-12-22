@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { Progress } from '@/core/components/ui/progress'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
@@ -16,9 +16,17 @@ interface Props {
   /** Discovery marker for a real player vault, so the panel can name its owner. */
   marker?: PlayerVaultMarkerRead | null
   loading?: boolean
+  /** The raid action only exists while diplomacy ships on. */
+  raidsEnabled?: boolean
 }
 
-const props = withDefaults(defineProps<Props>(), { marker: null, loading: false })
+const props = withDefaults(defineProps<Props>(), {
+  marker: null,
+  loading: false,
+  raidsEnabled: false,
+})
+
+const emit = defineEmits<{ raid: []; radio: [number: number] }>()
 
 // Single open-state contract: the parent owns visibility via v-model:open.
 const open = defineModel<boolean>('open', { required: true })
@@ -73,6 +81,13 @@ const resourcePercentage = (current: number, maximum: number) =>
               overseer; only the vault and its owner are shared on the atlas.
             </template>
           </p>
+          <Button
+            v-if="raidsEnabled && marker && !marker.is_mine"
+            class="mt-3 min-h-11 w-full"
+            @click="emit('radio', marker.number)"
+          >
+            <Icon icon="mdi:radio-tower" /> Open Radio Relay
+          </Button>
           <div class="mt-4 grid grid-cols-2 gap-3 border-t border-theme-primary/20 pt-4">
             <TerminalMetric
               icon="mdi:map-marker"
@@ -147,6 +162,24 @@ const resourcePercentage = (current: number, maximum: number) =>
     </div>
 
     <template #footer>
+      <div v-if="raidsEnabled && marker && !marker.is_mine" class="mr-auto flex items-center gap-3">
+        <Button
+          variant="destructive"
+          size="sm"
+          :disabled="!marker.raidable"
+          :title="marker.raid_blocked_reason ?? 'Send a raiding party'"
+          @click="emit('raid')"
+        >
+          <Icon icon="mdi:sword-cross" :ariaHidden="true" />
+          Raid this vault
+        </Button>
+        <span v-if="!marker.raidable" class="text-xs text-theme-primary/60">
+          {{ marker.raid_blocked_reason }}
+        </span>
+        <span v-else-if="marker.abandoned" class="text-xs text-theme-primary/60">
+          Abandoned: no one here gets hurt
+        </span>
+      </div>
       <Button variant="secondary" size="sm" @click="open = false">Close</Button>
     </template>
   </TerminalModal>

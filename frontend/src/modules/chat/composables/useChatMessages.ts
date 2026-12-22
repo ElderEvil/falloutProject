@@ -1,4 +1,13 @@
-import { ref, computed, watch, nextTick, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
+import {
+  onScopeDispose,
+  ref,
+  computed,
+  watch,
+  nextTick,
+  toValue,
+  type MaybeRefOrGetter,
+  type Ref,
+} from 'vue'
 import { onKeyStroke } from '@vueuse/core'
 import type { useChatWebSocket } from '@/core/composables/useWebSocket'
 import { handleStoreError } from '@/core/utils/errorHandler'
@@ -36,26 +45,25 @@ export function useChatMessages(options: UseChatMessagesOptions) {
   const userMessage = ref('')
   const chatMessages = ref<HTMLElement | null>(null)
   const isTyping = ref(false)
-  // Latest debug payload from the last turn, when opt-in is enabled.
-  const lastChatDebug = ref<ChatDebug | null>(null)
+  const pending = ref(false)
+  const loadingHistory = ref(false)
+  let streamStarted: number | undefined
+  let firstTokenMs: number | undefined
 
   // Streaming state: the dweller message being built from token events, and
   // the resolver that settles sendMessage once the stream completes.
   let streamingIndex: number | null = null
   let sendResolver: (() => void) | null = null
 
-  // Chat feedback sounds: a single-message append is a live receive (sends are
-  // covered by the per-keystroke typewriter); bulk appends are history loads
-  // and stay silent. The sync flush lets loadChatHistory suppress the watcher
-  // while it replaces the whole list.
   const { playSound } = useSound()
-  let suppressMessageSound = false
+  const historyController = new AbortController()
+  onScopeDispose(() => historyController.abort(), true)
   watch(
     () => messages.value.length,
     (newLen, oldLen) => {
-      if (suppressMessageSound || newLen - oldLen !== 1) return
+      if (newLen - oldLen !== 1) return
       const last = messages.value[newLen - 1]
-      if (last?.type === 'dweller') playSound('messageReceive')
+      if (last?.type === 'dweller' && !last.fromHistory) playSound('messageReceive')
     },
     { flush: 'sync' }
   )
@@ -63,7 +71,9 @@ export function useChatMessages(options: UseChatMessagesOptions) {
   const userAvatar = computed(() => toValue(options.userImageUrl) ?? null)
   const dwellerAvatarUrl = computed(() => getStaticImageUrl(options.dwellerAvatar))
 
-  const canSend = computed(() => userMessage.value.trim().length > 0)
+  const canSend = computed(
+    () => !pending.value && !loadingHistory.value && userMessage.value.trim().length > 0
+  )
 
   const markUserMessageFailed = (error?: string) => {
     const lastMsg = messages.value[messages.value.length - 1]
@@ -74,6 +84,9 @@ export function useChatMessages(options: UseChatMessagesOptions) {
 
   if (options.chatWs) {
     options.chatWs.on('token', (msg: any) => {
+      if (streamStarted !== undefined && firstTokenMs === undefined && msg.text) {
+        firstTokenMs = Math.round(performance.now() - streamStarted)
+      }
       if (streamingIndex === null) {
         messages.value.push({
           type: 'dweller',
@@ -90,67 +103,102 @@ export function useChatMessages(options: UseChatMessagesOptions) {
       }
     })
 
-    options.chatWs.on('done', (msg: any) => {
-      if (streamingIndex !== null) {
-        const streamingMsg = messages.value[streamingIndex]
-        if (streamingMsg) {
-          streamingMsg.content = msg.response_text || streamingMsg.content
-          streamingMsg.messageId = msg.dweller_message_id
-          streamingMsg.happinessImpact = msg.happiness_impact || null
-          streamingMsg.actionSuggestion = msg.action_suggestion || null
-          streamingMsg.unlockedPlaces = normalizeUnlockedPlaces(msg.unlocked_places)
-        }
-        streamingIndex = null
-      }
-      lastChatDebug.value = msg.debug ?? lastChatDebug.value
+    const finishStream = () => {
+      streamingIndex = null
+      streamStarted = undefined
+      firstTokenMs = undefined
       isTyping.value = false
+      pending.value = false
       sendResolver?.()
       sendResolver = null
+    }
+
+    options.chatWs.on('done', (msg) => {
+      // Some responses arrive in a single done frame without any token frames.
+      const streamed = streamingIndex === null ? undefined : messages.value[streamingIndex]
+      const reply: ChatMessageDisplay = {
+        type: 'dweller',
+        content: msg.response_text || streamed?.content || '',
+        timestamp: streamed?.timestamp ?? new Date(),
+        messageId: msg.dweller_message_id,
+        happinessImpact: msg.happiness_impact ?? null,
+        actionSuggestion: toDisplayAction(msg.action_suggestion),
+        unlockedPlaces: normalizeUnlockedPlaces(msg.unlocked_places),
+        debug:
+          streamStarted === undefined
+            ? undefined
+            : {
+                ...msg.debug,
+                transport: 'WebSocket',
+                elapsedMs: Math.round(performance.now() - streamStarted),
+                firstTokenMs,
+              },
+      }
+      if (streamingIndex !== null) messages.value[streamingIndex] = reply
+      else if (reply.content) messages.value.push(reply)
+      finishStream()
     })
 
-    options.chatWs.on('error', (msg: any) => {
-      const detail = (typeof msg?.detail === 'string' ? msg.detail : undefined) ?? 'Failed to send'
+    const failStream = (detail: string) => {
       if (streamingIndex !== null) {
         const streamingMsg = messages.value[streamingIndex]
         if (streamingMsg && streamingMsg.type === 'dweller') {
           streamingMsg.error = detail
         }
-        streamingIndex = null
       } else {
         markUserMessageFailed(detail)
       }
-      isTyping.value = false
-      sendResolver?.()
-      sendResolver = null
-    })
+      finishStream()
+    }
+    options.chatWs.on('error', (msg) => failStream(msg.detail || 'Failed to send'))
+    watch(
+      () => options.chatWs?.state.value,
+      (state) => {
+        if (sendResolver && (state === 'disconnected' || state === 'error'))
+          failStream('Connection lost')
+      }
+    )
   }
 
   const loadChatHistory = async () => {
+    const { signal } = historyController
+    if (signal.aborted || loadingHistory.value) return
+    loadingHistory.value = true
     try {
-      const response = await chatApi.getHistory(options.dwellerId)
-
-      const history = response.map((msg): ChatMessageDisplay => ({
-        type: msg.from_user_id ? 'user' : 'dweller',
-        content: msg.message_text,
-        messageId: msg.id || undefined,
-        timestamp: new Date(parseUtcMs(msg.created_at)),
-        audioUrl: msg.audio_url || undefined,
-        transcription: msg.transcription || undefined,
-        happinessImpact:
-          msg.happiness_delta !== null && msg.happiness_delta !== undefined
-            ? {
-                delta: msg.happiness_delta,
-                reason_text: msg.happiness_reason || '',
-              }
-            : undefined,
-      }))
-
-      suppressMessageSound = true
-      messages.value = history
-      // History replaced the list; re-arm the sound watcher afterwards.
-      suppressMessageSound = false
+      const limit = 100
+      let offset = 0
+      while (!signal.aborted) {
+        // The API returns oldest first. Publish each page before requesting the next.
+        // eslint-disable-next-line no-await-in-loop
+        const page = await chatApi.getHistory(options.dwellerId, { offset, limit, signal })
+        if (signal.aborted || !page.length) break
+        if (offset && page.length === limit && page.at(-1)?.id === messages.value.at(-1)?.messageId)
+          throw new Error('Repeated chat page')
+        const history = page.map((msg): ChatMessageDisplay => ({
+          type: msg.from_user_id ? 'user' : 'dweller',
+          content: msg.transcription || msg.message_text,
+          fromHistory: true,
+          messageId: msg.id || undefined,
+          timestamp: new Date(parseUtcMs(msg.created_at)),
+          audioUrl: msg.audio_url || undefined,
+          audioDuration: msg.audio_duration ?? undefined,
+          happinessImpact:
+            msg.happiness_delta !== null && msg.happiness_delta !== undefined
+              ? {
+                  delta: msg.happiness_delta,
+                  reason_text: msg.happiness_reason || '',
+                }
+              : undefined,
+        }))
+        if (offset === 0) messages.value = history
+        else messages.value.push(...history)
+        if (page.length < limit) break
+        offset += page.length
+      }
     } catch (error) {
-      handleStoreError(error, 'Error loading chat history')
+      if (!signal.aborted) handleStoreError(error, 'Error loading chat history')
+    } finally {
+      if (!signal.aborted) loadingHistory.value = false
     }
   }
 
@@ -161,15 +209,19 @@ export function useChatMessages(options: UseChatMessagesOptions) {
     action && action.action_type !== 'request_exit' ? action : null
 
   /** Appends a dweller reply from either the text or voice chat response shape. */
-  const appendDwellerResponse = (data: {
-    response?: string
-    dweller_response?: string
-    dweller_message_id: string
-    dweller_audio_url?: string | null
-    happiness_impact?: ChatMessageDisplay['happinessImpact'] | null
-    unlocked_places?: unknown
-    action_suggestion?: ChatActionSuggestion | null
-  }) =>
+  const appendDwellerResponse = (
+    data: {
+      response?: string
+      dweller_response?: string
+      dweller_message_id: string
+      dweller_audio_url?: string | null
+      happiness_impact?: ChatMessageDisplay['happinessImpact'] | null
+      unlocked_places?: unknown
+      action_suggestion?: ChatActionSuggestion | null
+      debug?: ChatDebug | null
+    },
+    started?: number
+  ) =>
     messages.value.push({
       type: 'dweller',
       content: data.response ?? data.dweller_response ?? '',
@@ -179,14 +231,25 @@ export function useChatMessages(options: UseChatMessagesOptions) {
       happinessImpact: data.happiness_impact || null,
       unlockedPlaces: normalizeUnlockedPlaces(data.unlocked_places),
       actionSuggestion: toDisplayAction(data.action_suggestion),
+      debug:
+        started === undefined
+          ? undefined
+          : {
+              ...data.debug,
+              transport: 'HTTP',
+              elapsedMs: Math.round(performance.now() - started),
+            },
     })
 
   const sendMessage = async () => {
-    if (userMessage.value.trim()) {
+    if (canSend.value) {
       // Sending implies wanting to see the reply even if the reader had scrolled up.
+      search.value = null
       isNearBottom.value = true
       const isWsConnected = options.chatWs?.state.value === 'connected'
       const messageToSend = userMessage.value
+      const started = toValue(options.debugEnabled) ? performance.now() : undefined
+      pending.value = true
       userMessage.value = ''
 
       messages.value.push({
@@ -196,24 +259,29 @@ export function useChatMessages(options: UseChatMessagesOptions) {
       })
       isTyping.value = true
 
-      if (isWsConnected && options.chatWs) {
-        options.chatWs.sendMessage(messageToSend, toValue(options.debugEnabled) === true)
-        await new Promise<void>((resolve) => {
-          sendResolver = resolve
-        })
-        return
-      }
-
       try {
+        if (isWsConnected && options.chatWs) {
+          streamStarted = started
+          const ws = options.chatWs
+          await new Promise<void>((resolve) => {
+            sendResolver = resolve
+            ws.sendMessage(messageToSend, started !== undefined)
+          })
+          return
+        }
+
         const response = await chatApi.sendMessage(options.dwellerId, messageToSend, {
-          debug: toValue(options.debugEnabled) === true,
+          debug: started !== undefined,
         })
-        lastChatDebug.value = response.debug ?? null
-        appendDwellerResponse(response)
+        appendDwellerResponse(response, started)
       } catch (error) {
+        sendResolver = null
+        streamStarted = undefined
+        firstTokenMs = undefined
         const reason = handleStoreError(error, 'Error sending message')
         markUserMessageFailed(reason)
       } finally {
+        pending.value = false
         isTyping.value = false
       }
     }
@@ -221,7 +289,7 @@ export function useChatMessages(options: UseChatMessagesOptions) {
 
   const retryMessage = (index: number) => {
     const message = messages.value[index]
-    if (!message?.error || message.type !== 'user') return
+    if (pending.value || !message?.error || message.type !== 'user') return
 
     userMessage.value = message.content
     messages.value.splice(index, 1)
@@ -282,6 +350,44 @@ export function useChatMessages(options: UseChatMessagesOptions) {
   // bottom; a manual scroll-up into history must not be dragged back down
   // (issue #620). The scroll listener keeps that judgement current.
   const isNearBottom = ref(true)
+  const search = ref<string | null>(null)
+  const cursor = ref(0)
+  const matches = computed(() => {
+    const term = search.value?.trim().toLocaleLowerCase()
+    if (!term) return []
+    return messages.value.flatMap((message, index) =>
+      message.content.toLocaleLowerCase().includes(term) ? [index] : []
+    )
+  })
+  watch(search, () => {
+    cursor.value = Math.max(0, matches.value.length - 1)
+  })
+  watch(matches, (rows) => {
+    if (cursor.value >= rows.length) cursor.value = Math.max(0, rows.length - 1)
+  })
+  const activeMatch = computed(() => matches.value[cursor.value])
+  function stepMatch(step: number) {
+    const count = matches.value.length
+    if (count) cursor.value = (cursor.value + step + count) % count
+  }
+  watch(
+    activeMatch,
+    (index) => {
+      if (index !== undefined)
+        chatMessages.value
+          ?.querySelector('[aria-current="true"]')
+          ?.scrollIntoView?.({ block: 'center' })
+    },
+    { flush: 'post' }
+  )
+
+  function jumpToLatest() {
+    search.value = null
+    isNearBottom.value = true
+    const el = chatMessages.value
+    if (el) el.scrollTop = el.scrollHeight
+  }
+
   const handleMessagesScroll = () => {
     const el = chatMessages.value
     if (el) isNearBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 80
@@ -291,7 +397,7 @@ export function useChatMessages(options: UseChatMessagesOptions) {
     async () => {
       await nextTick()
       const el = chatMessages.value
-      if (el && isNearBottom.value) {
+      if (el && isNearBottom.value && activeMatch.value === undefined) {
         el.scrollTop = el.scrollHeight
       }
     },
@@ -309,7 +415,15 @@ export function useChatMessages(options: UseChatMessagesOptions) {
     dwellerAvatarUrl,
     canSend,
     latestActionSuggestionIndex,
-    lastChatDebug,
+    pending,
+    loadingHistory,
+    isNearBottom,
+    jumpToLatest,
+    search,
+    cursor,
+    matches,
+    activeMatch,
+    stepMatch,
     handleMessagesScroll,
     appendDwellerResponse,
 

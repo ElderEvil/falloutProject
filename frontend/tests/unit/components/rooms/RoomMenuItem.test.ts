@@ -10,7 +10,7 @@ import { getRoomImageUrl } from '@/core/utils/image'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 
 vi.mock('vue-router', () => createRouterMock({ params: { id: 'vault-1' } }))
-vi.mock('@iconify/vue', () => createIconifyMock({ template: '<i :data-icon="icon" />' }))
+vi.mock('@iconify/vue/offline', () => createIconifyMock({ template: '<i :data-icon="icon" />' }))
 
 const room = {
   name: 'Power Generator',
@@ -94,6 +94,7 @@ describe('RoomMenuItem', () => {
     const item = wrapper.get('li')
 
     expect(wrapper.text()).toContain('Need 175 more caps')
+    expect(wrapper.text()).toContain('Sell stored items or destroy a room for a refund')
     await item.trigger('click')
     await item.trigger('keydown', { key: 'Enter' })
 
@@ -107,6 +108,7 @@ describe('RoomMenuItem', () => {
     const item = wrapper.get('li')
 
     expect(wrapper.text()).not.toContain('more caps')
+    expect(wrapper.text()).not.toContain('Sell stored items')
     await item.trigger('click')
     await item.trigger('keydown', { key: 'Enter' })
 

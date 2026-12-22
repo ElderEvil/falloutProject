@@ -199,7 +199,11 @@ export function useDwellerDetail(
     const requestedId = dwellerId.value
     const seq = ++loadSeq
     loading.value = true
-    const fetched = await dwellerStore.fetchDwellerDetails(requestedId)
+    // The cached profile can predate a raid settlement.
+    const fetched =
+      route.query.from === 'raids'
+        ? await refetch()
+        : await dwellerStore.fetchDwellerDetails(requestedId)
     if (seq !== loadSeq) return
     loading.value = false
 

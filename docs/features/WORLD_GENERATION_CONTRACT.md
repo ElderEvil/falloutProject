@@ -18,6 +18,17 @@ independent geography all require the backend to own the recipe. This slice repl
 frontend-owned geography with a small Python core — **not** a line-by-line port; the existing
 TS generator stays as a reference and is retired only once production renders the backend world.
 
+### Illustrated plate addendum (2026-12-18)
+
+The atlas may draw a painted terrain plate in place of the procedural terrain canvas. A plate is art made
+outside the app: `scripts/world_plate.py guide` exports the live world's biome guide, an image model paints
+it from a written style brief (no third-party or franchise reference images), and `world_plate.py check`
+reclassifies the painting onto the grid and rejects it unless at least 85% of cells and 80% of water agree
+and no more than five land cells read as water. A passing plate ships as
+`frontend/src/assets/map/plate-<snapshot_checksum>.webp`; the frontend draws it only for that exact
+snapshot checksum and falls back to the procedural canvas for any other world or a failed load. Fog, roads
+and markers stay on top. A new `generator_version` needs a new plate, or the map silently shows the canvas.
+
 ### Road-layer addendum (2026-11-06)
 
 The approved [road design](MAP_ROADS_DESIGN.md) adds background highways and country

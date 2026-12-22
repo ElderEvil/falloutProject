@@ -11,6 +11,7 @@ from app import crud
 from app.core.enums import (
     SPECIAL_STATS,
     AgeGroupEnum,
+    DwellerStatusEnum,
     GenderEnum,
     NotificationType,
     PregnancyStatusEnum,
@@ -441,6 +442,89 @@ async def test_age_children_progress_through_teen_to_adult(async_session, vault)
     assert (child.strength, child.charisma) == (6, 6)
 
 
+async def _production_room(session: AsyncSession, vault: Vault, *, size: int = 3, name: str = "Power Generator"):
+    data = {
+        "name": name,
+        "category": RoomTypeEnum.PRODUCTION,
+        "ability": SPECIALEnum.STRENGTH,
+        "base_cost": 100,
+        "incremental_cost": 50,
+        "t2_upgrade_cost": 500,
+        "t3_upgrade_cost": 1500,
+        "size_min": 3,
+        "size_max": 9,
+        "size": size,
+    }
+    return await crud.room.create(session, obj_in=RoomCreate(**data, vault_id=vault.id))
+
+
+async def _aging_teen(session: AsyncSession, vault: Vault, room, name: str, **over):
+    """A teen posted as an apprentice, old enough to graduate on the next aging pass."""
+    growth = game_config.breeding.child_growth_duration_hours
+    teen = await _dweller(
+        session,
+        vault,
+        name,
+        age_group=AgeGroupEnum.TEEN,
+        birth_date=utcnow() - timedelta(hours=growth + 1),
+        apprentice_stat=SPECIALEnum.STRENGTH,
+        apprentice_started_at=utcnow(),
+        **over,
+    )
+    # DwellerCreate carries no room, so the posting is applied to the row afterwards.
+    teen = await crud.dweller.update(
+        session, teen.id, {"room_id": room.id, "status": DwellerStatusEnum.WORKING}, commit=False
+    )
+    await session.commit()
+    return teen
+
+
+async def _worker(session: AsyncSession, vault: Vault, room, name: str):
+    worker = await _dweller(session, vault, name, age_group=AgeGroupEnum.ADULT)
+    worker = await crud.dweller.update(
+        session, worker.id, {"room_id": room.id, "status": DwellerStatusEnum.WORKING}, commit=False
+    )
+    await session.commit()
+    return worker
+
+
+async def test_graduated_apprentice_leaves_a_full_production_room(async_session, vault):
+    """The apprentice slot sits outside the worker cap, so growing up in a full room must not overfill it (#1752)."""
+    room = await _production_room(async_session, vault, size=3)
+    await _worker(async_session, vault, room, "First")
+    await _worker(async_session, vault, room, "Second")
+    teen = await _aging_teen(async_session, vault, room, "Graduate")
+
+    await BreedingService.age_children(async_session, vault.id)
+    await async_session.refresh(teen)
+
+    assert teen.age_group == AgeGroupEnum.ADULT
+    assert (teen.room_id, teen.status) == (None, DwellerStatusEnum.IDLE)
+    occupants = await crud.dweller.count_in_room(async_session, room.id, include_apprentices=False)
+    assert occupants == 2  # still exactly the cap
+
+
+async def test_graduated_apprentice_stays_when_a_worker_slot_is_free(async_session, vault):
+    room = await _production_room(async_session, vault, size=3)
+    await _worker(async_session, vault, room, "Only")
+    teen = await _aging_teen(async_session, vault, room, "Graduate")
+
+    await BreedingService.age_children(async_session, vault.id)
+    await async_session.refresh(teen)
+
+    assert (teen.age_group, teen.room_id) == (AgeGroupEnum.ADULT, room.id)
+
+
+async def test_graduated_apprentice_outside_production_keeps_its_room(async_session, vault, living_quarters):
+    """Apprentices are counted outside production rooms, so maturing there changes no slot arithmetic."""
+    teen = await _aging_teen(async_session, vault, living_quarters, "Graduate")
+
+    await BreedingService.age_children(async_session, vault.id)
+    await async_session.refresh(teen)
+
+    assert (teen.age_group, teen.room_id) == (AgeGroupEnum.ADULT, living_quarters.id)
+
+
 async def test_age_children_promotes_only_old_adults_to_elders(async_session, vault):
     stats = dict.fromkeys(SPECIAL_STATS, 3)
     old = await _dweller(
@@ -459,6 +543,41 @@ async def test_age_children_promotes_only_old_adults_to_elders(async_session, va
     await async_session.refresh(old)
     await async_session.refresh(young)
     assert (old.age_group, young.age_group) == (AgeGroupEnum.ELDER, AgeGroupEnum.ADULT)
+
+
+async def test_age_children_senesces_adults_by_rarity(async_session, vault):
+    expected_by_name = {
+        "OldLegend": (RarityEnum.LEGENDARY, 141, AgeGroupEnum.ELDER),
+        "YoungLegend": (RarityEnum.LEGENDARY, 80, AgeGroupEnum.ADULT),
+        "OldCommon": (RarityEnum.COMMON, 71, AgeGroupEnum.ELDER),
+        "YoungRare": (RarityEnum.RARE, 75, AgeGroupEnum.ADULT),
+    }
+    dwellers = {}
+    for name, (rarity, years, _) in expected_by_name.items():
+        dwellers[name] = await _dweller(
+            async_session,
+            vault,
+            name,
+            last_name="Timer",
+            rarity=rarity,
+            birth_date=utcnow() - timedelta(days=365 * years),
+            **dict.fromkeys(SPECIAL_STATS, 3),
+        )
+
+    await BreedingService.age_children(async_session, vault.id)
+
+    for name, (_, _, expected) in expected_by_name.items():
+        await async_session.refresh(dwellers[name])
+        assert dwellers[name].age_group == expected
+
+
+async def test_legendary_youth_matures_on_the_unchanged_schedule(async_session, vault, living_quarters):
+    teen = await _aging_teen(async_session, vault, living_quarters, "Legend", rarity=RarityEnum.LEGENDARY)
+
+    await BreedingService.age_children(async_session, vault.id)
+    await async_session.refresh(teen)
+
+    assert teen.age_group == AgeGroupEnum.ADULT
 
 
 async def test_age_children_leaves_ageless_adults_as_adults(async_session, vault):

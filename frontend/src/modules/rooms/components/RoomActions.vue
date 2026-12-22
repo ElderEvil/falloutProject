@@ -1,14 +1,23 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoomStore } from '../stores/room'
+import { isCorridor } from '../models/roomParts'
 import {
   isRoomAtRowEnd,
   canRemodelRoom,
   getMergeCandidates,
   getRoomSegmentCount,
 } from '../utils/room'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import type { Room } from '../models/room'
+import type { AcceptableValue } from 'reka-ui'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/core/components/ui/select'
 import { Button } from '@/core/components/ui/button'
 import {
   Tooltip,
@@ -30,15 +39,33 @@ interface Props {
   isUpgrading: boolean
   isDestroying: boolean
   isRemodeling?: boolean
+  isConverting?: boolean
   isVaultDoor: boolean
   assignedDwellerCount: number
   disabled?: boolean
+  compact?: boolean
 }
 
+const expanded = defineModel<boolean>('expanded', { default: false })
 const props = defineProps<Props>()
 const roomStore = useRoomStore()
+const isCorridorRoom = computed(() => isCorridor(props.room))
+// A corridor is exempt from the row-end rule and reserves its slot for conversion.
 const isInnerRoom = computed(
-  () => props.room.name.toLowerCase() !== 'elevator' && !isRoomAtRowEnd(roomStore.rooms, props.room)
+  () =>
+    !isCorridorRoom.value &&
+    props.room.name.toLowerCase() !== 'elevator' &&
+    !isRoomAtRowEnd(roomStore.rooms, props.room)
+)
+
+const convertTarget = ref('')
+const updateConvertTarget = (value: AcceptableValue) => {
+  convertTarget.value = typeof value === 'string' ? value : ''
+}
+const convertTargets = computed(() =>
+  roomStore.availableRooms.filter(
+    (room) => room.name !== 'Corridor' && room.name.toLowerCase() !== 'vault door'
+  )
 )
 
 // The backend refuses to split the unique Radio studio, so never offer it.
@@ -50,7 +77,12 @@ const canSplit = computed(
 )
 const mergeCandidates = computed(() => getMergeCandidates(roomStore.rooms, props.room))
 const busy = computed(
-  () => props.disabled || props.isUpgrading || props.isDestroying || props.isRemodeling
+  () =>
+    props.disabled ||
+    props.isUpgrading ||
+    props.isDestroying ||
+    props.isRemodeling ||
+    props.isConverting
 )
 
 const emit = defineEmits<{
@@ -59,104 +91,148 @@ const emit = defineEmits<{
   unassignAll: []
   split: []
   merge: [otherRoomId: string]
+  convert: [targetName: string]
 }>()
 </script>
 
 <template>
   <div class="section room-management">
-    <h3 class="section-title">
+    <h3 :class="compact ? 'sr-only' : 'section-title'">
       <Icon icon="mdi:cog" class="h-5 w-5" />
       Management
     </h3>
-    <div class="actions-grid">
-      <Button
-        v-if="upgradeInfo?.canUpgrade"
-        @click="emit('upgrade')"
-        :disabled="busy"
-        variant="secondary"
-        size="sm"
-        class="action-btn action-btn--upgrade justify-start text-left"
-      >
-        <span class="flex min-w-0 items-center gap-1">
+    <div :class="compact ? 'grid gap-2 [&_button]:min-h-11' : 'actions-grid'">
+      <template v-if="!expanded">
+        <Button
+          v-if="!isCorridorRoom && upgradeInfo?.canUpgrade"
+          @click="emit('upgrade')"
+          :disabled="busy"
+          variant="secondary"
+          size="sm"
+          class="action-btn action-btn--upgrade justify-start text-left"
+        >
+          <span class="flex min-w-0 items-center gap-1">
+            <Icon icon="mdi:arrow-up-circle" class="h-4 w-4" />
+            <span>Upgrade to Tier {{ upgradeInfo.nextTier }}</span>
+          </span>
+          <span class="cost-badge shrink-0">{{ upgradeInfo.upgradeCost }} caps</span>
+        </Button>
+        <Button
+          v-else-if="!isCorridorRoom && upgradeInfo && upgradeInfo.maxTier > 1"
+          disabled
+          variant="secondary"
+          size="sm"
+          class="action-btn action-btn--upgrade justify-start"
+        >
           <Icon icon="mdi:arrow-up-circle" class="h-4 w-4" />
-          <span>Upgrade to Tier {{ upgradeInfo.nextTier }}</span>
-        </span>
-        <span class="cost-badge shrink-0">{{ upgradeInfo.upgradeCost }} caps</span>
-      </Button>
+          <span>Max tier reached ({{ room.tier }}/{{ upgradeInfo.maxTier }})</span>
+        </Button>
+      </template>
       <Button
-        v-else-if="upgradeInfo && upgradeInfo.maxTier > 1"
-        disabled
-        variant="secondary"
-        size="sm"
-        class="action-btn action-btn--upgrade justify-start"
+        v-if="compact"
+        variant="outline"
+        :aria-expanded="expanded"
+        @click="expanded = !expanded"
       >
-        <Icon icon="mdi:arrow-up-circle" class="h-4 w-4" />
-        <span>Max tier reached ({{ room.tier }}/{{ upgradeInfo.maxTier }})</span>
+        <Icon :icon="expanded ? 'mdi:arrow-left' : 'mdi:cog'" />{{
+          expanded ? 'Back to room' : 'More'
+        }}
       </Button>
+      <template v-if="!compact || expanded">
+        <Button
+          v-if="!isCorridorRoom"
+          @click="emit('unassignAll')"
+          :disabled="busy || assignedDwellerCount === 0"
+          variant="secondary"
+          size="sm"
+          class="action-btn justify-start"
+        >
+          <Icon icon="mdi:account-remove" class="h-4 w-4" />
+          Unassign All Dwellers
+        </Button>
 
-      <Button
-        @click="emit('unassignAll')"
-        :disabled="busy || assignedDwellerCount === 0"
-        variant="secondary"
-        size="sm"
-        class="action-btn justify-start"
-      >
-        <Icon icon="mdi:account-remove" class="h-4 w-4" />
-        Unassign All Dwellers
-      </Button>
+        <template v-if="isCorridorRoom">
+          <Select
+            :model-value="convertTarget"
+            :disabled="busy"
+            @update:model-value="updateConvertTarget"
+          >
+            <SelectTrigger class="action-btn" aria-label="Room to convert this corridor into">
+              <SelectValue placeholder="Choose a room…" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="target in convertTargets" :key="target.name" :value="target.name">
+                {{ target.name }} ({{ target.base_cost }} caps)
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <Button
+            :disabled="busy || !convertTarget"
+            @click="emit('convert', convertTarget)"
+            variant="secondary"
+            size="sm"
+            class="action-btn justify-start"
+          >
+            <Icon icon="mdi:door-open" class="h-4 w-4" />
+            Convert Corridor
+          </Button>
+        </template>
 
-      <Button
-        v-if="canSplit"
-        :disabled="busy"
-        @click="emit('split')"
-        variant="secondary"
-        size="sm"
-        class="action-btn justify-start"
-      >
-        <Icon icon="mdi:arrow-split-vertical" class="h-4 w-4" />
-        Split into {{ getRoomSegmentCount(room) }} rooms
-      </Button>
-      <Button
-        v-for="neighbor in mergeCandidates"
-        :key="neighbor.id"
-        :disabled="busy"
-        @click="emit('merge', neighbor.id)"
-        variant="secondary"
-        size="sm"
-        class="action-btn justify-start"
-      >
-        <Icon icon="mdi:arrow-collapse-horizontal" class="h-4 w-4" />
-        Merge {{ neighbor.coordinate_x! < room.coordinate_x! ? 'left' : 'right' }}
-      </Button>
+        <Button
+          v-if="canSplit"
+          :disabled="busy"
+          @click="emit('split')"
+          variant="secondary"
+          size="sm"
+          class="action-btn justify-start"
+        >
+          <Icon icon="mdi:arrow-split-vertical" class="h-4 w-4" />
+          Split into {{ getRoomSegmentCount(room) }} rooms
+        </Button>
+        <Button
+          v-for="neighbor in mergeCandidates"
+          :key="neighbor.id"
+          :disabled="busy"
+          @click="emit('merge', neighbor.id)"
+          variant="secondary"
+          size="sm"
+          class="action-btn justify-start"
+        >
+          <Icon icon="mdi:arrow-collapse-horizontal" class="h-4 w-4" />
+          Merge {{ neighbor.coordinate_x! < room.coordinate_x! ? 'left' : 'right' }}
+        </Button>
 
-      <TooltipProvider v-if="isVaultDoor" :delay-duration="200">
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <Button
-              disabled
-              variant="secondary"
-              size="sm"
-              class="action-btn destroy-btn justify-start"
-            >
-              <Icon icon="mdi:delete" class="h-4 w-4" />
-              Destroy Room
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>The Vault Door is vital and cannot be destroyed.</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-      <Button
-        v-else
-        @click="emit('destroy')"
-        :disabled="busy || isInnerRoom"
-        :title="isInnerRoom ? 'Remove the outer rooms first.' : undefined"
-        variant="secondary"
-        size="sm"
-        class="action-btn destroy-btn justify-start"
-      >
-        <Icon icon="mdi:delete" class="h-4 w-4" />
-        Destroy Room
-      </Button>
+        <TooltipProvider v-if="isVaultDoor" :delay-duration="200">
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <Button
+                disabled
+                variant="secondary"
+                size="sm"
+                class="action-btn destroy-btn justify-start"
+              >
+                <Icon icon="mdi:delete" class="h-4 w-4" />
+                Destroy Room
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>The Vault Door is vital and cannot be destroyed.</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+        <Button
+          v-else
+          @click="emit('destroy')"
+          :disabled="busy || isInnerRoom"
+          variant="secondary"
+          size="sm"
+          class="action-btn destroy-btn justify-start"
+        >
+          <Icon icon="mdi:delete" class="h-4 w-4" />
+          Destroy Room
+        </Button>
+        <span v-if="isInnerRoom && !isVaultDoor" class="col-span-full text-xs"
+          >Remove the outer rooms first.</span
+        >
+      </template>
     </div>
   </div>
 </template>

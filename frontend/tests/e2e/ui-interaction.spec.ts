@@ -51,8 +51,6 @@ test.describe('NavBar structure', () => {
 
   test('NotificationBell renders when authenticated', async ({ page }) => {
     await openAs(page, '/', { user: PLAYER })
-    // NotificationBell has a bell icon — look for it in the nav area
-    const bellIcon = page.locator('nav [role="button"]').first()
     // It may or may not be visible depending on SSE connection, but shouldn't crash
     await expect(page.locator('body')).toBeVisible()
     await expect(page.locator('#vite-error-overlay')).toHaveCount(0)

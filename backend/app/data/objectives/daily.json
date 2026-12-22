@@ -1,7 +1,7 @@
 [
   {
     "challenge": "Collect 200 Caps",
-    "reward": "20 caps",
+    "reward": "100 caps",
     "category": "daily",
     "objective_type": "collect",
     "target_entity": {"resource_type": "caps"},
@@ -10,7 +10,7 @@
   },
   {
     "challenge": "Collect 300 Caps",
-    "reward": "30 caps",
+    "reward": "120 caps",
     "category": "daily",
     "objective_type": "collect",
     "target_entity": {"resource_type": "caps"},
@@ -19,7 +19,7 @@
   },
   {
     "challenge": "Collect 500 Caps",
-    "reward": "50 caps",
+    "reward": "150 caps",
     "category": "daily",
     "objective_type": "collect",
     "target_entity": {"resource_type": "caps"},
@@ -28,7 +28,7 @@
   },
   {
     "challenge": "Collect 150 Food",
-    "reward": "25 caps",
+    "reward": "100 caps",
     "category": "daily",
     "objective_type": "collect",
     "target_entity": {"resource_type": "food", "production_only": true},
@@ -37,7 +37,7 @@
   },
   {
     "challenge": "Collect 250 Food",
-    "reward": "40 caps",
+    "reward": "120 caps",
     "category": "daily",
     "objective_type": "collect",
     "target_entity": {"resource_type": "food", "production_only": true},
@@ -46,7 +46,7 @@
   },
   {
     "challenge": "Collect 150 Water",
-    "reward": "25 caps",
+    "reward": "100 caps",
     "category": "daily",
     "objective_type": "collect",
     "target_entity": {"resource_type": "water", "production_only": true},
@@ -55,7 +55,7 @@
   },
   {
     "challenge": "Collect 250 Water",
-    "reward": "40 caps",
+    "reward": "120 caps",
     "category": "daily",
     "objective_type": "collect",
     "target_entity": {"resource_type": "water", "production_only": true},
@@ -64,7 +64,7 @@
   },
   {
     "challenge": "Collect 150 Power",
-    "reward": "25 caps",
+    "reward": "100 caps",
     "category": "daily",
     "objective_type": "collect",
     "target_entity": {"resource_type": "power", "production_only": true},
@@ -73,7 +73,7 @@
   },
   {
     "challenge": "Collect 250 Power",
-    "reward": "40 caps",
+    "reward": "120 caps",
     "category": "daily",
     "objective_type": "collect",
     "target_entity": {"resource_type": "power", "production_only": true},
@@ -100,7 +100,7 @@
   },
   {
     "challenge": "Build 2 Rooms",
-    "reward": "50 caps",
+    "reward": "120 caps",
     "category": "daily",
     "objective_type": "build",
     "target_entity": {"room_type": "*"},
@@ -109,7 +109,7 @@
   },
   {
     "challenge": "Build 3 Rooms",
-    "reward": "75 caps",
+    "reward": "160 caps",
     "category": "daily",
     "objective_type": "build",
     "target_entity": {"room_type": "*"},
@@ -118,7 +118,7 @@
   },
   {
     "challenge": "Assign 2 Dwellers",
-    "reward": "40 caps",
+    "reward": "100 caps",
     "category": "daily",
     "objective_type": "assign",
     "target_entity": {"distinct_dwellers": true},
@@ -127,7 +127,7 @@
   },
   {
     "challenge": "Assign 3 Dwellers",
-    "reward": "60 caps",
+    "reward": "120 caps",
     "category": "daily",
     "objective_type": "assign",
     "target_entity": {"distinct_dwellers": true},
@@ -136,7 +136,7 @@
   },
   {
     "challenge": "Assign 4 Dwellers",
-    "reward": "80 caps",
+    "reward": "140 caps",
     "category": "daily",
     "objective_type": "assign",
     "target_entity": {"distinct_dwellers": true},
@@ -145,7 +145,7 @@
   },
   {
     "challenge": "Correctly Assign 2 Dwellers",
-    "reward": "50 caps",
+    "reward": "130 caps",
     "category": "daily",
     "objective_type": "assign_correct",
     "target_entity": {"distinct_dwellers": true},
@@ -154,7 +154,7 @@
   },
   {
     "challenge": "Correctly Assign 3 Dwellers",
-    "reward": "75 caps",
+    "reward": "170 caps",
     "category": "daily",
     "objective_type": "assign_correct",
     "target_entity": {"distinct_dwellers": true},
@@ -163,7 +163,7 @@
   },
   {
     "challenge": "Train 1 Dweller",
-    "reward": "50 caps",
+    "reward": "130 caps",
     "category": "daily",
     "objective_type": "train",
     "target_entity": {"distinct_dwellers": true},
@@ -172,7 +172,7 @@
   },
   {
     "challenge": "Train 2 Dwellers",
-    "reward": "100 caps",
+    "reward": "200 caps",
     "category": "daily",
     "objective_type": "train",
     "target_entity": {"distinct_dwellers": true},
@@ -181,7 +181,7 @@
   },
   {
     "challenge": "Scrap a Rare Weapon",
-    "reward": "38 caps",
+    "reward": "120 caps",
     "category": "daily",
     "objective_type": "scrap",
     "target_entity": {"item_type": "weapon", "rarity": "rare"},
@@ -190,7 +190,7 @@
   },
   {
     "challenge": "Scrap a Rare Outfit",
-    "reward": "38 caps",
+    "reward": "120 caps",
     "category": "daily",
     "objective_type": "scrap",
     "target_entity": {"item_type": "outfit", "rarity": "rare"},

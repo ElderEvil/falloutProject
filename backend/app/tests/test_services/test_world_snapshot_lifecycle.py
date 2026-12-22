@@ -11,6 +11,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import PlaceKindEnum
@@ -20,7 +21,7 @@ from app.services.map.road_generation import ROAD_VERSION, place_on_road
 from app.services.map.world_generation import WorldConfig, WorldRecipe, _largest_traversable_component, generate_world
 from app.services.world_snapshot_service import WorldSnapshotService
 from app.services.world_snapshot_service import world_snapshot_service as svc
-from app.utils.exceptions import ResourceConflictException, ResourceNotFoundException
+from app.utils.exceptions import ResourceConflictException, ResourceNotFoundException, ValidationException
 
 pytestmark = pytest.mark.asyncio
 
@@ -291,3 +292,118 @@ async def test_place_connections_reject_invalid_snapshot(async_session: AsyncSes
     if state != "missing":
         await async_session.refresh(snapshot)
         assert snapshot.roads == original
+
+
+async def test_geography_is_read_once_per_process_without_roads(
+    async_session: AsyncSession, default_world_snapshot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Movement checks run every tick; the immutable terrain must not be re-read and re-parsed each time."""
+    reads: list[int] = []
+    original = snapshot_crud.get_version
+
+    async def counted(*args, **kwargs):
+        reads.append(kwargs["generator_version"])
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(snapshot_crud, "get_version", counted)
+    first = await svc.geography(async_session, 1)
+    second = await svc.geography(async_session, 1)
+    assert reads == [1]
+    assert second is first
+    assert (second.terrain, second.config) == (default_world_snapshot.terrain, default_world_snapshot.config)
+    # connect_places edits roads in place, so a process-lifetime copy must not carry them.
+    assert second.roads is None
+    # An absent version is not remembered: it may be generated later.
+    assert await svc.geography(async_session, 99) is None
+    assert await svc.geography(async_session, 99) is None
+    assert reads == [1, 99, 99]
+
+
+def _near(point: tuple[float, float], vertices: list[tuple[float, float]]) -> float:
+    return min(((point[0] - x) ** 2 + (point[1] - y) ** 2) ** 0.5 for x, y in vertices)
+
+
+async def test_a_v2_world_is_built_around_every_place_and_served_once_config_switches_to_it(
+    async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.game_config import game_config
+    from app.services.place_seed_service import seed_places_from_json
+    from app.services.world_snapshot_service import MAJOR_GROUPS
+
+    await seed_places_from_json(async_session)
+    v1 = await svc.read(async_session)
+    assert (v1.generator_version, v1.elevation, v1.rivers, v1.river_courses) == (1, None, None, None)
+    monkeypatch.setattr(game_config.atlas, "world_version", 2)
+    with pytest.raises(ResourceConflictException, match="not built"):
+        await svc.read(async_session)
+
+    built = await svc.build(async_session, 2)
+    v2 = await svc.read(async_session)
+
+    assert (v2.generator_version, v2.snapshot_checksum) == (2, built.snapshot_checksum)
+    assert v2.elevation is not None
+    assert len(v2.elevation) == v2.width * v2.height
+    assert v2.rivers
+    assert len(v2.river_courses or []) == len(v2.rivers)
+    assert "mountains" in v2.terrain
+    places = (await async_session.execute(select(WorldLocation))).scalars().all()
+    assert {a["id"].rsplit(":", 1)[-1] for a in built.anchors if a["id"].startswith("place:")} == {
+        str(p.id) for p in places
+    }
+    assert (await _reload(async_session)).snapshot_checksum == v1.snapshot_checksum, "v1 is left as it was"
+
+    assert v2.roads is not None
+    highways = [p for r in v2.roads.segments if r.kind == "highway" for p in r.points]
+    roads = [p for r in v2.roads.segments if r.kind != "railroad" for p in r.points]
+    assert any(r.kind == "railroad" for r in v2.roads.segments)
+    for place in places:
+        if place.source == "seed" and place.group_key in MAJOR_GROUPS:
+            assert _near((place.coord_x, place.coord_y), highways) < 2.5, place.name
+        elif place.source == "seed":
+            assert _near((place.coord_x, place.coord_y), roads) < 3.0, place.name
+
+
+async def test_a_build_that_fails_after_the_world_commits_completes_when_rerun(
+    async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The world commits before its access spurs; a failure in between leaves a valid world a rerun finishes."""
+    from app.services.place_seed_service import seed_places_from_json
+
+    await seed_places_from_json(async_session)
+    connect = svc.connect_places
+
+    async def fail(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("spurs failed")
+
+    monkeypatch.setattr(svc, "connect_places", fail)
+    with pytest.raises(RuntimeError, match="spurs failed"):
+        await svc.build(async_session, 2)
+    await async_session.rollback()
+    first = await snapshot_crud.get_version(async_session, world_id="wasteland-atlas", generator_version=2)
+    assert first is not None
+    assert not any(r.get("location_id") for r in first.roads["segments"])
+
+    monkeypatch.setattr(svc, "connect_places", connect)
+    again = await svc.build(async_session, 2)
+
+    assert again.snapshot_checksum == first.snapshot_checksum
+    assert any(r.get("location_id") for r in again.roads["segments"]), "the rerun adds the access spurs"
+    with pytest.raises(ValidationException):
+        await svc.build(async_session, 1)
+
+
+async def test_a_built_world_reads_by_version_before_it_is_active(async_session: AsyncSession) -> None:
+    """The plate is painted from a built world while the game still serves v1."""
+    from app.services.place_seed_service import seed_places_from_json
+
+    await seed_places_from_json(async_session)
+    built = await svc.build(async_session, 2)
+
+    exported = await svc.read(async_session, 2)
+
+    assert (exported.generator_version, exported.snapshot_checksum) == (2, built.snapshot_checksum)
+    assert exported.elevation
+    assert exported.rivers
+    assert (await svc.read(async_session)).generator_version == 1, "the active world is still v1"
+    with pytest.raises(ResourceNotFoundException):
+        await svc.read(async_session, 3)

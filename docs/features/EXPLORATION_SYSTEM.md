@@ -1,5 +1,9 @@
 # Exploration System Documentation
 
+> **Partly stale:** most of this page predates spatial movement (position, heading, trail, targeted dispatch).
+> [`EXPEDITION_MAP_CONTRACT.md`](EXPEDITION_MAP_CONTRACT.md) owns the spatial rules. The redirect section below
+> is current.
+
 ## Overview
 
 The exploration system allows dwellers to venture into the wasteland to collect resources, encounter events, and gain experience. The system is built on a modular architecture with clean separation of concerns.
@@ -239,6 +243,49 @@ Send a dweller on exploration.
 ```
 
 **Response:** `ExplorationRead`
+
+### POST /api/v1/explorations/{id}/redirect
+Steer a solo explorer under way (issue 1840). Body: exactly one of `{"location_id": "uuid"}` or
+`{"heading_degrees": 0-359.99}`. Redirects are unlimited.
+
+- The run must be spatial, active and not inside an expedition site, with at most one dweller. Parties and
+  returning runs are refused.
+- **Location:** the target must be unlocked for the vault (checked first, so the refusal reveals nothing about
+  fogged points), clearable now, unoccupied, and soloable: its danger profile's `min_party` is 1. The run
+  becomes a dispatch from the dweller's current position, with a clear tier, an encounter snapshot frozen at
+  the moment of the redirect, and random events off. Loot already in the pack stays. The first redirect
+  creates a one-member team; later ones keep it and release the previous target. A run that has already
+  arrived, or one already heading to that point, is refused.
+- **Heading:** only a roam (no target) can take one. The dweller turns where it stands and keeps roaming on
+  the same deadline. A heading blocked by water or the map edge within one unit is refused. The map sets it
+  by tapping open ground after **Steer** in the explorer popover.
+- Each turn is a trail step marked `"redirect": true`. Movement is measured from the latest one, not from the
+  vault.
+- For a location, the deadline becomes the whole hours already spent plus `dispatch_travel_hours` for the new
+  leg. A point that would push the run past 24 hours is refused.
+- **Roads:** a leg to a location (dispatch or redirect) follows found roads when that is quicker
+  (`app/utils/road_routes.py`). A road is found once any of its points lies in the vault's explored area;
+  road time is `ROAD_TIME` (0.5x) and the walk to join or leave it (at most `LINK` units, on land) is at
+  today's pace. The planned path is stored on `exploration.route` as `[[x, y, hours], ...]`, its cost drives
+  `dispatch_travel_hours`, and corners the dweller passes join the trail. A leg that keeps the straight line
+  leaves `route` NULL. A routed run goes home back along its route; a site pause re-times what is left of it.
+- **Roaming on roads:** a roam (at departure, and again on each steer) looks along its heading, out to twice the
+  distance its outbound half would walk, for the farthest point found roads reach in that same time
+  (`road_routes.roam`). It follows that route, waits there if it arrives early, and turns for home on the usual
+  deadline. Without such a road it walks straight as before.
+- **Tollbooths** (`features.road_tollbooths`, dark): a routed outbound leg stops at the first raider booth on
+  its road and waits for the player (pay, fight or detour; detour on its own after 30 minutes). The rules are in
+  [EXPEDITION_MAP_CONTRACT.md](EXPEDITION_MAP_CONTRACT.md) DD3; the answer is
+  `POST /api/v1/explorations/{id}/tollbooth?vault_id=…` with `{"booth_id": …, "choice": "pay" | "fight" | "detour"}`, and a
+  stopped run reads `pending_toll`.
+- **Return rule:** the dweller walks straight home from wherever the run turns back, instead of retracing the
+  doglegs. `journey_distance()` measures the walked path for redirected runs.
+
+### GET /api/v1/explorations/route-preview
+`?vault_id=…&location_id=…[&exploration_id=…]`: how a dispatch from the vault, or with `exploration_id` a
+redirect of that run from where it stands, would reach a known place. Returns `{points: [[x, y], ...], hours,
+on_road, tollbooths, toll}` in registry space (the found booths the route passes and their caps), from the same planner the departure uses. An unknown place answers 400. The map
+draws `points`, and each run's `route`, beneath the fog, and the dispatch dialog shows the hours.
 
 ### GET /api/v1/explorations/{id}/progress
 Get current exploration progress.

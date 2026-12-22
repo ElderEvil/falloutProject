@@ -1,5 +1,6 @@
 """Barbershop appearance-change schemas."""
 
+from typing import Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -28,6 +29,8 @@ class BarbershopChangeRequest(SQLModel):
 
     skin_tone: str = Field(min_length=1, max_length=32)
     hair_color: str = Field(min_length=1, max_length=32)
+
+    hair_cut: Literal["none", "spikes", "mohawk", "flat", "bearded"] | None = None
 
     model_config = SQLModelConfig(extra="forbid")
 

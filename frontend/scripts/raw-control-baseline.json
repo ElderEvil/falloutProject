@@ -1,5 +1,4 @@
 {
-  "src/modules/chat/components/DwellerChat.vue": 1,
   "src/modules/combat/components/incidents/IncidentAlert.vue": 1,
   "src/modules/crafting/components/CraftingPanel.vue": 1,
   "src/modules/dwellers/components/DwellerDisplayControls.vue": 8,
@@ -11,7 +10,6 @@
   "src/modules/dwellers/components/grid/DwellerGridItem.vue": 1,
   "src/modules/dwellers/components/modals/TrainingStartModal.vue": 1,
   "src/modules/dwellers/components/table/DwellersTable.vue": 1,
-  "src/modules/exploration/components/ExplorationDurationModal.vue": 1,
   "src/modules/exploration/components/ExplorationEventLog.vue": 1,
   "src/modules/exploration/components/ExplorerCard.vue": 1,
   "src/modules/exploration/components/ExplorerNavbar.vue": 2,
@@ -29,7 +27,6 @@
   "src/modules/rooms/components/RoomMenu.vue": 1,
   "src/modules/rooms/components/RoomTrainingSection.vue": 1,
   "src/modules/social/components/relationships/ChildChip.vue": 1,
-  "src/modules/social/components/relationships/DwellerChildCard.vue": 1,
   "src/modules/social/components/relationships/RelationshipCard.vue": 1,
   "src/modules/social/components/relationships/RelationshipDweller.vue": 1,
   "src/modules/vault/components/shell/GameControlPanel.vue": 1,

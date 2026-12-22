@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import DwellerListRow from '@/modules/dwellers/components/DwellerListRow.vue'
 import DwellerStatusBadge from '@/modules/dwellers/components/stats/DwellerStatusBadge.vue'
 import {

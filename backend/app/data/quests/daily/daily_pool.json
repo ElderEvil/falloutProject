@@ -10,7 +10,7 @@
     "duration_minutes": 60,
     "quest_requirements": [],
     "quest_rewards": [
-      {"reward_type": "CAPS", "reward_data": {"amount": 5000}, "reward_chance": 1.0}
+      {"reward_type": "CAPS", "reward_data": {"amount": 600}, "reward_chance": 1.0}
     ]
   },
   {
@@ -39,7 +39,8 @@
     "quest_objective": "Kill the Alpha Deathclaw.",
     "quest_type": "daily",
     "quest_category": "combat",
-    "duration_minutes": 60,
+    "danger": 4,
+    "duration_minutes": 90,
     "quest_requirements": [],
     "quest_rewards": [
       {"reward_type": "ITEM", "reward_data": {"item_name": "Legendary junk", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Legendary junk", "item_type": "junk", "rarity": "legendary"}},
@@ -55,10 +56,11 @@
     "quest_objective": "Kill the Glowing One.",
     "quest_type": "daily",
     "quest_category": "combat",
-    "duration_minutes": 60,
+    "danger": 2,
+    "duration_minutes": 45,
     "quest_requirements": [],
     "quest_rewards": [
-      {"reward_type": "ITEM", "reward_data": {"item_name": "Legendary junk", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Legendary junk", "item_type": "junk", "rarity": "legendary"}},
+      {"reward_type": "ITEM", "reward_data": {"item_name": "Rare junk", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Rare junk", "item_type": "junk", "rarity": "rare"}},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Assault rifle", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Assault rifle", "item_type": "weapon", "rarity": "rare"}},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Sturdy combat armor", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Sturdy combat armor", "item_type": "outfit", "rarity": "rare"}}
     ]
@@ -71,10 +73,11 @@
     "quest_objective": "Kill the Mole rat Brood Mother.",
     "quest_type": "daily",
     "quest_category": "combat",
-    "duration_minutes": 60,
+    "danger": 1,
+    "duration_minutes": 30,
     "quest_requirements": [],
     "quest_rewards": [
-      {"reward_type": "ITEM", "reward_data": {"item_name": "Legendary junk", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Legendary junk", "item_type": "junk", "rarity": "legendary"}},
+      {"reward_type": "ITEM", "reward_data": {"item_name": "Rare junk", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Rare junk", "item_type": "junk", "rarity": "rare"}},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Assault rifle", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Assault rifle", "item_type": "weapon", "rarity": "rare"}},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Sturdy combat armor", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Sturdy combat armor", "item_type": "outfit", "rarity": "rare"}}
     ]
@@ -87,7 +90,8 @@
     "quest_objective": "Kill the Glowing Radroach.",
     "quest_type": "daily",
     "quest_category": "combat",
-    "duration_minutes": 60,
+    "danger": 1,
+    "duration_minutes": 30,
     "quest_requirements": [],
     "quest_rewards": [
       {"reward_type": "ITEM", "reward_data": {"item_name": "Rare junk", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Rare junk", "item_type": "junk", "rarity": "rare"}},
@@ -103,10 +107,11 @@
     "quest_objective": "Kill the Glowing Radscorpion.",
     "quest_type": "daily",
     "quest_category": "combat",
-    "duration_minutes": 60,
+    "danger": 2,
+    "duration_minutes": 45,
     "quest_requirements": [],
     "quest_rewards": [
-      {"reward_type": "ITEM", "reward_data": {"item_name": "Legendary junk", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Legendary junk", "item_type": "junk", "rarity": "legendary"}},
+      {"reward_type": "ITEM", "reward_data": {"item_name": "Rare junk", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Rare junk", "item_type": "junk", "rarity": "rare"}},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Assault rifle", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Assault rifle", "item_type": "weapon", "rarity": "rare"}},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Sturdy combat armor", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Sturdy combat armor", "item_type": "outfit", "rarity": "rare"}}
     ]
@@ -136,7 +141,7 @@
     "duration_minutes": 60,
     "quest_requirements": [],
     "quest_rewards": [
-      {"reward_type": "LUNCHBOX", "reward_data": {"amount": 1}, "reward_chance": 1.0, "item_data": {"name": "Lunchbox", "item_type": "lunchbox", "rarity": "common"}},
+      {"reward_type": "LUNCHBOX", "reward_data": {"amount": 1}, "reward_chance": 1.0, "item_data": {"name": "Lunchbox", "item_type": "lunchbox", "rarity": "legendary"}},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Legendary junk", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Legendary junk", "item_type": "junk", "rarity": "legendary"}},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Assault rifle", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Assault rifle", "item_type": "weapon", "rarity": "rare"}}
     ]
@@ -261,6 +266,7 @@
     ],
     "quest_type": "daily",
     "quest_category": "combat",
+    "danger": 3,
     "duration_minutes": 60,
     "quest_requirements": [],
     "quest_rewards": [
@@ -279,6 +285,7 @@
     ],
     "quest_type": "daily",
     "quest_category": "combat",
+    "danger": 3,
     "duration_minutes": 60,
     "quest_requirements": [],
     "quest_rewards": [
@@ -299,12 +306,13 @@
     ],
     "quest_type": "daily",
     "quest_category": "combat",
-    "duration_minutes": 60,
+    "danger": 2,
+    "duration_minutes": 45,
     "quest_requirements": [],
     "quest_rewards": [
-      {"reward_type": "ITEM", "reward_data": {"item_name": "Legendary junk", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Legendary junk", "item_type": "junk", "rarity": "legendary"}},
+      {"reward_type": "ITEM", "reward_data": {"item_name": "Rare junk", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Rare junk", "item_type": "junk", "rarity": "rare"}},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Combat shotgun", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Combat shotgun", "item_type": "weapon", "rarity": "rare"}},
-      {"reward_type": "CAPS", "reward_data": {"amount": 500}, "reward_chance": 1.0}
+      {"reward_type": "CAPS", "reward_data": {"amount": 300}, "reward_chance": 1.0}
     ]
   },
   {
@@ -312,19 +320,20 @@
     "long_description": "A pair of Glowing Ones have taken over an old Fusion Core factory. Toss those Ghouls out on their keisters!",
     "short_description": "Put down the pair of Glowing Ones at the old Fusion Core factory!",
     "requirements": ["Open to all dwellers"],
-    "rewards": "Legendary junk, Rare junk, 700 caps",
+    "rewards": "Legendary junk, Rare junk, 500 caps",
     "quest_objective": [
       {"title": "Eliminate the first Glowing One."},
       {"title": "Eliminate the second Glowing One."}
     ],
     "quest_type": "daily",
     "quest_category": "combat",
+    "danger": 3,
     "duration_minutes": 60,
     "quest_requirements": [],
     "quest_rewards": [
       {"reward_type": "ITEM", "reward_data": {"item_name": "Legendary junk", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Legendary junk", "item_type": "junk", "rarity": "legendary"}},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Rare junk", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Rare junk", "item_type": "junk", "rarity": "rare"}},
-      {"reward_type": "CAPS", "reward_data": {"amount": 700}, "reward_chance": 1.0}
+      {"reward_type": "CAPS", "reward_data": {"amount": 500}, "reward_chance": 1.0}
     ]
   },
   {
@@ -338,11 +347,12 @@
     ],
     "quest_type": "daily",
     "quest_category": "combat",
-    "duration_minutes": 60,
+    "danger": 5,
+    "duration_minutes": 120,
     "quest_requirements": [],
     "quest_rewards": [
       {"reward_type": "ITEM", "reward_data": {"item_name": "Legendary junk", "quantity": 2}, "reward_chance": 1.0, "item_data": {"name": "Legendary junk", "item_type": "junk", "rarity": "legendary"}},
-      {"reward_type": "ITEM", "reward_data": {"item_name": "Sturdy combat armor", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Sturdy combat armor", "item_type": "outfit", "rarity": "rare"}}
+      {"reward_type": "ITEM", "reward_data": {"item_name": "Heavy combat armor", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Heavy combat armor", "item_type": "outfit", "rarity": "legendary"}}
     ]
   },
   {
@@ -353,15 +363,16 @@
     "quest_objective": "Kill Bash.",
     "quest_type": "daily",
     "quest_category": "combat",
-    "duration_minutes": 60,
+    "danger": 5,
+    "duration_minutes": 120,
     "quest_requirements": [
       {"requirement_type": "item", "requirement_data": {"item_name": "Pickaxe"}, "is_mandatory": true},
       {"requirement_type": "level", "requirement_data": {"level": 50}, "is_mandatory": true}
     ],
     "quest_rewards": [
-      {"reward_type": "ITEM", "reward_data": {"item_name": "Legendary junk", "quantity": 2}, "reward_chance": 1.0, "item_data": {"name": "Legendary junk", "item_type": "junk", "rarity": "legendary"}},
+      {"reward_type": "ITEM", "reward_data": {"item_name": "Legendary junk", "quantity": 3}, "reward_chance": 1.0, "item_data": {"name": "Legendary junk", "item_type": "junk", "rarity": "legendary"}},
       {"reward_type": "ITEM", "reward_data": {"item_name": "Heavy combat armor", "quantity": 1}, "reward_chance": 1.0, "item_data": {"name": "Heavy combat armor", "item_type": "outfit", "rarity": "legendary"}},
-      {"reward_type": "CAPS", "reward_data": {"amount": 8000}, "reward_chance": 1.0}
+      {"reward_type": "CAPS", "reward_data": {"amount": 800}, "reward_chance": 1.0}
     ]
   },
   {
@@ -369,17 +380,18 @@
     "long_description": "The Mole Rat Brood Mother known as \u201cYak\u201d has stolen her last snackcake! Whack Yak to claim your reward.",
     "short_description": "Take down the Mole Rat Brood Mother known as Yak and claim your reward!",
     "requirements": ["Lever-action rifle"],
-    "rewards": "2x Legendary junk, 10500 caps",
+    "rewards": "2x Legendary junk, 800 caps",
     "quest_objective": "Whack Yak.",
     "quest_type": "daily",
     "quest_category": "combat",
-    "duration_minutes": 60,
+    "danger": 4,
+    "duration_minutes": 90,
     "quest_requirements": [
       {"requirement_type": "item", "requirement_data": {"item_name": "Lever-action rifle"}, "is_mandatory": true}
     ],
     "quest_rewards": [
       {"reward_type": "ITEM", "reward_data": {"item_name": "Legendary junk", "quantity": 2}, "reward_chance": 1.0, "item_data": {"name": "Legendary junk", "item_type": "junk", "rarity": "legendary"}},
-      {"reward_type": "CAPS", "reward_data": {"amount": 10500}, "reward_chance": 1.0}
+      {"reward_type": "CAPS", "reward_data": {"amount": 800}, "reward_chance": 1.0}
     ]
   },
   {
@@ -390,13 +402,14 @@
     "quest_objective": "Exterminate \u201cSnips.\u201d",
     "quest_type": "daily",
     "quest_category": "combat",
-    "duration_minutes": 60,
+    "danger": 4,
+    "duration_minutes": 90,
     "quest_requirements": [
       {"requirement_type": "item", "requirement_data": {"item_name": "Shotgun"}, "is_mandatory": true}
     ],
     "quest_rewards": [
       {"reward_type": "ITEM", "reward_data": {"item_name": "Legendary junk", "quantity": 2}, "reward_chance": 1.0, "item_data": {"name": "Legendary junk", "item_type": "junk", "rarity": "legendary"}},
-      {"reward_type": "CAPS", "reward_data": {"amount": 10500}, "reward_chance": 1.0}
+      {"reward_type": "CAPS", "reward_data": {"amount": 800}, "reward_chance": 1.0}
     ]
   },
   {
@@ -407,13 +420,14 @@
     "quest_objective": "Kill Shiner.",
     "quest_type": "daily",
     "quest_category": "combat",
-    "duration_minutes": 60,
+    "danger": 4,
+    "duration_minutes": 90,
     "quest_requirements": [
       {"requirement_type": "item", "requirement_data": {"item_name": "Laser pistol"}, "is_mandatory": true}
     ],
     "quest_rewards": [
       {"reward_type": "ITEM", "reward_data": {"item_name": "Legendary junk", "quantity": 2}, "reward_chance": 1.0, "item_data": {"name": "Legendary junk", "item_type": "junk", "rarity": "legendary"}},
-      {"reward_type": "CAPS", "reward_data": {"amount": 10500}, "reward_chance": 1.0}
+      {"reward_type": "CAPS", "reward_data": {"amount": 800}, "reward_chance": 1.0}
     ]
   },
   {
@@ -424,7 +438,8 @@
     "quest_objective": "Kill 'Ol One-Eye.",
     "quest_type": "daily",
     "quest_category": "combat",
-    "duration_minutes": 60,
+    "danger": 4,
+    "duration_minutes": 90,
     "quest_requirements": [],
     "quest_rewards": [
       {"reward_type": "ITEM", "reward_data": {"item_name": "Legendary junk", "quantity": 2}, "reward_chance": 1.0, "item_data": {"name": "Legendary junk", "item_type": "junk", "rarity": "legendary"}},
@@ -439,11 +454,12 @@
     "quest_objective": "Kill \u201cButcher.\u201d",
     "quest_type": "daily",
     "quest_category": "combat",
-    "duration_minutes": 60,
+    "danger": 4,
+    "duration_minutes": 90,
     "quest_requirements": [],
     "quest_rewards": [
       {"reward_type": "ITEM", "reward_data": {"item_name": "Legendary junk", "quantity": 2}, "reward_chance": 1.0, "item_data": {"name": "Legendary junk", "item_type": "junk", "rarity": "legendary"}},
-      {"reward_type": "CAPS", "reward_data": {"amount": 13500}, "reward_chance": 1.0}
+      {"reward_type": "CAPS", "reward_data": {"amount": 800}, "reward_chance": 1.0}
     ]
   },
   {

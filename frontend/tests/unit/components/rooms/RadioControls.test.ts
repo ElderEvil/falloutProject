@@ -3,7 +3,7 @@ import { createIconifyMock } from '../../helpers/mocks'
 import { mount } from '@vue/test-utils'
 import RadioControls from '@/modules/rooms/components/RadioControls.vue'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 function mountControls(mode: string, raidRiskPerHour = 0) {
   return mount(RadioControls, {

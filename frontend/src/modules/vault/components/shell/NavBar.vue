@@ -8,7 +8,7 @@ import {
   watch,
   defineAsyncComponent,
 } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useProfileStore } from '@/modules/profile/stores/profile'
 import { useRouter, useRoute } from 'vue-router'
@@ -24,6 +24,8 @@ const CapsWidget = defineAsyncComponent(
   () => import('@/modules/vault/components/widgets/CapsWidget.vue')
 )
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
+import { Button } from '@/core/components/ui/button'
+const GuestPass = defineAsyncComponent(() => import('@/modules/vault/components/GuestPass.vue'))
 import { useVersionDetection } from '@/core/composables/useVersionDetection'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { audioManager } from '@/core/audio/audioManager'
@@ -70,6 +72,15 @@ const { versionBadgeVisible, showChangelog } = useVersionDetection({
 const isAuthenticated = computed(() => authStore.isAuthenticated)
 const user = computed(() => authStore.user)
 const isProfileRoute = computed(() => route.path === '/profile')
+// The guest pass lives in the user menu so the vault overview carries one less control.
+// It loads on first use and then stays mounted, so closing it animates and keeps the link.
+const guestPassOpen = ref(false)
+const guestPassLoaded = ref(false)
+function openGuestPass() {
+  isDropdownOpen.value = false
+  guestPassLoaded.value = true
+  guestPassOpen.value = true
+}
 const { glowClass } = useVisualEffects()
 
 // Profile avatar for the menu button. Hydrated lazily on mount so the navbar
@@ -266,7 +277,7 @@ onUnmounted(() => {
 
     <div class="flex w-full items-center gap-3 sm:gap-0">
       <div
-        class="flex shrink-0 items-center gap-2 sm:w-60 sm:px-4"
+        class="flex shrink-0 items-center gap-2 lg:w-60 lg:px-4"
         role="group"
         aria-label="Vaults and current vault"
       >
@@ -276,11 +287,11 @@ onUnmounted(() => {
           aria-label="Navigate to vaults list"
         >
           <Icon icon="mdi:format-list-bulleted" class="h-5 w-5" :ariaHidden="true" />
-          <span class="hidden sm:inline">Vaults</span>
+          <span class="hidden lg:inline">Vaults</span>
         </router-link>
         <span
           v-if="vaultNumber !== undefined"
-          class="shrink-0 whitespace-nowrap font-mono text-base font-black tracking-tight text-theme-primary sm:text-xl"
+          class="shrink-0 whitespace-nowrap font-mono text-base font-black tracking-tight text-theme-primary lg:text-xl"
           :class="glowClass"
           :aria-label="`Current vault ${vaultNumber}`"
         >
@@ -290,10 +301,10 @@ onUnmounted(() => {
       <div
         class="container mx-auto flex min-w-0 flex-1 items-center gap-5 px-0 sm:gap-6 sm:px-4 lg:px-8"
       >
-        <div class="flex min-w-0 flex-1 items-center gap-5 overflow-x-auto sm:gap-6">
+        <div class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto lg:gap-5">
           <div
             v-if="isVaultRoute && isAuthenticated"
-            class="flex shrink-0 items-center gap-2 sm:gap-3"
+            class="flex shrink-0 items-center gap-2 lg:gap-3"
             role="group"
             aria-label="Vault population"
           >
@@ -343,7 +354,7 @@ onUnmounted(() => {
               />
               {{ loadFailed ? 'Vault status unavailable' : 'Syncing vault status' }}
             </div>
-            <div v-else class="flex items-center gap-4">
+            <div v-else class="flex items-center gap-1 lg:gap-4">
               <!-- @vue-ignore -->
               <span data-onboarding="resource-power">
                 <ResourceBar
@@ -385,7 +396,7 @@ onUnmounted(() => {
         </div>
         <div
           v-if="isVaultRoute && isAuthenticated && isReady"
-          class="flex shrink-0 items-center gap-2 tabular-nums"
+          class="flex shrink-0 items-center gap-1.5 tabular-nums lg:gap-2"
           role="group"
           aria-label="Vault currency"
         >
@@ -477,12 +488,12 @@ onUnmounted(() => {
           </router-link>
 
           <!-- User Dropdown -->
-          <div v-if="isAuthenticated" class="relative" ref="dropdownRef">
+          <div v-if="isAuthenticated" class="relative flex" ref="dropdownRef">
             <button
               @click="toggleDropdown"
               @keydown.escape="closeDropdown"
               :class="[
-                'inline-flex items-center gap-2 text-theme-primary hover:underline hover:bg-theme-primary/10 focus:outline-none focus:ring-2 focus:ring-theme-primary focus:ring-offset-2 focus:ring-offset-surface-warm rounded px-2 py-1 border-2 border-theme-primary/30',
+                'inline-flex h-10 items-center gap-2 text-theme-primary hover:underline hover:bg-theme-primary/10 focus:outline-none focus:ring-2 focus:ring-theme-primary focus:ring-offset-2 focus:ring-offset-surface-warm rounded-full px-2 py-0 border-2 border-theme-primary/30',
                 isProfileRoute ? 'bg-theme-primary/10 shadow-glow-sm' : '',
               ]"
               :aria-expanded="isDropdownOpen"
@@ -493,17 +504,17 @@ onUnmounted(() => {
                 v-if="avatarUrl"
                 :src="avatarUrl"
                 alt=""
-                class="size-7 rounded-full border border-theme-primary/40 object-cover"
+                class="size-9 rounded-full object-cover"
                 @error="avatarLoadFailed = true"
               />
-              <Icon v-else icon="mdi:account-circle" class="h-7 w-7" :ariaHidden="true" />
+              <Icon v-else icon="mdi:account-circle" class="h-9 w-9" :ariaHidden="true" />
               <span class="hidden max-w-24 truncate sm:inline-block">{{ user?.username }}</span>
             </button>
             <Transition name="dropdown">
               <!-- Raw role="menuitem" rows: a DropdownMenu primitive is not vendored (docs/frontend/RAW_NATIVE_CONTROLS.md). -->
               <div
                 v-if="isDropdownOpen"
-                class="absolute right-0 mt-2 w-48 bg-black shadow-[0_0_20px_var(--color-theme-glow)] rounded border border-theme-primary z-50"
+                class="absolute right-0 top-full mt-2 w-48 bg-black shadow-[0_0_20px_var(--color-theme-glow)] rounded border border-theme-primary z-50"
                 role="menu"
                 aria-label="User menu"
               >
@@ -517,6 +528,16 @@ onUnmounted(() => {
                   <Icon icon="mdi:account" class="inline h-4 w-4 mr-2" />
                   Profile
                 </router-link>
+                <Button
+                  v-if="isVaultRoute && vault"
+                  variant="ghost"
+                  class="h-auto w-full justify-start rounded-none px-4 py-2 font-normal text-theme-primary hover:bg-theme-primary/10 focus:bg-theme-primary/15"
+                  role="menuitem"
+                  @click="openGuestPass"
+                >
+                  <Icon icon="mdi:account-plus" class="inline h-4 w-4 mr-2" />
+                  Invite visitor
+                </Button>
                 <router-link
                   to="/preferences"
                   class="block px-4 py-2 text-theme-primary hover:bg-theme-primary/10 focus:outline-none focus:bg-theme-primary/15 transition-colors"
@@ -569,6 +590,12 @@ onUnmounted(() => {
                 </button>
               </div>
             </Transition>
+            <GuestPass
+              v-if="guestPassLoaded && vault"
+              :key="`${vault.id}-${authStore.sessionGeneration}`"
+              v-model:open="guestPassOpen"
+              :vault-id="vault.id"
+            />
           </div>
         </div>
       </div>

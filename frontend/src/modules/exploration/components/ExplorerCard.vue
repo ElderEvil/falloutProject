@@ -1,20 +1,23 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import type { Exploration } from '@/modules/exploration/stores/exploration'
 import {
   getDwellerDisplayName,
+  getRosterPortraitProps,
   type Dweller,
   type DwellerShort,
 } from '@/modules/dwellers/models/dweller'
-import { useExplorationProgress } from '@/modules/exploration/composables/useExplorationProgress'
+import {
+  explorerVitals,
+  useExpeditionClock,
+  tollMinutesLeft,
+  useExplorationProgress,
+} from '@/modules/exploration/composables/useExplorationProgress'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
-import DwellerIdentitySignal from '@/modules/dwellers/components/DwellerIdentitySignal.vue'
-import DwellerAgeBadge from '@/modules/dwellers/components/DwellerAgeBadge.vue'
-import DwellerGenderBadge from '@/modules/dwellers/components/DwellerGenderBadge.vue'
-import DwellerRarityBadge from '@/modules/dwellers/components/DwellerRarityBadge.vue'
 import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
+import { Button } from '@/core/components/ui/button'
 import { Card } from '@/core/components/ui/card'
 import { Progress } from '@/core/components/ui/progress'
 import {
@@ -37,6 +40,13 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+const vitals = computed(() => explorerVitals(props.exploration, props.dweller))
+const now = useExpeditionClock()
+const toll = computed(() => props.exploration.pending_toll)
+const detourMinutes = computed(() =>
+  toll.value ? tollMinutesLeft(toll.value.deadline, now.value) : 0
+)
+const pausedSite = computed(() => !!props.exploration.paused_at && !toll.value)
 const router = useRouter()
 const route = useRoute()
 
@@ -59,6 +69,12 @@ const {
   canRecall,
 } = useExplorationProgress(() => props.exploration)
 
+const frameClass = computed(() => {
+  if (vitals.value?.atRisk) return 'border-danger/85'
+  if (toll.value || pausedSite.value) return 'border-pit-amber/70'
+  return 'border-happiness-high/45'
+})
+
 const isParty = computed(
   () => !!props.exploration.target_location_id || (props.partyMembers?.length ?? 0) > 1
 )
@@ -78,8 +94,8 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
 <template>
   <!-- @vue-ignore -->
   <Card
-    class="explorer-card gap-0 rounded-lg border-2 border-theme-primary/20 bg-surface-raised p-6 ring-0"
-    :class="{ selected }"
+    class="explorer-card gap-0 rounded-lg border-2 bg-surface-raised p-4 ring-0"
+    :class="[frameClass, { selected }]"
     @click="openDetailView"
   >
     <!-- Header: identity left, status top-right -->
@@ -102,17 +118,17 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
       </div>
       <div v-else class="dweller-info">
         <RouterLink
-          class="dweller-portrait-link"
+          class="dweller-portrait-link shrink-0 overflow-hidden"
           :to="`/vault/${route.params.id}/dwellers/${exploration.dweller_id}`"
           :aria-label="`Open ${dwellerName}'s dweller page`"
           @click.stop
         >
           <DwellerPortrait
             :image-url="dweller?.image_url"
-            :thumbnail-url="dweller?.thumbnail_url"
+            v-bind="getRosterPortraitProps(dweller)"
             prefer-thumbnail
             :alt="`${dwellerName} portrait`"
-            image-class="dweller-portrait h-12 w-12 rounded-md object-cover"
+            image-class="dweller-portrait size-16 rounded-md object-cover"
             fallback-class="h-12 w-12 text-theme-primary drop-shadow-[0_0_6px_var(--color-theme-glow)]"
           />
         </RouterLink>
@@ -145,12 +161,9 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
             {{ exploration.duration }}h expedition
             <Icon icon="mdi:chevron-right" :ariaHidden="true" />
           </RouterLink>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <DwellerIdentitySignal :visual-attributes="dweller?.visual_attributes" compact />
-            <DwellerAgeBadge :age-group="dweller?.age_group" size="sm" />
-            <DwellerGenderBadge :gender="dweller?.gender" size="sm" />
-            <DwellerRarityBadge :rarity="dweller?.rarity" size="sm" />
-          </div>
+          <span class="text-xs text-theme-primary/80"
+            >Distance · {{ exploration.total_distance }} mi</span
+          >
         </div>
       </div>
       <div class="card-status">
@@ -168,14 +181,55 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
       </div>
     </div>
 
+    <div
+      v-if="!isParty"
+      class="grid grid-cols-2 gap-2 rounded border border-theme-primary/20 bg-surface-sunken px-3 py-2 text-xs tabular-nums"
+    >
+      <div class="grid gap-1">
+        <strong
+          v-if="vitals"
+          class="flex items-center gap-1.5"
+          :class="{ 'text-warning': vitals.lowHealth }"
+        >
+          <Icon icon="mdi:heart-pulse" class="size-4" />{{ vitals.health }}/{{ vitals.maxHealth }}
+          HP
+        </strong>
+        <span
+          >{{ exploration.stimpaks ?? 0 }}
+          {{ exploration.stimpaks === 1 ? 'Stimpak' : 'Stimpaks' }}</span
+        >
+      </div>
+      <div class="grid gap-1 border-l border-theme-primary/20 pl-3">
+        <strong
+          v-if="vitals"
+          class="flex items-center gap-1.5"
+          :class="{ 'text-warning': vitals.highRadiation }"
+        >
+          <Icon icon="mdi:radioactive" class="size-4" />{{ vitals.radiation }} RAD
+        </strong>
+        <span>{{ exploration.radaways ?? 0 }} RadAway</span>
+      </div>
+    </div>
+
     <!-- Progress Bar -->
     <div class="progress-section">
       <div class="progress-info">
-        <span>{{ isReturning ? 'Return progress' : 'Mission progress' }}</span>
+        <span v-if="toll" class="text-warning"
+          >{{ toll.toll }} caps ·
+          {{ detourMinutes ? `Detour in ${detourMinutes} min` : 'Detour due' }}</span
+        >
+        <span v-else-if="pausedSite" class="text-warning">Travel paused at site</span>
+        <span v-else class="progress-time">{{
+          isReady ? 'Ready to head home' : timeRemaining
+        }}</span>
         <span class="progress-percentage">{{ Math.round(progressPercentage) }}%</span>
       </div>
-      <Progress :model-value="progressPercentage" class="h-2" />
-      <span class="progress-time">{{ timeRemaining }}</span>
+      <Progress
+        :model-value="progressPercentage"
+        segmented
+        :label="isReturning ? 'Return progress' : 'Journey progress'"
+        class="h-2"
+      />
     </div>
 
     <!-- Pack capacity: a quiet status row between mission progress and the stat grid. Every run
@@ -184,32 +238,16 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
     <ExplorationPackStrip :exploration="exploration" />
 
     <!-- Stats Grid -->
-    <div class="stats-grid">
+    <div :class="isParty ? 'grid grid-cols-2 gap-1' : 'grid grid-cols-3 gap-1'">
       <TerminalMetric
-        v-if="!isParty"
-        icon="mdi:map-marker-distance"
-        label="Distance"
-        :value="`${exploration.total_distance} mi`"
-      />
-      <TerminalMetric
+        compact
         icon="mdi:treasure-chest"
         label="Items"
         :value="exploration.loot_collected?.length || 0"
       />
-      <TerminalMetric icon="mdi:coins" label="Caps" :value="exploration.total_caps_found" />
+      <TerminalMetric compact icon="mdi:coins" label="Caps" :value="exploration.total_caps_found" />
       <TerminalMetric
-        v-if="!isParty"
-        icon="mdi:medical-bag"
-        label="Stimpaks"
-        :value="exploration.stimpaks || 0"
-      />
-      <TerminalMetric
-        v-if="!isParty"
-        icon="mdi:pill"
-        label="RadAway"
-        :value="exploration.radaways || 0"
-      />
-      <TerminalMetric
+        compact
         v-if="!isParty"
         icon="mdi:skull"
         label="Enemies"
@@ -217,33 +255,36 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
       />
     </div>
 
-    <!-- Equipment Slots -->
-    <div v-if="!isParty" class="equipment-section">
-      <div class="equipment-slot min-w-0">
-        <Icon :icon="getItemIcon('weapon', dweller?.weapon ?? {})" class="equip-icon" />
-        <span class="equip-name min-w-0">{{ dweller?.weapon?.name || 'Unarmed' }}</span>
-      </div>
-      <div class="equipment-slot min-w-0">
-        <Icon :icon="getItemIcon('outfit', dweller?.outfit ?? {})" class="equip-icon" />
-        <span class="equip-name min-w-0">{{ dweller?.outfit?.name || 'Vault Suit' }}</span>
-      </div>
-      <div class="equipment-slot min-w-0">
-        <Icon :icon="getItemIcon('pet', dweller?.pet ?? {})" class="equip-icon" />
-        <span class="equip-name min-w-0">{{ dweller?.pet?.name || 'No Pet' }}</span>
-      </div>
-    </div>
-
     <PartyRoster v-if="isParty" :members="party" />
 
-    <a
-      class="view-on-map inline-flex w-fit items-center gap-1 text-sm text-theme-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary"
-      :href="`/vault/${route.params.id}/map${exploration.target_location_id ? `?place=${encodeURIComponent(exploration.target_location_id)}` : ''}`"
-      @click.stop
-    >
-      <Icon icon="mdi:map-marker-radius" :ariaHidden="true" />
-      View on Map
-    </a>
-
+    <div class="mt-auto flex items-start justify-between gap-3 text-sm">
+      <details v-if="!isParty && dweller" class="min-w-0 flex-1" @click.stop>
+        <summary class="cursor-pointer text-theme-primary hover:underline">Equipment</summary>
+        <!-- Equipment Slots -->
+        <div class="equipment-section">
+          <div class="equipment-slot min-w-0">
+            <Icon :icon="getItemIcon('weapon', dweller?.weapon ?? {})" class="equip-icon" />
+            <span class="equip-name min-w-0">{{ dweller?.weapon?.name || 'Unarmed' }}</span>
+          </div>
+          <div class="equipment-slot min-w-0">
+            <Icon :icon="getItemIcon('outfit', dweller?.outfit ?? {})" class="equip-icon" />
+            <span class="equip-name min-w-0">{{ dweller?.outfit?.name || 'Vault Suit' }}</span>
+          </div>
+          <div class="equipment-slot min-w-0">
+            <Icon :icon="getItemIcon('pet', dweller?.pet ?? {})" class="equip-icon" />
+            <span class="equip-name min-w-0">{{ dweller?.pet?.name || 'No Pet' }}</span>
+          </div>
+        </div>
+      </details>
+      <a
+        class="view-on-map inline-flex w-fit items-center gap-1 text-sm text-theme-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary"
+        :href="`/vault/${route.params.id}/map${exploration.target_location_id ? `?place=${encodeURIComponent(exploration.target_location_id)}` : ''}`"
+        @click.stop
+      >
+        <Icon icon="mdi:map-marker-radius" :ariaHidden="true" />
+        View on Map
+      </a>
+    </div>
     <!-- Actions -->
     <ExplorerActions
       compact
@@ -252,7 +293,22 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
       :is-returning="isReturning"
       @complete="emit('complete', exploration.id)"
       @recall="emit('recall', exploration.id)"
-    />
+    >
+      <Button
+        class="flex-1 whitespace-nowrap"
+        size="sm"
+        :variant="toll || pausedSite ? 'default' : 'secondary'"
+        @click="openDetailView"
+      >
+        <Icon
+          :icon="
+            toll ? 'mdi:boom-gate' : pausedSite ? 'mdi:radio-tower' : 'mdi:clipboard-text-outline'
+          "
+          class="size-4"
+        />
+        {{ toll ? 'Respond' : pausedSite ? 'Open expedition' : 'Details' }}
+      </Button>
+    </ExplorerActions>
   </Card>
 </template>
 
@@ -260,18 +316,17 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
 .explorer-card {
   cursor: pointer;
   transition: all 0.3s ease;
-  display: grid;
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .explorer-card:hover {
-  border-color: var(--color-theme-primary);
-  box-shadow: 0 0 16px var(--color-theme-glow);
   transform: translateY(-2px);
 }
 
+.explorer-card:hover,
 .explorer-card.selected {
-  border-color: var(--color-theme-primary);
   box-shadow: 0 0 16px var(--color-theme-glow);
 }
 
@@ -287,6 +342,7 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
   align-items: flex-start;
   gap: 0.5rem;
   flex-shrink: 0;
+  max-width: 7rem;
 }
 
 .dweller-info {
@@ -418,8 +474,6 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
   font-size: 0.75rem;
   color: var(--color-theme-primary);
   letter-spacing: 0.06em;
-  opacity: 0.8;
-  text-transform: uppercase;
 }
 
 .progress-percentage {
@@ -431,12 +485,6 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
 .progress-time {
   color: rgba(var(--color-theme-primary-rgb, 0, 255, 0), 0.7);
   font-size: 0.75rem;
-}
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.375rem;
 }
 
 .equipment-section {

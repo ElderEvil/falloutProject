@@ -2,6 +2,7 @@ from .account_merge import AccountMerge
 from .ai_settings import AISettings
 from .arena_match_event import ArenaMatchEvent
 from .arena_state import ArenaState
+from .caravan_visit import CaravanVisit
 from .chat_message import ChatMessage, ChatMessageCreate, ChatMessageRead
 from .collectible import VaultCollectible
 from .combat_zone import CombatZoneEvent, CombatZoneMatch, CombatZoneParty
@@ -24,13 +25,13 @@ from .outfit import Outfit
 from .pet import Pet
 from .pregnancy import Pregnancy
 from .prompt import Prompt
-from .pvp_duel import PvpDuel
 from .quest import Quest
 from .quest_requirement import QuestRequirement
 from .quest_reward import QuestReward
 from .raid import Raid
 from .relationship import Relationship
 from .room import Room
+from .social_event import SocialEvent
 from .storage import Storage
 from .team import Team, TeamMember
 from .training import Training

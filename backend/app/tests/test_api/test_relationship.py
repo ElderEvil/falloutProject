@@ -114,12 +114,18 @@ async def test_get_vault_relationships_includes_bond_progress(async_client, supe
             "same_race": True,
             "average_charisma": 8,
             "can_make_partners": False,
+            "social_blocker": "Alex already has a partner",
+            "in_living_quarters": False,
             "discomfort_severity": None,
             "discomfort_source": None,
             # Explicit, so the mock relationship's MagicMock attributes never leak into a Literal field.
             "tension_tier": None,
             "tension_next_at": None,
             "shares_room": False,
+            "ambient_kind": None,
+            "ambient_last_kind": "friction",
+            "ambient_line": None,
+            "ambient_last_at": datetime.now(UTC),
         },
     )
     with (
@@ -143,6 +149,9 @@ async def test_get_vault_relationships_includes_bond_progress(async_client, supe
     assert item["tension_next_at"] is None
     assert item["shares_room"] is False
     assert item["can_make_partners"] is False
+    assert item["social_blocker"] == "Alex already has a partner"
+    assert item["ambient_last_kind"] == "friction"
+    assert item["ambient_last_at"] is not None
 
 
 async def test_get_relationship_access_denied(async_client, superuser_token_headers):
@@ -269,3 +278,19 @@ async def test_process_vault_breeding_success(async_client, superuser_token_head
     data = response.json()
     assert data["message"] == "Breeding and relationships processed successfully"
     assert data["stats"] == mock_stats
+
+
+async def test_move_together_rejects_non_quarters(async_client, async_session, superuser_token_headers):
+    from app.core.enums import RoomTypeEnum, SPECIALEnum
+    from app.schemas.room import RoomCreate
+    from app.tests.factory.rooms import create_fake_room
+
+    vault = await _vault(async_session, 812)
+    first, second = await _dwellers(async_session, vault)
+    pair = await relationship_service.get_or_create_relationship(async_session, first.id, second.id)
+    data = create_fake_room()
+    data.update(name="Storage Room", category=RoomTypeEnum.CAPACITY, ability=SPECIALEnum.ENDURANCE)
+    room = await crud.room.create(async_session, RoomCreate(**data, vault_id=vault.id))
+    response = await async_client.put(f"/relationships/{pair.id}/quarters/{room.id}", headers=superuser_token_headers)
+    assert response.status_code == 400
+    assert "Living Quarters" in response.text

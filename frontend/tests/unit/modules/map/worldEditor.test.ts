@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vite-plus/test'
+import { createValidator, limit, parseProject } from '@/modules/map/dev/editor/world'
+import { terrainAtlas as atlas, waterBytes } from '@/modules/map/terrain/contract'
+
+const item = { kind: 'pier' as const, x: 10, y: 15, rotation: 0.1, scale: 1 }
+const file = {
+  version: 1,
+  seed: atlas.seed,
+  checksum: atlas.checksum,
+  placementChecksum: atlas.placementChecksum,
+  scenery: [item],
+}
+describe('world editor', () => {
+  it('round-trips the seed and authored transforms without trusting embedded terrain', () => {
+    expect(parseProject(JSON.stringify({ ...file, water: 'bogus' }))).toEqual({
+      seed: file.seed,
+      checksum: file.checksum,
+      placementChecksum: file.placementChecksum,
+      scenery: [item],
+    })
+  })
+  it.each([
+    { version: 2 },
+    { seed: '--bad seed' },
+    { scenery: Array(limit + 1).fill(item) },
+    ...['constructor', 'invalid'].map((kind) => ({ scenery: [{ ...item, kind }] })),
+    { scenery: [{ ...item, x: null }] },
+    { scenery: [{ ...item, scale: 8 }] },
+  ])('rejects malformed world %#', (delta) => {
+    expect(() => parseProject(JSON.stringify({ ...file, ...delta }))).toThrow(
+      /atlas world file|Invalid asset/
+    )
+  })
+  it('checks banks, roads, conflicts and ignores the selected object itself', () => {
+    const check = createValidator([])
+    expect(check({ ...item, x: 0 }, [])).toMatch(/boundary/)
+    const wet = waterBytes.findIndex(
+      (b, i) =>
+        b &&
+        i % atlas.width > 10 &&
+        i % atlas.width < atlas.width - 10 &&
+        i > atlas.width * 10 &&
+        i < atlas.width * (atlas.height - 10)
+    )
+    expect(
+      check(
+        {
+          ...item,
+          x: ((wet % atlas.width) * 100) / atlas.width,
+          y: (Math.floor(wet / atlas.width) * 100) / atlas.height,
+        },
+        []
+      )
+    ).toMatch(/Water/)
+    const road = atlas.roads
+      .flatMap((r) => r.points)
+      .some(([x, y]) => check({ ...item, x, y }, []).startsWith('Road'))
+    expect(road).toBe(true)
+    const clear = Array.from({ length: 80 }, (_, i) => ({ ...item, x: i + 10 })).find(
+      (p) => !check(p, [])
+    )!
+    expect(check(clear, [clear])).toBe('')
+    expect(check({ ...clear }, [clear])).toMatch(/Overlaps/)
+    expect(createValidator([clear])(clear, [])).toMatch(/Overlaps/)
+  })
+})

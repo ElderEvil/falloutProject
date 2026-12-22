@@ -1,10 +1,13 @@
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
+from urllib.parse import urlparse
 
+import httpx
+import openai
 import pytest
 from pydantic import ValidationError
 
 from app.core.config import Settings, settings
-from app.services.ai_service import AIService, ChatCompletionResult, get_ai_service, is_ai_available, is_using_gateway
+from app.services.ai_service import AIService, ChatCompletionResult, get_ai_service
 
 pytestmark = pytest.mark.asyncio(scope="module")
 
@@ -27,14 +30,6 @@ def _image_svc(*, b64_json=None, url=None, using_gateway: bool = False) -> AISer
     return svc
 
 
-def _chat_svc(content) -> AIService:
-    svc = _svc(_client=MagicMock())
-    svc._client.chat.completions.create.return_value = MagicMock(
-        choices=[MagicMock(message=MagicMock(content=content))]
-    )
-    return svc
-
-
 def _usage(prompt: int, completion: int) -> MagicMock:
     return MagicMock(input_tokens=prompt, output_tokens=completion, total_tokens=prompt + completion)
 
@@ -42,9 +37,10 @@ def _usage(prompt: int, completion: int) -> MagicMock:
 def _agent_run(output: str, usage: MagicMock | None = None) -> MagicMock:
     result = MagicMock(output=output)
     if usage is None:
-        result.usage.side_effect = Exception("usage failed")
+        # `usage` is a property on the agent result; reading it is what can fail.
+        type(result).usage = PropertyMock(side_effect=Exception("usage failed"))
     else:
-        result.usage.return_value = usage
+        result.usage = usage
     return MagicMock(run=AsyncMock(return_value=result))
 
 
@@ -127,16 +123,24 @@ class TestInitializationDirect:
 class TestInitializeProviderRouting:
     def test_routes_to_direct(self) -> None:
         svc = _svc()
-        with patch(f"{AI}.settings") as mock_settings:
+        with (
+            patch(f"{AI}.settings") as mock_settings,
+            patch.object(svc, "_initialize_transcription_client"),
+        ):
             mock_settings.ai_provider_mode = "direct"
             svc._initialize_direct_provider = MagicMock()
             svc._initialize_provider()
         svc._initialize_direct_provider.assert_called_once()
 
     def test_routes_to_disabled(self) -> None:
-        with patch(f"{AI}.settings") as mock_settings, patch(f"{AI}.logger") as logger:
+        svc = _svc()
+        with (
+            patch(f"{AI}.settings") as mock_settings,
+            patch(f"{AI}.logger") as logger,
+            patch.object(svc, "_initialize_transcription_client"),
+        ):
             mock_settings.ai_provider_mode = "disabled"
-            _svc()._initialize_provider()
+            svc._initialize_provider()
         logger.warning.assert_called_once()
 
 
@@ -228,68 +232,91 @@ class TestGenerateAudio:
         )
 
 
-class TestGenerateCompletion:
-    async def test_generate_completion_success(self) -> None:
-        svc = _chat_svc("Hello, world!")
-        assert await svc.generate_completion(messages=MESSAGES) == "Hello, world!"
-        svc._client.chat.completions.create.assert_called_once_with(model="gpt-3.5-turbo", messages=MESSAGES)
-
-    async def test_generate_completion_empty_content_raises(self) -> None:
-        with pytest.raises(RuntimeError, match="Failed to generate completion"):
-            await _chat_svc(None).generate_completion(messages=MESSAGES)
-
-
-class TestGenerateCompletionJson:
-    async def test_generate_completion_json_success(self) -> None:
-        svc = _chat_svc('{"key": "value"}')
-        assert await svc.generate_completion_json(prompt="make json") == '{"key": "value"}'
-        call = svc._client.chat.completions.create.call_args[1]
-        assert call["model"] == "gpt-3.5-turbo"
-        assert len(call["messages"]) == 2
-        assert call["messages"][0]["role"] == "system"
-
-    async def test_generate_completion_json_empty_content_raises(self) -> None:
-        with pytest.raises(RuntimeError, match="Failed to generate JSON completion"):
-            await _chat_svc(None).generate_completion_json(prompt="make json")
-
-
-class TestGenerateSpeechFromText:
-    async def test_generate_speech_from_text_success(self) -> None:
-        svc = _svc(_client=MagicMock())
-        response = svc._client.audio.speech.create.return_value
-        result = await svc.generate_speech_from_text(text_input="Hello", speech_file_path="/tmp/speech.mp3")
-        assert result == "/tmp/speech.mp3"
-        svc._client.audio.speech.create.assert_called_once_with(model="tts-1", voice="echo", input="Hello")
-        response.write_to_file.assert_called_once_with("/tmp/speech.mp3")
-
-
 class TestTranscribeAudio:
     async def test_transcribe_audio_propagates_exception(self) -> None:
-        svc = _svc(_client=MagicMock())
-        svc._client.audio.transcriptions.create.side_effect = ValueError("Whisper error")
+        svc = _svc(_transcription_client=MagicMock())
+        svc._transcription_client.audio.transcriptions.create.side_effect = ValueError("Whisper error")
         with pytest.raises(ValueError, match="Whisper error"):
             await svc.transcribe_audio(audio_bytes=b"fake")
 
     async def test_transcribe_audio_raises_without_client(self) -> None:
-        with pytest.raises(RuntimeError, match="OpenAI client not available"):
-            await _svc(_client=None).transcribe_audio(audio_bytes=b"fake")
+        with pytest.raises(RuntimeError, match="Transcription client not available"):
+            await _svc(_transcription_client=None).transcribe_audio(audio_bytes=b"fake")
 
     async def test_transcribe_audio_through_gateway_logs_debug(self) -> None:
-        svc = _svc(_client=MagicMock(), _using_gateway=True)
-        svc._client.audio.transcriptions.create.return_value = "done"
+        svc = _svc(_transcription_client=MagicMock(), _using_gateway=True)
+        svc._transcription_client.audio.transcriptions.create.return_value = "done"
         with patch(f"{AI}.logger") as logger:
             await svc.transcribe_audio(audio_bytes=b"fake")
         logger.debug.assert_called_once()
         assert "Gateway" in logger.debug.call_args[0][0]
 
+    async def test_transcribe_audio_reports_exhausted_credits(self) -> None:
+        """A provider with no credits answers 503 with a reason the player can read.
+
+        Unmapped, it surfaced as a bare 500 with no CORS headers, so the app reported a
+        network failure instead of the truth.
+        """
+        from app.utils.exceptions import AIProviderCreditsExhaustedException
+
+        request = httpx.Request("POST", "https://api.openai.com/v1/audio/transcriptions")
+        svc = _svc(_transcription_client=MagicMock())
+        svc._transcription_client.audio.transcriptions.create.side_effect = openai.RateLimitError(
+            "no credits",
+            response=httpx.Response(429, request=request),
+            body={"code": "insufficient_quota", "message": "You have no credits remaining."},
+        )
+
+        with pytest.raises(AIProviderCreditsExhaustedException) as exc_info:
+            await svc.transcribe_audio(audio_bytes=b"fake")
+        assert exc_info.value.status_code == 503
+
+    async def test_transcribe_audio_maps_provider_failures(self) -> None:
+        from app.utils.exceptions import AIProviderException
+
+        request = httpx.Request("POST", "https://api.openai.com/v1/audio/transcriptions")
+        svc = _svc(_transcription_client=MagicMock())
+        svc._transcription_client.audio.transcriptions.create.side_effect = openai.APIConnectionError(request=request)
+
+        with pytest.raises(AIProviderException) as exc_info:
+            await svc.transcribe_audio(audio_bytes=b"fake")
+        assert exc_info.value.status_code == 502
+        assert "transcription is unavailable" in str(exc_info.value.detail).lower()
+
+
+class TestTranscriptionProviderSettings:
+    def test_transcription_can_use_another_provider(self) -> None:
+        """The OpenAI-compatible endpoint is configurable, so voice chat is not tied to one account."""
+        svc = _svc()
+        with (
+            patch.object(settings, "TRANSCRIPTION_API_KEY", "gsk-test"),
+            patch.object(settings, "TRANSCRIPTION_BASE_URL", "https://api.groq.com/openai/v1"),
+            patch.object(settings, "TRANSCRIPTION_MODEL", "whisper-large-v3"),
+        ):
+            svc._initialize_transcription_client(settings)
+
+        assert svc._transcription_client is not None
+        groq = urlparse(str(svc._transcription_client.base_url))
+        assert (groq.scheme, groq.hostname, groq.path.rstrip("/")) == ("https", "api.groq.com", "/openai/v1")
+        assert svc._transcription_model == "whisper-large-v3"
+
+    def test_transcription_falls_back_to_the_openai_key(self) -> None:
+        svc = _svc()
+        with (
+            patch.object(settings, "TRANSCRIPTION_API_KEY", None),
+            patch.object(settings, "OPENAI_API_KEY", "sk-test"),
+            patch.object(settings, "TRANSCRIPTION_BASE_URL", None),
+            patch.object(settings, "TRANSCRIPTION_MODEL", "whisper-1"),
+        ):
+            svc._initialize_transcription_client(settings)
+
+        assert svc._transcription_client is not None
+        openai_url = urlparse(str(svc._transcription_client.base_url))
+        assert (openai_url.scheme, openai_url.hostname) == ("https", "api.openai.com")
+        assert svc._transcription_model == "whisper-1"
+
 
 class TestChatCompletion:
-    async def test_chat_completion_delegates_to_with_usage(self) -> None:
-        svc = _svc(_model=MagicMock())
-        with patch("pydantic_ai.Agent") as agent_cls:
-            agent_cls.return_value = _agent_run("Hello from agent", _usage(5, 7))
-            assert await svc.chat_completion(messages=MESSAGES) == "Hello from agent"
-
     async def test_chat_completion_with_usage_uses_instructions(self) -> None:
         svc = _svc(_model=MagicMock())
         messages = [{"role": "system", "content": "You are helpful."}, *MESSAGES]
@@ -325,14 +352,6 @@ class TestModuleLevelFunctions:
         svc = get_ai_service()
         assert isinstance(svc, AIService)
         assert svc is AIService()
-
-    def test_is_ai_available_when_model_set(self) -> None:
-        _svc(_model="fake_model")
-        assert is_ai_available() is True
-
-    def test_is_using_gateway_true(self) -> None:
-        _svc(_using_gateway=True)
-        assert is_using_gateway() is True
 
 
 class TestChatCompletionResult:

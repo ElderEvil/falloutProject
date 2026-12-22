@@ -52,6 +52,18 @@ describe('IncidentAftermath', () => {
     sellOverflow.mockReset()
   })
 
+  it('distinguishes defenders down from those who survived a hit', () => {
+    const hits = ['a', 'b', 'a'].map((id, i) => ({
+      kind: 'hit',
+      action: { actor_id: 'threat', targets: [{ target_id: id, health_after: i === 2 ? 0 : 25 }] },
+    }))
+    const wrapper = mountAftermath({
+      aftermath: aftermath({ scene: { events: hits } as unknown as Aftermath['scene'] }),
+    })
+    expect(wrapper.text()).toContain('1 fallen')
+    expect(wrapper.text()).toContain('1 wounded')
+  })
+
   it('summarises a victory with its haul and experience', () => {
     const text = mountAftermath().text()
 

@@ -1,4 +1,4 @@
-"""Pure duel resolver over frozen snapshots: no session, ORM, RNG or config access.
+"""Pure fight resolver over frozen snapshots: no session, ORM, RNG or config access.
 
 Every number used here is read from the snapshot, so replaying a stored journal
 never depends on today's game_config or a dweller's live equipment.
@@ -17,7 +17,7 @@ _KIND_RANK = {"hit": 0, "outcome": 1}
 
 
 @dataclass(frozen=True)
-class DuelResolution:
+class FightResolution:
     outcome: str
     journal: list[dict[str, Any]]
 
@@ -52,7 +52,7 @@ def _append_hits(
     """Split one side's round damage across the opposing party, in fixed member order.
 
     Each line names one attacking dweller, rotating the roster by round and target index so the
-    whole party speaks over a duel. The pick is a pure index, never RNG, so replays are exact.
+    whole party speaks over a fight. The pick is a pure index, never RNG, so replays are exact.
     """
     for index, (target, share) in enumerate(zip(targets, split_damage(damage, len(targets)), strict=True)):
         source = members[(round_seq - 1 + index) % len(members)]
@@ -75,7 +75,7 @@ def _append_hits(
         )
 
 
-def resolve_duel(challenger: dict[str, Any], defender: dict[str, Any]) -> DuelResolution:
+def resolve_fight(challenger: dict[str, Any], defender: dict[str, Any]) -> FightResolution:
     """Resolve a duel from two snapshots sharing one frozen tuning block.
 
     Tie rule: if both pools reach zero in the same round, the side with more power
@@ -83,7 +83,7 @@ def resolve_duel(challenger: dict[str, Any], defender: dict[str, Any]) -> DuelRe
     """
     tuning = challenger["tuning"]
     if defender["tuning"] != tuning:
-        raise ValueError("duel snapshots must share one tuning block")
+        raise ValueError("fight snapshots must share one tuning block")
     max_rounds = int(tuning["max_rounds"])
     hp_per_power = float(tuning["hp_per_power"])
     level_bonus_damage = float(tuning["level_bonus_damage"])
@@ -139,7 +139,7 @@ def _finish(
     challenger: dict[str, Any],
     defender: dict[str, Any],
     round_seq: int,
-) -> DuelResolution:
+) -> FightResolution:
     loser = DEFENDER if winner == CHALLENGER else CHALLENGER
     entries.append(
         (
@@ -156,4 +156,4 @@ def _finish(
         )
     )
     entries.sort(key=itemgetter(0))
-    return DuelResolution(outcome=winner, journal=[entry for _, entry in entries])
+    return FightResolution(outcome=winner, journal=[entry for _, entry in entries])

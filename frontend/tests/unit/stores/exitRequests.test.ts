@@ -14,7 +14,7 @@ vi.mock('@/core/composables/useToast', () => ({
   useToast: () => toastMock,
 }))
 
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<div class="mock-icon" :data-icon="icon"></div>' })
 )
 

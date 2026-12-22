@@ -4,7 +4,7 @@ import CapsWidget from '@/modules/vault/components/widgets/CapsWidget.vue'
 import { getVaultVitals } from '@/modules/vault/api/vault'
 import type { VaultVitalsHistory } from '@/modules/vault/api/vault'
 
-vi.mock('@iconify/vue', () => ({
+vi.mock('@iconify/vue/offline', () => ({
   Icon: { name: 'Icon', props: ['icon'], template: '<i class="mock-icon" />' },
 }))
 

@@ -1,5 +1,6 @@
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
+from uuid import uuid4
 
 import pytest
 import pytest_asyncio
@@ -21,6 +22,7 @@ from app.services.exploration.rewards_service import rewards_service
 from app.services.exploration_service import exploration_service
 from app.services.loot_overflow_service import loot_overflow_service
 from app.utils.exceptions import ResourceConflictException, ResourceNotFoundException, ValidationException
+from app.utils.static_data import game_data_store
 from app.utils.time import utcnow
 
 
@@ -309,3 +311,139 @@ async def test_take_junk_emits_its_catalog_material(
         event_bus.unsubscribe(GameEvent.ITEM_COLLECTED, item_event)
 
     assert observed == [{"item_type": "junk", "amount": 1, "source": "wasteland", "junk_type": "adhesive"}]
+
+
+@pytest.mark.asyncio
+async def test_bulk_sale_clears_junk_and_common_gear_only(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, make_vault_storage
+):
+    """Junk of every rarity plus common gear sells; rare and legendary gear stays held."""
+    weapon, outfit = game_data_store.weapons[0], game_data_store.outfits[0]
+    loots = [
+        _loot("Wonderglue", 2, "Common"),
+        _loot("Pre-War Money", 1, "Rare"),
+        _loot("Gold Bullion", 1, "Legendary"),
+        _loot(weapon.name, 1, "Common", "weapon"),
+        _loot(outfit.name, 1, "Common", "outfit"),
+        _loot(weapon.name, 1, "Rare", "weapon"),
+        _loot(outfit.name, 1, "Legendary", "outfit"),
+    ]
+    await make_vault_storage(0)
+    exploration, _ = await _completed_with_overflow(async_session, vault, dweller, loots=loots)
+    await async_session.refresh(vault)
+    caps_before = vault.bottle_caps
+    vault_id = vault.id
+    observed = []
+
+    async def caps_event(_kind, event_vault_id, data):
+        if event_vault_id == vault_id and data.get("resource_type") == "caps":
+            observed.append((async_session.in_transaction(), data["amount"]))
+
+    event_bus.subscribe(GameEvent.RESOURCE_COLLECTED, caps_event)
+    try:
+        caps, remaining = await rewards_service.sell_unclaimed_bulk(async_session, exploration.id)
+    finally:
+        event_bus.unsubscribe(GameEvent.RESOURCE_COLLECTED, caps_event)
+
+    expected = (
+        game_config.exploration.junk_value_common * 2
+        + game_config.exploration.junk_value_rare
+        + game_config.exploration.junk_value_legendary
+        + weapon.value
+        + outfit.value
+    )
+    assert caps == expected
+    assert sorted((entry["item_name"], entry["rarity"]) for entry in remaining) == sorted(
+        [(weapon.name, "Rare"), (outfit.name, "Legendary")]
+    )
+    # One aggregate credit, emitted only after the single commit.
+    assert observed == [(False, expected)]
+    await async_session.refresh(vault)
+    assert vault.bottle_caps == caps_before + expected
+    await async_session.refresh(exploration)
+    assert exploration.unclaimed_loot == remaining
+
+
+async def test_failed_bulk_sale_restores_caps_and_every_held_entry(async_session, vault, dweller, make_vault_storage):
+    from sqlalchemy import event
+
+    weapon, outfit = game_data_store.weapons[0], game_data_store.outfits[0]
+    loots = [
+        _loot("Wonderglue", 2, "Common"),
+        _loot("Pre-War Money", 1, "Rare"),
+        _loot(weapon.name, 1, "Common", "weapon"),
+        _loot(outfit.name, 1, "Rare", "outfit"),
+        _loot(weapon.name, 1, "Legendary", "weapon"),
+    ]
+    await make_vault_storage(0)
+    exploration, _ = await _completed_with_overflow(async_session, vault, dweller, loots=loots)
+    await async_session.refresh(vault)
+    caps_before = vault.bottle_caps
+    unclaimed_before = [dict(entry) for entry in exploration.unclaimed_loot]
+    exploration_id, vault_id = exploration.id, vault.id
+    observed = []
+
+    async def caps_event(_kind, event_vault_id, data):
+        if event_vault_id == vault_id and data.get("resource_type") == "caps":
+            observed.append(data)
+
+    def fail_commit(_session):
+        raise RuntimeError("Bulk sale commit failed")
+
+    event_bus.subscribe(GameEvent.RESOURCE_COLLECTED, caps_event)
+    event.listen(async_session.sync_session, "before_commit", fail_commit)
+    try:
+        with pytest.raises(RuntimeError, match="Bulk sale commit failed"):
+            await rewards_service.sell_unclaimed_bulk(async_session, exploration_id)
+        assert observed == []
+    finally:
+        event_bus.unsubscribe(GameEvent.RESOURCE_COLLECTED, caps_event)
+        event.remove(async_session.sync_session, "before_commit", fail_commit)
+        await async_session.rollback()
+
+    restored = await crud.exploration.get(async_session, exploration_id)
+    assert restored.unclaimed_loot == unclaimed_before
+    await async_session.refresh(vault)
+    assert vault.bottle_caps == caps_before
+
+
+@pytest.mark.asyncio
+async def test_bulk_sale_leaves_rare_and_legendary_gear_untouched(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, make_vault_storage
+):
+    weapon, outfit = game_data_store.weapons[0], game_data_store.outfits[0]
+    loots = [_loot(weapon.name, 1, "Rare", "weapon"), _loot(outfit.name, 1, "Legendary", "outfit")]
+    await make_vault_storage(0)
+    exploration, _ = await _completed_with_overflow(async_session, vault, dweller, loots=loots)
+    await async_session.refresh(vault)
+    caps_before = vault.bottle_caps
+
+    caps, remaining = await rewards_service.sell_unclaimed_bulk(async_session, exploration.id)
+
+    assert caps == 0
+    assert len(remaining) == 2
+    await async_session.refresh(vault)
+    assert vault.bottle_caps == caps_before
+
+
+@pytest.mark.asyncio
+async def test_bulk_sale_is_a_no_op_on_empty_or_legacy_overflow(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, make_vault_storage
+):
+    await make_vault_storage(10)
+    exploration, _ = await _completed_with_overflow(async_session, vault, dweller, loots=[_loot("Wonderglue", 1)])
+    exploration.unclaimed_loot = []
+    async_session.add(exploration)
+    await async_session.commit()
+
+    caps, remaining = await rewards_service.sell_unclaimed_bulk(async_session, exploration.id)
+
+    assert (caps, remaining) == (0, [])
+    await async_session.refresh(exploration)
+    assert exploration.unclaimed_loot == []
+
+
+@pytest.mark.asyncio
+async def test_bulk_sale_rejects_a_missing_exploration(async_session: AsyncSession):
+    with pytest.raises(ResourceNotFoundException):
+        await rewards_service.sell_unclaimed_bulk(async_session, uuid4())

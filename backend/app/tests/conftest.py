@@ -1,7 +1,7 @@
 import sys
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -24,6 +24,7 @@ from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
+from app.core.game_config import game_config
 
 # Disable rate limiting for tests before importing main
 settings.ENABLE_RATE_LIMITING = False
@@ -31,14 +32,18 @@ settings.ENABLE_RATE_LIMITING = False
 # Enable quota enforcement for tests (override .env setting)
 settings.QUOTA_DISABLED = False
 
+# Quest timings are asserted at real speed; a local .env may shorten them for playtesting.
+settings.QUEST_DURATION_MULTIPLIER = 1.0
+
+# The baseline quest mishap is random; tests that exercise it set the chance themselves.
+game_config.exploration.dispatch.quest_mishap_chance = 0.0
+
 # Mock storage service before importing main
 mock_storage_module = MagicMock()
 mock_instance = MagicMock()
 mock_instance.enabled = False  # Disable storage for tests by default
-mock_storage_module.factory.create_storage_service.return_value = mock_instance
 mock_storage_module.get_storage_client.return_value = mock_instance
 sys.modules["app.services.storage"] = mock_storage_module
-sys.modules["app.services.storage.factory"] = mock_storage_module.factory
 
 # Override Redis client with fakeredis so tests run without external Redis
 import fakeredis.aioredis
@@ -54,6 +59,14 @@ from app.tests.factory.vaults import random_vault_number
 from app.tests.utils.user import authentication_token_from_email
 from app.tests.utils.utils import get_superuser_token_headers
 from main import app
+
+if TYPE_CHECKING:
+    from app.models.dweller import Dweller
+    from app.models.outfit import Outfit
+    from app.models.room import Room
+    from app.models.user import User
+    from app.models.vault import Vault
+    from app.models.weapon import Weapon
 
 # Cheap password hashing for the test session only. Argon2's production cost is
 # deliberately high and is paid on every fixture-created user and login; lower
@@ -153,6 +166,16 @@ async def session_factory(async_session: AsyncSession):
         yield async_session
 
     return _factory
+
+
+@pytest.fixture(autouse=True)
+def _forget_world_geography() -> Any:
+    """Each test builds its own world rows; the per-process geography cache must not carry one over."""
+    from app.services.world_snapshot_service import world_snapshot_service
+
+    world_snapshot_service._geography.clear()
+    yield
+    world_snapshot_service._geography.clear()
 
 
 @pytest_asyncio.fixture(scope="session")
@@ -622,11 +645,13 @@ def _memoise_deterministic_generation() -> Any:
             world_cache[key] = world_original(recipe)
         return copy.deepcopy(world_cache[key])
 
-    def roads_cached(*, terrain: list[str], width: int, height: int, seed: str, base_checksum: str) -> Any:
-        key = (tuple(terrain), width, height, seed, base_checksum)
+    def roads_cached(
+        *, terrain: list[str], width: int, height: int, seed: str, base_checksum: str, plan: Any = None
+    ) -> Any:
+        key = (tuple(terrain), width, height, seed, base_checksum, repr(plan))
         if key not in roads_cache:
             roads_cache[key] = roads_original(
-                terrain=terrain, width=width, height=height, seed=seed, base_checksum=base_checksum
+                terrain=terrain, width=width, height=height, seed=seed, base_checksum=base_checksum, plan=plan
             )
         return copy.deepcopy(roads_cache[key])
 

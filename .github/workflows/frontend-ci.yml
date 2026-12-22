@@ -42,6 +42,7 @@ jobs:
           filters: |
             src:
               - 'frontend/src/**'
+              - 'frontend/packages/**'
               - 'frontend/tests/**'
               - 'frontend/e2e/**'
               - 'frontend/scripts/**'
@@ -56,7 +57,6 @@ jobs:
               - 'frontend/vitest.setup.*'
               - 'frontend/tsconfig*.json'
               - 'frontend/playwright.config.*'
-              - 'frontend/oxlint.json'
               - 'frontend/components.d.ts'
               - '.github/workflows/frontend-ci.yml'
               - '.github/actions/frontend-setup/**'

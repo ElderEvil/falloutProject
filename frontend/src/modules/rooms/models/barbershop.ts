@@ -1,3 +1,4 @@
+import portraits from '@fallout/rigby2d/dyes'
 import type { components } from '@/core/types/api.generated'
 
 export type BarbershopStatus = components['schemas']['BarbershopStatus']
@@ -13,6 +14,8 @@ export const BARBERSHOP_HAIR_COLORS = [
   'Brown',
   'Red',
   'Gray',
+  'Violet',
+  'Aurora',
 ] as const
 
 const SKIN_TONE_BY_KEY: Record<string, string> = {
@@ -32,6 +35,31 @@ const HAIR_COLOR_BY_KEY: Record<string, string> = {
   brown: 'Brown',
   red: 'Red',
   gray: 'Gray',
+  violet: 'Violet',
+  aurora: 'Aurora',
+}
+
+export const dyeLabels: Record<string, string> = { Violet: 'Nuka Violet', Aurora: 'Rad Aurora' }
+
+export type HairCut = NonNullable<BarbershopChangeRequest['hair_cut']>
+
+export function legendaryHair(url: string | null | undefined) {
+  const match = url?.match(
+    /^\/static\/legendary_dweller_images\/(?:(violet|aurora|mohawk|spikes|flat|bearded)\/)?(FOS_Dw_\w+)\.(?:webp|png)$/
+  )
+  if (!match || !Object.hasOwn(portraits, match[2])) return null
+  const [, variant, stem] = match
+  const cut =
+    variant && variant !== 'violet' && variant !== 'aurora' ? (variant as HairCut) : 'none'
+  return {
+    cut,
+    sex: portraits[stem as keyof typeof portraits].sex,
+    preview(hair: string, style: HairCut) {
+      const folder = style === 'none' ? dyeLabels[hair] && hair.toLowerCase() : style
+      const file = folder ? `${folder}/${stem}.webp` : `${stem}.png`
+      return '/static/legendary_dweller_images/' + file
+    },
+  }
 }
 
 const GENDER_BY_KEY: Record<string, string> = {

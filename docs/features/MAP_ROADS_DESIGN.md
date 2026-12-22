@@ -237,3 +237,37 @@ The default world now has 83 roads (nine highways and 74 country-road segments),
 plus the same two railway alignments. Local roads extend into the outer map regions
 and prioritize gaps farthest from the existing network. Apply with
 `uv run fo-cli backfill world-roads --upgrade`; terrain and placements stay fixed.
+
+### Density and grade revision (recipe v5)
+
+Planned (v2) worlds only. More highway loops and new village roads between neighbouring places roughly double the
+country network; straightened stretches can no longer cut over a ridge their route went around. Details in
+`WORLD_GENERATION_V2.md`. The renderer now draws each pass (casing, rail ties, core) as its own opacity group:
+weathered-ink casings and ties `multiply` into the painted plate, while dusty cores stay normal so they read over
+forest. Each pass carries the fog clip itself, because a clipped parent would isolate the blend.
+
+### Wider country, valleys and bridges (recipe v6)
+
+Planned (v2) worlds only; v1 output is unchanged.
+
+- **Off the edge:** the atlas is a window on a wider country. A highway leaves toward each side from the major place
+  nearest it, running straight out to the side's land cell level with that place. Up to `EDGE_TRACKS` (4) country
+  tracks leave at random rim cells, each `EDGE_SPACING` (20 registry units) from every other exit.
+- **Valleys:** besides the climb cost (`SLOPE_COST`, now 1/3), every step on ground above `HIGH_GROUND` (140) costs
+  `ALTITUDE_COST` (1/15) per elevation byte, so roads skirt the hill bands around a range; only places up there pull a
+  road in. Straightened stretches keep within `GRADE_TOLERANCE` 5.
+- **Density:** `HUB_LOOPS` 24, `STOP_LINKS` 28 within `STOP_LINK_RANGE` 20.
+- **Bridges** are drawn by the client where a road crosses a river course (`riverCrossings`); they are cartography,
+  not travel rules.
+
+Upgrade a live world with Build world v2 → `upgrade_roads`.
+
+### Tunnels (recipe v7)
+
+Planned (v2) worlds only. Between two major places, in order of distance, a highway bores straight through high ground
+when the line between them crosses one short band of it: mountains, or elevation of at least `BORE_GROUND` (170),
+at most `MAX_BORE` (10 registry units) long, with no water. The bore is taken only when approach roads plus the bore
+(costed level, one per cell) save `BORE_GAIN` (35 %) of the route cost around; at most `TUNNELS` (3) per world. The
+bore is its own highway segment with `tunnel: true`, joined at both portals to open road, so routed travel runs
+through it unchanged. The client draws it as a dashed ink line between two pale portal arches, with no casing,
+bridges, shields or decay.

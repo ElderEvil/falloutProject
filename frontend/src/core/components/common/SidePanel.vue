@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { useMediaQuery } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
+import { useCountdown } from '@/core/composables/useCountdown'
+import { usePolling } from '@/core/composables/usePolling'
 import { useSidePanel } from '@/core/composables/useSidePanel'
+import { computeRemainingSeconds } from '@/core/utils/time'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
+import { useCaravanStore } from '@/modules/caravan/stores/caravan'
+import { formatCountdown } from '@/modules/caravan/utils/countdown'
 import {
   Tooltip,
   TooltipContent,
@@ -18,8 +23,24 @@ const { isCollapsed, toggle } = useSidePanel()
 
 const props = defineProps<{ vaultId?: string | null }>()
 const featureFlags = useFeatureFlagsStore()
+const caravanStore = useCaravanStore()
 
 const vaultId = computed(() => (route.params.id as string | undefined) ?? props.vaultId)
+
+// The caravan is a visiting thing, not a page: its entry exists only while a trader is parked.
+// Polled from the panel so the entry appears and vanishes wherever the player happens to be.
+async function refreshCaravan(): Promise<void> {
+  if (vaultId.value) await caravanStore.load(vaultId.value)
+}
+
+const caravanDepartureSeconds = computed(() => {
+  const departure = caravanStore.departureAt
+  return departure ? computeRemainingSeconds(departure, Date.now()) : 0
+})
+const { secondsLeft: caravanSecondsLeft } = useCountdown(caravanDepartureSeconds)
+const caravanBadge = computed(() =>
+  caravanSecondsLeft.value <= 0 ? 'LEAVING' : formatCountdown(caravanSecondsLeft.value)
+)
 
 interface NavItem {
   id: string
@@ -28,6 +49,8 @@ interface NavItem {
   path: string
   hotkey?: string
   wip?: boolean
+  /** A short transient marker, e.g. how long the caravan stays. */
+  badge?: string
 }
 
 const navItems = computed((): NavItem[] => {
@@ -99,33 +122,31 @@ const navItems = computed((): NavItem[] => {
     },
   ]
 
+  if (caravanStore.inTown && caravanStore.merchant) {
+    navItems.push({
+      id: 'caravan',
+      label: 'Caravan',
+      icon: 'mdi:truck-delivery',
+      path: `/vault/${vaultId.value}/caravan`,
+      badge: caravanBadge.value,
+    })
+  }
+
   if (featureFlags.worldEvents) {
     navItems.push({
       id: 'world-event',
-      label: 'Relay',
-      icon: 'mdi:radio-tower',
+      label: 'World Event',
+      icon: 'mdi:earth',
       path: `/vault/${vaultId.value}/world-event`,
     })
   }
-  // Envoy Terminal replaces the Trading Post entry (the post is its LABOUR tab) and
-  // follows the same gated pattern: no entry while vault diplomacy ships dark.
+  // Envoy Terminal follows the same gated pattern: no entry while vault diplomacy ships dark.
   if (featureFlags.vaultDiplomacy) {
     navItems.push({
       id: 'envoy',
-      label: 'Envoy Terminal',
+      label: 'Radio Relay',
       icon: 'mdi:radio-tower',
       path: `/vault/${vaultId.value}/envoy`,
-    })
-  }
-  // Debug affordance only, per the PvP surface ruling in issue 1474: the player entry
-  // is the vault raid banner, so this shortcut is compiled out of production builds.
-  // (No issue-number hash here: the hardcoded-colour check reads it as a hex colour.)
-  if (featureFlags.pvpDuels && import.meta.env.DEV) {
-    navItems.push({
-      id: 'pvp',
-      label: 'Duel Board',
-      icon: 'mdi:sword-cross',
-      path: `/vault/${vaultId.value}/pvp`,
     })
   }
 
@@ -154,10 +175,17 @@ const MOBILE_QUERY = '(max-width: 767.98px)'
 // Reactive so `toggleLabel`, `toggleIcon`, and `aria-expanded` follow the window
 // as it crosses the breakpoint instead of staying stale after a resize.
 const isMobile = useMediaQuery(MOBILE_QUERY)
-const isMobileViewport = () => isMobile.value
-const showLabels = computed(() => isMobile.value || !isCollapsed.value)
+// Landscape phones are wider than `md` but far too short for the persistent rail;
+// keep a compact icon rail and open the labelled drawer over it on demand.
+const isShortViewport = useMediaQuery('(max-height: 620px)')
+const isDrawerMode = computed(() => isMobile.value || isShortViewport.value)
+const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
 
 const isMobileOpen = ref(false)
+const showLabels = computed(() => {
+  if (isDrawerMode.value) return isMobileOpen.value
+  return !isCollapsed.value
+})
 const toggleButtonRef = ref<HTMLButtonElement | null>(null)
 const panelSurfaceRef = ref<HTMLElement | null>(null)
 
@@ -175,7 +203,7 @@ const closeMobile = () => {
 }
 
 const handleToggleClick = () => {
-  if (!isMobileViewport()) {
+  if (!isDrawerMode.value) {
     toggle()
     return
   }
@@ -187,14 +215,14 @@ const handleToggleClick = () => {
 }
 
 const toggleLabel = computed(() => {
-  if (isMobileViewport()) {
+  if (isDrawerMode.value) {
     return isMobileOpen.value ? 'Close navigation panel' : 'Open navigation panel'
   }
   return isCollapsed.value ? 'Expand navigation panel' : 'Collapse navigation panel'
 })
 
 const toggleIcon = computed(() => {
-  if (isMobileViewport()) {
+  if (isDrawerMode.value) {
     return isMobileOpen.value ? 'mdi:close' : 'mdi:menu'
   }
   return isCollapsed.value ? 'mdi:chevron-right' : 'mdi:chevron-left'
@@ -203,7 +231,7 @@ const toggleIcon = computed(() => {
 // Mirrors the button's label; Ctrl/Cmd+B only collapses the desktop panel, so
 // the shortcut hint would contradict the mobile drawer action.
 const toggleTooltip = computed(() =>
-  isMobileViewport() ? toggleLabel.value : `${toggleLabel.value} (Ctrl+B)`
+  isDrawerMode.value ? toggleLabel.value : `${toggleLabel.value} (Ctrl+B)`
 )
 
 // Shared editable-surface guard: number hotkeys and Ctrl/Cmd+B must not hijack
@@ -229,7 +257,7 @@ const handleKeyPress = (e: KeyboardEvent) => {
     }
 
     e.preventDefault()
-    toggle()
+    handleToggleClick()
     return
   }
 
@@ -253,6 +281,10 @@ onMounted(() => {
   window.addEventListener('keydown', handleKeyPress)
   void featureFlags.fetchFlags()
 })
+
+usePolling(refreshCaravan, { interval: 60_000 })
+
+watch(vaultId, () => void refreshCaravan(), { immediate: true })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyPress)
@@ -285,7 +317,7 @@ watch(
                 :class="{ active: isActive(item.path) }"
                 :aria-label="showLabels ? undefined : item.label"
                 :aria-current="isActive(item.path) ? 'page' : undefined"
-                :aria-keyshortcuts="item.hotkey"
+                :aria-keyshortcuts="isAndroid ? undefined : item.hotkey"
               >
                 <Icon :icon="item.icon" class="nav-icon" />
                 <span v-if="showLabels" class="nav-label">{{ item.label }}</span>
@@ -297,8 +329,11 @@ watch(
                     <TooltipContent>Work in progress</TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
+                <span v-else-if="showLabels && item.badge" class="nav-badge" aria-hidden="true">{{
+                  item.badge
+                }}</span>
                 <span
-                  v-else-if="showLabels && item.hotkey"
+                  v-else-if="showLabels && item.hotkey && !isAndroid"
                   class="hotkey-badge"
                   aria-hidden="true"
                   >{{ item.hotkey }}</span
@@ -306,7 +341,7 @@ watch(
               </RouterLink>
             </TooltipTrigger>
             <TooltipContent>{{
-              `${item.label}${item.hotkey ? ' (Shortcut: ' + item.hotkey + ')' : ''}`
+              `${item.label}${!isAndroid && item.hotkey ? ' (Shortcut: ' + item.hotkey + ')' : ''}`
             }}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
@@ -322,7 +357,7 @@ watch(
             type="button"
             class="toggle-btn"
             :aria-label="toggleLabel"
-            :aria-expanded="isMobileViewport() ? isMobileOpen : !isCollapsed"
+            :aria-expanded="isDrawerMode ? isMobileOpen : !isCollapsed"
             aria-controls="side-panel-nav"
             @click="handleToggleClick"
           >
@@ -359,6 +394,29 @@ watch(
 
 .side-panel.collapsed {
   width: 64px;
+}
+
+/* The rail is taller than a landscape phone; keep every entry reachable and show
+   a persistent thumb so the hidden items are discoverable. */
+.panel-surface {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-theme-primary) transparent;
+}
+
+.panel-surface::-webkit-scrollbar {
+  width: 6px;
+}
+
+.panel-surface::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.panel-surface::-webkit-scrollbar-thumb {
+  background: var(--color-theme-primary);
+  border-radius: 999px;
 }
 
 .toggle-btn {
@@ -470,6 +528,16 @@ watch(
   font-weight: 700;
 }
 
+.nav-badge {
+  font-size: 11px;
+  padding: 3px 7px;
+  border: 1px dashed var(--color-theme-primary);
+  border-radius: 3px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
 .wip-badge {
   font-size: 10px;
   padding: 2px 6px;
@@ -482,7 +550,8 @@ watch(
 }
 
 .collapsed .nav-label,
-.collapsed .hotkey-badge {
+.collapsed .hotkey-badge,
+.collapsed .nav-badge {
   display: none;
 }
 
@@ -550,8 +619,9 @@ watch(
       visibility 0s;
   }
 
-  .panel-surface:focus {
-    outline: none;
+  .panel-surface:focus-visible {
+    outline: 2px solid var(--color-theme-primary);
+    outline-offset: -2px;
   }
 
   /* Scanline overlay lives on the sliding surface while off-canvas. */
@@ -590,12 +660,101 @@ watch(
   }
 
   .toggle-btn {
-    left: 10px;
+    left: 8px;
     right: auto;
-    top: 12px;
+    top: 8px;
+    width: 40px;
+    height: 40px;
   }
 
   .panel-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: rgba(0, 0, 0, 0.6);
+  }
+}
+
+/* === Short landscape (>= md, max-height 620px) ===
+   Keep a compact icon rail; the toggle opens the labelled drawer over the
+   content without reserving the 240px column. */
+@media (min-width: 768px) and (max-height: 620px) {
+  .side-panel {
+    width: 64px;
+  }
+
+  .side-panel .nav-items {
+    padding: 16px 0;
+    gap: 4px;
+  }
+
+  .side-panel .nav-item {
+    justify-content: center;
+    padding: 10px 8px;
+  }
+
+  .side-panel .nav-icon {
+    width: 24px;
+    height: 24px;
+  }
+
+  .side-panel .nav-label,
+  .side-panel .hotkey-badge {
+    display: none;
+  }
+
+  .side-panel.mobile-open .panel-surface {
+    position: fixed;
+    top: var(--chrome-height);
+    bottom: 0;
+    left: 0;
+    width: 240px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    background: rgba(0, 0, 0, 0.95);
+    border-right: 2px solid var(--color-theme-primary);
+    box-shadow: var(--glow-1);
+    z-index: 1;
+  }
+
+  .side-panel.mobile-open .panel-surface:focus-visible {
+    outline: 2px solid var(--color-theme-primary);
+    outline-offset: -2px;
+  }
+
+  .side-panel.mobile-open .nav-items {
+    padding-top: 64px;
+    gap: 8px;
+  }
+
+  .side-panel.mobile-open .nav-item {
+    justify-content: flex-start;
+    padding: 12px 16px;
+  }
+
+  .side-panel.mobile-open .nav-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .side-panel.mobile-open .nav-label {
+    display: block;
+  }
+
+  .side-panel.mobile-open .hotkey-badge {
+    display: inline-block;
+  }
+
+  .side-panel.mobile-open .toggle-btn {
+    left: 8px;
+    right: auto;
+    top: 8px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .side-panel.mobile-open .panel-backdrop {
     display: block;
     position: fixed;
     inset: 0;

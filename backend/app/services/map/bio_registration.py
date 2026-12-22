@@ -2,8 +2,7 @@
 
 Best-effort by design: a failed registration is logged and reported through the
 notification bell rather than raised, because bio generation must not fail on
-map bookkeeping. Public operations are called through ``MapService`` in
-``app.services.map_service``.
+map bookkeeping.
 """
 
 from __future__ import annotations

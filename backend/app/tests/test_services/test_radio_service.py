@@ -20,6 +20,7 @@ from app.core.enums import (
     RarityEnum,
     RoomTypeEnum,
     SPECIALEnum,
+    WorldEventStatus,
 )
 from app.core.event_bus import event_bus
 from app.core.game_config import game_config
@@ -36,9 +37,11 @@ from app.schemas.dweller import DwellerCreate, DwellerCreateCommonOverride
 from app.schemas.room import RoomCreate
 from app.services import broadcast_service
 from app.services.broadcast_service import get_or_create_daily
+from app.services.catalog_service import load_world_weeks
 from app.services.combat import incident_spawning
 from app.services.dweller_recycling_service import dweller_recycling_service
 from app.services.radio_service import RadioService
+from app.services.world_event_service import _week_row
 from app.tests.factory.dwellers import create_fake_dweller
 from app.tests.utils.query_counter import count_sql_statements
 from app.utils.exceptions import RadioRoomRequiredException, ResourceConflictException
@@ -269,6 +272,25 @@ async def test_recruit_dweller_fresh_when_pool_empty(async_session, vault, race)
         assert dweller.last_name is None
 
 
+async def test_a_ghoul_week_recruit_is_a_ghoul_despite_human_only_weights(async_session, vault) -> None:
+    event = _week_row(load_world_weeks()["GHOUL_WEEK"], datetime.now(UTC) - timedelta(hours=1))
+    event.status = WorldEventStatus.ACTIVE
+    async_session.add(event)
+    await async_session.commit()
+    with (
+        patch("random.random", return_value=0.0),
+        patch.object(game_config.features, "world_events", new=True),
+        patch.object(game_config.radio, "rare_chance_by_tier", new={"1": 0.0}),
+        patch.object(game_config.radio, "recycle_enabled", new=False),
+        patch.object(
+            game_config.dweller, "race_weights", new={option.value: int(option == "human") for option in RaceOption}
+        ),
+    ):
+        dweller, _ = await RadioService.recruit_dweller(async_session, vault.id)
+    assert dweller.visual_attributes["race"] == RaceOption.GHOUL.value
+    assert dweller.visual_attributes["faction"] in faction_restrictions[RaceOption.GHOUL]
+
+
 @pytest.mark.parametrize(
     ("scenario_key", "majority", "minority"),
     [
@@ -480,6 +502,17 @@ async def test_recruit_dweller_skips_recycling_when_override_provided(async_sess
     assert recycled is False
     assert (dweller.first_name, dweller.last_name) == ("Custom", "Name")
     assert dweller.id != deleted_dweller.id
+
+
+async def test_a_named_recruit_cannot_claim_a_pool_rarity(async_session, vault) -> None:
+    override = DwellerCreateCommonOverride(first_name="Named", last_name="Legend")
+    with (
+        patch.object(game_config.radio, "legendary_chance_by_tier", new={"1": 1.0}),
+        patch.object(game_config.radio, "rare_chance_by_tier", new={"1": 0.0}),
+    ):
+        dweller, recycled = await _recruit(async_session, vault, roll=0.0, override=override)
+    assert recycled is False
+    assert (dweller.first_name, dweller.rarity) == ("Named", RarityEnum.COMMON)
 
 
 async def test_recruit_dweller_falls_back_on_resource_conflict(async_session, vault, deleted_dweller) -> None:

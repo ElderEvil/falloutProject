@@ -12,7 +12,7 @@ requiring paid AI generation, and without flooding the map with hundreds of mark
 
 The bio→map pipeline **already exists**:
 
-- `map_service.register_bio_places()` upserts a dweller's `origin` + up to 5
+- `map.bio_registration.register_bio_places()` upserts a dweller's `origin` + up to 5
   `visited` places as `WastelandLocation` markers whenever a bio is generated.
 - `DwellerBio.vue` already linkifies place names in bios; clicking one navigates
   to `/vault/{id}/map?place={locationId}`.
@@ -92,7 +92,7 @@ Quest chains (already modeled via `chain_id` / `previous_quest_id` /
 
 | Area | Change |
 |---|---|
-| `backend/app/services/map_service.py` | rarity-scaled visited cap; failure surfacing |
+| `backend/app/services/map/bio_registration.py` | rarity-scaled visited cap; failure surfacing |
 | `backend/app/utils/dweller_generation.py` | procedural template bio in `create_random_common_dweller` |
 | `backend/app/crud/dweller.py` | pass bio through creation path |
 | `backend/app/services/radio_service.py` | optional rare roll (config) |

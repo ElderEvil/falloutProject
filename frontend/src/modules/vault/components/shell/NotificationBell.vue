@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, shallowRef, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import {
   Tooltip,
   TooltipContent,
@@ -10,6 +10,7 @@ import {
 } from '@/core/components/ui/tooltip'
 import { useObjectivesStore } from '@/modules/progression/stores/objectives'
 import { handleStoreError } from '@/core/utils/errorHandler'
+import { useEnvoyStore } from '@/modules/envoy/stores/envoy'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useSse, type SseEvent } from '@/core/composables/useEventStream'
 import { useSound } from '@/core/composables/useSound'
@@ -30,7 +31,8 @@ import { Button } from '@/core/components/ui/button'
 import { useNotificationInboxStore } from '@/modules/vault/stores/notificationInbox'
 import type { InboxNotification } from '@/modules/vault/services/notificationService'
 import { useStorageStore } from '@/modules/storage/stores/storage'
-import { isDesktop, notifyDesktop } from '@/core/utils/desktop'
+import { isDesktop } from '@/core/utils/desktop'
+import { initializeNativeNotifications, notifyNative } from '@/core/utils/nativeNotifications'
 
 const inboxStore = useNotificationInboxStore()
 const authStore = useAuthStore()
@@ -109,15 +111,20 @@ function isAdoptionNotification(notification: InboxNotification): boolean {
   )
 }
 
+function raidRewardId(notification: InboxNotification): string | null {
+  const meta = notification.meta_data
+  return typeof meta?.raid_id === 'string' && Number(meta.xp_per_survivor) > 0 ? meta.raid_id : null
+}
+
 // The same delivery path surfaces live events and unread events missed while paused.
-function processNotification(notificationData: InboxNotification) {
+function processNotification(notificationData: InboxNotification, supersedes?: string | null) {
   if (seenNotificationIds.has(notificationData.id)) return
   seenNotificationIds.add(notificationData.id)
   const sessionKey = inboxStore.sessionKey
   const token = authStore.token
   const currentVaultId = vaultStore.currentVaultId
   if (!notificationData.vault_id || notificationData.vault_id === currentVaultId) {
-    void notifyDesktop(
+    void notifyNative(
       notificationData,
       () =>
         !!sessionKey &&
@@ -151,9 +158,16 @@ function processNotification(notificationData: InboxNotification) {
     })
     return
   }
+  // A folded row replaces an unread one the server dismissed, so the unread count stays put.
+  if (supersedes) inboxStore.supersede(supersedes)
   inboxStore.receiveNotification(newNotif)
-  inboxStore.noteUnreadArrival()
+  if (!supersedes) inboxStore.noteUnreadArrival()
   playSound(getNotificationSound(notificationData.notification_type))
+  const raidId = raidRewardId(notificationData)
+  if (raidId && notificationData.vault_id) {
+    useEnvoyStore().announceRaid(notificationData.vault_id, raidId, notificationData.message)
+    return
+  }
   const animation = getNotificationAnimation(notificationData.notification_type)
   if (
     animation &&
@@ -173,7 +187,21 @@ function processNotification(notificationData: InboxNotification) {
     notificationData.notification_type === 'exploration_update' &&
     notificationData.meta_data?.event === 'site_found'
   ) {
-    toast.info(notificationData.message, 10_000)
+    // Only 2.5% of discoveries were ever entered: the alert opens the site, not just the bell.
+    toast.info(notificationData.message, 10_000, {
+      label: 'Explore site',
+      run: () => handleNotificationClick(newNotif),
+    })
+  }
+  if (
+    notificationData.notification_type === 'exploration_update' &&
+    notificationData.meta_data?.event === 'tollbooth'
+  ) {
+    // The explorer waits at the booth until answered: the alert opens the answer, not just the bell.
+    toast.warning(notificationData.message, 15_000, {
+      label: 'Answer',
+      run: () => handleNotificationClick(newNotif),
+    })
   }
   // A hazard team join surfaces beyond the bell (progression red line).
   if (
@@ -204,12 +232,34 @@ function processNotification(notificationData: InboxNotification) {
     enqueuePendingReport(newNotif)
     toast.success(notificationData.message)
   }
-  // A quest party arrival is also asynchronous; toast it when the rewards are claimable.
-  if (
-    notificationData.notification_type === 'quest_complete' &&
-    notificationData.meta_data?.ready_to_claim
-  ) {
+  // A quest party arrival is also asynchronous; toast it when the rewards are claimable,
+  // and warn when the party came home beaten (both are quest outcomes, never bell-only).
+  if (notificationData.notification_type === 'quest_complete') {
+    if (notificationData.meta_data?.ready_to_claim) toast.success(notificationData.message)
+    else if (notificationData.meta_data?.phase === 'failed') toast.warning(notificationData.message)
+  }
+  // A world week's start and its bounty payout arrive from the server tick; never bell-only.
+  if (notificationData.notification_type === 'world_event_completed') {
     toast.success(notificationData.message)
+  }
+  if (notificationData.notification_type === 'world_event_started') {
+    toast.info(notificationData.message, 10_000, {
+      label: 'See the week',
+      run: () => handleNotificationClick(newNotif),
+    })
+  }
+  // Vaults 99 and 66 vote on the server tick; the tick stream refreshes the board.
+  if (
+    notificationData.notification_type === 'overseer_elected' ||
+    notificationData.notification_type === 'assembly_ruled'
+  ) {
+    toast.info(notificationData.message, 10_000, {
+      label:
+        notificationData.notification_type === 'assembly_ruled'
+          ? 'See the petitioner'
+          : 'Meet the Overseer',
+      run: () => handleNotificationClick(newNotif),
+    })
   }
   // A cleared point's loot haul is asynchronous; announce it (progression red line).
   if (notificationData.notification_type === 'location_cleared') {
@@ -229,7 +279,7 @@ function processNotification(notificationData: InboxNotification) {
         : notificationData.message
     )
   }
-  if (notificationData.meta_data?.duel_id || notificationData.meta_data?.combat_zone_match_id) {
+  if (notificationData.meta_data?.combat_zone_match_id) {
     if (notificationData.notification_type === 'combat_victory')
       toast.success(notificationData.message)
     if (notificationData.notification_type === 'combat_defeat') toast.info(notificationData.message)
@@ -253,26 +303,27 @@ function processNotification(notificationData: InboxNotification) {
 
 watch(currentSseEvent, (evt) => {
   if (!evt || evt.event !== 'notification') return
-  const notification = (evt.data as { notification?: InboxNotification })?.notification
-  if (notification) processNotification(notification)
+  const data = evt.data as { notification?: InboxNotification; supersedes?: string | null }
+  if (data?.notification) processNotification(data.notification, data.supersedes)
 })
 
-const fetchNotifications = async (catchUp = false, recoverDuels = false) => {
+const fetchNotifications = async (catchUp = false, recoverCombat = false) => {
   const token = authStore.token
   if (!token) return
   const loaded = await inboxStore.loadRecent()
   if (authStore.token !== token) return
-  if (catchUp || recoverDuels)
+  if (catchUp || recoverCombat)
     loaded
       .filter((notification) => !inboxStore.isRead(notification))
       .filter(
         (notification) =>
           catchUp ||
+          !!raidRewardId(notification) ||
           (['combat_victory', 'combat_defeat'].includes(notification.notification_type) &&
-            !!(notification.meta_data?.duel_id || notification.meta_data?.combat_zone_match_id))
+            !!notification.meta_data?.combat_zone_match_id)
       )
       .reverse()
-      .forEach(processNotification)
+      .forEach((notification) => processNotification(notification))
   loaded.forEach((notification) => seenNotificationIds.add(notification.id))
 }
 
@@ -380,7 +431,7 @@ const getNotificationIcon = (notification: InboxNotification): string => {
     radio_auto_switched_to_happiness: 'mdi:radio-tower',
     resource_low: 'mdi:alert',
     location_cleared: 'mdi:flag-checkered',
-    location_ready: 'mdi:map-marker-refresh',
+    location_ready: 'mdi:map-marker-check',
   }
   return iconMap[notification.notification_type] || 'mdi:information'
 }
@@ -396,6 +447,7 @@ const getPriorityColor = (priority: string): string => {
 }
 
 onMounted(() => {
+  void initializeNativeNotifications()
   window.addEventListener('keydown', handleKeydown)
   void fetchNotifications(false, true).then(fetchUnreadCount)
   if (authStore.token) {
@@ -493,7 +545,7 @@ onBeforeUnmount(() => {
             class="p-8 text-center text-muted-foreground"
           >
             <Icon icon="mdi:bell-off" class="h-12 w-12 mx-auto mb-2 opacity-50" />
-            <p class="text-sm">No notifications yet</p>
+            <p class="text-sm">You're all caught up</p>
           </div>
 
           <div v-else class="divide-y divide-surface-warm-hover">
@@ -507,7 +559,6 @@ onBeforeUnmount(() => {
               :type="isActionable(notification) ? 'button' : null"
               class="block w-full border-0 p-4 text-left"
               :class="{
-                'bg-surface-warm-dark': !inboxStore.isRead(notification),
                 'cursor-pointer transition-colors hover:bg-surface-warm-hover':
                   isActionable(notification),
               }"
@@ -525,12 +576,7 @@ onBeforeUnmount(() => {
                 />
                 <div class="flex-1 min-w-0">
                   <div class="flex items-start justify-between">
-                    <p
-                      class="text-sm font-semibold"
-                      :class="
-                        inboxStore.isRead(notification) ? 'text-muted-foreground' : 'text-white'
-                      "
-                    >
+                    <p class="text-sm font-semibold text-white">
                       {{ notification.title }}
                     </p>
                     <span class="text-xs text-muted-foreground ml-2 whitespace-nowrap">
@@ -540,10 +586,6 @@ onBeforeUnmount(() => {
                   <p class="mt-1 text-xs text-muted-foreground">
                     {{ notification.message }}
                   </p>
-                  <div v-if="!inboxStore.isRead(notification)" class="mt-2 flex items-center">
-                    <div class="h-2 w-2 rounded-full bg-theme-primary"></div>
-                    <span class="ml-2 text-xs text-theme-primary">New</span>
-                  </div>
                 </div>
                 <Icon
                   v-if="isActionable(notification)"

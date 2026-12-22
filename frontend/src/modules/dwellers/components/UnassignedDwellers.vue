@@ -2,10 +2,11 @@
 import { notifyErrorOnce } from '@/core/utils/errorHandler'
 
 import { computed, ref, watch } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import { useDwellerStore, compareDwellers, matchesAgeGroup } from '../stores/dweller'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useToast } from '@/core/composables/useToast'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import type { components } from '@/core/types/api.generated'
 import { getRarityColor } from '@/core/models/items'
 import {
@@ -15,13 +16,16 @@ import {
   type DwellerShort,
 } from '../models/dweller'
 import { eligibleDwellers } from '../models/eligibility'
-import { useVaultRoster } from '../composables/useVaultRoster'
+import { useVaultRoster, useVaultRosterComplete } from '../composables/useVaultRoster'
+import { useRoomStore } from '@/modules/rooms/stores/room'
+import { hasFreeWorkerSlot } from '@/modules/rooms/utils/room'
 import DwellerAgeBadge from './DwellerAgeBadge.vue'
 import DwellerGenderBadge from './DwellerGenderBadge.vue'
 import DwellerRarityBadge from './DwellerRarityBadge.vue'
 import DwellerFilterPanel from './DwellerFilterPanel.vue'
 import DwellerFilterGroup from './DwellerFilterGroup.vue'
 import DwellerPortrait from './DwellerPortrait.vue'
+import { isTapActivation, useDwellerTapMove } from '../composables/useDwellerTapMove'
 
 type RarityFilter = 'all' | components['schemas']['RarityEnum']
 type GenderFilter = 'all' | components['schemas']['GenderEnum']
@@ -71,6 +75,21 @@ const assignableDwellers = computed(
 
 const hasAnyUnassigned = computed(() => assignableDwellers.value.length > 0)
 
+// Waiting dwellers in a vault with no free slot need a new room, not a drag: say so.
+// Slot counts are only trusted from the whole vault's roster.
+const roomStore = useRoomStore()
+const rosterComplete = useVaultRosterComplete()
+const vaultIsFull = computed(
+  () =>
+    hasAnyUnassigned.value &&
+    rosterComplete.value &&
+    roomStore.rooms.length > 0 &&
+    !hasFreeWorkerSlot(
+      roomStore.rooms,
+      roster.value.filter((dweller) => dweller.status !== 'dead')
+    )
+)
+
 // Use the unfiltered roster, not the server-filtered page: a persisted race, status or
 // other roster filter must not hide an assignable dweller from this tray. Ordered by the
 // shared sort preference.
@@ -87,7 +106,45 @@ const unassignedDwellers = computed(() => {
   )
 })
 
+// Landscape phones and tablets cannot fit the tray and the room grid at card size, so the
+// tray renders dense and folds its filters away while the room grid stays reachable.
+const isCompact = useMediaQuery('(max-height: 620px), (pointer: coarse)')
+// Layout and input are separate signals: a short desktop window gets the dense tray but
+// still drags with a mouse, while a touchscreen needs tap copy regardless of its height.
+const isTouch = useMediaQuery('(pointer: coarse)')
+
+// The badge counts what the tray shows; a narrowing filter keeps the total visible so a
+// zero-match filter does not read like an empty vault.
+const countLabel = computed(() =>
+  unassignedDwellers.value.length === assignableDwellers.value.length
+    ? `${assignableDwellers.value.length}`
+    : `${unassignedDwellers.value.length} / ${assignableDwellers.value.length}`
+)
+
+const hintText = computed(() =>
+  isTouch.value
+    ? 'Tap a dweller, then a room to assign'
+    : 'Drag dwellers here to unassign them from rooms'
+)
+
 const isDraggingOver = ref(false)
+
+const { isSelected, select } = useDwellerTapMove()
+
+// Coarse pointers pick the dweller up; the room grid owns the assignment.
+const handleTapSelect = (
+  event: MouseEvent | KeyboardEvent,
+  dweller: DwellerShort,
+  fromKeyboard = false
+) => {
+  if (!fromKeyboard && !isTapActivation(event)) return
+  event.stopPropagation()
+  select(dweller)
+  // On a touch viewport the room grid sits below the tray; folding the tray back to
+  // its summary is what brings the rooms on screen for the second tap. The room
+  // grid's banner keeps the picked dweller visible until they are placed.
+  if (isTouch.value) isCollapsed.value = true
+}
 
 // The panel folds itself away when the roster empties and unfolds when the
 // first dweller needs assigning. The watch drives off the unfiltered roster so
@@ -171,6 +228,7 @@ const handleDropZoneDrop = async (event: DragEvent) => {
 <template>
   <details
     class="unassigned-dwellers-panel group"
+    :class="{ 'unassigned-dwellers-panel--compact': isCompact }"
     :open="!isCollapsed"
     @dragover="handleDropZoneDragOver"
     @dragleave="handleDropZoneDragLeave"
@@ -183,7 +241,7 @@ const handleDropZoneDrop = async (event: DragEvent) => {
       <h3 class="panel-title">
         <Icon icon="mdi:account-multiple" class="inline h-5 w-5" :ariaHidden="true" />
         Unassigned Dwellers
-        <span class="count-badge">{{ unassignedDwellers.length }}</span>
+        <span class="count-badge">{{ countLabel }}</span>
       </h3>
       <Icon
         icon="mdi:chevron-down"
@@ -195,11 +253,20 @@ const handleDropZoneDrop = async (event: DragEvent) => {
     <div class="panel-header">
       <div class="header-row">
         <p class="panel-subtitle text-theme-primary">
-          Drag dwellers here to unassign them from rooms
+          {{ hintText }}
+        </p>
+        <p v-if="vaultIsFull" class="panel-subtitle text-warning" role="status">
+          <Icon icon="mdi:home-alert" class="inline h-4 w-4" :ariaHidden="true" />
+          Every room is full. Build or expand a room to place them.
         </p>
 
         <!-- Shared filter controls; age and sorting come from the Dwellers view -->
-        <DwellerFilterPanel class="w-full" :show-status-filter="false" :show-age-filter="true">
+        <DwellerFilterPanel
+          class="w-full"
+          :collapsible="isCompact"
+          :show-status-filter="false"
+          :show-age-filter="true"
+        >
           <template #additional-filters>
             <DwellerFilterGroup
               label="Filter by Rarity"
@@ -250,10 +317,17 @@ const handleDropZoneDrop = async (event: DragEvent) => {
           v-for="dweller in unassignedDwellers"
           :key="dweller.id"
           class="dweller-card"
+          :class="{ 'dweller-card--selected': isSelected(dweller.id) }"
           v-bind="{
             'data-onboarding': canDepartToWasteland(dweller) ? 'dweller-drag-source' : undefined,
           }"
           draggable="true"
+          role="button"
+          tabindex="0"
+          :aria-pressed="isSelected(dweller.id)"
+          @click="handleTapSelect($event, dweller)"
+          @keydown.enter.prevent="handleTapSelect($event, dweller, true)"
+          @keydown.space.prevent="handleTapSelect($event, dweller, true)"
           @dragstart="handleDragStart($event, dweller)"
           @dragend="handleDragEnd"
         >
@@ -266,7 +340,9 @@ const handleDropZoneDrop = async (event: DragEvent) => {
                 :thumbnail-url="dweller.thumbnail_url"
                 :alt="getDwellerDisplayName(dweller)"
                 image-class="avatar-image"
-                fallback-class="h-14 w-14 text-theme-primary/60"
+                :fallback-class="
+                  isCompact ? 'h-9 w-9 text-theme-primary/60' : 'h-14 w-14 text-theme-primary/60'
+                "
               />
             </div>
 
@@ -275,7 +351,7 @@ const handleDropZoneDrop = async (event: DragEvent) => {
               <div class="dweller-meta">
                 <span class="dweller-level">Lv {{ dweller.level }}</span>
                 <DwellerAgeBadge :age-group="dweller.age_group" size="sm" />
-                <DwellerGenderBadge :gender="dweller.gender" size="sm" />
+                <DwellerGenderBadge v-if="!isCompact" :gender="dweller.gender" size="sm" />
                 <DwellerRarityBadge :rarity="dweller.rarity" size="sm" />
               </div>
             </div>
@@ -312,7 +388,11 @@ const handleDropZoneDrop = async (event: DragEvent) => {
             </div>
           </div>
 
-          <div class="drag-indicator">
+          <div v-if="isSelected(dweller.id)" class="selected-check" aria-hidden="true">
+            <Icon icon="mdi:check-circle" class="h-5 w-5" />
+          </div>
+
+          <div v-else-if="!isTouch" class="drag-indicator">
             <Icon icon="mdi:drag" class="h-5 w-5 text-muted-foreground" />
           </div>
         </div>
@@ -568,5 +648,97 @@ const handleDropZoneDrop = async (event: DragEvent) => {
 
 .dweller-card:hover .drag-indicator {
   opacity: 1;
+}
+
+.dweller-card--selected {
+  border-color: var(--color-theme-primary);
+  box-shadow: 0 0 12px var(--color-theme-glow);
+}
+
+.selected-check {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+  color: var(--color-theme-primary);
+}
+
+/* === Compact tray (landscape phones, tablets) ===
+   The tray and the room grid cannot both fit at card size in a ~400px-tall viewport,
+   so the tray renders dense, keeps two rows in view, and folds its filters away. */
+.unassigned-dwellers-panel--compact {
+  padding: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.unassigned-dwellers-panel--compact .panel-header {
+  margin-bottom: 0.5rem;
+  padding-bottom: 0.25rem;
+}
+
+.unassigned-dwellers-panel--compact .header-row {
+  gap: 0.5rem;
+}
+
+.unassigned-dwellers-panel--compact .panel-title {
+  font-size: 1rem;
+}
+
+.unassigned-dwellers-panel--compact .panel-subtitle {
+  margin-top: 0;
+  font-size: 0.75rem;
+}
+
+.unassigned-dwellers-panel--compact .dweller-grid {
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 0.5rem;
+  max-height: 11rem;
+  padding: 0.125rem 0.375rem 0.375rem 0;
+}
+
+.unassigned-dwellers-panel--compact .dweller-card {
+  gap: 0.375rem;
+  padding: 0.5rem;
+}
+
+.unassigned-dwellers-panel--compact .dweller-top {
+  gap: 0.5rem;
+}
+
+.unassigned-dwellers-panel--compact .dweller-avatar,
+.unassigned-dwellers-panel--compact .avatar-image {
+  width: 36px;
+  height: 36px;
+}
+
+.unassigned-dwellers-panel--compact .dweller-name {
+  margin-bottom: 0;
+  font-size: 0.8125rem;
+  padding-right: 1rem;
+}
+
+.unassigned-dwellers-panel--compact .dweller-level {
+  margin-right: 0;
+  font-size: 0.625rem;
+}
+
+.unassigned-dwellers-panel--compact .dweller-meta {
+  gap: 0.25rem 0.3rem;
+  row-gap: 0.2rem;
+}
+
+.unassigned-dwellers-panel--compact .dweller-stats {
+  padding-top: 0.25rem;
+}
+
+.unassigned-dwellers-panel--compact .stat-label {
+  font-size: 0.5625rem;
+}
+
+.unassigned-dwellers-panel--compact .stat-value {
+  font-size: 0.6875rem;
+}
+
+.unassigned-dwellers-panel--compact .drag-indicator {
+  display: none;
 }
 </style>

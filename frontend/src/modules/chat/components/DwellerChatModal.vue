@@ -4,7 +4,8 @@ import type { RouteLocationRaw } from 'vue-router'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import DwellerChat from './DwellerChat.vue'
-import { isMature, type Dweller } from '@/modules/dwellers/models/dweller'
+import type { Dweller } from '@/modules/dwellers/models/dweller'
+import { exclusionReason } from '@/modules/dwellers/models/eligibility'
 import { useAsyncAction } from '@/core/composables/useAsyncAction'
 import TerminalLoadingState from '@/core/components/common/TerminalLoadingState.vue'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
@@ -85,20 +86,21 @@ watch(
     :open="true"
     :title="title"
     size="3xl"
-    max-height="80"
+    max-height="90"
     :fullscreen-to="fullscreenTo"
-    header-class="flex flex-shrink-0 flex-row items-center justify-between gap-3 border-b border-theme-primary/25 bg-theme-primary/5 p-6 pb-4"
+    :header-class="dweller ? 'sr-only' : undefined"
+    content-class="h-[min(44rem,90dvh)] compact-modal:h-[calc(100dvh-1.5rem)]"
     @close="emit('close')"
   >
     <template #header-extra>
       <DialogDescription class="sr-only">Conversation with {{ title }}</DialogDescription>
     </template>
 
-    <div class="flex min-h-0 flex-1 flex-col p-5">
+    <div class="flex min-h-0 flex-1 flex-col">
       <TerminalLoadingState v-if="isLoading" message="Establishing connection to dweller..." />
       <DwellerChat
         v-else-if="dweller"
-        class="min-h-0 [&_.chat-messages]:min-h-0"
+        :modal-title="title"
         :dweller-id="dwellerId"
         :dweller-name="dweller.first_name"
         :username="username"
@@ -106,7 +108,7 @@ watch(
         :vault-id="vaultId"
         :dweller-status="dweller.status"
         :room-name="dweller.room?.name"
-        :dweller-can-explore="isMature(dweller)"
+        :dweller-can-explore="!exclusionReason(dweller, 'chat-command')"
         :is-dead="dweller.is_dead"
         :is-permanently-dead="dweller.is_permanently_dead"
       />

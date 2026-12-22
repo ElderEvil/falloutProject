@@ -1,3 +1,7 @@
+> **Superseded 2026-12-11:** the baseline was re-founded at `a3f5c7d9e1b2` and the legacy
+> graph (and `alembic-legacy.ini`) deleted. This document is history; read
+> [MIGRATION_BASELINE_V3.md](MIGRATION_BASELINE_V3.md) for the current procedure.
+>
 > **2026-11-13 addendum:** the artifacts were regenerated at the post-3.0 head
 > `4b3cbd7b15ff` (`squash_4b3cbd7b15ff`). **2026-11-14:** the baseline was promoted to
 > the default `backend/alembic.ini`; the legacy graph moved to

@@ -43,6 +43,18 @@ class GameLoopConfig(BaseSettings):
     max_offline_catchup: int = Field(
         default=3600, description="Maximum seconds to catch up after offline (1 hour)", ge=0, le=86400
     )
+    # Cadence by owner activity (#1134): most ticking vaults have not been opened in weeks.
+    idle_after_hours: int = Field(
+        default=24, description="Hours without the owner before a vault ticks at idle_tick_interval", ge=1
+    )
+    idle_tick_interval: int = Field(
+        default=900, description="Seconds between ticks of an idle vault; each tick covers the elapsed time", ge=60
+    )
+    frozen_after_days: int = Field(
+        default=7,
+        description="Days without the owner before a vault stops ticking; their return resumes it with the capped catch-up",
+        ge=1,
+    )
     arena_tick_seconds: int = Field(
         default=2, description="Seconds between arena fight ticks (independent of the vault round)", ge=1, le=60
     )
@@ -93,6 +105,12 @@ class IncidentConfig(BaseSettings):
         default=90,
         description="Spawns require a vault-view heartbeat within this window, so background tabs start nothing",
         ge=0,
+    )
+    ghoul_glow_heal_fraction: float = Field(
+        default=0.5,
+        ge=0.0,
+        le=1.0,
+        description="Share of an irradiating incident's radiation magnitude that heals a ghoul instead of dosing them",
     )
 
     difficulty_fire: tuple[int, int] = (2, 4)
@@ -219,8 +237,6 @@ _DEFAULT_WEAPON_STAT_WEIGHTS: dict[str, dict[str, float]] = {
         "strength": 0.2,
         "perception": 0.1,
         "endurance": 0.1,
-        "charisma": 0.1,
-        "intelligence": 0.1,
         "agility": 0.1,
         "luck": 0.1,
     },
@@ -273,10 +289,15 @@ class CombatConfig(BaseSettings):
         description="Per-incident threat-health multiplier for progress denominators (higher = tankier)",
     )
     # Per weapon-type SPECIAL weights for combat_power (keys: weapon type value or "unarmed").
-    # Primary stats ~0.3, secondary ~0.15, unused 0; unarmed is a balanced spread with a strength lean.
+    # Primary stats ~0.3, secondary ~0.15, unused 0; unarmed is a body spread with a strength lean
+    # and no INT/CHA — a dumb mutant must not punch softer than a clever one.
     weapon_stat_weights: dict[str, dict[str, float]] = Field(
         default=_DEFAULT_WEAPON_STAT_WEIGHTS,
         description='SPECIAL weights per weapon type, e.g. COMBAT_WEAPON_STAT_WEIGHTS=\'{"melee": {"strength": 0.3}}\'',
+    )
+    # Fists are a real weapon: unarmed attack power is effective Strength times this knob.
+    unarmed_damage_per_strength: float = Field(
+        default=1.0, ge=0.0, description="Unarmed damage per point of effective Strength"
     )
     level_bonus_multiplier: int = Field(default=2, ge=0)
     arena_morale_bonus: int = Field(
@@ -444,6 +465,10 @@ class TrainingConfig(BaseSettings):
     tier_1_multiplier: float = Field(default=1.0, ge=0.1, le=2.0)
     tier_2_multiplier: float = Field(default=0.75, ge=0.1, le=2.0)
     tier_3_multiplier: float = Field(default=0.6, ge=0.1, le=2.0)
+
+    elder_duration_multiplier: float = Field(
+        default=1.5, ge=1.0, le=5.0, description="Elder training takes this multiple of the normal duration"
+    )
 
     special_stat_min: int = Field(default=1, ge=1)
     special_stat_max: int = Field(default=10, ge=1)
@@ -692,6 +717,10 @@ class LevelingConfig(BaseSettings):
     xp_curve_exponent: float = Field(default=1.5, ge=1.0, le=3.0)
 
     hp_gain_per_level: int = Field(default=5, description="Health gained per level up", ge=1)
+    elder_hp_per_level: int = Field(
+        default=-2, ge=-50, le=0, description="Max health change per level-up for elders (negative = decline)"
+    )
+    elder_min_health: int = Field(default=25, ge=1, description="Floor for an elder's max health")
     max_level: int = Field(default=50, description="Maximum dweller level", ge=1, le=100)
 
     # Starting level bands for generated dwellers, canon-shaped (Fallout Shelter rare ~6-10, legendary 19-43). Commons
@@ -760,10 +789,38 @@ class RadioConfig(BaseSettings):
     tier_2_multiplier: float = Field(default=1.5, ge=0.0)
     tier_3_multiplier: float = Field(default=2.0, ge=0.0)
 
-    happiness_bonus: int = Field(
-        default=1,
-        description="Happiness per tick per staffed Radio Studio in happiness mode; an unstaffed room broadcasts nothing",
-        ge=0,
+    # Happiness mode is a per-dweller saturating top-up toward happiness_floor: strongest staffed studio
+    # counts fully, each additional one adds happiness_room_stack_factor of the previous studio's share,
+    # the vault rate is capped at happiness_cap, and each dweller's share fades to zero at the floor.
+    happiness_floor: float = Field(
+        default=70.0,
+        description="Contentment floor the happiness broadcast tops up toward; at or above it a dweller gets nothing",
+        gt=0.0,
+        le=100.0,
+    )
+    happiness_base: float = Field(
+        default=1.2,
+        description="Per-minute top-up at zero happiness from a tier-1 studio at full crew and neutral charisma",
+        ge=0.0,
+    )
+    happiness_charisma_multiplier: float = Field(
+        default=0.04, description="Crew quality gain per average charisma point above neutral", ge=0.0
+    )
+    happiness_charisma_neutral: float = Field(
+        default=5.0, description="Average crew charisma at which broadcast quality is 1.0", ge=0.0
+    )
+    happiness_charisma_quality_min: float = Field(default=1.0, description="Minimum broadcast crew quality", ge=0.0)
+    happiness_charisma_quality_max: float = Field(default=2.0, description="Maximum broadcast crew quality", ge=0.0)
+    happiness_room_stack_factor: float = Field(
+        default=0.5,
+        description="Share of the previous studio's rate each additional staffed studio contributes",
+        ge=0.0,
+        le=1.0,
+    )
+    happiness_cap: float = Field(
+        default=1.5,
+        description="Maximum per-dweller per-minute happiness top-up across all staffed studios",
+        ge=0.0,
     )
 
     recycle_enabled: bool = Field(default=True, description="Prefer soft-deleted dwellers when radio recruits")
@@ -996,6 +1053,14 @@ class DwellerConfig(BaseSettings):
     elder_age_years: int = Field(
         default=70, ge=50, le=90, description="Adults whose birth date is at least this many years ago are elders"
     )
+    # Rarity buys longevity, not a slower childhood: youth thresholds never read this.
+    elder_age_rarity_multipliers: dict[RarityEnum, float] = Field(
+        default={RarityEnum.COMMON: 1.0, RarityEnum.RARE: 1.4, RarityEnum.LEGENDARY: 2.0}
+    )
+
+    def elder_age_years_for(self, rarity: RarityEnum) -> int:
+        """Elder age for this rarity (common 70, rare 98, legendary 140)."""
+        return round(self.elder_age_years * self.elder_age_rarity_multipliers.get(rarity, 1.0))
 
 
 class VaultStartConfig(BaseSettings):
@@ -1048,6 +1113,9 @@ class DispatchConfig(BaseSettings):
     # are non-lethal).
     lethal_tier: int = Field(default=2, ge=0, description="Tier at which dispatch damage can kill")
     complete_mult: float = Field(default=1.3, gt=1.0, description="CLEAN threshold over the reference budget")
+    quest_mishap_chance: float = Field(
+        default=0.05, ge=0.0, le=1.0, description="Baseline chance any quest party comes home empty-handed"
+    )
     band_damage_pct: dict[str, float] = Field(
         default_factory=lambda: {"clean": 0.0, "costly": 0.25, "repelled": 0.40},
         description="Per-band damage as a fraction of each member's max HP",
@@ -1061,6 +1129,16 @@ class DispatchConfig(BaseSettings):
             5: DangerProfileConfig(min_party=3, ref_level=9),
         },
         description="Danger profiles keyed by effective difficulty (1-5)",
+    )
+    quest_danger_profiles: dict[int, DangerProfileConfig] = Field(
+        default_factory=lambda: {
+            1: DangerProfileConfig(min_party=1, ref_level=5),
+            2: DangerProfileConfig(min_party=1, ref_level=15),
+            3: DangerProfileConfig(min_party=2, ref_level=20),
+            4: DangerProfileConfig(min_party=2, ref_level=30),
+            5: DangerProfileConfig(min_party=3, ref_level=40),
+        },
+        description="Quest-scale profiles for a catalog danger rating (1-5); map profiles top out at level 9",
     )
 
     @field_validator("band_damage_pct")
@@ -1076,7 +1154,7 @@ class DispatchConfig(BaseSettings):
             raise ValueError("band damage is a fraction of max HP, at most 1")
         return value
 
-    @field_validator("danger_profiles")
+    @field_validator("danger_profiles", "quest_danger_profiles")
     @classmethod
     def _validate_danger_profiles(cls, value: dict[int, DangerProfileConfig]) -> dict[int, DangerProfileConfig]:
         if set(value) != {1, 2, 3, 4, 5}:
@@ -1084,23 +1162,56 @@ class DispatchConfig(BaseSettings):
         return value
 
 
-class CaravanConfig(BaseSettings):
-    """Trade caravan tuning: the safe, XP-free material faucet at settlements (issue 1493).
+class ShoppingConfig(BaseSettings):
+    """Shopping-trip tuning: the safe, XP-free material faucet at settlements (issue 1493).
 
-    No hold phase and no combat: a caravan departs, arrives, comes home with a shipment. Pacing is
+    No hold phase and no combat: a party departs, arrives, comes home with a shipment. Pacing is
     the per-settlement cooldown, not a hold, because arrival is positional and a longer run would
-    resolve at the target anyway. A caravan party is capped by ``exploration.dispatch.max_party_size``
+    resolve at the target anyway. A shopping party is capped by ``exploration.dispatch.max_party_size``
     like any other dispatch — one roster rule, not two.
     """
 
-    model_config = SettingsConfigDict(env_prefix="EXPLORATION_CARAVAN_")
+    model_config = SettingsConfigDict(env_prefix="EXPLORATION_SHOPPING_")
 
     caps_cost_settlement: int = Field(default=150, ge=0, description="Fee to trade with a settlement")
     caps_cost_city: int = Field(default=300, ge=0, description="Fee to trade with a city")
     # A city hauls the same shipment for twice the fee, so it earns that with a shorter cooldown: the
     # tier decides how often you may trade, never how much a trip pays (that would break the guardrail).
-    revisit_hours_settlement: int = Field(default=24, ge=1, description="Cooldown after a settlement caravan")
-    revisit_hours_city: int = Field(default=12, ge=1, description="Cooldown after a city caravan")
+    revisit_hours_settlement: int = Field(default=24, ge=1, description="Cooldown after a settlement trip")
+    revisit_hours_city: int = Field(default=12, ge=1, description="Cooldown after a city trip")
+    chem_buyback_value: int = Field(
+        default=25,
+        ge=0,
+        description=(
+            "Caps paid per chem the vault cannot store and no returning dweller can carry. Half the 50-cap "
+            "shelf price: the wastes buy back what you cannot keep, so a purchased cart never simply vanishes."
+        ),
+    )
+
+
+class CaravanConfig(BaseSettings):
+    """The visiting caravan: the Canterbury traders' circuit through the vault's own road.
+
+    The schedule is derived, never stored: arrival follows from the period index and a per-vault
+    offset, so the page can always name the next caravan without a scheduler. ``rotation_hours`` and
+    ``stock_max_rarity`` stay here because the same merchants rotate past settlements on the way.
+    """
+
+    model_config = SettingsConfigDict(env_prefix="CARAVAN_")
+
+    arrival_period_hours: int = Field(default=8, ge=1, description="The circuit's period per vault")
+    stay_hours: int = Field(default=4, ge=1, description="How long the trader is in town each period")
+    stock_size: int = Field(default=4, ge=1, description="Distinct SKUs offered per visit")
+    stock_max_rarity: str = Field(default="rare", description="Highest rarity a gear merchant stocks")
+    price_multiplier: float = Field(default=1.25, ge=0, description="Shop price = catalog value x this")
+    rotation_hours: int = Field(default=6, ge=1, description="How long one merchant stays at a place")
+
+    @model_validator(mode="after")
+    def _validate_stay(self) -> CaravanConfig:
+        """The trader must leave before the next period starts: the arrival offset needs slack."""
+        if self.stay_hours >= self.arrival_period_hours:
+            raise ValueError("stay_hours must be shorter than arrival_period_hours")
+        return self
 
 
 class ExplorationConfig(BaseSettings):
@@ -1120,6 +1231,12 @@ class ExplorationConfig(BaseSettings):
     # Discovery event (location discovery, independent flat roll)
     event_discovery_chance: float = Field(
         default=0.10, ge=0.0, le=1.0, description="10% chance per event of discovering a location"
+    )
+    fallen_encounter_chance: float = Field(
+        default=0.10,
+        ge=0.0,
+        le=1.0,
+        description="Chance a roam fight meets another player's fallen dweller instead of the rolled enemy",
     )
 
     luck_multiplier_min: float = Field(default=0.5, description="Luck 1 = 0.5x", ge=0.0)
@@ -1149,6 +1266,14 @@ class ExplorationConfig(BaseSettings):
     caps_base_max: int = Field(default=30, ge=0)
     caps_perception_multiplier: int = Field(default=2, ge=0)
     caps_luck_multiplier: int = Field(default=3, ge=0)
+    road_tolls: tuple[int, int, int] = Field(
+        default=(5, 10, 20), description="Caps a road tollbooth asks, by tier (country road, highway, highway junction)"
+    )
+    toll_answer_minutes: int = Field(
+        default=30,
+        description="Minutes a player has to answer a tollbooth stop before the run detours on its own",
+        ge=1,
+    )
 
     rest_health_min: int = Field(default=3, ge=0)
     rest_health_max: int = Field(default=8, ge=0)
@@ -1165,8 +1290,8 @@ class ExplorationConfig(BaseSettings):
     # Dispatch (clearable map points)
     dispatch: DispatchConfig = Field(default_factory=DispatchConfig)
 
-    # Trade caravans (settlements and cities)
-    caravan: CaravanConfig = Field(default_factory=CaravanConfig)
+    # Shopping trips (settlements and cities)
+    shopping: ShoppingConfig = Field(default_factory=ShoppingConfig)
 
     same_rarity_junk_probability: float = Field(
         default=0.4, description="Probability of getting same rarity junk when scrapping", ge=0.0, le=1.0
@@ -1222,8 +1347,11 @@ class CraftingConfig(BaseSettings):
         default=0.25, gt=0.0, le=1.0, description="Fastest an order can get, as a fraction of its base duration"
     )
     unlock_scrap_count_by_rarity: dict[str, NonNegativeStrictInt] = Field(
-        default_factory=lambda: {"rare": 1, "legendary": 1},
-        description="Scraps of the exact item needed to learn its recipe, keyed by rarity; absent = unlocked",
+        default_factory=lambda: {"legendary": 1},
+        description=(
+            "Scraps of the exact item needed to learn its recipe, keyed by rarity; absent = unlocked. "
+            "Rare recipes are known by default; legendary recipes are learned by scrapping the exact item."
+        ),
     )
 
     @field_validator("caps_cost_by_rarity", "order_seconds_by_rarity", mode="before")
@@ -1317,18 +1445,18 @@ class FeatureConfig(BaseSettings):
             "endpoints and UI are play-tested; existing event rows are unaffected by the flag."
         ),
     )
-    pvp_duels: bool = Field(
-        default=False,
-        description=(
-            "Cross-vault exhibition duels: posted challenges, snapshotted parties and a replayed "
-            "journal. Ships dark until play-tested; duels never touch dweller rows."
-        ),
-    )
     vault_diplomacy: bool = Field(
         default=False,
         description=(
             "Envoy Terminal: per-pair relations, hails and structured filings between vaults. Ships dark "
             "until the hail-only slice is play-tested; the diplomacy knobs stay live without it."
+        ),
+    )
+    road_tollbooths: bool = Field(
+        default=False,
+        description=(
+            "Raider tollbooths on roads: found booths show on the atlas and in route previews, and a routed "
+            "explorer stops at one for the player to pay, fight or detour. Ships dark until play-tested."
         ),
     )
     collectibles: bool = Field(
@@ -1344,6 +1472,29 @@ class FeatureConfig(BaseSettings):
             "Treat an ungrouped emergent PLACE (from a bio or discovery) as the default clearable "
             "'Wasteland Site' archetype so it can be dispatched. Off keeps such places narrative-only."
         ),
+    )
+    dweller_room_seeking: bool = Field(
+        default=False,
+        description=(
+            "Unhappy idle/resting dwellers autonomously move toward company each tick. Ships dark until "
+            "the first playtest wave; the tuning knobs stay live without it."
+        ),
+    )
+    quest_duration_by_party: bool = Field(
+        default=False,
+        description=(
+            "Party strength picks the point inside a catalog quest duration range (combat quests only; "
+            "non-combat categories use the midpoint). Off resolves every range to its midpoint. Owner: Elder.Evil."
+        ),
+    )
+    seeking_happiness_threshold: int = Field(
+        default=40, ge=0, le=100, description="Dwellers at or below this happiness seek company"
+    )
+    seeking_cooldown_ticks: int = Field(
+        default=10, ge=0, description="Ticks a dweller waits after a seeking move before seeking again"
+    )
+    seeking_max_moves_per_tick: int = Field(
+        default=5, ge=1, description="Most seeking moves a single vault tick performs"
     )
 
 
@@ -1401,6 +1552,19 @@ class VaultSlotConfig(BaseSettings):
     columns: int = Field(default=10, description="Slot grid columns (rows are derived)", ge=1)
 
 
+class AtlasConfig(BaseSettings):
+    """Which generated world the game reads (docs/features/WORLD_GENERATION_V2.md)."""
+
+    model_config = SettingsConfigDict(env_prefix="ATLAS_")
+
+    world_version: int = Field(
+        default=1,
+        description="Active world generator version. Raise it only after `fo-cli backfill build-world --version N` built that world.",
+        ge=1,
+        le=2,
+    )
+
+
 class DiplomacyConfig(BaseSettings):
     """Envoy Terminal filings and treaties: every balance number is an env var.
 
@@ -1415,6 +1579,14 @@ class DiplomacyConfig(BaseSettings):
     )
     hail_radius: float = Field(
         default=2.0, ge=0.0, description="Map units a dweller must have visited near a slot to hail it"
+    )
+    discovery_radius: float = Field(
+        default=12.0,
+        ge=0.0,
+        description=(
+            "Map units within which a place a dweller visited marks a vault as found; roughly one "
+            "atlas cell, so exploring next door reveals the neighbour"
+        ),
     )
     filing_ttl_hours: int = Field(default=48, ge=1, description="Hours a filing waits for an answer")
     refusal_lock_hours: int = Field(default=24, ge=0, description="Hours a refused filing kind stays locked")
@@ -1439,9 +1611,23 @@ class DiplomacyConfig(BaseSettings):
         default=3, ge=1, le=3, description="Defenders drawn from the first occupied room when the door is empty"
     )
     raid_loot_pct: int = Field(default=10, ge=0, le=100, description="Share of the defender's caps quoted as loot")
-    raid_loot_min: int = Field(default=25, ge=0, description="Loot quote floor when the defender holds caps")
+    raid_loot_min: int = Field(default=100, ge=0, description="Loot quote floor when the defender holds caps")
     raid_loot_max: int = Field(default=500, ge=0, description="Loot quote ceiling")
     raid_item_name: str = Field(default="Scrap Metal", min_length=3, max_length=80, description="Junk granted on a win")
+    raid_shield_hours: int = Field(
+        default=6, ge=0, description="Hours a raided vault is immune to further incoming raids"
+    )
+    raid_cooldown_hours: int = Field(default=2, ge=0, description="Hours one vault must wait between launches")
+    raid_power_gap_pct: int = Field(
+        default=90,
+        ge=0,
+        le=100,
+        description="Reject a target whose guard is this much weaker than the raiders; a smaller gap scales loot down",
+    )
+    raid_new_vault_hours: int = Field(
+        default=24, ge=0, description="Hours a vault is immune to raids after creation; 0 disables"
+    )
+    raid_min_dwellers: int = Field(default=10, ge=0, description="Living dwellers a raid target must have")
 
 
 class StorageConfig(BaseSettings):
@@ -1571,11 +1757,13 @@ class GameConfig(BaseSettings):
     dweller: DwellerConfig = Field(default_factory=DwellerConfig)
     bio: BioConfig = Field(default_factory=BioConfig)
     exploration: ExplorationConfig = Field(default_factory=ExplorationConfig)
+    caravan: CaravanConfig = Field(default_factory=CaravanConfig)
     vault_start: VaultStartConfig = Field(default_factory=VaultStartConfig)
     crafting: CraftingConfig = Field(default_factory=CraftingConfig)
     exit_request: ExitConfig = Field(default_factory=ExitConfig)
     features: FeatureConfig = Field(default_factory=FeatureConfig)
     vault_slots: VaultSlotConfig = Field(default_factory=VaultSlotConfig)
+    atlas: AtlasConfig = Field(default_factory=AtlasConfig)
     diplomacy: DiplomacyConfig = Field(default_factory=DiplomacyConfig)
     combat_zone: CombatZoneConfig = Field(default_factory=CombatZoneConfig)
     storage: StorageConfig = Field(default_factory=StorageConfig)

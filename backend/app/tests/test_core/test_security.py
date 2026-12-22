@@ -125,3 +125,16 @@ def test_legacy_bcrypt_hash_verifies_and_upgrades_to_argon2():
     assert updated.startswith("$argon2")
     assert security.verify_password("Secret123!", updated)
     assert not security.verify_password("wrong", updated)
+
+
+def test_legacy_bcrypt_hash_verifies_a_password_past_the_72_byte_limit():
+    # bcrypt only ever consumed 72 bytes: 4.x truncated, 5.x raises instead of verifying.
+    password = "correct-horse-" * 8
+    legacy = bcrypt.hashpw(password.encode()[:72], bcrypt.gensalt(rounds=4)).decode()
+
+    verified, updated = security.verify_password_and_update(password, legacy)
+
+    assert verified is True
+    assert updated is not None
+    assert updated.startswith("$argon2")
+    assert security.verify_password(password, updated)

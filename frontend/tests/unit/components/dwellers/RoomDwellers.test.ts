@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createAxiosMock } from '../../helpers/mocks'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, nextTick } from 'vue'
+import { defineComponent, nextTick, reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import RoomDwellers from '@/modules/dwellers/components/RoomDwellers.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { useRelationshipStore } from '@/modules/social/stores/relationship'
+import { AMBIENT_LINES } from '@/modules/social/models/ambient'
+import type { Relationship } from '@/modules/social/models/relationship'
 import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
 import { makeDweller } from '../../helpers/dwellerFixtures'
 import { useRoomStore } from '@/modules/rooms/stores/room'
@@ -11,10 +15,11 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { TooltipProvider } from '@/core/components/ui/tooltip'
 import axios from '@/core/plugins/axios'
+import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
 
 vi.mock('@/core/plugins/axios', () => createAxiosMock())
 
-vi.mock('@iconify/vue', () => ({
+vi.mock('@iconify/vue/offline', () => ({
   Icon: {
     name: 'Icon',
     props: ['icon'],
@@ -23,6 +28,16 @@ vi.mock('@iconify/vue', () => ({
 }))
 
 enableAutoUnmount(afterEach)
+
+afterEach(() => {
+  useDwellerTapMove().clear()
+})
+
+const touchClick = (element: Element) => {
+  const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+  Object.defineProperty(event, 'pointerType', { value: 'touch' })
+  element.dispatchEvent(event)
+}
 
 const alice = makeDweller({
   id: 'd1',
@@ -45,6 +60,22 @@ function setFilteredDwellers(dwellers: Array<Record<string, unknown>>) {
   useDwellerFilterStore().dwellers = dwellers as never
 }
 
+const ambientRelationship = (overrides: Partial<Relationship> = {}): Relationship => ({
+  id: 'rel-1',
+  dweller_1_id: 'd1',
+  dweller_2_id: 'd2',
+  relationship_type: 'friend',
+  affinity: 40,
+  shares_room: true,
+  ambient_kind: 'bonding',
+  ...overrides,
+})
+
+/** Put a pair in the relationship store the component already reads. */
+function setRelationships(rows: Relationship[]) {
+  useRelationshipStore().relationships = rows
+}
+
 const mountDwellers = () =>
   mount(
     defineComponent({
@@ -58,6 +89,15 @@ const mountDwellers = () =>
 beforeEach(() => {
   setActivePinia(createPinia())
   setFilteredDwellers([alice])
+})
+
+it('selects a dweller on tap for touch assignment', async () => {
+  const wrapper = mountDwellers()
+
+  touchClick(wrapper.get('.dweller-avatar').element)
+  await nextTick()
+
+  expect(wrapper.find('.dweller-avatar--selected').exists()).toBe(true)
 })
 
 it('shows dweller details in an app tooltip on keyboard focus without a browser title', async () => {
@@ -185,6 +225,16 @@ it('keeps the worker visible while a build refresh reloads the filtered page', a
   expect(wrapper.get('.dweller-avatar').attributes('aria-label')).toContain('Alice Smith')
 })
 
+it("keeps social copy off the room card: that is the room detail's job", () => {
+  setFilteredDwellers([alice, { ...alice, id: 'd2', first_name: 'Bob' }])
+  setRelationships([ambientRelationship()])
+
+  const wrapper = mountDwellers()
+
+  expect(wrapper.findAll('.dweller-avatar')).toHaveLength(2)
+  expect(AMBIENT_LINES.bonding.some((line) => wrapper.text().includes(line))).toBe(false)
+})
+
 it('ignores a roster loaded for a different vault', () => {
   const filter = useDwellerFilterStore()
   filter.allDwellers = [alice] as never
@@ -195,4 +245,265 @@ it('ignores a roster loaded for a different vault', () => {
   const wrapper = mountDwellers()
 
   expect(wrapper.find('.dweller-avatar').exists()).toBe(false)
+})
+
+it('lets dwellers wander their room only when the living vault is on', () => {
+  setFilteredDwellers([alice, { ...alice, id: 'd2', first_name: 'Bob' }])
+  localStorage.setItem('visual-effects:living-vault-choice', 'false')
+  expect(mountDwellers().find('.room-dwellers--living').exists()).toBe(false)
+
+  localStorage.setItem('visual-effects:living-vault-choice', 'true')
+  const wrapper = mountDwellers()
+  localStorage.removeItem('visual-effects:living-vault-choice')
+
+  expect(wrapper.find('.room-dwellers--living').exists()).toBe(true)
+  // Each dweller walks its own seeded span and rhythm, so the room never marches in step.
+  const [first, second] = wrapper.findAll('.dweller-avatar').map((a) => a.attributes('style'))
+  expect(first).toContain('--wander-span')
+  expect(first).not.toBe(second)
+})
+
+it('assigns storage work to a capacity room with Endurance', () => {
+  localStorage.setItem('visual-effects:living-vault-choice', 'true')
+  setFilteredDwellers([{ ...alice, status: 'working' }])
+  const wrapper = mount(
+    defineComponent({
+      components: { RoomDwellers, TooltipProvider },
+      template: `<TooltipProvider><RoomDwellers room-id="r1" :room="{name:'Storage room',category:'capacity',ability:'endurance'}" /></TooltipProvider>`,
+    })
+  )
+  localStorage.removeItem('visual-effects:living-vault-choice')
+  expect(wrapper.get('[data-activity]').attributes('data-activity')).toBe('glint')
+})
+
+it('passes room and status props to the rig for work and condition clips', () => {
+  localStorage.setItem('visual-effects:living-vault-choice', 'true')
+  setFilteredDwellers([
+    {
+      ...alice,
+      rarity: 'common',
+      age_group: 'adult',
+      gender: 'female',
+      health: 80,
+      max_health: 100,
+      radiation: 10,
+      happiness: 90,
+    },
+  ])
+  const wrapper = mount(
+    defineComponent({
+      components: { RoomDwellers, TooltipProvider },
+      template:
+        '<TooltipProvider :delay-duration="0"><RoomDwellers room-id="r1" :room="{ name: \'Science Lab\', category: \'production\', ability: \'intelligence\' }" /></TooltipProvider>',
+    }),
+    { attachTo: document.body }
+  )
+  localStorage.removeItem('visual-effects:living-vault-choice')
+
+  const actor = wrapper.findComponent(VaultActor)
+  expect(actor.props('roomName')).toBe('Science Lab')
+  expect(actor.props('health')).toBe(80)
+  expect(actor.props('maxHealth')).toBe(100)
+  expect(actor.props('radiation')).toBe(10)
+  expect(actor.props('happiness')).toBe(90)
+})
+
+it('wraps the portrait and pet in one facing wrapper and paces room strides', () => {
+  localStorage.setItem('visual-effects:living-vault-choice', 'true')
+  setFilteredDwellers([
+    {
+      ...alice,
+      rarity: 'legendary',
+      age_group: 'adult',
+      first_name: 'Sarah',
+      last_name: 'Lyons',
+      pet: { id: 'dog', name: 'Dogmeat', image_url: null },
+    },
+  ])
+  const wrapper = mountDwellers()
+  localStorage.removeItem('visual-effects:living-vault-choice')
+
+  const avatar = wrapper.get('[data-dweller-id="d1"]')
+  const figure = avatar.get('.dweller-figure')
+  expect(figure.find('canvas[data-pet="dog"]').exists()).toBe(true)
+  const style = avatar.attributes('style')
+  const stride = Number(/--wander-stride:\s*([\d.]+)/.exec(style)?.[1])
+  const duration = Number(/--wander-duration:\s*([\d.]+)s/.exec(style)?.[1])
+  expect(stride).toBeGreaterThan(0)
+  expect(stride).toBeLessThanOrEqual(0.9)
+  expect(duration).toBeGreaterThanOrEqual(4)
+  expect(duration).toBeLessThanOrEqual(6.4)
+})
+
+it('pulls the pet anchor inward and stills the stride when a narrow room has no spare margin', async () => {
+  localStorage.setItem('visual-effects:living-vault-choice', 'true')
+  setFilteredDwellers([
+    { ...alice, id: 'd1', first_name: 'Lou' },
+    {
+      ...alice,
+      id: 'd2',
+      first_name: 'Piper',
+      rarity: 'legendary',
+      age_group: 'adult',
+      pet: { id: 'dog', name: 'Dogmeat', image_url: null },
+    },
+  ])
+  const metrics = {
+    clientWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth'),
+    offsetWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth'),
+    offsetLeft: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetLeft'),
+  }
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get() {
+      return this.matches('.room-dwellers') ? 162 : 0
+    },
+  })
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+    configurable: true,
+    get() {
+      return this.matches('.dweller-avatar') ? 46 : 0
+    },
+  })
+  Object.defineProperty(HTMLElement.prototype, 'offsetLeft', {
+    configurable: true,
+    get() {
+      return this.dataset.dwellerId === 'd2' ? 91 : 24
+    },
+  })
+  try {
+    const wrapper = mountDwellers()
+    await flushPromises()
+    await nextTick()
+    localStorage.removeItem('visual-effects:living-vault-choice')
+
+    const [, piper] = wrapper.findAll('.dweller-avatar')
+    expect(piper!.attributes('style')).toContain('--wander-span: 0px')
+    expect(piper!.attributes('style')).toContain('--wander-stride: 0.00')
+    const anchor = Number(/--pet-anchor:\s*([\d.]+)%/.exec(piper!.attributes('style')!)?.[1])
+    expect(anchor).toBeGreaterThan(0)
+    expect(anchor).toBeLessThan(62)
+  } finally {
+    localStorage.removeItem('visual-effects:living-vault-choice')
+    for (const [name, descriptor] of Object.entries(metrics)) {
+      if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor)
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]
+    }
+  }
+})
+
+it('keeps the same thumbnail and anchors the whole living figure to the floor', async () => {
+  const thumbnail_url = '/static/dweller_thumbnails/base/standing.webp'
+  setFilteredDwellers([{ ...alice, thumbnail_url }])
+  localStorage.setItem('visual-effects:living-vault-choice', 'false')
+  const original = mountDwellers().get('img').element
+  expect(original.style.objectPosition).toBe('center top')
+  expect(original.style.objectFit).toBe('')
+
+  localStorage.removeItem('visual-effects:living-vault-choice')
+  const avatar = mountDwellers().get('[data-dweller-id="d1"]')
+  const image = avatar.get('img').element
+  expect(image.src).toBe(original.src)
+  expect(image.style.objectPosition).toBe('center bottom')
+  expect(image.style.objectFit).toBe('contain')
+  expect(avatar.text()).toContain('3')
+  await avatar.trigger('keydown.enter')
+  expect(useDwellerTapMove().selected.value?.id).toBe('d1')
+})
+
+const mountRoom = (props: Record<string, unknown>) =>
+  mount(
+    defineComponent({
+      components: { RoomDwellers, TooltipProvider },
+      setup: () => ({ props }),
+      template:
+        '<TooltipProvider :delay-duration="0"><RoomDwellers room-id="r1" v-bind="props" /></TooltipProvider>',
+    }),
+    { attachTo: document.body }
+  )
+const raid = {
+  id: 'i1',
+  type: 'raider_attack',
+  room_id: 'r1',
+  status: 'active',
+  difficulty: 6,
+  progress: { current: 0, target: 90, label: '' },
+  rooms_affected: [],
+  enemies_defeated: 0,
+  unclaimed_loot: [],
+}
+
+it('drops work to face an incident in the room, and only while it is being fought', () => {
+  setFilteredDwellers([alice])
+  const room = mountRoom({ incident: raid, roomX: 0, shaftX: 6 })
+  const band = room.get('.room-dwellers')
+  expect(band.attributes('data-scene')).toBe('fight')
+  expect(band.attributes('style')).toContain('--threat-face: 1')
+  expect(room.find('[data-activity]').exists()).toBe(false)
+  expect(room.findAll('.invader')).toHaveLength(2)
+  expect(room.findAll('.invader canvas[data-raider]')).toHaveLength(2)
+
+  // A fire next door only warms the room: nobody stops working.
+  const nearby = mountRoom({
+    incident: { ...raid, type: 'fire', room_id: 'r2', rooms_affected: ['r1'] },
+  })
+  expect(nearby.get('.room-dwellers').attributes('data-scene')).toBeUndefined()
+})
+
+it('cancels a shot when the front raider falls before contact', async () => {
+  vi.useFakeTimers()
+  try {
+    const props = reactive({ incident: { ...raid } })
+    const room = mountRoom(props)
+    const layer = room.get('canvas.room-effects').element as HTMLCanvasElement
+    vi.spyOn(layer, 'getContext').mockReturnValue(null)
+    const measure = vi.spyOn(layer, 'getBoundingClientRect')
+    await vi.advanceTimersByTimeAsync(1056)
+    expect(measure).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(64)
+    expect(measure).toHaveBeenCalledOnce()
+    props.incident.progress = { ...raid.progress, current: 45 }
+    await nextTick()
+    expect(room.findAll('.invader.down')).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(160)
+    expect(room.get('.invader:not(.down)').getComponent(VaultActor).props('clip')).not.toBe('hit')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('fells invaders as the fight is won', () => {
+  setFilteredDwellers([alice])
+  const room = mountRoom({
+    incident: { ...raid, progress: { current: 45, target: 90, label: '' } },
+  })
+  expect(room.findAll('.invader.down')).toHaveLength(1)
+})
+
+it('cheers briefly after a win and keeps loot glinting until it is collected', async () => {
+  vi.useFakeTimers()
+  setFilteredDwellers([alice])
+  const props = reactive<Record<string, unknown>>({ incident: raid, aftermath: null })
+  const room = mountRoom(props)
+  const band = () => room.get('.room-dwellers')
+
+  props.incident = null
+  props.aftermath = {
+    incidentId: 'i1',
+    outcome: 'victory',
+    unclaimed: [{ item_type: 'junk', name: 'Scrap' }],
+  }
+  await nextTick()
+  expect(band().attributes('data-scene')).toBe('victory')
+  expect(room.find('.loot-glint').exists()).toBe(true)
+
+  vi.advanceTimersByTime(1600)
+  await nextTick()
+  expect(band().attributes('data-scene')).toBeUndefined()
+  expect(room.find('.loot-glint').exists()).toBe(true)
+
+  props.aftermath = null
+  await nextTick()
+  expect(room.find('.loot-glint').exists()).toBe(false)
+  vi.useRealTimers()
 })

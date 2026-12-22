@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils'
 import FilingInbox from '@/modules/envoy/components/FilingInbox.vue'
 import type { EnvoyFiling } from '@/modules/envoy/models/envoy'
 
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 function filing(overrides: Partial<EnvoyFiling> = {}): EnvoyFiling {
   return {
@@ -40,7 +40,7 @@ describe('FilingInbox', () => {
       filing({ filing_id: 'filing-hail', kind: 'HAIL' }),
     ])
 
-    expect(wrapper.text()).toContain('ACCORD TREATY FROM VAULT 2')
+    expect(wrapper.text()).toContain('TRADE PACT FROM VAULT 2')
     expect(wrapper.text()).toContain('TREATY')
     expect(wrapper.text()).toContain('HAIL FROM VAULT 2')
     expect(wrapper.text()).toContain('the trade gate opens')
@@ -49,7 +49,7 @@ describe('FilingInbox', () => {
   it('labels a ceasefire offer as the truce that stops the war drain', () => {
     const wrapper = mountInbox([filing({ kind: 'CEASEFIRE' })])
 
-    expect(wrapper.text()).toContain('CEASEFIRE OFFER')
+    expect(wrapper.text()).toContain('TRUCE')
     expect(wrapper.text()).toContain('stops the war drain')
   })
 
@@ -73,9 +73,8 @@ describe('FilingInbox', () => {
     expect(button(wrapper, 'REFUSE').attributes('disabled')).toBeDefined()
   })
 
-  it('explains an empty tray', () => {
-    const wrapper = mountInbox([])
-
-    expect(wrapper.text()).toContain('NO FILINGS WAITING')
+  it('heads the section with the count and renders nothing once the tray is empty', () => {
+    expect(mountInbox([filing({ kind: 'HAIL' })]).text()).toContain('WAITING FOR YOUR ANSWER · 1')
+    expect(mountInbox([]).find('section').exists()).toBe(false)
   })
 })

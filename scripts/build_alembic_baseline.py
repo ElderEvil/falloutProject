@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Regenerate the opt-in Alembic baseline from the legacy migration graph.
+"""Regenerate the Alembic baseline from the current migration graph.
 
-Replays the legacy graph into a scratch PostgreSQL database, dumps the schema and
-migration-owned seeds, rewrites the baseline SQL/revision/manifest, and updates the
-manifest path and regression-test constants. It never commits and only touches the
-scratch database it creates or explicitly reuses.
+Replays the graph in ``alembic.ini`` into a scratch PostgreSQL database, dumps the
+schema and migration-owned seeds, rewrites the baseline SQL/revision/manifest, and
+updates the manifest path and regression-test constants. The regenerated baseline
+keeps the revision id of the head it replayed, so a database already stamped at that
+head needs no re-stamp. It never commits and only touches the scratch database it
+creates or explicitly reuses.
 """
 
 from __future__ import annotations
@@ -63,8 +65,17 @@ def _capture(
     return result.stdout
 
 
-def _detect_container(engine: str) -> str:
-    output = _capture([engine, "ps", "--format", "{{.Names}}\t{{.Image}}"])
+def _detect_container(engine: str, namespace: str | None = None) -> str:
+    prefix = [engine, "-n", namespace] if namespace else [engine]
+    output = _capture(
+        [
+            *prefix,
+            "get",
+            "pods",
+            "-o",
+            "custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image",
+        ]
+    )
     candidates = []
     for line in output.splitlines():
         name, _, image = line.partition("\t")
@@ -79,7 +90,12 @@ def _detect_container(engine: str) -> str:
 
 class _Client:
     def __init__(
-        self, *, engine: str | None, container: str | None, env: dict[str, str]
+        self,
+        *,
+        engine: str | None,
+        container: str | None,
+        env: dict[str, str],
+        namespace: str | None = None,
     ) -> None:
         self.env = env
         self.user = env.get("POSTGRES_USER", "postgres")
@@ -96,10 +112,11 @@ class _Client:
         )
         self.engine = engine
         self.container = container
+        self.namespace = namespace
         if not self.direct:
             if engine is None:
                 _die("psql/pg_dump are not installed and no container engine was found")
-            self.container = container or _detect_container(engine)
+            self.container = container or _detect_container(engine, namespace)
 
     def _pg_env(self) -> dict[str, str]:
         env = {**os.environ, **self.env}
@@ -111,6 +128,15 @@ class _Client:
     def _command(self, program: str, database: str) -> list[str]:
         if self.direct:
             command = [program, "-h", self.host, "-p", self.port]
+        elif self.engine == "kubectl":
+            command = [
+                "kubectl",
+                *(("-n", self.namespace) if self.namespace else ()),
+                "exec",
+                self.container or "",
+                "--",
+                program,
+            ]
         else:
             command = [self.engine or "podman", "exec", self.container or "", program]
         return [*command, "-U", self.user, "-d", database]
@@ -194,7 +220,7 @@ def _existing_revision() -> tuple[Path, str]:
         )
     path = revisions[0]
     match = re.search(
-        r'^revision = "squash_([0-9a-f]+)"$',
+        r'^revision = "(?:squash_)?([0-9a-f]+)"$',
         path.read_text(encoding="utf-8"),
         re.MULTILINE,
     )
@@ -259,7 +285,7 @@ def _prepare_target(
         f'CREATE DATABASE "{database}" OWNER "{client.user}"', database="postgres"
     )
     _run(
-        ["uv", "run", "alembic", "-c", "alembic-legacy.ini", "upgrade", "head"],
+        ["uv", "run", "alembic", "-c", "alembic.ini", "upgrade", "head"],
         cwd=BACKEND,
         env=migration_env,
     )
@@ -289,6 +315,7 @@ def _publish(
         revision_path,
         tools_path,
         test_path,
+        *set(versions_dir.glob("*.py")),
     }
     stale_paths = (
         {versions_dir / f"baseline_{old_head}.{suffix}" for suffix in ("sql", "json")}
@@ -301,9 +328,15 @@ def _publish(
         target_revision.write_text(revision_text, encoding="utf-8")
         if old_head != head and revision_path != target_revision:
             revision_path.unlink()
+        # Fold: the replayed chain now lives inside the new baseline SQL, so only
+        # the baseline revision itself may remain in the graph.
+        for path in versions_dir.glob("*.py"):
+            if path != target_revision:
+                path.unlink()
         target_manifest.write_text(freeze(), encoding="utf-8")
         tools_path.write_text(tools_text, encoding="utf-8")
-        test_path.write_text(test_text, encoding="utf-8")
+        if test_text:
+            test_path.write_text(test_text, encoding="utf-8")
         for stale in stale_paths:
             stale.unlink(missing_ok=True)
     except BaseException:
@@ -320,13 +353,16 @@ def _main() -> None:
         "--container", help="running PostgreSQL container to exec psql/pg_dump in"
     )
     parser.add_argument(
-        "--engine", choices=["podman", "docker"], help="container engine"
+        "--engine",
+        choices=["podman", "docker", "kubectl"],
+        help="container engine (kubectl execs into a pod)",
     )
+    parser.add_argument("--namespace", help="Kubernetes namespace for --engine kubectl")
     parser.add_argument("--keep", action="store_true", help="keep the scratch database")
     parser.add_argument(
         "--skip-migrations",
         action="store_true",
-        help="reuse an existing scratch database at the legacy head",
+        help="reuse an existing scratch database already at the current head",
     )
     args = parser.parse_args()
 
@@ -337,6 +373,8 @@ def _main() -> None:
             if shutil.which("podman")
             else "docker"
             if shutil.which("docker")
+            else "kubectl"
+            if shutil.which("kubectl") and args.namespace
             else None
         )
     env = {
@@ -347,7 +385,9 @@ def _main() -> None:
             if k.startswith("POSTGRES_") or k == "ASYNC_DATABASE_URI"
         },
     }
-    client = _Client(engine=engine, container=args.container, env=env)
+    client = _Client(
+        engine=engine, container=args.container, env=env, namespace=args.namespace
+    )
     database = args.database
     migration_env = {
         **os.environ,
@@ -370,14 +410,14 @@ def _main() -> None:
             "SELECT version_num FROM alembic_version", database=database
         ).strip()
         if not re.fullmatch(r"[0-9a-f]{6,}", head):
-            _die(f"unexpected legacy head: {head!r}")
+            _die(f"unexpected replayed head: {head!r}")
         heads = _capture(
-            ["uv", "run", "alembic", "-c", "alembic-legacy.ini", "heads"],
+            ["uv", "run", "alembic", "-c", "alembic.ini", "heads"],
             cwd=BACKEND,
             env=migration_env,
         ).strip()
         if heads.count("(head)") != 1 or head not in heads:
-            _die(f"legacy graph does not have a single applied head: {heads!r}")
+            _die(f"migration graph does not have a single applied head: {heads!r}")
 
         item_check = _item_type_check(client, database)
         if item_check is None:
@@ -410,16 +450,25 @@ def _main() -> None:
         sql = "\n".join(schema + seeds) + "\n"
 
         revision_text = revision_path.read_text(encoding="utf-8")
-        revision_text = revision_text.replace(f"squash_{old_head}", f"squash_{head}")
+        # Keep the replayed head as the baseline revision id: a database already
+        # stamped with it needs no re-stamp, and its schema is what we just froze.
+        revision_text = re.sub(
+            r'^revision = "(?:squash_)?[0-9a-f]+"$',
+            f'revision = "{head}"',
+            revision_text,
+            flags=re.MULTILINE,
+        )
         revision_text = revision_text.replace(
             f"baseline_{old_head}.sql", f"baseline_{head}.sql"
         )
-        revision_text = revision_text.replace(f"through {old_head}", f"through {head}")
+        revision_text = revision_text.replace(
+            f"through squash_{old_head}", f"through {head}"
+        ).replace(f"through {old_head}", f"through {head}")
         if old_head == head:
             target_revision = revision_path
         else:
             target_revision = (
-                VERSIONS / f"{date.today():%Y_%m_%d}_0001-squash_{head}_baseline.py"
+                VERSIONS / f"{date.today():%Y_%m_%d}_0001-{head}_baseline.py"
             )
 
         tools_text = TOOLS.read_text(encoding="utf-8")
@@ -428,12 +477,9 @@ def _main() -> None:
             f'MANIFEST = Path(__file__).with_name("baseline_versions") / "baseline_{head}.json"',
             tools_text,
         )
-        test_text = TEST.read_text(encoding="utf-8")
+        test_text = TEST.read_text(encoding="utf-8") if TEST.exists() else ""
         test_text = re.sub(
-            r'BASELINE = "squash_[0-9a-f]+"', f'BASELINE = "squash_{head}"', test_text
-        )
-        test_text = re.sub(
-            r'LEGACY_HEAD = "[0-9a-f]+"', f'LEGACY_HEAD = "{head}"', test_text
+            r'BASELINE = "(?:squash_)?[0-9a-f]+"', f'BASELINE = "{head}"', test_text
         )
 
         target_sql = VERSIONS / f"baseline_{head}.sql"
@@ -482,7 +528,7 @@ def _main() -> None:
             if line.startswith(("CREATE INDEX", "CREATE UNIQUE INDEX"))
         )
         inserts = sum(1 for line in seeds if line.startswith("INSERT INTO"))
-        print(f"legacy head: {head}")
+        print(f"replayed head: {head}")
         print(f"baseline: {target_revision.name}")
         print(f"sql: {target_sql.name} ({len(schema) + len(seeds)} lines)")
         print(f"manifest: {target_manifest.name}")

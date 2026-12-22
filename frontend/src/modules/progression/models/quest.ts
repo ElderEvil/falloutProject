@@ -97,12 +97,18 @@ export interface VaultQuest extends Quest {
   is_reward_ready?: boolean
   started_at: string | null
   duration_minutes: number | null
+  /** Effective duration for the selected team before Start; absent falls back to duration_minutes. */
+  estimated_duration_minutes?: components['schemas']['QuestRead']['estimated_duration_minutes']
   return_started_at: string | null
   return_completes_at: string | null
   completed_at: string | null
   granted_rewards?: GrantedReward[] | null
   /** Server quote for a rush right now, in bottles; `null`/absent means not rushable. */
   rush_price_bottles?: number | null
+  /** Power thresholds a combat quest bands the party against at start; absent = cannot fail on strength. */
+  encounter?: components['schemas']['QuestEncounterRead'] | null
+  /** Catalog combat danger 1-5: harder dailies run longer and pay better. */
+  danger?: number | null
   quest_requirements?: QuestRequirement[]
   quest_rewards?: QuestReward[]
 }

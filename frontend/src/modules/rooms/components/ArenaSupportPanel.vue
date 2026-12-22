@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import {
   Card,
@@ -76,7 +76,11 @@ const hpTone = (entry: ArenaRosterEntry) => {
 
 <template>
   <div class="arena-panel flex flex-col gap-3">
-    <details v-if="match.bench.length" aria-label="Arena bench" class="border-t border-border pt-2">
+    <details
+      v-if="!match.isFighting && match.bench.length"
+      aria-label="Arena bench"
+      class="border-t border-border pt-2"
+    >
       <summary
         class="cursor-pointer py-1 text-xs text-muted-foreground focus-visible:outline focus-visible:outline-ring"
       >
@@ -150,7 +154,7 @@ const hpTone = (entry: ArenaRosterEntry) => {
       </div>
     </details>
 
-    <details class="text-xs text-muted-foreground">
+    <details v-if="!match.isFighting" class="text-xs text-muted-foreground">
       <summary
         class="cursor-pointer rounded-sm py-1 focus-visible:outline focus-visible:outline-ring"
       >

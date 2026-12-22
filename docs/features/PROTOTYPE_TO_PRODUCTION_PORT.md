@@ -44,8 +44,9 @@ branch in this stack; no production import points into `core/views/map-prototype
 - Locked-place hint pins (anonymous projection: position shown, identity withheld).
 - Keyboard/touch navigation: `useMapZoomPan`, `MarkerListPanel` arrow-key focus.
 - Known-location index, unlock toast, Journal/discovery surfacing.
-- Discovery-only visibility (`modules/map/utils/visibility.ts`) and derived fog
-  (`FogLayer` + `modules/map/utils/fog.ts`) over the shared atlas geography.
+- Discovery-only visibility (`modules/map/utils/visibility.ts`) and derived fog over the shared
+  atlas geography: the backend derives it (`explored_mask` in `app/utils/world_terrain.py`) and
+  serves it with the vault map; `FogLayer` draws it.
 
 **Prototype-only (to port or retire):**
 

@@ -1,0 +1,87 @@
+name: Build world
+
+# Builds a later world version in production once (idempotent) and exports it as the map API serves it, so its
+# illustrated plate can be painted from production's own build. Switching the game to it stays a separate,
+# deliberate ATLAS_WORLD_VERSION change. See docs/features/WORLD_GENERATION_V2.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'World generator version to build and export'
+        required: true
+        default: '2'
+      upgrade_roads:
+        description: 'Replace an older road recipe (ROAD_VERSION bump) on that world, then reconnect its places'
+        type: boolean
+        default: false
+
+concurrency:
+  group: fallout-production-deployment
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and export the world
+    environment:
+      name: production-deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Validate version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[2-9]$ ]]; then
+            echo "::error::version must be a single digit from 2; v1 generates on first read"
+            exit 1
+          fi
+
+      - name: Check out deployment actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+      - name: Configure SSH access
+        uses: ./.github/actions/hetzner-ssh
+        with:
+          host: ${{ secrets.HETZNER_HOST }}
+          user: ${{ secrets.HETZNER_USER }}
+          key: ${{ secrets.HETZNER_SSH_KEY }}
+
+      - name: Upgrade the road layer
+        if: ${{ inputs.upgrade_roads }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          ssh -o BatchMode=yes hetzner-prod \
+            "kubectl -n fallout exec deployment/backend -- uv run fo-cli backfill world-roads --upgrade --version $VERSION"
+
+      # Also reconnects places to the network, so after a road upgrade every place gets its access road back.
+      - name: Build the world
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          ssh -o BatchMode=yes hetzner-prod \
+            "kubectl -n fallout exec deployment/backend -- uv run fo-cli backfill build-world --version $VERSION"
+
+      - name: Export the world
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          ssh -o BatchMode=yes hetzner-prod \
+            "kubectl -n fallout exec deployment/backend -- sh -c 'uv run fo-cli backfill export-world --version $VERSION --out /tmp/world-v$VERSION.json >&2 && cat /tmp/world-v$VERSION.json'" \
+            > "world-v$VERSION.json"
+          python3 -c "import json, sys; d = json.load(open(sys.argv[1])); print(d['generator_version'], d['snapshot_checksum'])" "world-v$VERSION.json"
+
+      - name: Upload the export
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: world-v${{ inputs.version }}
+          path: world-v${{ inputs.version }}.json
+          retention-days: 30

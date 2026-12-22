@@ -14,15 +14,41 @@ const relationship = {
   affinity: 50,
 }
 
+// The vault listing is the only row that carries the derived cues.
+const vaultRelationship = {
+  ...relationship,
+  relationship_type: 'rival',
+  affinity: -30,
+  bond_change_per_tick: -2,
+  bond_tick_seconds: 45,
+  conception_potential: 'possible',
+  same_race: true,
+  average_charisma: 6,
+  can_make_partners: true,
+  tension_tier: 'rivalry',
+  tension_next_at: -60,
+  shares_room: true,
+  ambient_kind: 'rivalry',
+}
+
 describe('relationshipApi', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('loads a vault relationship list', async () => {
-    vi.mocked(axios.get).mockResolvedValue({ data: [relationship] })
+  it('maps a vault row with its bond pace and ambient kind', async () => {
+    vi.mocked(axios.get).mockResolvedValue({ data: [vaultRelationship] })
 
-    await expect(relationshipApi.getByVault('vault-1')).resolves.toEqual([relationship])
+    const rows = await relationshipApi.getByVault('vault-1')
+
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      bond_change_per_tick: -2,
+      bond_tick_seconds: 45,
+      shares_room: true,
+      tension_tier: 'rivalry',
+      ambient_kind: 'rivalry',
+    })
     expect(axios.get).toHaveBeenCalledWith('/api/v1/relationships/vault/vault-1')
   })
 

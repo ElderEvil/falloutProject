@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+import math
 import random
 from datetime import datetime, timedelta
+from functools import lru_cache
 from typing import TYPE_CHECKING, Any
-
-from faker import Faker
 
 from app.core.enums import GenderEnum, RarityEnum, SynthTypeEnum
 from app.core.game_config import game_config
@@ -22,12 +22,29 @@ from app.utils.leveling import calculate_xp_required
 if TYPE_CHECKING:
     from types import ModuleType
 
-fake: Faker = Faker()
+    from faker import Faker
+
+
+@lru_cache(maxsize=1)
+def get_faker() -> Faker:
+    """Shared Faker, built on first draw: importing and building it costs ~120 ms of process startup."""
+    from faker import Faker
+
+    return Faker()
+
+
+def get_seeded_faker(seed: int) -> Faker:
+    """Isolated Faker with a fixed seed, so seeded draws never disturb the shared instance."""
+    from faker import Faker
+
+    seeded = Faker()
+    seeded.seed_instance(seed)
+    return seeded
 
 
 def get_gender_based_name(gender: GenderEnum, faker: Faker | None = None) -> str:
     """Generate a gender-based first name for production use."""
-    source = faker if faker is not None else fake
+    source = faker if faker is not None else get_faker()
     return source.first_name_male() if gender == GenderEnum.MALE else source.first_name_female()
 
 
@@ -87,9 +104,9 @@ def _calendar_years_ago(value: datetime, years: int) -> datetime:
         return value.replace(year=value.year - years, month=2, day=28)
 
 
-def elder_birth_threshold(now: datetime) -> datetime:
-    """Birth date at or before which a dweller counts as an elder."""
-    return _calendar_years_ago(now, game_config.dweller.elder_age_years)
+def elder_birth_threshold(now: datetime, rarity: RarityEnum = RarityEnum.COMMON) -> datetime:
+    """Birth date at or before which a dweller of this rarity counts as an elder; rarer dwellers senesce later."""
+    return _calendar_years_ago(now, game_config.dweller.elder_age_years_for(rarity))
 
 
 def roll_spawn_birth_date(now: datetime, rng: random.Random | ModuleType) -> datetime:
@@ -184,10 +201,23 @@ def pick_recruit_rarity(best_tier: int, rng: ModuleType = random) -> RarityEnum:
     return RarityEnum.COMMON
 
 
-def level_progress(level: int) -> tuple[int, int]:
-    return _max_health_for_level(level), calculate_xp_required(level)
+def level_progress(level: int, health_multiplier: float = 1.0) -> tuple[int, int]:
+    return _max_health_for_level(level, health_multiplier), calculate_xp_required(level)
 
 
-def _max_health_for_level(level: int) -> int:
-    """Health a dweller should hold at ``level`` under flat per-level gains."""
-    return game_config.leveling.base_max_health + (level - 1) * game_config.leveling.hp_gain_per_level
+def _max_health_for_level(level: int, health_multiplier: float = 1.0) -> int:
+    """Health a dweller should hold at ``level`` under flat per-level gains, scaled by body size."""
+    return round_health(
+        (game_config.leveling.base_max_health + (level - 1) * game_config.leveling.hp_gain_per_level)
+        * health_multiplier
+    )
+
+
+def round_health(value: float) -> int:
+    """Round a scaled health value half-up, the way the SQL backfill's ``ROUND`` does.
+
+    Python's ``round`` is banker's rounding: ``5 * 2.5`` would give 12 and ``105 * 2.5``
+    would give 262, so the mutation bonus would shrink at odd steps and disagree with a
+    migrated row. Health is never negative, so flooring ``value + 0.5`` is enough.
+    """
+    return math.floor(value + 0.5)

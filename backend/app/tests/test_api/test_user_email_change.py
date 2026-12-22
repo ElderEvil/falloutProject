@@ -172,17 +172,16 @@ async def test_email_change_allowed_after_cooldown(async_client, async_session):
     assert response.status_code == 200
 
 
-async def test_update_me_saves_username_email_and_password_together_on_mail_failure(async_client, async_session):
-    """A mail failure after the single commit must not skip the password or partial fields."""
+async def test_update_me_saves_username_and_email_together_on_mail_failure(async_client, async_session):
+    """A mail failure after the single commit must not skip the other account fields, and a password field is ignored."""
     headers, user_data = await create_isolated_user_with_token(async_client, async_session)
     user = await _stored_user(async_session, user_data["email"])
     new_username = f"nyx_{uuid4().hex[:8]}"
     new_email = _new_email()
-    new_password = f"pw-{uuid4().hex[:12]}"
     with patch(SEND, new=AsyncMock(side_effect=RuntimeError("smtp down"))):
         response = await async_client.put(
             "/users/me",
-            json={"username": new_username, "email": new_email, "password": new_password},
+            json={"username": new_username, "email": new_email, "password": "IgnoredPassword123!"},
             headers=headers,
         )
     assert response.status_code == 502
@@ -190,8 +189,8 @@ async def test_update_me_saves_username_email_and_password_together_on_mail_fail
     assert user.username == new_username
     assert user.email == new_email
     assert user.email_verified is False
-    assert security.verify_password(new_password, user.hashed_password)
-    assert not security.verify_password(user_data["password"], user.hashed_password)
+    assert user.hashed_password is not None
+    assert security.verify_password(user_data["password"], user.hashed_password)
 
 
 async def test_email_conflict_from_lost_race_returns_409(async_client, async_session):

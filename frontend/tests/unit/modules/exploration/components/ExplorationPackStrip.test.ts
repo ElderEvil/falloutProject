@@ -6,7 +6,7 @@ import { Progress } from '@/core/components/ui/progress'
 import ExplorationPackStrip from '@/modules/exploration/components/ExplorationPackStrip.vue'
 import type { Exploration, LootItem } from '@/modules/exploration/stores/exploration'
 
-vi.mock('@iconify/vue', () => createIconifyMock({ template: '<span class="icon-mock" />' }))
+vi.mock('@iconify/vue/offline', () => createIconifyMock({ template: '<span class="icon-mock" />' }))
 
 const baseExploration = createExploration({
   dweller_strength: 5,

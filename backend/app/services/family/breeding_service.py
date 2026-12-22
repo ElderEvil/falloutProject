@@ -32,6 +32,7 @@ from app.options.races import can_breed, is_ageless, race_of
 from app.schemas.dweller import DwellerCreate
 from app.services.bio_service import bio_service
 from app.services.notification_service import notification_service
+from app.services.room_assignment_policy import release_graduated_apprentice
 from app.utils.bios import render_newborn_bio
 from app.utils.dwellers import elder_birth_threshold
 from app.utils.exceptions import NoLivingSpaceError, ValidationException
@@ -267,11 +268,11 @@ class BreedingService:
         """Best-effort: link newborn to home-vault marker on the world map."""
         try:
             from app.crud.vault import vault as vault_crud
-            from app.services.map_service import map_service
+            from app.services.map import bio_registration
 
             vault = await vault_crud.get(db_session, vault_id)
             if vault:
-                await map_service.link_home_origin(db_session, child, vault)
+                await bio_registration.link_home_origin(db_session, child, vault)
         except Exception:
             logger.exception("Failed to link home origin for newborn: child=%s vault=%s", child.id, vault_id)
 
@@ -546,8 +547,12 @@ class BreedingService:
 
         children = await dweller_crud.get_aging_youth(db_session, vault_id, AgeGroupEnum.CHILD, teen_threshold)
 
+        # Rarer dwellers senesce later, so one query uses the youngest elder age in play and each candidate
+        # is then filtered against its own rarity's threshold: pinning the query to a legendary age would
+        # never return a common elder.
+        youngest_rarity = min(RarityEnum, key=game_config.dweller.elder_age_years_for)
         elders = await dweller_crud.get_aging_youth(
-            db_session, vault_id, AgeGroupEnum.ADULT, elder_birth_threshold(now)
+            db_session, vault_id, AgeGroupEnum.ADULT, elder_birth_threshold(now, youngest_rarity)
         )
 
         aged_dwellers = []
@@ -572,11 +577,16 @@ class BreedingService:
                 setattr(teen, attr, max(1, min(10, adult_stat)))
             teen.apprentice_stat_gains = {}
             teen.updated_at = now
+            # A production room keeps its apprentice outside the worker cap; now that the teen counts
+            # against it, a full room would be overfilled and no move path could repair it.
+            await release_graduated_apprentice(db_session, teen)
             aged_dwellers.append(teen)
             logger.info(f"Teen became adult: {teen.first_name} {teen.last_name} ({teen.id})")
 
         for elder in elders:
-            if is_ageless(race_of(elder)):
+            if is_ageless(race_of(elder)) or elder.birth_date is None:
+                continue
+            if elder.birth_date > elder_birth_threshold(now, elder.rarity):
                 continue
             elder.age_group = AgeGroupEnum.ELDER
             elder.updated_at = now

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import IncidentScene from '@/modules/rooms/components/IncidentScene.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import type { Incident } from '@/modules/combat/models/incident'
 
 // jsdom never evaluates media queries, so the reduced-motion contract is guarded
@@ -73,6 +74,64 @@ describe('Incident action playback', () => {
     vi.clearAllMocks()
   })
 
+  it('keeps the incoming approach on its original clock through a resize', async () => {
+    vi.useFakeTimers()
+    let resize!: ResizeObserverCallback
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resize = callback
+        }
+        observe() {}
+        disconnect() {}
+      }
+    )
+    const wrapper = mountScene({ dwellers: [dweller()] })
+    try {
+      await nextTick()
+      const defender = wrapper.get('.incident-actor').element
+      const enemy = wrapper.get('.threat-row > .combatant-motion').element
+      const cancel = vi.fn()
+      const animate = vi.fn(() => ({ cancel }))
+      Object.assign(enemy, { animate })
+      let gap = 500
+      vi.spyOn(defender, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(0, 0, 60, 100)
+      )
+      vi.spyOn(enemy, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(gap, 0, 60, 100)
+      )
+      await wrapper.setProps({
+        incident: incident({
+          events: [
+            {
+              ...finalHit,
+              action: {
+                actor_id: 'threat',
+                effect: 'strike',
+                targets: [{ target_id: 'd1', damage: 10 }],
+              },
+            },
+          ],
+        }),
+      })
+      expect(animate).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(300)
+      gap = 250
+      resize(
+        [{ contentRect: new DOMRect(0, 0, 400, 100) } as ResizeObserverEntry],
+        {} as ResizeObserver
+      )
+      await nextTick()
+      expect(cancel).not.toHaveBeenCalled()
+      expect(animate).toHaveBeenCalledTimes(1)
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('animates responders individually and changes only the hit target HP at impact', async () => {
     vi.useFakeTimers()
     const wrapper = mountScene({
@@ -119,6 +178,11 @@ describe('Incident action playback', () => {
     await vi.advanceTimersByTimeAsync(200)
     expect(actors[1].attributes('aria-current')).toBe('true')
     await vi.advanceTimersByTimeAsync(499)
+    const raiderClips = wrapper
+      .findAllComponents(VaultActor)
+      .filter((actor) => actor.find('canvas[data-raider]').exists())
+      .map((actor) => actor.props('clip'))
+    expect(raiderClips.filter((clip) => clip?.startsWith('attack'))).toHaveLength(1)
     expect(wrapper.text()).not.toContain('Alice: 90')
     await vi.advanceTimersByTimeAsync(1)
     expect(wrapper.text()).toContain('Alice: 90 of 100 HP')
@@ -415,4 +479,69 @@ describe('Incident room preview', () => {
       '--dweller-body-scale: 1.18'
     )
   })
+})
+
+it('animates the raider threat with a raider rig while keeping fallback artwork', () => {
+  const wrapper = mountScene({ incident: incident({ type: 'raider_attack' }) })
+
+  expect(wrapper.find('canvas[data-raider]').exists()).toBe(true)
+  expect(wrapper.get('img[alt="Raider"]').attributes('src')).toContain('/raider_images/variants/')
+})
+
+it('drives creature threats with their extracted rig and keeps the static image fallback', () => {
+  const wrapper = mountScene({ incident: incident({ type: 'deathclaw_attack' }) })
+
+  expect(wrapper.find('canvas[data-creature="deathclaw"]').exists()).toBe(true)
+  expect(wrapper.get('img[alt="Deathclaw"]').attributes('src')).toContain(
+    '/assembled/deathclaw.webp'
+  )
+})
+
+it.each([
+  ['gun', 'rifle', 'sniper rifle', 'sniperRifle'],
+  ['energy', 'rifle', null, 'laserRifle'],
+  ['melee', null, null, 'bat'],
+  [null, null, null, 'none'],
+])(
+  'equips a legendary responder with %s / %s / %s',
+  (weapon_type, weapon_subtype, weapon_family, weapon) => {
+    const wrapper = mountScene({
+      dwellers: [
+        dweller({
+          rarity: 'legendary',
+          first_name: 'Piper',
+          weapon_type,
+          weapon_subtype,
+          weapon_family,
+        }),
+      ],
+    })
+    expect(wrapper.get('.incident-responder').getComponent(VaultActor).props('weapon')).toBe(weapon)
+  }
+)
+
+it('does not draw weapons for a fire', () => {
+  const wrapper = mountScene({
+    incident: hazard(),
+    dwellers: [dweller({ rarity: 'legendary', weapon_type: 'gun' })],
+  })
+  expect(wrapper.getComponent(VaultActor).props('weapon')).toBeUndefined()
+  expect(wrapper.getComponent(VaultActor).props('clip')).toBe('incidentExtinguish')
+})
+
+it('caps raiders at three and removes defeated enemies without replacing the survivors', async () => {
+  const wave = (current: number) =>
+    incident({ progress: { current, target: 6, label: 'Enemies defeated' } })
+  const wrapper = mountScene({ incident: wave(0) })
+  const variants = () =>
+    wrapper.findAll('canvas[data-raider]').map((c) => c.attributes('data-raider'))
+  const initial = variants()
+  expect(initial).toHaveLength(3)
+  expect(new Set(initial).size).toBe(3)
+  expect(wrapper.text()).toContain('6 remaining')
+  expect(wrapper.findAll('img[alt="Raider"]')).toHaveLength(3)
+  for (const current of [4, 5, 6]) {
+    await wrapper.setProps({ incident: wave(current) })
+    expect(variants()).toEqual(initial.slice(current - 3))
+  }
 })

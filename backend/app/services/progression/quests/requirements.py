@@ -20,6 +20,7 @@ from app.models.dweller import Dweller
 from app.models.quest import Quest
 from app.models.quest_requirement import QuestRequirement
 from app.options.identity_modifiers import effective_stat
+from app.utils.combat import attack_power
 from app.utils.objective_constants import normalize_room_type
 
 logger = logging.getLogger(__name__)
@@ -360,7 +361,7 @@ def _individual_meets_level(dweller: Dweller, requirement_data: dict[str, Any]) 
 
 def _individual_meets_attack(dweller: Dweller, requirement_data: dict[str, Any]) -> bool:
     required_attack = requirement_data.get("attack", 0)
-    return dweller.weapon is not None and (dweller.weapon.damage_min + dweller.weapon.damage_max) / 2 >= required_attack
+    return dweller.weapon is not None and attack_power(dweller, apply_bonus=False) >= required_attack
 
 
 def _individual_meets_stat(dweller: Dweller, requirement_data: dict[str, Any]) -> bool:

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 
 withDefaults(
@@ -31,8 +31,9 @@ const emit = defineEmits<{
     "
     @click.stop
   >
+    <slot />
     <Button
-      v-if="isReturning"
+      v-if="isReturning && !$slots.default"
       disabled
       variant="secondary"
       :size="compact ? 'sm' : 'lg'"

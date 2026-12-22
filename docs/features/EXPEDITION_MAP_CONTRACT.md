@@ -59,8 +59,47 @@ roads. Current prototype `findPath()` uses terrain costs only (`astar(..., TRAVE
 - **Acceptance:** the discount must change the *chosen destination or route* in a
   meaningful fraction of representative cases. If it only changes the number slightly,
   roads are decoration: restyle them as background texture and stop calling them a network.
-- **Deferred:** roads as faster-but-more-exposed vs slower wilderness. Do not add the
-  exposure/risk system yet.
+- **Exposure (decided 2026-12-18, maintainer): raider tollbooths.** Roads stay faster, but
+  gangs hold some of them. Behind `features.road_tollbooths` (dark until play-tested).
+  - *Placement:* derived from the roads payload alone (`road_routes.booths`): road vertices shared
+    by two or more roads, at least `BOOTH_GAP` (12) apart and `BOOTH_CLEARANCE` (5) from every vault
+    slot, taken or free. Tier 1 on country roads, 2 on a highway, 3 where highways meet; the toll is
+    `exploration.road_tolls` by tier (5 / 10 / 20 caps). The id is the vertex, so no list order or
+    occupancy can move a booth. The default world has 21.
+  - *Visibility:* a booth shows on the atlas and in route previews only once its tile is explored,
+    even when the found road it sits on runs on into fog. The preview lists the booths the route
+    passes and their total toll.
+  - *The stop:* a leg notes the booths on its route when it is planned (`exploration.tolls`), and
+    movement halts on the first one it reaches, paused from the moment it arrived
+    (`app/services/exploration/tollbooths.py` owns the rest). The tick reports the stop once
+    (an `EXPLORATION_UPDATE` notification, `meta_data.event = "tollbooth"`); the player answers with
+    `POST /explorations/{id}/tollbooth`, naming the booth so a replayed answer cannot settle a later one: **pay** (caps, then on), **fight** (one auto-resolved fight
+    against a tier-scaled gang, wounds but never kills; a loss detours), or **detour** (a new leg from
+    the booth; the gang holds the road within `LINK` of it, so the leg walks off-road to rejoin
+    farther on, and a detour always costs time. The dispatch deadline stretches to cover it; with no
+    way around, or none that fits the 24-hour trip, the run turns home). Unanswered `exploration.toll_answer_minutes` (30) after the report, the tick picks
+    detour, so an absent owner is never charged; it always reports before it detours, and an answer that
+    beats the tick still counts. A stopped run neither arrives nor runs out of time. A booth dealt with is not asked again on that run; return legs and
+    straight walks never stop. While stopped, the run cannot be steered or enter a site; a recall
+    drops the stop. Turning the flag off waves a stopped run through, free, and stops no run already
+    out. On screen: found booths are atlas markers with their toll, the dispatch preview warns of the
+    booths on the way, the report is a warning toast whose "Answer" opens the explorer, where a panel
+    offers the three answers, and the explorer card carries a TOLLBOOTH chip. *Shipped dark.*
+- **Decided 2026-12-17 (maintainer):** routes may use only *found* roads. A road counts as
+  found once any part of it lies in the vault's explored area; the route may then follow the
+  whole road, and walking it reveals the rest. A planned route is drawn only through explored
+  tiles. Redirects are unlimited.
+- **Plan:** (0) *measured 2026-12-17* on the default world (8,900 slot-to-place trips, every
+  road counted as found): at 0.7x road time only 7.5% of trips arrive a whole hour sooner after
+  rounding; at **0.5x**, 41% do (60% take a road, 1.38 h saved on average). Roads therefore cost
+  0.5x. Off-road walking keeps today's speed: terrain multipliers would make 20-46% of trips
+  slower than now, so roads only ever help. (1) a backend route finder over the stored road
+  graph plus short land-checked off-road links; (2) dispatch and redirect legs walk the route
+  polyline (nullable per-leg route column; empty keeps today's straight line) and take their
+  one ETA from it; *(1) and (2) shipped: `app/utils/road_routes.py`, `exploration.route`;* (3) *shipped:* roamers join and follow found roads that run near their heading. The
+  map draws each run's route and a dispatch preview (`GET /explorations/route-preview`) beneath the fog. The
+  explored area that decides "found" is derived once, on the backend (`explored_mask` in
+  `app/utils/world_terrain.py`), and served with the vault map for the fog.
 - **Dependency:** road semantics **gate the ETA freeze**. Changing road cost retunes every
   ETA, so decide DD3 before treating any ETA as stable.
 
@@ -147,8 +186,9 @@ consumer re-derives it.
 | Selection / hit-testing | No-op. A hidden place must never become the selection. |
 | Route origin | Origin must be a visible tile. A hidden vault cannot set the origin in player mode. |
 | Route destination | Must be a discovered marker **and** a visible tile. |
-| Pathfinding | Search **explored + traversable** cells only. A known destination must not yield a route through unknown cells. If none exists: "No known route". |
-| ETA | Derived from the same constrained path. No full-world cost. No number when the route is not known. |
+| Pathfinding | Search **explored + traversable** cells, plus the full length of any *found* road (one with at least one explored cell; see DD3). No other unknown cell. If none exists: "No known route". |
+| ETA | Derived from the same constrained path, found roads included. No full-world cost. No number when the route is not known. |
+| Route drawing | Draw the planned route only through explored tiles, even where it follows a found road beyond them. *Shipped:* routes draw beneath `FogLayer`, so the fog hides any stretch the vault has not explored. |
 | Detail panel | Discovered markers only. |
 | Index / lists | Discovered markers only. |
 | Keyboard / touch / focus | Focus lands only on visible entries. A known-location list is the non-mouse access path. |
@@ -209,7 +249,6 @@ layer of cartography.
 
 - **Single player surface:** anonymous hint pins (production) vs hidden-until-discovered
   (prototype)? Pick one before the surfaces merge.
-- **Road benefit shape:** speed only, or speed-plus-exposure later? v1 assumes speed only.
 - **Scout contract:** sector vs edge targeting; how approximate may the estimate be.
 - **Regional identity:** a few recognizable patterns (industrial corridor, lake basin,
   ruined-town cluster, isolated hills) — uniform opportunity, varied kind — before

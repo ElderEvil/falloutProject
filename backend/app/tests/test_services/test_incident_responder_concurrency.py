@@ -5,7 +5,6 @@ Each test writes its own user, vault, room, incident, and dweller rows and remov
 """
 
 import asyncio
-import random
 import uuid
 from uuid import UUID
 
@@ -22,6 +21,7 @@ from app.models.room import Room
 from app.models.user import User
 from app.models.vault import Vault
 from app.services.combat.incident_service import incident_service
+from app.tests.factory.vaults import random_vault_number
 
 pytest_plugins = ["app.tests.test_alembic._support"]
 
@@ -37,7 +37,7 @@ async def incident_context(live_pg_engine: AsyncEngine) -> tuple[UUID, UUID, UUI
         user = User(username=f"incident_{tag}", email=f"incident_{tag}@vault.test", hashed_password="x")
         session.add(user)
         await session.flush()
-        vault = Vault(number=random.randint(700, 999), user_id=user.id)
+        vault = Vault(number=random_vault_number(700, 999), user_id=user.id)
         session.add(vault)
         await session.flush()
         room = Room(

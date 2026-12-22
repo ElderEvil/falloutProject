@@ -36,7 +36,7 @@ def test_action_for_place(monkeypatch, name, group_key, unlocked, collectibles, 
     ("state_type", "group_key", "expected"),
     [
         (LocationTypeEnum.HOME_VAULT, None, "home"),
-        # Trade is the archetype, not the caravan: both market groups stay diamonds.
+        # Trade is the archetype, not the trip: both market groups stay diamonds.
         (LocationTypeEnum.VISITED, "settlement", "trade"),
         (LocationTypeEnum.VISITED, "city", "trade"),
         # Clearable archetypes are filled circles; non-clearable ones look.

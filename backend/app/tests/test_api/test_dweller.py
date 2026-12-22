@@ -9,7 +9,15 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app import crud
 from app.api.v1.endpoints.dweller import extend_bio, get_revival_cost, revive_dweller
 from app.core.ai_constants import JEV_PROFILE_OPERATION
-from app.core.enums import AgeGroupEnum, DwellerStatusEnum, GenderEnum, LifecycleEnum, RarityEnum
+from app.core.enums import (
+    AgeGroupEnum,
+    DwellerStatusEnum,
+    GenderEnum,
+    LifecycleEnum,
+    RarityEnum,
+    RoomTypeEnum,
+    SPECIALEnum,
+)
 from app.core.game_config import game_config
 from app.crud.storage import storage as storage_crud
 from app.models.dweller import Dweller
@@ -17,11 +25,13 @@ from app.models.room import Room
 from app.models.vault import Vault
 from app.options.pet_modifiers import PET_EFFECT_BY_NAME
 from app.schemas.dweller import DwellerCreate, DwellerUpdate, RevivalCostResponse
+from app.schemas.room import RoomCreate
 from app.services.chat.guardrail import GuardrailVerdict
 from app.services.dweller_service import dweller_service
 from app.services.exploration_service import exploration_service
 from app.tests.factory.dwellers import create_fake_dweller
-from app.utils.exceptions import AccessDeniedException
+from app.utils.exceptions import ResourceNotFoundException
+from app.utils.weapon_naming import family_key
 
 DOGMEAT = {"name": "Dogmeat (Fallout 4)", "rarity": RarityEnum.LEGENDARY, "value": 500}
 SPECIAL_FIELDS = {"strength", "perception", "endurance", "charisma", "intelligence", "agility", "luck"}
@@ -77,7 +87,10 @@ async def test_read_dweller_list_exposes_weapon_type(async_client, superuser_tok
     dweller, _, weapon = equipped_dweller
     response = await async_client.get("/dwellers/", headers=superuser_token_headers)
     assert response.status_code == 200
-    assert {d["id"]: d for d in response.json()}[str(dweller.id)]["weapon_type"] == weapon.weapon_type.value
+    row = {d["id"]: d for d in response.json()}[str(dweller.id)]
+    assert row["weapon_type"] == weapon.weapon_type.value
+    assert row["weapon_family"] == family_key(weapon.name)
+    assert row["weapon_subtype"] == weapon.weapon_subtype.value
 
 
 @pytest.mark.smoke
@@ -271,7 +284,7 @@ async def test_revive_endpoint_delegates_to_death_service() -> None:
 
 async def test_endpoints_reject_users_without_vault_access(async_client, superuser_token_headers) -> None:
     dweller_id = uuid4()
-    denial = AccessDeniedException("The user doesn't have enough privileges")
+    denial = ResourceNotFoundException(Dweller, dweller_id)
     with (
         patch("app.api.v1.endpoints.dweller.verify_dweller_access", new=AsyncMock(side_effect=denial)),
         patch("app.api.v1.endpoints.dweller.dweller_ai.generate_backstory", new=AsyncMock()) as backstory,
@@ -288,7 +301,7 @@ async def test_endpoints_reject_users_without_vault_access(async_client, superus
             response = await getattr(async_client, method)(
                 f"/dwellers/{dweller_id}/{path}", params=params, headers=superuser_token_headers
             )
-            assert response.status_code == 403
+            assert response.status_code == 404
     backstory.assert_not_awaited()
     extend.assert_not_awaited()
     audio.assert_not_awaited()
@@ -329,6 +342,27 @@ async def test_changing_to_ageless_race_clears_old_age_and_radiation(
     dweller,
     staffed_barbershop,
 ) -> None:
+    await crud.room.create(
+        db_session=async_session,
+        obj_in=RoomCreate(
+            vault_id=dweller.vault_id,
+            name="Science Lab",
+            category=RoomTypeEnum.PRODUCTION,
+            ability=SPECIALEnum.INTELLIGENCE,
+            capacity=2,
+            output=10,
+            base_cost=100,
+            incremental_cost=50,
+            t2_upgrade_cost=500,
+            t3_upgrade_cost=1500,
+            size_min=1,
+            size_max=3,
+            size=1,
+            tier=1,
+            coordinate_x=1,
+            coordinate_y=1,
+        ),
+    )
     dweller.age_group, dweller.radiation, dweller.radaway = AgeGroupEnum.ELDER, 30, 2
     stored = await storage_crud.get_by_vault(async_session, dweller.vault_id)
     original_radaway = stored.radaway if stored is not None else 0
@@ -461,7 +495,8 @@ async def test_dweller_detail_exposes_identity_modifiers(
     assert modifiers["strength"] == 3
     assert modifiers["perception"] == -2
     assert modifiers["radiation_immune"] is True
-    assert modifiers["melee_damage_pct"] == 0.15
+    # Melee is faction perk plus body: the tribe pays 15 %, the mutant body another 50 %.
+    assert modifiers["melee_damage_pct"] == pytest.approx(0.65)
 
 
 async def test_appearance_options_endpoint(async_client, superuser_token_headers) -> None:
@@ -626,3 +661,20 @@ async def test_read_dweller_does_not_refetch_what_the_access_check_loaded(
 
     assert response.status_code == 200
     assert len(selects) == 1
+
+
+@pytest.mark.parametrize("assigned", [True, False])
+async def test_dweller_detail_matches_roster_assignment(
+    async_client, async_session, superuser_token_headers, dweller, radio_room, assigned
+):
+    expected = str(radio_room.id) if assigned else None
+    if assigned:
+        dweller.room_id = radio_room.id
+        await async_session.commit()
+
+    roster = await async_client.get(f"/dwellers/vault/{dweller.vault_id}/", headers=superuser_token_headers)
+    detail = await async_client.get(f"/dwellers/{dweller.id}", headers=superuser_token_headers)
+    assert roster.status_code == detail.status_code == 200
+    row = next(item for item in roster.json() if item["id"] == str(dweller.id))
+    assert detail.json()["room_id"] == row["room_id"] == expected
+    assert detail.json()["status"] == row["status"]

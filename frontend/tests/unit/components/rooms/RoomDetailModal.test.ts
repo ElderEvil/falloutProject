@@ -12,7 +12,7 @@ import { useIncidentStore } from '@/modules/combat/stores/incident'
 import axios from '@/core/plugins/axios'
 import { audioManager } from '@/core/audio/audioManager'
 
-vi.mock('@iconify/vue', () =>
+vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<div class="mock-icon" :data-icon="icon"></div>' })
 )
 
@@ -117,7 +117,7 @@ vi.mock('@/core/plugins/axios', () => ({
             radio_rooms_count: 1,
             manual_cost_caps: 100,
             radio_mode: 'recruitment',
-            radio_happiness_bonus: 0,
+            radio_happiness_rate: 0,
             raid_risk_per_hour: 0.15,
           },
         })
@@ -285,6 +285,7 @@ describe('RoomDetailModal', () => {
     })
     const wrapper = mountRoom(room)
 
+    await click(wrapper, 'More')
     await click(wrapper, action === 'split' ? 'Split into' : 'Merge right')
     expect(nativeConfirm).not.toHaveBeenCalled()
     expect(axios.post).not.toHaveBeenCalled()
@@ -308,6 +309,7 @@ describe('RoomDetailModal', () => {
     })
     const wrapper = mountRoom(room)
 
+    await click(wrapper, 'More')
     const select = wrapper.findComponent({ name: 'Select' })
     expect(select.exists()).toBe(true)
     select.vm.$emit('update:modelValue', 'party')
@@ -393,7 +395,7 @@ describe('RoomDetailModal', () => {
       if (!open) return
       expect(wrapper.text()).toContain('Power Generator')
       expect(wrapper.text()).toContain('Tier 1')
-      expect(wrapper.text()).toContain('PRODUCTION')
+      expect(button(wrapper, 'Rush Production')).toBeDefined()
     })
 
     it('renders the Barbershop panel only for the Barbershop room', () => {
@@ -413,7 +415,9 @@ describe('RoomDetailModal', () => {
       const wrapper = mountRoom()
 
       expect(wrapper.find('.room-scene').exists()).toBe(true)
-      expect(wrapper.find('.room-preview-section .section-title').text()).toContain('Room Preview')
+      expect(wrapper.get('.room-scene').attributes('aria-label')).toBe(
+        'Power Generator room preview'
+      )
       expect(wrapper.findAll('.slot-filled')).toHaveLength(2)
       expect(wrapper.find('.staffing-summary').exists()).toBe(false)
       expect(wrapper.find('.header-metadata').text()).toContain('Capacity: 4')
@@ -513,12 +517,13 @@ describe('RoomDetailModal', () => {
       expect(fetchSpy).toHaveBeenCalledWith('room-2')
     })
 
-    it('shows the room position and required stat', () => {
-      const text = mountRoom().text()
+    it('shows the effective SPECIAL stat and omits coordinates', async () => {
+      const wrapper = mountRoom()
+      await flushPromises()
+      const text = wrapper.text()
 
-      expect(text).toContain('Position')
-      expect(text).toContain('(0, 0)')
-      expect(text).toContain('Requires: S')
+      expect(text).not.toContain('Position')
+      expect(text).toContain('strength')
     })
   })
 
@@ -529,8 +534,7 @@ describe('RoomDetailModal', () => {
       const wrapper = mountRoom()
       await flushPromises()
 
-      expect(wrapper.text()).toContain('Production Statistics')
-      expect(wrapper.text()).toContain('Resource Type')
+      expect(wrapper.find('[aria-label="Production Statistics"]').exists()).toBe(true)
       expect(wrapper.text()).toContain('Power')
     })
 
@@ -546,7 +550,7 @@ describe('RoomDetailModal', () => {
       const wrapper = mountRoom({ tier })
       await flushPromises()
 
-      expect(wrapper.text()).toContain('Production Rate')
+      expect(wrapper.text()).toContain('/min')
       expect(wrapper.text()).toContain(expected)
     })
 
@@ -559,14 +563,14 @@ describe('RoomDetailModal', () => {
       const wrapper = mountRoom()
       await flushPromises()
 
-      expect(wrapper.text()).toContain('Efficiency')
+      expect(wrapper.text()).toContain('Staffing')
       expect(wrapper.text()).toContain(expected)
     })
 
     it('does not show production stats for non-production rooms', () => {
       const wrapper = mountRoom({ category: 'LIVING', ability: null })
 
-      expect(wrapper.text()).not.toContain('Production Statistics')
+      expect(wrapper.find('[aria-label="Production Statistics"]').exists()).toBe(false)
     })
 
     it.each([
@@ -765,16 +769,21 @@ describe('RoomDetailModal', () => {
       expect(wrapper.text()).not.toContain('Upgrade to Tier')
     })
 
-    it('exposes the room-wide actions under Management, without a Staffing roster', () => {
+    it('keeps bulk and destructive actions behind More and resets when the room changes', async () => {
       const wrapper = mountRoom()
       const management = wrapper.find('.room-management')
 
       expect(wrapper.find('.room-scene').exists()).toBe(true)
       expect(wrapper.find('.header-metadata').exists()).toBe(true)
+      expect(button(wrapper, 'Destroy Room')).toBeUndefined()
+      await click(wrapper, 'More')
       expect(management.text()).toContain('Management')
       expect(management.text()).toContain('Unassign All Dwellers')
       expect(management.text()).toContain('Destroy Room')
-      expect(wrapper.text()).not.toContain('Staffing')
+      expect(button(wrapper, 'Rush Production')).toBeUndefined()
+      await wrapper.setProps({ room: { ...mockRoom, id: 'r2' } })
+      expect(button(wrapper, 'Destroy Room')).toBeUndefined()
+      expect(button(wrapper, 'Rush Production')).toBeDefined()
       expect(wrapper.find('.dweller-list-row').exists()).toBe(false)
     })
 
@@ -783,7 +792,7 @@ describe('RoomDetailModal', () => {
       ['Living quarters', 'LIVING', 'CHARISMA', true],
     ])(
       'shows a split action for %s only when the room allows it',
-      (name, category, ability, split) => {
+      async (name, category, ability, split) => {
         const wrapper = mountRoom({
           name,
           category,
@@ -794,6 +803,7 @@ describe('RoomDetailModal', () => {
           incremental_cost: 25,
         })
 
+        if (split) await click(wrapper, 'More')
         expect(Boolean(button(wrapper, 'Split into'))).toBe(split)
       }
     )
@@ -806,6 +816,7 @@ describe('RoomDetailModal', () => {
         .mockResolvedValue({} as never)
       const nativeConfirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
       const wrapper = mountRoom({}, { vaultId: 'vault-123' })
+      await click(wrapper, 'More')
       const request = button(wrapper, 'Unassign All Dwellers')!
       await request.trigger('click')
       expect(nativeConfirm).not.toHaveBeenCalled()
@@ -969,8 +980,9 @@ describe('RoomDetailModal', () => {
   })
 
   describe('Vault Door Edge Cases', () => {
-    it('keeps the vault door destroy action disabled inside its tooltip', () => {
+    it('keeps the vault door destroy action disabled inside its tooltip', async () => {
       const wrapper = mountRoom(vaultDoor)
+      await click(wrapper, 'More')
       const tooltip = wrapper.find('.mock-tooltip')
 
       expect(wrapper.text()).toContain('Destroy Room')
@@ -979,9 +991,10 @@ describe('RoomDetailModal', () => {
       expect(tooltip.find('.mock-button').attributes('disabled')).toBeDefined()
     })
 
-    it('leaves destroy enabled and un-tooltipped for ordinary rooms', () => {
+    it('leaves destroy enabled and un-tooltipped for ordinary rooms', async () => {
       const wrapper = mountRoom()
 
+      await click(wrapper, 'More')
       expect(wrapper.find('.mock-tooltip').exists()).toBe(false)
       const destroy = wrapper
         .findAll('.mock-button')
@@ -1033,6 +1046,18 @@ describe('RoomDetailModal', () => {
         rounds: 4,
         ...overrides,
       } as never)
+
+    it('keeps raider defenders visible when a roster filter hides them', () => {
+      seedIncident()
+      seedDwellers([], {
+        allDwellersLoadedVaultId: 'vault-1',
+        allDwellers: [
+          idleAdult({ first_name: 'Sarah', room_id: 'room-1', status: 'fighting', health: 80 }),
+        ],
+      })
+      const wrapper = mountRoom({}, { vaultId: 'vault-1' })
+      expect(wrapper.get('.incident-responder').text()).toContain('Sarah')
+    })
 
     it('replaces the generic sections with the incident overlay', () => {
       seedIncident()

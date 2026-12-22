@@ -6,7 +6,7 @@ import ArenaSupportPanel from '@/modules/rooms/components/ArenaSupportPanel.vue'
 import type { ArenaMatchDraft } from '@/modules/rooms/composables/useArenaMatchDraft'
 import type { ArenaRosterEntry, ArenaRoomState } from '@/modules/rooms/api/arena'
 
-vi.mock('@iconify/vue', () => ({
+vi.mock('@iconify/vue/offline', () => ({
   Icon: { props: ['icon'], template: '<span :data-icon="icon" />' },
 }))
 

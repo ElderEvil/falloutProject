@@ -7,7 +7,9 @@ import LoginFormTerminal from '@/modules/auth/components/LoginFormTerminal.vue'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 
 // Mock Iconify
-vi.mock('@iconify/vue', () => createIconifyMock())
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
+const { playMusic } = vi.hoisted(() => ({ playMusic: vi.fn() }))
+vi.mock('@/core/composables/useSound', () => ({ useSound: () => ({ playMusic }) }))
 
 describe('LoginFormTerminal', () => {
   let router: Router
@@ -138,6 +140,7 @@ describe('LoginFormTerminal', () => {
 
       expect(wrapper.text()).toContain('ERROR')
       expect(wrapper.text()).toContain('ACCESS DENIED')
+      expect(wrapper.text()).toContain('INVALID EMAIL OR PASSWORD')
     })
 
     it('should not redirect on failed login', async () => {
@@ -169,10 +172,24 @@ describe('LoginFormTerminal', () => {
     })
 
     it('should have register link', () => {
-      const text = render().text()
-
-      expect(text).toContain('NEW OVERSEER REGISTRATION')
-      expect(text).toContain('INITIATE PROTOCOL')
+      expect(render().get('a[href="/register"]').text()).toBe('Create an account')
     })
+  })
+})
+
+describe('LoginFormTerminal music', () => {
+  beforeEach(() => {
+    playMusic.mockClear()
+    setActivePinia(createPinia())
+  })
+
+  it('plays the source main-menu themes on mount', () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { template: '<div>Home</div>' } }],
+    })
+    const wrapper = mount(LoginFormTerminal, { global: { plugins: [router] } })
+    expect(playMusic).toHaveBeenCalledWith('mainMenu')
+    wrapper.unmount()
   })
 })

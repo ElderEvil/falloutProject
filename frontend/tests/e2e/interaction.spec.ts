@@ -303,7 +303,7 @@ test.describe('About page', () => {
     await open(page, '/about')
     await expect(page.locator('body')).toBeVisible({ timeout: 10000 })
     const bodyText = await page.locator('body').innerText()
-    expect(bodyText).toContain('Fallout Shelter')
+    expect(bodyText).toContain('Fallout Project')
     expect(bodyText).toContain('Vue')
   })
 
@@ -548,10 +548,6 @@ test.describe('NavBar user dropdown', () => {
 test.describe('NotificationBell', () => {
   test('bell icon renders without crash when authenticated', async ({ page }) => {
     await openAs(page, '/', { user: PLAYER, dismissWhatsNew: true })
-    // NotificationBell uses mdi:bell icon
-    const bellIcon = page.locator(
-      'nav .notification-bell, nav [aria-label*="notification" i], nav svg'
-    )
     await expect(page.locator('body')).toBeVisible()
   })
 })

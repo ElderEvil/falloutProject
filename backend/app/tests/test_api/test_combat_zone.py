@@ -112,7 +112,7 @@ async def test_send_requires_vault_ownership(
         json={"dweller_id": str(dweller_in_vault.id)},
     )
 
-    assert response.status_code == 403
+    assert response.status_code == 404
 
 
 async def test_unknown_match_and_empty_lobby(

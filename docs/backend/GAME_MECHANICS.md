@@ -31,6 +31,25 @@ return postings, and historical incident references follow the resulting rooms.
 Splitting does not immediately invoke automatic merging; subsequent construction
 or upgrades retain their existing automatic merge behavior.
 
+A corridor is a 1-unit reservation built at a room-slot anchor for 100 caps (plus 25 per existing
+segment) that holds the whole 3-unit slot for placement: rooms may be built past it, but it cannot
+merge, house dwellers, rush or host an incident, and it may be demolished from anywhere in its row.
+Converting it in place with `POST /rooms/{id}/convert` charges the target room's build price less the
+corridor's 50% refund, expands the same row to the target's `size_min`, re-evaluates the target's
+capacity/output formula and runs the usual merge and vault-attribute recalculation passes.
+
+## Tick cadence by owner activity
+
+A vault ticks every round (`tick_interval`, 60 s) while its owner was seen in the last `idle_after_hours` (24 h),
+either by a request or by a vault-view heartbeat (`last_presence_at`). After that it ticks every `idle_tick_interval`
+(15 min), and after `frozen_after_days` (7 d) it stops. The owner's return resumes it on the next round, with the
+usual `max_offline_catchup` (1 h) cap. `GameLoopService._get_active_vaults` owns the selection.
+
+Each tick covers `seconds_passed`, so anything advanced per tick must scale with it: resources, XP and happiness use
+the elapsed time, and relationship affinity moves `seconds_passed // tick_interval` rounds' worth. A new per-tick
+mechanic that ignores `seconds_passed` runs 15× slower in idle vaults. Conception is the deliberate exception: it is
+gated by pregnancy length and cooldown hours, not by the roll.
+
 ## Progression visibility (red line)
 
 Every player-facing progression event — level-up, loot, training completion, quest/objective completion —
@@ -48,6 +67,8 @@ and 10, and carry into every successor round. Lowering a goal never cancels or r
 The game loop performs this while the app is closed. Every round snapshots the current room tier and
 equipped pet bonus; the gain, completed session and successor persist together. Completion events and
 bell/toast notifications still fire for every round, distinguishing continued training from reaching the goal.
+The daily radio broadcast omits them: a busy vault finishes several rounds a day and the headlines segment is
+reserved for events a listener can act on.
 
 Turning repeat off lets the current round finish normally. Canceling, reassigning or losing a dweller
 stops that dweller's training. A capped trainee is released normally; the toggle does not auto-assign
@@ -82,6 +103,54 @@ multiple levels, capped at the configured maximum. Each gained level adds the
 configured health increment and fully heals up to the radiation-reduced maximum.
 Reward XP, levels and health persist together; deferred rewards remain rollback-safe.
 
+## Health by body: super mutants and behemoths
+
+Health belongs to the body, not to one flat human curve. `RACE_MODIFIERS` and
+`STATE_COMBAT_MODIFIERS` in `app/options/races.py` declare **absolute** multipliers per
+(race, state): a super mutant holds **1.5x** the human curve, a behemoth **2.5x**, every
+other race/state 1.0x. A behemoth is 2.5x a human, never 1.5 x 2.5 = 3.75x. Generation
+(`create_random_common_dweller`, `create_dweller_from_template`), leveling
+(`leveling_service`), the rung change in `progression_tick` and the `max_health` backfill
+all read `health_multiplier_for(entity_or_visual_attributes)`, so a big body starts big and
+stays big. Two invariants keep those paths honest. First, `int(round(...))` is not used:
+health rounds half-up (`round_health`), matching SQL `ROUND`. Second, leveling adds the
+difference between two rounded curve points rather than a rounded per-level increment, so
+a dweller that levels up ends on exactly the health generation would have given it — a
+behemoth at level 3 holds 275, whether it grew there or was generated there.
+
+**Promotion lifts the body with it.** An `average` mutant that promotes to `behemoth`
+(1.5x -> 2.5x) gets both `max_health` and `health` scaled by the ratio in the same write
+that changes `state_of_being`, so a level-1 behemoth holds 250, not the 150 it wore as a
+mutant, and a wound keeps its proportion instead of arriving as a top-up. `mild` ->
+`average` is the same 1.5x body on both rungs, so it leaves health untouched. The promotion
+lives in `progression_tick._with_promoted_body_health`.
+
+**Fists are a real weapon.** `attack_power` returns
+`effective Strength x COMBAT_UNARMED_DAMAGE_PER_STRENGTH x (1 + melee %)` when no weapon
+is equipped, so an unarmed dweller contributes damage to `combat_power` instead of zero.
+The melee bonus combines the race/state part (`melee_damage_pct_for`: behemoth +100%,
+super mutant +50%) with faction perks inside `IdentityModifiers.melee_damage_pct`. The
+perk cap (`MAX_DAMAGE_PCT_BONUS`) applies to the faction-plus-pet part only: a behemoth's
+fists are anatomy, so a tribe's +15% melee lands on top instead of vanishing into the cap.
+The `unarmed` SPECIAL weights drop INT and CHA: a dumb mutant must not punch softer than a
+clever one.
+
+The body is not free. TRAIN, EXPLORE and SOCIAL stay closed to feral ghouls and
+behemoths (`can_take_purposeful_action`), and their presence carries the room discomfort
+tax. The extra health and fists pay for that shut door, not for a full worker.
+
+## Ageing
+
+- Elders train at `elder_duration_multiplier` (1.5x) the normal duration for the same stat and room
+  tier; a session already in flight keeps the duration it was created with.
+- An elder's max health **declines** by `elder_hp_per_level` (2) per level-up instead of growing with the
+  body curve, floored at `elder_min_health` (25); the level-up heal tops up to the new max as usual.
+- Only humans senesce into elders. Ghouls, super mutants and synths are `AGELESS_RACES`: they mature
+  from youth but never pass adult, so the elder rules never apply to them.
+- Rarity buys longevity, not a longer childhood: `elder_age_rarity_multipliers` scales the age at which
+  an adult becomes an elder (common 70, rare 98, legendary 140 years at defaults), while child → teen →
+  adult maturation stays identical for every rarity.
+
 ## Dweller rarity and templates
 
 Rare and legendary dwellers come from curated JSON templates
@@ -114,8 +183,10 @@ The archived design record is `docs/archive/features/DWELLER_TEMPLATES.md`.
   current guided milestone. Derive this on reads without writing; validate again during the claim. Event counters
   such as resource earnings and scrapping keep their recorded progress.
 - Legacy starter scrap objectives count a rare **item instance** scrapped from Storage; finding it in the
-  wasteland is not a requirement. Recipe learning separately follows the named catalog recipe's unlock rule,
-  so a rare loot variant of a common recipe may yield materials without unlocking a schematic.
+  wasteland is not a requirement. Recipe learning follows the named catalog recipe's unlock rule: rare
+  recipes are known by default, while legendary recipes are learned by scrapping that exact item (or by a
+  catalog `craft.unlock.scrap.count` override). A rare loot variant of a common recipe may therefore yield
+  materials without unlocking a schematic.
 - Earned daily/weekly rewards survive reset until claimed; resets may replace unfinished objectives and remove
   already-claimed links. Objective rewards never count toward another resource-collection objective.
 - Ready rewards keep their routine bell/toast event; successful claims show a modal or toast. Notification opt-outs
@@ -308,9 +379,15 @@ are not rotated; seasonal scheduling is future work.
 - Profile preference `pause_on_incident` is an optional boolean, off by default. When enabled,
   spawning an incident commits the vault pause with the incident before combat advances. The spawn
   event refreshes the vault controls; players assign responders and resume explicitly.
-- Pause stops incident ticks and preserves the remaining response/spread time on resume. Repeated
+- Pause stops incident ticks and preserves the remaining response/spread time on resume. Crafting
+  deadlines, training rounds and weapon trial clocks defer by the same paused span; repeated
   pause/resume requests do not reset or double-count the stopped time, including incidents spawned
   while a vault was already paused.
+- An undefended incident spreads at most once per `spread_duration`: each spread (`last_spread_time`)
+  restarts the escalation window, and it fails one full window after its last spread (or immediately when
+  the cap is reached or no adjacent room is left). The first window starts when the grace period expires,
+  so the total is `response_grace_seconds + spread_duration * max_spread_count` — 300s at shipped
+  defaults, the same contract `incident_sim.effective_duration` uses.
 - Completed incident reports remain reachable from the vault overview until dismissed in the room
   aftermath. Room splitting remains a separate feature; these fixes do not alter automatic merging.
 
@@ -340,11 +417,18 @@ even unstaffed, at its base rate; in happiness mode it is silent without someone
   (charisma × 0.05)` per assigned dweller, then `× (1 + happiness × 0.01)`. A full vault is switched to
   happiness mode automatically and its overseer is notified.
 - **Happiness** — a staffed studio (at least one **working** dweller) raises the contentment target of
-  every dweller inside the vault by `happiness.target_radio_broadcast` (+7). Explorers and quest parties
-  get nothing. The bonus is per vault, not per dweller dressed in the room: an empty studio is silent, and
-  a dweller training or idling there does not staff it.
+  every dweller inside the vault by `happiness.target_radio_broadcast` (+7), once per vault however many
+  studios are on air. On top of that it broadcasts a per-dweller saturating recovery top-up toward
+  `radio.happiness_floor` (70). Each staffed studio's per-minute rate at zero happiness is
+  `happiness_base (1.2) × tier_multiplier × crew_ratio × quality`, with `crew_ratio = min(1, working crew /
+  capacity)` and `quality = clamp(1 + 0.04 × (avg_charisma − 5), 1.0, 2.0)`. The strongest studio counts fully,
+  each additional staffed studio adds `happiness_room_stack_factor` (50%) of the previous studio's contribution,
+  and the vault rate is capped at `happiness_cap` (1.5/min). A dweller's top-up is
+  `rate × clamp((floor − happiness) / floor, 0, 1)`, applied after drift and capped so the radio alone never
+  lifts them past the floor; at or above the floor the top-up stops and only the +7 lift remains. Explorers and quest parties get nothing.
+  An empty studio is silent, and a dweller training or idling there does not staff it.
 - **Working the booth** — a dweller **working** in a radio room also gets the personal
-  `target_radio_room` (+10) target part; halves of the same mechanic, one vault-wide and one personal.
+  `target_radio_room` (+10) target part.
 - Capacity is `(size // 3) * 2`, so a size-3 studio seats two.
 - **Who answers** — a fresh recruit's rarity comes from the best **staffed** studio, the same tier the
   beacon's risk uses, so stacking studios raises throughput but never odds:
@@ -357,7 +441,9 @@ even unstaffed, at its base rate; in happiness mode it is silent without someone
 
   Both draws are independent and a legendary wins ties, so raising the tier raises both. A RARE or
   LEGENDARY recruit is a curated template dweller, unique per vault (`data/dwellers/`), and an exhausted
-  legendary pool degrades to a generic RARE rather than a COMMON. Recycled dwellers keep their original
+  legendary pool degrades to a generic RARE rather than a COMMON. A caller-supplied name cannot claim a
+  pool slot — the name is what reserves a template — so a named recruit arrives COMMON regardless of the
+  roll; curated rarity comes only from the pool. Recycled dwellers keep their original
   rarity but LEGENDARY is never offered to the recycler: a collected name must not be laundered back at a
   tier that could not have attracted it. `get_recruitment_stats` reports both odds so the upgrade is legible.
 
@@ -371,6 +457,9 @@ Happiness is modelled as a per-dweller **contentment target**: the sum of the pa
 compounded — so a long offline window converges on the target instead of overshooting it, and a dweller
 settles within roughly ninety minutes. The equilibrium is readable from the modifiers panel (`target`,
 `drift_per_tick`, and the signed parts). The old per-tick gain/decay model and its config fields are gone.
+Happiness is persisted as an int, and the tick keeps the sub-point part of each step in
+`dweller.happiness_remainder`, adding it back next tick; without the carry a 5% step toward a nearby target
+truncates to zero every tick and the dweller never arrives.
 
 | Part | Target |
 |---|---|
@@ -453,22 +542,40 @@ and hazard-team confirmations are always enabled. Every `NotificationType` must 
 
 ## World events (server co-op)
 
-`WorldEvent` is server-wide: at most one row may be `ACTIVE` (partial unique index, mirrored on SQLite).
-Each vault owns one `WorldEventParticipation` per event, unique on `(world_event_id, vault_id)`.
-Contributions come from ordinary play — the per-kind source map in `world_event_service` decides which
-game events credit — and never raise into the gameplay path. A vault claims its reward at most once:
-`reward_claimed_at` is set once and never cleared, and the claim requires the event to be `COMPLETED` and
-the vault to have reached `personal_min`. A claim targets the **newest** `COMPLETED` event the vault took
-part in (`order_by(ends_at).limit(1)`); joining two completed events does not leave the older one claimable
-in a later request, because the claim only ever resolves the newest. **Completion** stages one notification
-per participating vault through the notification stack; **claiming** commits the grant and returns it in the
-response without sending its own notification, so the two paths must not be described as one. The
-progression-visibility red line applies to both. The as-built design record is
-`docs/archive/features/WORLD_EVENTS.md`; the code and this section are the source of truth.
+World events are a rotation of server-wide **weeks** ("Week of the Ghoul", "Week of the Merchant", …), defined
+as data in `backend/app/data/vault/world_weeks.json` and validated by `WorldWeek` at load. A new week is a
+catalog entry; only a new *kind* of effect needs code. Each week has three parts:
 
-With `world_events` enabled, an empty schedule seeds a seven-day **Wasteland Relay** (100 shared expedition
-units, 5 per vault, 250 caps). A finished event gets one day off before the next relay. Existing scheduled rows
-are preserved, and a disabled flag never auto-creates events.
+- **Bane:** a multiplier on the incident *mix* (`spawn_multipliers`). It never changes the overall spawn rate,
+  and population gates still apply, so a Deathclaw week leaves small vaults alone.
+- **Boon:** extra caps and XP for beating the week's creature (`win_caps`/`win_xp`), a recruit-race bias for
+  the radio (`recruit_race`/`recruit_chance`), a pet-carrier chance on any incident win, or a caravan price
+  factor frozen with the visit's shelf.
+- **Bounty:** a shared server total fed by one source (`incident` wins of `win_type`, `pet_carrier` finds, or
+  `caravan` items bought). It has tiers. At week end, every vault with at least one contribution is paid the
+  highest tier the server reached, automatically. There is nothing to claim.
+
+`WorldEvent` stores each week: `kind` is the week key, `target_amount` is the top tier, `reward` holds the
+tiers (`{"at", "reward_type", "amount"}`), and `reward_claimed_at` on `WorldEventParticipation` marks the
+payout. At most one row is `ACTIVE` (partial unique index); the next week waits as `SCHEDULED`, so the UI can
+name it in advance. The rotation avoids the last `NO_REPEAT` kinds.
+
+`world_event_service.advance` runs every five minutes and is the only transaction owner for the lifecycle:
+
+1. Finish the week that is due: `COMPLETED` if a tier was reached, otherwise `EXPIRED`.
+2. Start the scheduled week and stage a `WORLD_EVENT_STARTED` notification for every active vault.
+3. Schedule the following week.
+4. Pay every `COMPLETED` event that still owes qualifying vaults, staging a `WORLD_EVENT_COMPLETED`
+   notification for each payout.
+
+Notifications are delivered only after the commit. Both notification types toast as well as ring the bell
+(progression red line). Contributions never raise into gameplay.
+
+Rows that predate the weeks are handled on the next advance. An `ACTIVE` event whose kind is not in the
+catalog is finished immediately. An untiered `COMPLETED` event pays its whole reward list to participants that
+reached its `personal_min`, which back-pays relays that finished under the old claim flow. With the flag off,
+the tick still finishes and pays the running week but starts no new one.
+The as-built record of the original co-op design is `docs/archive/features/WORLD_EVENTS.md`.
 
 ## Relationship affinity
 
@@ -525,7 +632,17 @@ combined production multiplier never drops below the discomfort floor.
 Relationship changes stay **silent**: no bell or toast for promotions, demotions, or rivalry. A first rivalry is
 written into both dwellers' bios instead. The vault relationships API returns the signed `bond_change_per_tick`,
 `same_race`, `average_charisma`, `can_make_partners`, `discomfort_severity` and `discomfort_source` so the UI can
-explain a bond and disable the Partner action when either dweller is already committed.
+explain a bond and disable the Partner action when either dweller is already committed. It also returns
+`ambient_kind` — what a co-located pair is visibly doing this tick: `feud`, `rivalry` or `friction` when the stored
+band says so, else `awkward` on a loss above zero, `quiet_company` on a committed pair's stalled tick, `romance` on
+a romantic gain and `bonding` on any other gain; tension outranks the delta, and committed pairs sharing a non-residential room
+read `quiet_company` at zero change. Separated pairs report the same decay and exceptions as the family tick,
+with no live interaction. `in_living_quarters` distinguishes a shared residential posting from other rooms.
+`social_blocker` names the dweller preventing the next social action.
+
+**Move together** posts two available adults to one Living Quarters room. A current resident keeps their
+slot. Both assignments commit together, then assignment events fire for the dwellers who moved. The picker
+leaves training and combat assignments alone. Moving does not directly grant affinity or trigger conception.
 
 ## Exit requests (Someone Wants Out)
 
@@ -682,6 +799,30 @@ Barbershop is separate: it admits humans and human-presenting synths (`passes_as
 ghoul and super mutant is rejected there. All synth generations remain explicitly non-breeding,
 including Gen-3: passing as human is a social/visual rule, not a reproduction rule.
 
+**A bed is not a job.** A room asks for the action it models rather than a blanket WORK:
+`room_assignment_action` in `app/services/room_assignment_policy.py` maps Arena to FIGHT and
+Living Quarters (CAPACITY) to RESIDE, and every other category to WORK. So a feral ghoul or
+behemoth can be housed and can be posted to the Arena — the two things the policy above grants
+them — while work, training, exploration and socialising stay closed. Without this a behemoth
+cannot enter any room at all, since assignment was the only door and it asked for WORK; Living
+Quarters occupancy is also where the idle-happiness penalty is avoided.
+
+**Seeding obeys the same slot count.** `calculate_room_capacity` (two workers per three size
+units) is the one formula, and `app/services/vault/seeding.py` must agree with it: a boosted
+vault's crew formula counts a segment as three workers, so seeding used to place one worker past
+the cap of every multi-segment production room — five in a size-6 generator that holds four.
+No move path can undo that, because every move path refuses to overfill. `seed_working_dweller`
+now checks the room's slots first and creates the surplus dweller **unassigned** instead: the
+population target is preserved, the room is legal, and the assignment pass posts the newcomer
+once a slot opens.
+
+The same arithmetic governs graduation. A production room keeps its apprentice outside the
+worker cap, so a teen who grows up starts counting against it; in a room already at capacity
+that would leave an overfilled room no move path can repair. `release_graduated_apprentice`
+(`app/services/room_assignment_policy.py`) therefore leaves the new adult unassigned in that
+case — and only that case: a free slot keeps them, and rooms outside production count their
+apprentices from the start, so maturing changes nothing there.
+
 **Do not gate faction on the shared identity schema.** `DwellerVisualAttributes` validates curated
 `DwellerTemplate` seeds, AI generation and partial updates, which legitimately carry a faction; a schema-level
 gate rejects system content and breaks vault initiation, boosted seeding and rewards. Rejection belongs on the
@@ -777,6 +918,16 @@ callers; `app/utils/` never imports `app.services.*`.
 Incident types map to channels via `effects_for_incident_type` in `app/models/incident.py`:
 FIRE deals fire damage, RADSCORPION_ATTACK deals physical damage and also irradiates, everything
 else deals physical damage without radiation.
+
+**Ghoul regeneration in the glow.** In an irradiating incident each responder's radiation
+magnitude (`min(damage - 1, damage // 2)`) heals a ghoul for
+`IncidentConfig.ghoul_glow_heal_fraction` of that magnitude (default `0.5`, always at least 1 HP)
+instead of dosing them; every other race takes RAD exactly as before. Super mutants and Gen-1/2
+synths are radiation-immune and gain nothing — immunity is not affinity. The same magnitude still
+reaches `expose_to_dose`, so a heal that rewards the ghoul also advances its state ladder. The
+heal rides the round's single health write, applied before the death check, so it clamps at
+`effective_max_health` and can pull a ghoul back from zero; `ghoul_glow_heal_fraction = 0`
+restores the pre-ghoul behaviour.
 
 ### Wave 2 resource reserves
 
@@ -902,13 +1053,25 @@ calls hit the cache even when the provider chain differs. The existing
 "already has an audio line" guard (`voice_line_url` present) fires before
 cache lookup and raises `ContentNoChangeException` unchanged.
 
+## Crafting orders
+
+Each workshop (weapon, outfit, theme) has **one bench**, so a vault's orders run in sequence
+instead of in parallel: a new order starts when the last order on the same workshop ends, and its
+`estimated_completion_at` is that start plus its own duration. Different workshops work at the same
+time. Materials and caps are taken when the order is queued, so a queue cannot hold orders the vault
+never paid for. Cancelling an order refunds its junk and caps and pulls the rest of that workshop's
+queue forward — the order already on the bench keeps its clock, and waiting orders keep their
+durations. A paused vault shifts every order's window by the paused span, preserving the sequence.
+
 ## Room themes (Diner and Living Quarters)
 
 - Only Diner and Living Quarters accept non-default themes; `apply_room_style` rejects any other room.
 - Applying a non-default theme requires **tier 3** and a theme the vault has **crafted**. The standard
   style is always available, including below tier 3.
 - Themes are crafted **once per vault** at the Theme workshop through the normal order queue
-  (`junk + caps + time`). Collecting the order writes the permanent `vault_theme` row; there is no
+  (`junk + caps + time`). Each recipe tier accepts junk of that rarity or better, spent
+  cheapest-rarity first, so late-game stock is never stranded by tier.
+  Collecting the order writes the permanent `vault_theme` row; there is no
   per-room application item and no second craft. A theme with an active or uncollected order cannot
   be queued again.
 - Boosted vaults are seeded with every catalog theme already crafted, so the selector is usable
@@ -973,3 +1136,78 @@ The result modal surfaces rewards. A stale combat round is rejected, and reconne
 
 Stat checks, choice/trap definitions and the old room engine remain available for later design and
 saved legacy runs; new scene encounters do not expose those mechanics.
+
+## Shopping trips (settlements and cities)
+
+A shopping trip is a dispatch like any other — travel out, trade on arrival, travel home — but it never
+fights and never pays XP. A trip is a trip, so the trip uses shopping vocabulary throughout: `purpose`
+stays `trade`, the clock is `vaultlocationstate.shopping_available_at`, and the map card reads
+"SHOPPING TRIP". The traders themselves are still caravans: `caravan_merchants.py` owns who visits, and
+the card names the merchant, what they haul and where they trade in.
+
+The fee is flat per tier — 150 caps at a settlement, 300 at a city (`EXPLORATION_SHOPPING_CAPS_COST_*`)
+— charged at departure and forfeited if the run is recalled. The cooldown is per place, 24 h settlement
+and 12 h city (`EXPLORATION_SHOPPING_REVISIT_HOURS_*`), stamped when the trade settles; a blocked or
+recalled trip stamps nothing. One cart per trip, not per dweller, holds the shipment to roughly half of
+a comparable clear. The merchant and the cart both derive from `(place, shopping_available_at)` and
+`CARAVAN_ROTATION_HOURS`, so the map's offer is exactly the delivery and a retried settlement cannot
+reroll the shelf.
+
+### Chems the vault cannot store
+
+Stimpaks and radaways are not crafting material: a dweller carries up to 15 of each, so a vault under
+population 14 — no Medbay yet — is Doc Hoff's customer rather than a refusal. A returning party settles
+its chems in one ladder: the Medbay/Science Lab cap takes what it can into vault stock, the returning
+dwellers carry the rest home (15 of each per head), and only what no dweller can hold is sold at
+`EXPLORATION_SHOPPING_CHEM_BUYBACK_VALUE` (25 caps, half the 50-cap shelf price). One journey-log line
+records the split, so a cart bought with caps never silently disappears.
+
+The same 15-unit ceiling is the one the counter respects: buying more than the vault can still carry is
+refused before the caps leave, and a reward that finds no room waits in vault stock rather than pushing a
+dweller over the ceiling.
+
+Chems are consumed rather than built with, so a chems cart rides its own band (`chem_band`, 3-6, beside
+the merchant roster in `settlement_trade.json`) instead of the per-place shipment band: 3-6 stimpaks is
+150-300 caps of shelf value against a 150-cap settlement fee, where a material-sized 1-2 was worth less
+than the trip it paid for.
+
+### The visiting caravan
+
+The same traders also come to the vault, as a page under `/vault/:id/caravan`. The schedule is
+derived, never stored: a period index (`CARAVAN_ARRIVAL_PERIOD_HOURS`, default 8 h) with a per-vault
+crc32 offset inside the period's slack places the arrival, the trader is
+`CARAVAN_ORDER[(period_index + crc32(vault_id) % 4) % 4]`, and the stay lasts `CARAVAN_STAY_HOURS`
+(4 h). There is no cron and no arrival column, so "away — next caravan in 2 h 14 m" is always
+answerable and the circuit advances on its own.
+
+The shelf cannot be derived, because a retried request must see what it saw and sales must be
+remembered. The first read inside a window freezes a `caravanvisit` row — unique on
+`(vault_id, window_start)`, `stock` and `sold` as JSON — and later reads use it. Stock is up to
+`CARAVAN_STOCK_SIZE` (4) distinct SKUs from the merchant's catalog under `CARAVAN_STOCK_MAX_RARITY`,
+picked and quantitied by a SHA-256 of `(vault_id, window_start, merchant_id)`, never `random`. Buying
+charges catalog `value` × `CARAVAN_PRICE_MULTIPLIER` (1.25) through `withdraw_caps`, grants through
+`grant_item`, and records the sale in `sold`; the whole purchase is one transaction. The grant is
+deferred so no collection event fires while the caps debit is uncommitted; the event is delivered
+once the purchase commits.
+
+## Self-governed vaults (Vaults 66 and 99)
+
+Two opt-in scenarios take the Overseer's seat from the player (#1928): `appoint` and `recall` refuse with a 400
+and the board always opens `CASE_CAPACITY_WITH_OVERSEER` cases. `election_service.hold_due_vote` runs in the
+tick's `election` phase at most every `ELECTION_TERM_HOURS` once the Office stands. It locks the vault row and
+re-checks that the vote is due, so a retried tick never votes twice. Pausing shifts the clock forward on resume.
+The last vote is stored on `vault.overseer_ballot` and served on the petition board.
+
+**Electorate:** living adults at home. Dwellers exploring, questing, raiding or with an off-vault Combat Zone
+party neither vote nor stand; an in-vault arena fighter does.
+
+**Vault 99 — Elected Overseer.** Each voter backs the other adult with the highest
+`charisma × ELECTION_CHARISMA_WEIGHT + affinity (+ ELECTION_INCUMBENT_BONUS for the incumbent)`. The most votes win;
+ties go to the incumbent, then the higher charisma, then the lower id. A lone adult wins unopposed; with nobody
+home, a living incumbent keeps the chair. Each result sends `OVERSEER_ELECTED` from the winner.
+
+**Vault 66 — Governed Collectively.** No Overseer. While a petition is open, the assembly votes on the worst case:
+a voter whose affinity with both parties sums above zero votes to reconcile, anyone else to separate (the parties
+themselves always separate). Reconcile needs a majority and `RECONCILE_CAPS`; otherwise the pair is separated.
+The ruling goes through `petition_service.rule(commit=False)`, so ruling, caps, session and the `ASSEMBLY_RULED`
+notification commit together. The player still rules the second case.

@@ -1,9 +1,10 @@
 from collections.abc import Sequence
+from datetime import datetime
 from logging import getLogger
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import CursorResult, Row, and_, func
+from sqlalchemy import CursorResult, Row, and_, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -30,7 +31,9 @@ def _validate_vault_number(number: int) -> None:
     coordinates, signal description) instead of its own (50, 50) home.
     """
     if number in get_seeded_vault_numbers():
-        raise ValidationException(f"Vault number {number} is reserved for a seeded wasteland vault signal.")
+        raise ValidationException(
+            f"Vault number {number} is reserved by a wasteland signal on the atlas. Choose another number."
+        )
 
 
 class CRUDVault(CRUDBase[Vault, VaultCreate, VaultUpdate]):
@@ -78,15 +81,26 @@ class CRUDVault(CRUDBase[Vault, VaultCreate, VaultUpdate]):
         return list((await db_session.execute(select(self.model.id).where(self.model.deleted_at.is_(None)))).scalars())
 
     async def lock_for_update(self, db_session: AsyncSession, vault_id: UUID) -> Vault:
-        """Lock a vault row and return its current committed state.
+        """Lock an active vault row and return its current committed state.
 
         Spending services (crafting) serialize here so two concurrent requests cannot both
         validate the same caps and materials.
         """
+        vault = await self.get_for_update(db_session, vault_id)
+        return ensure_found(vault if vault and not vault.is_deleted else None, self.model, identifier=vault_id)
+
+    async def lock_for_no_key_update(self, db_session: AsyncSession, vault_id: UUID) -> Vault:
+        """Lock a vault row FOR NO KEY UPDATE and return its current committed state.
+
+        Use when the transaction goes on to write rows that carry a foreign key to the vault (a
+        notification, a junk item). ``FOR UPDATE`` also blocks those inserts' ``FOR KEY SHARE``
+        check, which deadlocks against any path that holds a storage lock and then inserts: take
+        this mode instead, it still excludes ``lock_for_update`` callers.
+        """
         result = await db_session.execute(
             select(self.model)
             .where(self.model.id == vault_id)
-            .with_for_update()
+            .with_for_update(key_share=False)
             .execution_options(populate_existing=True)
         )
         return result.scalars().one()
@@ -152,6 +166,23 @@ class CRUDVault(CRUDBase[Vault, VaultCreate, VaultUpdate]):
         if limit is not None:
             query = query.limit(limit)
         return (await db_session.execute(query)).scalars().all()
+
+    @staticmethod
+    async def get_ids_with_live_player(db_session: AsyncSession, active_since: datetime) -> list[UUID]:
+        """Non-deleted vault ids, oldest first, whose player is active and not paused (or that have no state yet)."""
+        query = (
+            select(Vault.id)
+            .outerjoin(GameState, col(GameState.vault_id) == Vault.id)
+            .where(
+                ~col(Vault.is_deleted),
+                or_(
+                    col(GameState.id).is_(None),
+                    and_(~col(GameState.is_paused), col(GameState.last_activity_time) >= active_since),
+                ),
+            )
+            .order_by(Vault.created_at)
+        )
+        return list((await db_session.execute(query)).scalars().all())
 
     async def get_population_space(self, *, db_session: AsyncSession, vault_id: UUID) -> tuple[int | None, int]:
         """Population cap with total living-dweller count; (None, 0) when the vault is missing.

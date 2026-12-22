@@ -16,7 +16,7 @@ from app.api.deps import (
 from app.models.room import Room
 from app.schemas.barbershop import BarbershopChangeRequest, BarbershopChangeResponse, BarbershopStatus
 from app.schemas.grid import GridConfig, grid_config
-from app.schemas.room import RoomBuild, RoomCreateWithoutVaultID, RoomMerge, RoomRead, RoomStyleUpdate
+from app.schemas.room import RoomBuild, RoomConvert, RoomCreateWithoutVaultID, RoomMerge, RoomRead, RoomStyleUpdate
 from app.schemas.room_rush import RoomRushQuote, RoomRushResult
 from app.services.barbershop_service import barbershop_service
 from app.services.room_remodel_service import remodel_room
@@ -205,6 +205,18 @@ async def split_room(
     """Split a merged room into its base segments without charging caps."""
     await verify_room_access(room_id, user, db_session)
     return await remodel_room(db_session, room_id)
+
+
+@router.post("/{room_id}/convert", response_model=RoomRead)
+async def convert_room(
+    room_id: UUID,
+    request: RoomConvert,
+    user: CurrentActiveUser,
+    db_session: DBSession,
+) -> Room:
+    """Convert a corridor into the room it reserved the slot for."""
+    await verify_room_access(room_id, user, db_session)
+    return await room_service.convert_room(db_session, room_id, request.name)
 
 
 @router.post("/merge/{room_id}", response_model=RoomRead)

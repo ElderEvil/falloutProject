@@ -63,6 +63,8 @@ describe('explorationMusicForScene', () => {
     expect(explorationMusicForScene('supermarket_interior')).toBe('explorationSuperDuperMart')
     expect(explorationMusicForScene('gloomwater_bog')).toBe('explorationCave')
     expect(explorationMusicForScene('subway_station')).toBe('explorationIndustrial')
+    expect(explorationMusicForScene('campsite')).toBe('explorationAbandonedHouse')
+    expect(explorationMusicForScene('arctic_research_station')).toBe('explorationOtherVault')
   })
 
   it('falls back to the standard exploration rotation for other scenes', () => {

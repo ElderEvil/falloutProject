@@ -5,6 +5,7 @@ import { usePolling } from '@/core/composables/usePolling'
 import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlayback'
 import { useArenaStore } from '../stores/arena'
 import type { ArenaFighter } from '../api/arena'
+import { combatImpactSound } from '@/modules/combat/models/playback'
 
 export function useArenaRoom(vaultId: string, roomId: string) {
   const authStore = useAuthStore()
@@ -36,7 +37,7 @@ export function useArenaRoom(vaultId: string, roomId: string) {
           }
         : null
     },
-    (event) => playSound(event.action.skill ? 'arenaSkill' : 'incidentHit', 'sfx')
+    (event) => playSound(combatImpactSound(event.action), 'sfx')
   )
 
   const roomState = computed(() => {

@@ -56,6 +56,15 @@ export const SOUND_MANIFEST = {
   arenaReady: '/audio/ui/arena-ready.mp3',
   arenaSkill: '/audio/ui/arena-skill.mp3',
   arenaFinish: '/audio/ui/arena-finish.mp3',
+  // Source weapon/impact cues from the APK's Weapons bank, one per combat effect.
+  combatPunch: '/audio/ui/combat-punch.wav',
+  combatGun: '/audio/ui/combat-gun-shot.wav',
+  combatBurst: '/audio/ui/combat-gun-burst.wav',
+  combatLaser: '/audio/ui/combat-laser-beam.wav',
+  combatPlasma: '/audio/ui/combat-plasma-shot.wav',
+  combatFlamer: '/audio/ui/combat-flamer-shot.wav',
+  combatExplosion: '/audio/ui/combat-explosion.wav',
+  combatJunkJet: '/audio/ui/combat-junkjet-shot.wav',
   explorationLoot: '/audio/ui/exploration-loot.mp3',
   explorationComplete: '/audio/ui/exploration-complete.mp3',
   trainingStart: '/audio/ui/training-start.mp3',
@@ -125,8 +134,10 @@ export const MUSIC_MANIFEST = {
   // Site-specific exploration tracks from the source MU_Explo_* set.
   explorationRedRocket: ['/audio/music/exploration-red-rocket.mp3'], // 370. MU Explo RedRocket.mp3
   explorationSuperDuperMart: ['/audio/music/exploration-super-duper-mart.mp3'], // 372. MU Explo SuperDuperMarket.mp3
-  explorationCave: ['/audio/music/exploration-cave.mp3'], // 367. MU Explo Cave.mp3
+  explorationCave: ['/audio/music/exploration-2.mp3'], // 367. MU Explo Cave.mp3
   explorationIndustrial: ['/audio/music/exploration-industrial.mp3'], // 368. MU Explo Industrial.mp3
+  explorationAbandonedHouse: ['/audio/music/exploration-3.mp3'], // 366. MU Explo AbandonedHouse.mp3
+  explorationOtherVault: ['/audio/music/exploration-4.mp3'], // 369. MU Explo OtherVault.mp3
   // Quest combat music (398-402. MU Quest Combat 01-05), 15-34 s loops.
   explorationCombat: [
     '/audio/music/exploration-combat-1.mp3',
@@ -156,6 +167,10 @@ export function explorationMusicForScene(sceneId?: string | null): MusicKey {
     case 'outskirts_interchange':
     case 'raider_tollbooth':
       return 'explorationIndustrial'
+    case 'campsite':
+      return 'explorationAbandonedHouse'
+    case 'arctic_research_station':
+      return 'explorationOtherVault'
     default:
       return 'exploration'
   }

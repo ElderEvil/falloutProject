@@ -29,7 +29,7 @@ const room = (): SiteRoomView => ({
 })
 
 it.each([
-  [null, 'incidentHit', 150],
+  [null, 'combatGun', 150],
   ['Aimed Shot', 'arenaSkill', 250],
 ] as const)(
   'plays %s at impact without replaying history or duplicate snapshots',

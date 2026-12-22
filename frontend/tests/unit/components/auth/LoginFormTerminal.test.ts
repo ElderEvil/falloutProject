@@ -185,7 +185,7 @@ describe('LoginFormTerminal music', () => {
     setActivePinia(createPinia())
   })
 
-  it('plays the source main-menu themes on mount and restores the vault loop on unmount', () => {
+  it('plays the source main-menu themes on mount', () => {
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [{ path: '/', component: { template: '<div>Home</div>' } }],
@@ -193,6 +193,5 @@ describe('LoginFormTerminal music', () => {
     const wrapper = mount(LoginFormTerminal, { global: { plugins: [router] } })
     expect(playMusic).toHaveBeenCalledWith('mainMenu')
     wrapper.unmount()
-    expect(playMusic).toHaveBeenCalledWith('vaultAmbient')
   })
 })

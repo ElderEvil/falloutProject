@@ -2,9 +2,11 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
+import { useSound } from '@/core/composables/useSound'
 import { Progress } from '@/core/components/ui/progress'
 import ArenaRing from '@/modules/rooms/components/ArenaRing.vue'
 import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlayback'
+import { combatImpactSound } from '@/modules/combat/models/playback'
 import type { CombatPlaybackEvent, CombatPlaybackSnapshot } from '@/modules/combat/models/playback'
 import type {
   CombatZoneMatchPartyRead,
@@ -131,7 +133,11 @@ const playbackSource = computed<CombatPlaybackSnapshot | null>(() => {
   }
 })
 
-const { health, active, phase, damageNumbers } = useCombatPlayback(() => playbackSource.value)
+const { playSound } = useSound()
+const { health, active, phase, damageNumbers } = useCombatPlayback(
+  () => playbackSource.value,
+  (event) => playSound(combatImpactSound(event.action), 'sfx')
+)
 
 const playedFighter = (party: CombatZoneMatchPartyRead) => ({
   ...party.fighter,

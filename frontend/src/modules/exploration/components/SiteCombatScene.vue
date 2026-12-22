@@ -4,6 +4,7 @@ import { useSound } from '@/core/composables/useSound'
 import { explorationMusicForScene } from '@/core/audio/soundManifest'
 import ArenaRing from '@/modules/rooms/components/ArenaRing.vue'
 import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlayback'
+import { combatImpactSound } from '@/modules/combat/models/playback'
 import { WASTELAND_SCENES, widestSceneImage } from '../models/wastelandScenes'
 import type { SiteRoomView } from '../api/expeditionSite'
 
@@ -23,7 +24,7 @@ const playback = useCombatPlayback(
     ),
     events: combat.value.events ?? [],
   }),
-  (event) => playSound(event.action.skill ? 'arenaSkill' : 'incidentHit', 'sfx')
+  (event) => playSound(combatImpactSound(event.action), 'sfx')
 )
 const sceneMusic = () => explorationMusicForScene(props.room.scene_id)
 let combatMusic = false

@@ -2,6 +2,7 @@ import type { CombatBeat } from '@fallout/rigby2d/renderer'
 import type { InjectionKey } from 'vue'
 import { isMeleeWeapon, meleeFamilies, type StudyWeapon } from '@fallout/rigby2d/weapons'
 import type { RAIDER_WEAPONS } from '@/core/utils/creatureAssets'
+import type { SoundKey } from '@/core/audio/soundManifest'
 import type { components } from '@/core/types/api.generated'
 
 export type CombatAction = components['schemas']['CombatAction']
@@ -33,6 +34,31 @@ export const isMeleeEffect = (effect: CombatEffect) =>
   ['strike', 'thrust', 'punch', 'sweep'].includes(effect)
 export const windupMs = (event: PlayingCombatAction) => (event.action.skill ? 250 : 150)
 export const impactMs = (event: PlayingCombatAction) => (event.action.skill ? 300 : 200)
+
+/** Pick the impact sound for a resolved combat action from its visual effect. */
+export function combatImpactSound(action: CombatAction): SoundKey {
+  if (action.skill) return 'arenaSkill'
+  switch (action.effect) {
+    case 'punch':
+      return 'combatPunch'
+    case 'shot':
+      return 'combatGun'
+    case 'burst':
+      return 'combatBurst'
+    case 'beam':
+      return 'combatLaser'
+    case 'pulse':
+      return 'combatPlasma'
+    case 'flame':
+      return 'combatFlamer'
+    case 'blast':
+      return 'combatExplosion'
+    case 'debris':
+      return 'combatJunkJet'
+    default:
+      return 'incidentHit'
+  }
+}
 
 // The sheet has fewer silhouettes than the item catalog. Prefer the equipped
 // family, then keep the right grip for variants and older snapshots.

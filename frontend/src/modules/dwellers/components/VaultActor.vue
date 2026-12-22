@@ -7,13 +7,17 @@ import { combatBeat } from '@/modules/combat/models/playback'
 import type { PlaybackState } from '@fallout/rigby2d/renderer'
 import type { PetLook } from '@fallout/rigby2d/pets'
 import { isMeleeWeapon, type StudyWeapon } from '@fallout/rigby2d/weapons'
-import { companionClip, faceFor, roomClip } from '../models/roomMotion'
+import { companionClip, faceFor, locomotionClip, roomClip } from '../models/roomMotion'
 import { travelRenderers, vaultMotion } from '../composables/useDwellerTravel'
 
 const props = defineProps<{
   model?: string | PetLook | RaiderLook
   fighting?: boolean
   happiness?: number
+  health?: number
+  maxHealth?: number
+  radiation?: number
+  roomName?: string
   portraitUrl?: string | null
   weapon?: StudyWeapon
   clip?: string
@@ -97,14 +101,22 @@ watch(
       const cycle = timing?.currentIteration ?? 0
       const rawStride = owner.style.getPropertyValue('--wander-stride')
       const stride = rawStride ? Number(rawStride) : 1
+      const motionState = {
+        health: props.health,
+        maxHealth: props.maxHealth,
+        radiation: props.radiation,
+        happiness: props.happiness,
+      }
       const action = roomClip(
         owner.dataset.activity ?? '',
         phase,
         cycle,
         wander?.playState === 'running' && stride > 0,
-        owner.dataset.ambient
+        owner.dataset.ambient,
+        motionState,
+        props.roomName
       )
-      const walking = action === 'walk'
+      const walking = action.startsWith('walk')
       const clip = pet ? companionClip(pet.species, action, phase, cycle) : action
       const frameSpeed = walking
         ? Math.min(1, speed * (pet ? Math.min(1, stride * 1.25) : stride))
@@ -127,7 +139,18 @@ watch(
           model,
           () =>
             withExpression({
-              clip: props.clip ?? (pet ? 'Walk' : creature ? 'run' : 'walk'),
+              clip:
+                props.clip ??
+                (pet
+                  ? 'Walk'
+                  : creature
+                    ? 'run'
+                    : locomotionClip({
+                        health: props.health,
+                        maxHealth: props.maxHealth,
+                        radiation: props.radiation,
+                        happiness: props.happiness,
+                      })),
               speed: (props.speed ?? pace()) * (options?.stride ?? 1),
             }),
           undefined,

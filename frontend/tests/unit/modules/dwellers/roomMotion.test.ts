@@ -4,7 +4,13 @@ import { expect, it } from 'vitest'
 import { Pose } from '@fallout/rigby2d'
 import { ASSEMBLED, ASSEMBLED_IDS, createStudySkeleton } from '@fallout/rigby2d/dwellers'
 import { gripPoint, poseGesture } from '../../../../packages/rigby2d/src/gestures'
-import { faceFor, roomClip, roomWorkClip, workPoints } from '@/modules/dwellers/models/roomMotion'
+import {
+  faceFor,
+  locomotionClip,
+  roomClip,
+  roomWorkClip,
+  workPoints,
+} from '@/modules/dwellers/models/roomMotion'
 
 it.each(['Piper', 'Butch'])(
   'keeps both extinguisher grips closed during the sweep for %s',
@@ -85,6 +91,37 @@ it.each(['Piper', 'Butch'])(
   }
 )
 
+it.each([
+  ['healthy, medium mood', { health: 80, maxHealth: 100, radiation: 0, happiness: 60 }, 'walk'],
+  ['high happiness', { health: 80, maxHealth: 100, radiation: 0, happiness: 90 }, 'walkHappy'],
+  ['low health', { health: 40, maxHealth: 100, radiation: 0, happiness: 90 }, 'walkCrippled'],
+  [
+    'severe radiation',
+    { health: 80, maxHealth: 100, radiation: 50, happiness: 90 },
+    'walkPoisoned',
+  ],
+  ['missing state', undefined, 'walk'],
+] as const)('selects the status walk clip for %s', (_label, state, clip) => {
+  expect(locomotionClip(state)).toBe(clip)
+  expect(roomClip('bubble', 0.2, 0, true, undefined, state)).toBe(clip)
+})
+
+it.each([
+  ['Science Lab', 'bubble', 'workChemistry'],
+  ['Diner', 'cook', 'workButcher'],
+  ['Storage Room', 'glint', 'workBoxes'],
+  ['Classroom', 'read', 'workTeaching'],
+  ['Mystery Room', 'bubble', 'workComputer'],
+])('uses the %s room work clip for grid actors', (roomName, task, clip) => {
+  expect(roomClip(task, 0.4, 0, true, undefined, undefined, roomName)).toBe(clip)
+})
+
+it('keeps social, rest and idle stops ahead of room work clips', () => {
+  expect(roomClip('speaker', 0.4, 0, true, 'bonding', undefined, 'Barbershop')).toBe('talk')
+  expect(roomClip('rest', 0.4, 1, true, undefined, undefined, 'Diner')).toBe('doze')
+  expect(roomClip('look', 0.4, 0, true, undefined, undefined, 'Science Lab')).toBe('idle')
+})
+
 it('uses mood between tasks and lets incidents and results override it', () => {
   expect(faceFor('idle', 95)).toBe('smile')
   expect(faceFor('walk', 25)).toBe('sad')
@@ -96,6 +133,9 @@ it('uses mood between tasks and lets incidents and results override it', () => {
   expect(faceFor('extinguish', 95)).toBe('sad')
   expect(faceFor('defeat', 95)).toBe('sad')
   expect(faceFor('victory', 10)).toBe('smile')
+  expect(faceFor('walkHappy', 50)).toBe('smile')
+  expect(faceFor('walkCrippled', 95)).toBe('sad')
+  expect(faceFor('walkPoisoned', 95)).toBe('sad')
 })
 
 it('projects tier-specific controls through a centred cover crop and drops hidden controls', () => {

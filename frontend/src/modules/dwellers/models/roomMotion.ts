@@ -1,6 +1,6 @@
 import { UNITS_PER_ROOM } from '@/modules/rooms/models/grid'
 import type { Expression } from '@fallout/rigby2d/renderer'
-import { getHappinessLevel } from './dweller'
+import { getHappinessLevel, getHealthPercentage, isSeverelyIrradiated } from './dweller'
 
 export function faceFor(clip: string, happiness?: number, defending = false): Expression {
   if (clip === 'victory') return 'smile'
@@ -24,20 +24,68 @@ export function faceFor(clip: string, happiness?: number, defending = false): Ex
     clip.startsWith('nuka')
   )
     return 'smile'
+  if (clip === 'walkHappy') return 'smile'
+  if (clip === 'walkPoisoned' || clip === 'walkCrippled') return 'sad'
   if (clip !== 'idle' && clip !== 'walk' && clip !== 'talk') return 'normal'
   const mood = getHappinessLevel(happiness)
   return mood === 'high' ? 'smile' : mood === 'medium' ? 'normal' : 'sad'
 }
 
+export type LocomotionClip = 'walk' | 'walkHappy' | 'walkPoisoned' | 'walkCrippled'
+
+export interface DwellerMotionState {
+  health?: number
+  maxHealth?: number
+  radiation?: number
+  happiness?: number
+}
+
+/** Pick the source walk loop for the dweller's visible condition. */
+export function locomotionClip(state?: DwellerMotionState): LocomotionClip {
+  if (!state) return 'walk'
+  if (isSeverelyIrradiated(state.radiation, state.maxHealth ?? 0)) return 'walkPoisoned'
+  if (
+    state.health != null &&
+    state.maxHealth &&
+    getHealthPercentage({
+      health: state.health,
+      max_health: state.maxHealth,
+      radiation: state.radiation ?? 0,
+    }) < 50
+  )
+    return 'walkCrippled'
+  if (getHappinessLevel(state.happiness) === 'high') return 'walkHappy'
+  return 'walk'
+}
+
 // Keep the two walks in step with dweller-wander and dweller-face in RoomDwellers.
+const WORK_ACTIVITIES = new Set([
+  'power',
+  'bubble',
+  'box',
+  'exercise',
+  'play',
+  'cook',
+  'water',
+  'repair',
+  'broadcast',
+  'lift',
+  'dance',
+  'read',
+  'glint',
+])
+
 export function roomClip(
   activity: string,
   phase: number,
   cycle: number,
   canWalk: boolean,
-  ambient?: string
+  ambient?: string,
+  state?: DwellerMotionState,
+  roomName?: string
 ) {
-  if (canWalk && ((phase >= 0.1 && phase < 0.3) || (phase >= 0.7 && phase < 0.9))) return 'walk'
+  if (canWalk && ((phase >= 0.1 && phase < 0.3) || (phase >= 0.7 && phase < 0.9)))
+    return locomotionClip(state)
   if (phase < 0.3 || phase >= 0.7) {
     if (phase >= 0.9 && ['rest', 'speaker', 'listener', 'exercise', 'lift'].includes(activity))
       return 'stretch'
@@ -58,6 +106,14 @@ export function roomClip(
     }
     case 'rest':
       return cycle % 2 ? 'doze' : 'sit'
+    default:
+      break
+  }
+  if (roomName && WORK_ACTIVITIES.has(activity)) {
+    const roomWork = roomWorkClip(roomName)
+    if (roomWork !== 'idle') return roomWork
+  }
+  switch (activity) {
     case 'power':
       return cycle % 2 ? 'work' : 'workLever'
     case 'bubble':

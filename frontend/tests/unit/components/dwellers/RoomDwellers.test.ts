@@ -263,6 +263,38 @@ it('lets dwellers wander their room only when the living vault is on', () => {
   expect(first).not.toBe(second)
 })
 
+it('passes room and status props to the rig for work and condition clips', () => {
+  localStorage.setItem('visual-effects:living-vault-choice', 'true')
+  setFilteredDwellers([
+    {
+      ...alice,
+      rarity: 'common',
+      age_group: 'adult',
+      gender: 'female',
+      health: 80,
+      max_health: 100,
+      radiation: 10,
+      happiness: 90,
+    },
+  ])
+  const wrapper = mount(
+    defineComponent({
+      components: { RoomDwellers, TooltipProvider },
+      template:
+        '<TooltipProvider :delay-duration="0"><RoomDwellers room-id="r1" :room="{ name: \'Science Lab\', category: \'production\', ability: \'intelligence\' }" /></TooltipProvider>',
+    }),
+    { attachTo: document.body }
+  )
+  localStorage.removeItem('visual-effects:living-vault-choice')
+
+  const actor = wrapper.findComponent(VaultActor)
+  expect(actor.props('roomName')).toBe('Science Lab')
+  expect(actor.props('health')).toBe(80)
+  expect(actor.props('maxHealth')).toBe(100)
+  expect(actor.props('radiation')).toBe(10)
+  expect(actor.props('happiness')).toBe(90)
+})
+
 it('wraps the portrait and pet in one facing wrapper and paces room strides', () => {
   localStorage.setItem('visual-effects:living-vault-choice', 'true')
   setFilteredDwellers([

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.166.0 (2026-12-22)
+
+### Features
+
+* **audio:** match music and combat cues to game events ([#2023](https://github.com/ElderEvil/falloutProject/issues/2023)) 56930ae
+
 ## 3.165.0 (2026-12-22)
 
 ### Features

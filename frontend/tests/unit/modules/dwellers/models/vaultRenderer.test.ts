@@ -1,3 +1,4 @@
+import { portraitDye } from '@fallout/rigby2d/hair'
 import { Pose } from '@fallout/rigby2d'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { creatureFraming, creatureHeight, creatureTextureUrl } from '@fallout/rigby2d/creatures'
@@ -172,4 +173,12 @@ it.each([
   expect(
     rig.skeleton.slots.map((_, index) => pose.slotAttachment(rig.skeleton, index)?.image)
   ).toContain(layer)
+})
+
+it('ignores malformed portrait names with repeated hair segments', () => {
+  expect(
+    portraitDye(
+      '/static/dweller_thumbnails/variants/adult/FOS_Dw_Default_Human_Male_SkinPale_HairBlack_HairRed.webp'
+    )
+  ).toBeUndefined()
 })

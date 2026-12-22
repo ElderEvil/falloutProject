@@ -24,6 +24,8 @@ export function portraitCut(url?: string | null) {
 
 export function portraitDye(url?: string | null) {
   const folder = url?.match(/^\/static\/legendary_dweller_images\/(\w+)\//)?.[1]
-  const standard = url?.match(/\/variants\/adult\/FOS_Dw_Default_Human_\w+_Hair(\w+)\.webp$/)?.[1]
+  const standard = url?.match(
+    /\/variants\/adult\/FOS_Dw_Default_Human_(?:Male|Female)_Skin[A-Za-z]+_Hair([A-Za-z]+)\.webp$/
+  )?.[1]
   return hairDyes.find((dye) => dye === (folder ?? standard?.toLowerCase()))
 }

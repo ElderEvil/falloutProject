@@ -183,7 +183,13 @@ class BarbershopService:
         current_skin = current.get("skin_tone")
         current_hair = current.get("hair_color")
         skin_changed = portrait_skin(current_skin) != skin_tone.casefold()
-        hair_changed = not (isinstance(current_hair, str) and current_hair.casefold() == hair_color.casefold())
+        # Match the studio's display defaults without charging for an unset color.
+        displayed_hair = str(current_hair or "").strip().casefold()
+        if dweller.age_group == AgeGroupEnum.ELDER:
+            displayed_hair = "gray"
+        elif displayed_hair not in {color.casefold() for color in HUMAN_PORTRAIT_HAIR_COLORS}:
+            displayed_hair = "brown"
+        hair_changed = displayed_hair != hair_color
         custom_art = (dweller.image_url and not is_default_dweller_image(dweller.image_url)) or (
             dweller.thumbnail_url and not is_default_dweller_image(dweller.thumbnail_url)
         )

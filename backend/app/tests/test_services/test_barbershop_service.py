@@ -400,3 +400,16 @@ async def test_gradient_surcharge_only_on_new_dye(
     await _fund(async_session, funded, 600)
     assert (await _change(async_session, shop, dweller, "Pale", "Violet")).fee == 400
     assert (await _change(async_session, shop, dweller, "Tan", "Violet")).fee == 200
+
+
+@pytest.mark.parametrize(
+    ("age", "stored", "shown"), [(AgeGroupEnum.ADULT, None, "Brown"), (AgeGroupEnum.ELDER, "blonde", "Gray")]
+)
+async def test_skin_change_does_not_charge_for_display_defaults(
+    async_session, shop, dweller, funded, age, stored, shown
+):
+    dweller.age_group = age
+    dweller.visual_attributes = {"race": "human", "hair_color": stored, "skin_tone": "Pale"}
+    await async_session.commit()
+    result = await _change(async_session, shop, dweller, "Tan", shown)
+    assert (result.fee, result.remaining_caps) == (200, 300)

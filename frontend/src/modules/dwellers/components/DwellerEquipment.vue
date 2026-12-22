@@ -191,7 +191,7 @@ const modalIcon = computed(() => {
       <div class="equipment-slot">
         <div class="slot-header">
           <Icon :icon="getItemIcon('weapon', equippedWeapon ?? {})" class="slot-icon" />
-          <h4 class="slot-title" v-bind="{ 'data-onboarding': 'dweller-weapon' }">Weapon</h4>
+          <h4 class="slot-title">Weapon</h4>
           <Icon v-if="isAway" icon="mdi:lock" class="slot-lock" />
         </div>
 
@@ -210,6 +210,9 @@ const modalIcon = computed(() => {
           type="button"
           class="empty-slot"
           :disabled="!canEquip || inventoryLoading"
+          v-bind="{
+            'data-onboarding': canEquip && !inventoryLoading ? 'dweller-weapon' : undefined,
+          }"
           @click="openEquipmentInventory('weapon')"
         >
           <Icon :icon="isAway ? 'mdi:lock' : 'mdi:plus-circle'" class="empty-icon" />
@@ -229,7 +232,7 @@ const modalIcon = computed(() => {
       <div class="equipment-slot">
         <div class="slot-header">
           <Icon :icon="getItemIcon('outfit', equippedOutfit ?? {})" class="slot-icon" />
-          <h4 class="slot-title" v-bind="{ 'data-onboarding': 'dweller-outfit' }">Outfit</h4>
+          <h4 class="slot-title">Outfit</h4>
           <Icon v-if="isAway" icon="mdi:lock" class="slot-lock" />
         </div>
 
@@ -248,6 +251,9 @@ const modalIcon = computed(() => {
           type="button"
           class="empty-slot"
           :disabled="!canEquip || inventoryLoading"
+          v-bind="{
+            'data-onboarding': canEquip && !inventoryLoading ? 'dweller-outfit' : undefined,
+          }"
           @click="openEquipmentInventory('outfit')"
         >
           <Icon :icon="isAway ? 'mdi:lock' : 'mdi:plus-circle'" class="empty-icon" />

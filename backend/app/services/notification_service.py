@@ -746,6 +746,10 @@ class NotificationService:
         meta_data: dict[str, Any] | None = None,
     ):
         """Notify user that an objective has been completed."""
+        # Named objective rewards encode the kind and optional equipment rarity.
+        kind, _, value = reward.partition(":")
+        if value and kind.strip().lower() in {"dweller", "weapon", "outfit"}:
+            reward = value.split(":", 1)[-1].strip()
         if (meta_data or {}).get("ready_to_claim"):
             title = "Objective Reward Ready"
             message = f"'{objective_challenge}' complete — claim {reward} in Objectives"

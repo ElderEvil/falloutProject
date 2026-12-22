@@ -9,12 +9,13 @@ import type { components } from '@/core/types/api.generated'
 type ObjectiveRead = components['schemas']['ObjectiveRead']
 
 /** Vault-scoped presentation data; progress and rewards come from the API. */
-export type Objective = Omit<ObjectiveRead, 'target_amount'> & {
-  vault_id: string
-  target_amount?: number
-  created_at?: string
-  completed_at?: string
-}
+export type Objective = Omit<ObjectiveRead, 'target_amount'> &
+  Pick<components['schemas']['ObjectiveClaimRead'], 'recruited_dweller_id'> & {
+    vault_id: string
+    target_amount?: number
+    created_at?: string
+    completed_at?: string
+  }
 
 /**
  * Payload for creating a new objective

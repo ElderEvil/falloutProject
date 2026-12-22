@@ -177,6 +177,8 @@ describe('RoomMenu search', () => {
     await search.setValue('  LIVING  ')
     expect(wrapper.findAll('.room-menu-item')).toHaveLength(1)
     expect(wrapper.find('[data-onboarding="build-living-room"]').exists()).toBe(true)
+    await search.setValue('living room')
+    expect(wrapper.get('.room-name').text()).toContain('Living room')
     await search.setValue('PRODUCTION')
     expect(wrapper.findAll('.room-menu-item')).toHaveLength(1)
     expect(wrapper.text()).toContain('Power Generator')
@@ -190,7 +192,7 @@ describe('RoomMenu search', () => {
 
   it('preserves keyboard room selection after filtering', async () => {
     const wrapper = mount(RoomMenu)
-    await wrapper.get('input[aria-label="Search rooms"]').setValue('living')
+    await wrapper.get('input[aria-label="Search rooms"]').setValue('Living Quarters')
     await wrapper.get('[data-onboarding="build-living-room"]').trigger('keydown', { key: 'Enter' })
     expect(wrapper.emitted('roomSelected')?.[0]?.[0]).toMatchObject({ name: 'Living room' })
     wrapper.unmount()

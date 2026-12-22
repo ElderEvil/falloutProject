@@ -146,9 +146,24 @@ describe('useVersionDetection', () => {
     expect(versionBadgeVisible.value).toBe(false)
   })
 
+  it('starts a quiet version baseline on first sign-in without interrupting commissioning', () => {
+    vi.useFakeTimers()
+    try {
+      const state = useVersionDetection({ isAuthenticated: () => true })
+      vi.advanceTimersByTime(1500)
+      expect(state.showChangelogModal.value).toBe(false)
+      expect(localStorage.getItem(STORAGE_KEY)).toBe('2.18.0')
+      state.showChangelog()
+      expect(state.showChangelogModal.value).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('does not auto-open on an auth route and cancels a pending auto-open', async () => {
     vi.useFakeTimers()
     try {
+      localStorage.setItem(STORAGE_KEY, '2.17.0')
       const authenticated = ref(true)
       const authRoute = ref(true)
       const { showChangelogModal } = useVersionDetection({

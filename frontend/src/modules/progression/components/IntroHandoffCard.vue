@@ -203,10 +203,7 @@ const milestoneAction = computed(() => {
       <CardTitle class="text-base">{{
         run ? 'While they’re away' : 'You know the basics'
       }}</CardTitle>
-      <CardDescription
-        >The introductory tour is complete. Finish it to continue with optional vault
-        milestones.</CardDescription
-      >
+      <CardDescription>Finish the intro to switch to optional vault milestones.</CardDescription>
     </CardHeader>
     <CardContent class="flex flex-col gap-3 p-0">
       <p v-if="!context && !error" role="status" class="text-sm text-muted-foreground">

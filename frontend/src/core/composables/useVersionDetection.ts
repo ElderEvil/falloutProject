@@ -77,6 +77,8 @@ export function useVersionDetection({
     ([newVersion, authenticated, authRoute]) => {
       clearAutoShowTimer()
       if (authRoute || !authenticated || !newVersion || !hasVersionUpdate.value) return
+      // A first visit establishes the baseline. Only later releases interrupt play.
+      if (!lastSeenVersion.value) return markVersionAsSeen(newVersion)
       autoShowTimer = setTimeout(() => {
         autoShowTimer = null
         showChangelogModal.value = true

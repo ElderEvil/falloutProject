@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.161.0 (2026-12-22)
+
+### Features
+
+* **envoy:** simplify the radio relay to three tabs ([#2009](https://github.com/ElderEvil/falloutProject/issues/2009)) 55b27eb
+
 ## 3.160.0 (2026-12-21)
 
 ### Features

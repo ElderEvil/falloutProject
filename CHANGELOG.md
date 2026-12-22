@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.161.1 (2026-12-22)
+
+### Bug Fixes
+
+* **rooms:** keep incident defenders visible and sharpen arena fighters ([#2017](https://github.com/ElderEvil/falloutProject/issues/2017)) 90fa3ec
+
 ## 3.161.0 (2026-12-22)
 
 ### Features

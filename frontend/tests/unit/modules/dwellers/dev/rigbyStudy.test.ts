@@ -670,6 +670,10 @@ it('unwraps arm angles across 180 degrees in the work loop', () => {
 
 it('falls back to an available attack or idle on limited rigs', () => {
   const robot = createStudySkeleton('snip-snip')
+  for (const walk of ['walkHappy', 'walkPoisoned', 'walkCrippled']) {
+    expect(resolveAnimation(robot.animations, walk)?.name).toBe('walk')
+  }
+  expect(resolveAnimation(robot.animations, 'workChemistry')?.name).toBe('work')
   expect(resolveAnimation(robot.animations, 'attackBat')?.name).toBe('attack')
   expect(resolveAnimation(robot.animations, 'kick')?.name).toBe('attack')
   expect(resolveAnimation(robot.animations, 'hitMelee')?.name).toBe('hit')

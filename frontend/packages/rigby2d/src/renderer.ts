@@ -169,8 +169,10 @@ export function resolveAnimation<T extends { name: string }>(animations: T[], cl
       : undefined) ??
     (clip === 'special' ? animations.find((a) => a.name === 'attack') : undefined) ??
     (clip.startsWith('hit') ? animations.find((a) => a.name === 'hit') : undefined) ??
-    (clip === 'walk'
-      ? animations.find((a) => ['run', 'Run', 'Walk'].includes(a.name))
+    (clip.startsWith('work') ? animations.find((a) => a.name === 'work') : undefined) ??
+    (clip.startsWith('walk')
+      ? (animations.find((a) => a.name === 'walk') ??
+        animations.find((a) => ['run', 'Run', 'Walk'].includes(a.name)))
       : undefined) ??
     animations.find((a) => a.name === 'idle')
   )

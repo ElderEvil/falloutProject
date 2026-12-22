@@ -6,6 +6,8 @@ export const SETTLEMENT_DETAIL_KINDS = [
   'scrapWall',
   'brahminPen',
   'farmPlot',
+  'campfire',
+  'windTurbine',
   'salvageYard',
   'freightDepot',
 ] as const
@@ -86,6 +88,19 @@ function buildBrahminPenGeometry(): THREE.BufferGeometry {
     paintGeometry(new THREE.BoxGeometry(0.36, 0.09, 0.15).translate(-0.25, 0.09, -0.23), 0x55493d),
     paintGeometry(new THREE.BoxGeometry(0.29, 0.025, 0.1).translate(-0.25, 0.138, -0.23), 0x6e938c),
     paintGeometry(new THREE.ConeGeometry(0.15, 0.17, 6).translate(-0.34, 0.12, 0.25), 0xb19859),
+    buildBrahminBody(),
+    paintGeometry(new THREE.BoxGeometry(0.055, 0.22, 0.055).translate(0.16, 0.11, 0.17), 0x684c3a),
+    paintGeometry(new THREE.BoxGeometry(0.055, 0.22, 0.055).translate(0.16, 0.11, -0.17), 0x684c3a),
+    paintGeometry(new THREE.BoxGeometry(0.055, 0.22, 0.055).translate(-0.16, 0.11, 0.17), 0x684c3a),
+    paintGeometry(
+      new THREE.BoxGeometry(0.055, 0.22, 0.055).translate(-0.16, 0.11, -0.17),
+      0x684c3a
+    ),
+  ])
+}
+
+export function buildBrahminBody() {
+  return mergePainted([
     // Two-headed brahmin: humped body, twin necks/heads, horns and legs.
     paintGeometry(
       new THREE.SphereGeometry(0.25, 8, 6).scale(1.25, 0.82, 0.82).translate(0, 0.29, 0),
@@ -117,13 +132,6 @@ function buildBrahminPenGeometry(): THREE.BufferGeometry {
         .rotateY(Math.PI / 2)
         .translate(0.36, 0.52, -0.19),
       0xcebc92
-    ),
-    paintGeometry(new THREE.BoxGeometry(0.055, 0.22, 0.055).translate(0.16, 0.11, 0.17), 0x684c3a),
-    paintGeometry(new THREE.BoxGeometry(0.055, 0.22, 0.055).translate(0.16, 0.11, -0.17), 0x684c3a),
-    paintGeometry(new THREE.BoxGeometry(0.055, 0.22, 0.055).translate(-0.16, 0.11, 0.17), 0x684c3a),
-    paintGeometry(
-      new THREE.BoxGeometry(0.055, 0.22, 0.055).translate(-0.16, 0.11, -0.17),
-      0x684c3a
     ),
     paintGeometry(
       new THREE.CylinderGeometry(0.014, 0.02, 0.24, 4).rotateZ(0.55).translate(-0.34, 0.29, 0),
@@ -307,6 +315,106 @@ export const SETTLEMENT_GEOMETRY_BUILDERS: Record<
   scrapWall: buildScrapWallGeometry,
   brahminPen: buildBrahminPenGeometry,
   farmPlot: buildFarmPlotGeometry,
+  campfire: buildCampfire,
+  windTurbine: buildTurbine,
   salvageYard: buildSalvageYardGeometry,
   freightDepot: buildFreightDepotGeometry,
+}
+
+// A riveted scrap-metal tower with a gearbox and a sheet-metal tail.
+export const hubHeight = 1.78
+function buildTurbine() {
+  const parts = [
+    paintGeometry(new THREE.BoxGeometry(0.29, 0.19, 0.45).translate(0, hubHeight, 0.02), 0x92462c),
+    paintGeometry(
+      new THREE.BoxGeometry(0.045, 0.05, 0.68).translate(0, hubHeight, -0.38),
+      0x514b43
+    ),
+    paintGeometry(
+      new THREE.BoxGeometry(0.025, 0.33, 0.36).rotateX(-0.22).translate(0, hubHeight + 0.06, -0.65),
+      0xb46940
+    ),
+  ]
+  for (let i = 0; i < 4; i++) {
+    const yaw = (i * Math.PI) / 2
+    parts.push(
+      paintGeometry(
+        new THREE.BoxGeometry(0.06, 1.92, 0.06)
+          .rotateZ(0.105)
+          .rotateX(-0.105)
+          .translate(0.17, 0.82, 0.17)
+          .rotateY(yaw),
+        0x60584c
+      ),
+      paintGeometry(
+        new THREE.BoxGeometry(0.13, 0.17, 0.13).translate(0.25, 0.04, 0.25).rotateY(yaw),
+        0x8c7961
+      )
+    )
+    for (let j = 0; j < 3; j++) {
+      const r = 0.235 - 0.05 * j
+      parts.push(
+        paintGeometry(
+          new THREE.BoxGeometry(0.032, Math.hypot(0.48, 2 * r), 0.032)
+            .rotateZ(Math.atan2(2 * r, 0.48))
+            .rotateX(-0.105)
+            .translate(0, 0.29 + j * 0.48, r)
+            .rotateY(yaw),
+          0x93816d
+        )
+      )
+    }
+  }
+  return mergePainted(parts)
+}
+
+export function buildRotor() {
+  const parts = [
+    paintGeometry(new THREE.CylinderGeometry(0.085, 0.14, 0.2, 8).rotateX(Math.PI / 2), 0xd28a42),
+  ]
+  for (let i = 0; i < 6; i++) {
+    const angle = (i * Math.PI) / 3
+    parts.push(
+      paintGeometry(
+        new THREE.BoxGeometry(0.042, 0.7, 0.035).translate(0, 0.37, 0).rotateZ(angle),
+        0x483b32
+      ),
+      paintGeometry(
+        new THREE.BoxGeometry(0.18, 0.41, 0.03).rotateY(0.45).translate(0, 0.47, 0).rotateZ(angle),
+        i === 2 ? 0x9b6241 : 0xd9c7a1
+      ),
+      paintGeometry(
+        new THREE.BoxGeometry(0.18, 0.11, 0.03).rotateY(0.45).translate(0, 0.73, 0).rotateZ(angle),
+        0xa43821
+      )
+    )
+  }
+  return mergePainted(parts)
+}
+
+function buildCampfire() {
+  const parts = [paintGeometry(new THREE.CylinderGeometry(0.28, 0.34, 0.12, 10), 0x33251e)]
+  for (let i = 0; i < 10; i++) {
+    const a = (i * Math.PI) / 5
+    parts.push(
+      paintGeometry(
+        new THREE.IcosahedronGeometry(0.105, 0)
+          .scale(1.2, 0.76, 1)
+          .translate(0, 0.075, 0.305)
+          .rotateY(a),
+        i % 2 ? 0x776759 : 0x97816c
+      )
+    )
+    if (i % 2 === 0)
+      parts.push(
+        paintGeometry(
+          new THREE.CylinderGeometry(0.03, 0.06, 0.33, 6)
+            .rotateX(-0.76)
+            .translate(0, 0.17, 0.12)
+            .rotateY(a),
+          0x64301a
+        )
+      )
+  }
+  return mergePainted(parts)
 }

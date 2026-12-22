@@ -1,3 +1,5 @@
+import { territories } from '@/modules/map/dev/terrainFixture'
+import subset from '@/core/icons/offline-icons.json'
 import { readFileSync } from 'node:fs'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { landmarkKinds } from '@/modules/map/terrain/assets/landmarks'
@@ -6,11 +8,24 @@ import * as THREE from 'three'
 import { DETAIL_ASSETS, DETAIL_FOOTPRINTS, DETAIL_KINDS } from '@/modules/map/terrain/assets'
 
 describe('terrain asset registry', () => {
+  it('ships all faction markers in the offline atlas', () => {
+    const icons = new Set([
+      ...Object.keys(subset.mdi.icons),
+      ...Object.keys(subset.mdi.aliases ?? {}),
+    ])
+    expect(territories.filter((t) => !icons.has(t.icon.split(':')[1]))).toEqual([])
+  })
+
   it('fits each painted Blender landmark inside its route clearance footprint', async () => {
     const bytes = readFileSync('src/modules/map/dev/landmarks/atlas.glb')
     const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')
-    expect(scene.children).toHaveLength(landmarkKinds.length)
-    for (const kind of landmarkKinds) {
+    const models = [
+      'militiaPost' as const,
+      ...landmarkKinds,
+      ...territories.map((entry) => entry.kind),
+    ]
+    expect(scene.children).toHaveLength(models.length)
+    for (const kind of models) {
       const mesh = scene.getObjectByName(kind) as THREE.Mesh
       expect(mesh.isMesh).toBe(true)
       const geometry = mesh.geometry

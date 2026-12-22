@@ -1,6 +1,95 @@
 import * as THREE from 'three'
 import { mergePainted, paintGeometry } from './painting'
 
+// Flared trunks, roots and hanging strands of moss break up the conifer skyline.
+function buildCypressGeometry() {
+  const parts = [
+    paintGeometry(
+      new THREE.CylinderGeometry(0.064, 0.126, 1.48, 6).translate(0, 0.64, 0),
+      0x54412d
+    ),
+  ]
+  for (let i = 0; i < 5; i++) {
+    const a = i * 2.4
+    const add = (shape: THREE.BufferGeometry, color: number) =>
+      parts.push(paintGeometry(shape.rotateY(a), color))
+    add(new THREE.ConeGeometry(0.123, 0.8, 5).rotateZ(0.46).translate(0.16, 0.19, 0), 0x644935)
+    const h = 1.18 + i * 0.12
+    add(
+      new THREE.CylinderGeometry(0.034, 0.062, 0.59, 5).rotateZ(-0.98).translate(0.21, h - 0.17, 0),
+      0x4d3c2f
+    )
+    add(
+      new THREE.DodecahedronGeometry(0.47).scale(1, 0.49, 0.8).translate(0.34, h, 0.03),
+      [0x404e2c, 0x536736, 0x697637][i % 3]
+    )
+    for (let j = 0; j < 3; j++) {
+      const len = 0.31 + ((i + j * 2) % 5) * 0.093
+      add(
+        new THREE.ConeGeometry(0.046, len, 4)
+          .rotateZ(Math.PI)
+          .translate(0.58, h - len / 2, j * 0.12 - 0.12),
+        0x818345
+      )
+    }
+  }
+  return mergePainted(parts)
+}
+function buildReedGeometry() {
+  const parts: THREE.BufferGeometry[] = []
+  for (let i = 0; i < 10; i++) {
+    const h = 0.29 + (i % 4) * 0.074
+    const a = i * 2.4
+    parts.push(
+      paintGeometry(
+        new THREE.ConeGeometry(0.036, h + 0.14, 3)
+          .rotateZ(0.21 + i * 0.024)
+          .translate(-0.13, h / 2 - 0.07, 0)
+          .rotateY(a),
+        i % 2 ? 0x9b914a : 0x66702e
+      )
+    )
+    if (i % 3 === 0) {
+      parts.push(
+        paintGeometry(
+          new THREE.CylinderGeometry(0.011, 0.015, h + 0.09, 4)
+            .translate(0.087, h / 2, 0)
+            .rotateY(a),
+          0xafa054
+        ),
+        paintGeometry(
+          new THREE.CylinderGeometry(0.025, 0.027, 0.115, 5)
+            .translate(0.087, h + 0.054, 0)
+            .rotateY(a),
+          0x804127
+        )
+      )
+    }
+  }
+  return mergePainted(parts)
+}
+function buildLilyGeometry() {
+  const parts: THREE.BufferGeometry[] = []
+  for (let i = 0; i < 6; i++) {
+    const r = 0.068 + i * 0.012
+    parts.push(
+      paintGeometry(
+        new THREE.CylinderGeometry(r, r, 0.014, 8, 1, false, 0, 5.83)
+          .translate(0.126 + i * 0.036, 0.006 + i * 0.002, 0)
+          .rotateY(i * 2.4),
+        i % 2 ? 0x839c40 : 0x576f33
+      )
+    )
+  }
+  parts.push(
+    paintGeometry(
+      new THREE.IcosahedronGeometry(0.052).scale(1, 0.73, 1).translate(0.126, 0.042, 0),
+      0xffdc93
+    )
+  )
+  return mergePainted(parts)
+}
+
 function buildTreeGeometry(): THREE.BufferGeometry {
   return mergePainted([
     paintGeometry(new THREE.CylinderGeometry(0.075, 0.11, 0.52, 5).translate(0, 0.26, 0), 0x5a4632),
@@ -381,6 +470,9 @@ export const PRIMITIVE_DETAIL_KINDS = [
   'vaultdoor',
   'vaultHatch',
   'stash',
+  'cypress',
+  'reeds',
+  'lilies',
   'deadTree',
   'fence',
   'serviceStation',
@@ -409,6 +501,9 @@ export const PRIMITIVE_GEOMETRY_BUILDERS: Record<PrimitiveDetailKind, () => THRE
     vaultdoor: buildVaultDoorGeometry,
     vaultHatch: buildVaultHatchGeometry,
     stash: buildStashGeometry,
+    cypress: buildCypressGeometry,
+    reeds: buildReedGeometry,
+    lilies: buildLilyGeometry,
     deadTree: buildDeadTreeGeometry,
     fence: buildFenceGeometry,
     serviceStation: buildServiceStationGeometry,

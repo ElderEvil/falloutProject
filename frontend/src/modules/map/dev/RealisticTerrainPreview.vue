@@ -28,6 +28,7 @@ import {
   revealedRoutes,
   roadRouteBetween,
   scenarioById,
+  surveyedTerritories,
   terrainAtlas,
   type FilterId,
   type FocusId,
@@ -48,6 +49,9 @@ const focus = useDevQuery<FocusId>('place', FOCUS_IDS, 'home')
 
 const mobileTools = ['Sites', 'Layers', 'Legend'] as const
 const openTool = ref<(typeof mobileTools)[number] | null>(null)
+const hasCaravan = ref(false)
+const following = ref(false)
+const territoryMode = ref(false)
 const showFog = ref(true)
 const showRegions = ref(true)
 const showRivers = ref(true)
@@ -140,6 +144,17 @@ const knownPlaceIds = computed(() => {
 const knownPlaces = computed(() =>
   terrainAtlas.places.filter((place) => knownPlaceIds.value.has(place.id))
 )
+const reports = computed(() => surveyedTerritories(knownPlaces.value))
+const selectedReport = computed(() => reports.value.find((entry) => entry.id === focus.value))
+const territorySites = computed(() => {
+  const report = selectedReport.value
+  if (!report) return []
+  return knownPlaces.value.filter(
+    (site) =>
+      site.id !== report.id &&
+      Math.hypot(site.x - report.place.x, site.y - report.place.y) <= report.radius
+  )
+})
 const knownCount = computed(() => knownPlaces.value.length)
 
 const filterCounts = computed(() => {
@@ -177,6 +192,17 @@ const partyMarker = computed(() => {
 })
 
 const overlayMarkers = computed<OverlayMarker[]>(() => {
+  if (territoryMode.value)
+    return reports.value.map(({ place, title, icon, faction, kind }) => ({
+      id: place.id,
+      x: place.x,
+      y: place.y,
+      name: title,
+      icon,
+      status: faction,
+      tier: 1,
+      family: kind,
+    }))
   const waypointId = activePlaytest.value?.waypoint
   const markers: OverlayMarker[] = visiblePlaces.value.map((place) => ({
     id: place.id,
@@ -290,7 +316,7 @@ const raidVisible = computed(
 const revealedRoads = computed(() => revealedRoutes(terrainAtlas.roads, [...knownPlaceIds.value]))
 
 const corridorShields = computed(() => {
-  if (!showRoads.value) return []
+  if (!showRoads.value || territoryMode.value) return []
   const fogMasking = showFog.value && !scenarioEntry.value.clearAll
   const visibleRouteIds = fogMasking ? new Set(revealedRoads.value.map((route) => route.id)) : null
   const groups = new Map<
@@ -333,7 +359,7 @@ const overlayItems = computed<OverlayAnchor[]>(() => {
       lift: 0.75,
     })
   }
-  if (showRegions.value) {
+  if (showRegions.value && !territoryMode.value) {
     for (const region of terrainAtlas.regions) {
       items.push({
         id: `label-region-${region.id}`,
@@ -437,7 +463,12 @@ function layoutOverlays(): void {
   for (const marker of overlayMarkers.value) {
     const projection = projectedAnchors.get(`marker-${marker.id}`)
     if (!projection?.visible) continue
-    if (cameraDistance.value < 12 && marker.id === focus.value && selectedLandmark.value) continue
+    if (
+      cameraDistance.value < 12 &&
+      marker.id === focus.value &&
+      (selectedLandmark.value || selectedReport.value)
+    )
+      continue
     if (marker.tier > maxTier && !isProtected(marker)) continue
     candidates.push({ marker, x: projection.x, y: projection.y })
   }
@@ -503,6 +534,7 @@ function layoutOverlays(): void {
       element.style.visibility = 'hidden'
       continue
     }
+    element.classList.toggle('label-below', territoryMode.value && position.y < 90)
     element.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`
     element.style.visibility = 'visible'
   }
@@ -592,7 +624,17 @@ function syncScene(): void {
   scene.setLayerVisibility('contours', showContours.value)
 }
 
+function toggleTerritories() {
+  territoryMode.value = !territoryMode.value
+  if (territoryMode.value) {
+    filter.value = 'all'
+    resetCamera(true)
+  }
+  openTool.value = null
+}
+
 function selectFilter(id: FilterId): void {
+  territoryMode.value = false
   filter.value = id
   const current = selectedPlace.value
   if (current && !current.home && id !== 'all' && current.category !== id) {
@@ -600,10 +642,22 @@ function selectFilter(id: FilterId): void {
   }
 }
 
+const canInspectSwamp = computed(
+  () => selectedPlace.value?.id === 'tidewater' && scenarioEntry.value.clearAll
+)
 function inspectLandmark() {
-  if (!selectedLandmark.value) return
+  const kind = selectedReport.value?.kind ?? selectedLandmark.value
   showDetails.value = true
-  scene?.inspectLandmark(selectedLandmark.value)
+  if (canInspectSwamp.value) scene?.inspectSwamp()
+  else if (kind) scene?.inspectLandmark(kind)
+  containerRef.value?.scrollIntoView({ block: 'nearest' })
+}
+
+function visitTerritorySite(place: TerrainPlace) {
+  territoryMode.value = false
+  filter.value = 'all'
+  selectPlace(place.id)
+  scene?.focusOn(place.x, place.y, 32)
   containerRef.value?.scrollIntoView({ block: 'nearest' })
 }
 
@@ -613,9 +667,15 @@ function selectPlace(id: string): void {
     activePlaytestId.value = null
   }
   focus.value = id
+  const report = reports.value.find((entry) => entry.id === id)
+  if (territoryMode.value && report) {
+    const { place, radius } = report
+    scene?.focusOn(place.x, place.y, radius * 3.5)
+  }
 }
 
 function launchPlaytest(playtest: TravelPlaytestScenario): void {
+  territoryMode.value = false
   filter.value = 'all'
   activePlaytestId.value = playtest.id
   routeChoice.value = 'fastest'
@@ -637,7 +697,7 @@ function setLayer(layer: keyof LayerVisibility, value: boolean): void {
 }
 
 function resetCamera(topDown = false): void {
-  scene?.resetView(topDown)
+  scene?.resetView(topDown, territoryMode.value)
 }
 
 function layerActive(layer: keyof LayerVisibility): boolean {
@@ -689,6 +749,7 @@ function biomeLabel(biome: string): string {
   return biome.replace(/^./, (first) => first.toUpperCase())
 }
 
+watch(territoryMode, (enabled) => scene?.showTerritories(enabled))
 watch(scenario, () => {
   activePlaytestId.value = null
   routeChoice.value = 'fastest'
@@ -719,6 +780,10 @@ onMounted(() => {
   try {
     scene = new TerrainScene(containerRef.value, {
       onProject: projectAnchor,
+      onCaravan: (available, active) => {
+        hasCaravan.value = available
+        following.value = active
+      },
       onCameraDistance: (distance) => {
         cameraDistance.value = distance
       },
@@ -802,14 +867,25 @@ onBeforeUnmount(() => {
           <span class="toolbar-label">Sites</span>
           <div class="filter-row">
             <Button
+              type="button"
+              size="xs"
+              class="filter-chip"
+              :variant="territoryMode ? 'default' : 'outline'"
+              :aria-pressed="territoryMode"
+              @click="toggleTerritories"
+            >
+              <Icon icon="mdi:atom" /> Territories
+              <span class="filter-count">{{ reports.length }}</span>
+            </Button>
+            <Button
               v-for="entry in SITE_FILTERS"
               :key="entry.id"
               type="button"
               size="xs"
-              :variant="filter === entry.id ? 'default' : 'outline'"
+              :variant="!territoryMode && filter === entry.id ? 'default' : 'outline'"
               class="filter-chip"
-              :class="{ 'is-active': filter === entry.id }"
-              :aria-pressed="filter === entry.id"
+              :class="{ 'is-active': !territoryMode && filter === entry.id }"
+              :aria-pressed="!territoryMode && filter === entry.id"
               :disabled="filterCounts[entry.id] === 0 && entry.id !== 'all'"
               @click="selectFilter(entry.id)"
             >
@@ -846,10 +922,10 @@ onBeforeUnmount(() => {
             <DevScenarioBar v-model="scenario" label="Fog" :options="SCENARIO_OPTIONS" />
           </div>
           <div ref="containerRef" class="terrain-frame">
-            <div class="terrain-overlay">
+            <div v-show="!following" class="terrain-overlay">
               <div
                 v-for="region in terrainAtlas.regions"
-                v-show="showRegions"
+                v-show="showRegions && !territoryMode"
                 :key="`label-${region.id}`"
                 :ref="overlayRef(`label-region-${region.id}`)"
                 class="overlay-anchor region-anchor"
@@ -898,6 +974,7 @@ onBeforeUnmount(() => {
                     `terrain-pin--${marker.family}`,
                     {
                       'is-selected': focus === marker.id,
+                      'is-territory': territoryMode,
                       'is-home': marker.home,
                       'is-raid': marker.raidable,
                       'is-explorer': marker.explorer,
@@ -939,7 +1016,13 @@ onBeforeUnmount(() => {
                 <span class="hover-coord"
                   >{{ Math.round(hover.x) }}, {{ Math.round(hover.y) }}</span
                 >
-                <span>{{ hover.water ? 'Water' : biomeLabel(hover.biome) }}</span>
+                <span>{{
+                  hover.biome === 'swamp'
+                    ? 'Cypress Swamp'
+                    : hover.water
+                      ? 'Water'
+                      : biomeLabel(hover.biome)
+                }}</span>
                 <span>{{ Math.round(hover.elevation * 100) }} elev</span>
                 <span v-if="hover.regionId" class="hover-region">{{
                   terrainAtlas.regions.find((region) => region.id === hover?.regionId)?.name
@@ -954,6 +1037,17 @@ onBeforeUnmount(() => {
 
           <div class="camera-controls" role="group" aria-label="Camera">
             <span class="zoom-tier" aria-live="polite">{{ zoomTierLabel }}</span>
+            <Button
+              v-if="hasCaravan"
+              type="button"
+              size="xs"
+              variant="outline"
+              class="filter-chip camera-button"
+              :aria-pressed="following"
+              @click="scene?.toggleCaravan()"
+            >
+              {{ following ? 'Stop following' : 'Follow caravan' }}
+            </Button>
             <Button
               type="button"
               size="xs"
@@ -1016,6 +1110,38 @@ onBeforeUnmount(() => {
         </div>
 
         <aside class="atlas-notes" aria-label="Atlas details">
+          <section v-if="territoryMode" class="notes-section" aria-label="Territory reports">
+            <h3 class="section-label">Territory reports</h3>
+            <p class="playtest-objective">
+              {{
+                reports.length
+                  ? 'Select a report to survey the area. Borders are approximate.'
+                  : 'No reports yet. Switch to Fully charted to see all territories.'
+              }}
+            </p>
+            <div class="mt-2 grid max-h-60 gap-1 overflow-y-auto">
+              <Button
+                v-for="entry in reports"
+                :key="entry.id"
+                variant="outline"
+                type="button"
+                class="h-auto justify-start gap-2 whitespace-normal px-2 py-2 text-left"
+                :class="{ 'bg-theme-primary/15': entry.id === focus }"
+                :aria-pressed="entry.id === focus"
+                @click="selectPlace(entry.id)"
+              >
+                <Icon
+                  :icon="entry.icon"
+                  class="size-5 shrink-0 text-[var(--pin-color)]"
+                  :class="`terrain-pin--${entry.kind}`"
+                />
+                <span class="grid gap-1"
+                  ><strong>{{ entry.title }}</strong
+                  ><span class="text-xs opacity-80">{{ entry.faction }}</span></span
+                >
+              </Button>
+            </div>
+          </section>
           <article v-if="selectedPlace" class="note-sheet">
             <header class="note-head">
               <span
@@ -1023,11 +1149,11 @@ onBeforeUnmount(() => {
                 :class="`terrain-pin--${selectedPlace.family}`"
                 aria-hidden="true"
               >
-                <Icon :icon="selectedPlace.icon" />
+                <Icon :icon="selectedReport?.icon ?? selectedPlace.icon" />
               </span>
               <div class="note-heading">
-                <h3 class="note-title">{{ selectedPlace.name }}</h3>
-                <p class="note-status">{{ selectedPlace.status }}</p>
+                <h3 class="note-title">{{ selectedReport?.title ?? selectedPlace.name }}</h3>
+                <p class="note-status">{{ selectedReport?.faction ?? selectedPlace.status }}</p>
               </div>
             </header>
             <Button
@@ -1049,7 +1175,39 @@ onBeforeUnmount(() => {
                 >Inspect in 3D</span
               >
             </Button>
-            <p class="note-copy">{{ selectedPlace.description }}</p>
+            <p
+              v-if="selectedReport && selectedReport.title !== selectedPlace.name"
+              class="mt-3 text-xs text-theme-primary"
+            >
+              Near {{ selectedPlace.name }}
+            </p>
+            <p class="note-copy">{{ selectedReport?.report ?? selectedPlace.description }}</p>
+            <Button
+              v-if="selectedReport || canInspectSwamp"
+              variant="outline"
+              size="sm"
+              type="button"
+              class="mt-3 w-full"
+              @click="inspectLandmark"
+            >
+              {{ selectedReport?.inspect ?? 'Inspect Cypress Swamp' }}
+            </Button>
+            <div v-if="territoryMode && territorySites.length" class="region-sites">
+              <p class="section-label">Nearby known sites</p>
+              <Button
+                v-for="site in territorySites"
+                :key="site.id"
+                variant="ghost"
+                size="xs"
+                type="button"
+                class="site-row"
+                @click="visitTerritorySite(site)"
+              >
+                <Icon :icon="site.icon" aria-hidden="true" />
+                <span class="site-row-name">{{ site.name }}</span>
+                <span class="site-row-status">{{ site.category }}</span>
+              </Button>
+            </div>
             <div
               v-if="previewSaferPlan"
               class="route-choice"
@@ -2079,6 +2237,35 @@ onBeforeUnmount(() => {
     transform 140ms ease;
 }
 
+.terrain-pin--citadel {
+  --pin-color: color-mix(in srgb, var(--color-family-industry), var(--color-gray-50));
+}
+.terrain-pin--enclave {
+  --pin-color: var(--color-gray-300);
+}
+.terrain-pin--railroad {
+  --pin-color: color-mix(in srgb, var(--color-family-spectacle) 35%, var(--color-gray-100));
+}
+.terrain-pin--goodneighbor {
+  --pin-color: var(--color-status-resting);
+}
+.terrain-pin--atomShrine {
+  --pin-color: color-mix(in srgb, var(--color-power) 70%, var(--color-status-working));
+}
+.terrain-pin--smelterFort {
+  --pin-color: var(--color-warning);
+}
+.terrain-pin--overpassFort {
+  --pin-color: color-mix(in srgb, var(--color-info) 60%, var(--color-gray-50));
+}
+.label-below .terrain-pin.is-territory .terrain-pin__label {
+  top: calc(100% + 7px);
+  bottom: auto;
+}
+.terrain-pin.is-territory .terrain-pin__label {
+  color: var(--pin-color);
+}
+.terrain-pin.is-territory .terrain-pin__label,
 .terrain-pin:hover .terrain-pin__label,
 .terrain-pin:focus-visible .terrain-pin__label,
 .terrain-pin.is-selected .terrain-pin__label,
@@ -2769,6 +2956,16 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 720px) {
+  .terrain-pin.is-territory:not(.is-selected, :hover, :focus-visible) .terrain-pin__label {
+    opacity: 0;
+  }
+  .terrain-pin.is-territory .terrain-pin__label {
+    max-width: 25vw;
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
+  }
+
   .atlas-masthead {
     padding: 16px 14px 12px;
   }
@@ -2871,6 +3068,15 @@ onBeforeUnmount(() => {
     font-size: clamp(10px, 3vw, 12px);
   }
 
+  .zoom-tier {
+    display: none;
+  }
+  .camera-button {
+    flex: 1;
+    height: 40px;
+    padding: 0 4px;
+    font-size: 11px;
+  }
   .camera-controls {
     position: static;
     align-items: center;

@@ -1,3 +1,4 @@
+import { attachSettlementEffects } from '@/modules/map/terrain/settlementEffects'
 import { describe, expect, it } from 'vite-plus/test'
 import * as THREE from 'three'
 import {
@@ -12,6 +13,8 @@ const EXPECTED_MIN_SIZE: Record<SettlementDetailKind, { x: number; y: number; z:
   farmPlot: { x: 1.2, y: 0.65, z: 0.8 },
   salvageYard: { x: 1.4, y: 0.65, z: 0.95 },
   freightDepot: { x: 1.7, y: 0.9, z: 0.95 },
+  campfire: { x: 0.6, y: 0.2, z: 0.6 },
+  windTurbine: { x: 0.35, y: 1.8, z: 0.85 },
 }
 
 describe('M9b post-war settlement life geometry', () => {
@@ -50,4 +53,31 @@ describe('M9b post-war settlement life geometry', () => {
       geometry.dispose()
     })
   }
+})
+
+it('tracks revealed instances and freezes nearby settlement motion on request', () => {
+  const fire = new THREE.InstancedMesh(undefined, undefined, 2)
+  const turbine = new THREE.InstancedMesh(undefined, undefined, 1)
+  const update = attachSettlementEffects([
+    { kind: 'campfire', mesh: fire },
+    { kind: 'windTurbine', mesh: turbine },
+  ])
+  const flames = fire.children[0]
+  const rotor = turbine.children[0]
+  if (!(flames instanceof THREE.InstancedMesh && rotor instanceof THREE.InstancedMesh)) {
+    throw new Error('Missing settlement effects')
+  }
+  fire.count = 1
+  update(0, 30, false)
+  expect(flames.count).toBe(1)
+  expect(flames.visible).toBe(true)
+  const initial = rotor.instanceMatrix.array.slice()
+  update(1, 30, false)
+  expect(rotor.instanceMatrix.array).not.toEqual(initial)
+  update(2, 90, true)
+  expect(rotor.instanceMatrix.array).toEqual(initial)
+  expect(flames.visible).toBe(false)
+  turbine.count = 0
+  update(3, 30, false)
+  expect(rotor.visible).toBe(false)
 })

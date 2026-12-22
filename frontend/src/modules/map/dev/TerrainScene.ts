@@ -1,3 +1,5 @@
+import { Caravans, tradeLoops } from './caravans'
+import { attachSettlementEffects } from '../terrain/settlementEffects'
 import { landmarks, type LandmarkKind } from '../terrain/assets/landmarks'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -5,6 +7,9 @@ import landmarkUrl from './landmarks/atlas.glb?url'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import {
   HAZARD_ZONES,
+  surveyedTerritories,
+  ruinTerritories,
+  territories,
   biomeBytes,
   contaminationAt,
   elevationBytes,
@@ -29,6 +34,13 @@ const HALF = WORLD_SIZE / 2
 const HEIGHT_SCALE = 18
 const TUNNEL_LEVEL = 0.7
 const BASE_Y = -2.5
+
+// Saltmarsh Coast's inland basin, north of Tidewater Camp.
+const swampCenter = { x: 82.3, y: 23 }
+function swampAt(x: number, y: number) {
+  return 1 - smoothstep(4.4, 7.8, Math.hypot(x - swampCenter.x, y - swampCenter.y))
+}
+const naturalKinds = ['tree', 'bush', 'rock', 'deadTree', 'cypress', 'reeds', 'lilies'] as const
 
 const BIOME_HEX: Record<string, number> = {
   alpine: 0xcbc4b3,
@@ -132,6 +144,7 @@ function routeRoadClass(route: TerrainRoute): string {
 }
 
 export interface TerrainSceneCallbacks {
+  onCaravan?: (available: boolean, following: boolean) => void
   editCapacity?: number
   onProject?: (id: string, x: number, y: number, visible: boolean) => void
   onHover?: (info: HoverInfo | null) => void
@@ -468,10 +481,33 @@ function buildPortalFrameGeometry(): THREE.BufferGeometry {
   return mergePainted(parts)
 }
 
+const bankMargin = 0.08
+const channelWidth = (width: number) => Math.max(0.16, width * 1.25)
+
+// Keep the generator's headwaters and confluences fixed. The corner offset fits
+// inside the buffer already reserved by bridge and building placement.
+export function riverProfile(line: readonly [number, number][]) {
+  const points = line.map(([x, y], i): [number, number] => {
+    if (!i || i === line.length - 1) return [x, y]
+    const dx = (line[i - 1][0] + line[i + 1][0] - 2 * x) * 0.25
+    const dy = (line[i - 1][1] + line[i + 1][1] - 2 * y) * 0.25
+    const scale = bankMargin / Math.max(bankMargin, Math.hypot(dx, dy))
+    return [x + scale * dx, y + scale * dy]
+  })
+  const flow: number[] = []
+  let distance = 0
+  const scales = points.map(([x, y], i) => {
+    if (i) distance += Math.hypot(x - points[i - 1][0], y - points[i - 1][1])
+    flow.push(-1, distance, 1, distance)
+    return 0.934 + 0.066 * Math.sin(distance * 2.3 + points[0][0])
+  })
+  return { points, flow, scales }
+}
+
 function buildRiverSegments(): RiverSegment[] {
   const segments: RiverSegment[] = []
   for (const river of terrainAtlas.rivers) {
-    const half = Math.max(0.16, river.width * 1.25) / 2 + 0.08
+    const half = channelWidth(river.width) / 2 + bankMargin
     for (let index = 1; index < river.points.length; index++) {
       const a = river.points[index - 1]
       const b = river.points[index]
@@ -479,6 +515,66 @@ function buildRiverSegments(): RiverSegment[] {
     }
   }
   return segments
+}
+
+export function buildWaterGeometry() {
+  // A W × H raster of water cells needs (W+1) × (H+1) corner vertices.
+  const width = terrainAtlas.width + 1
+  const height = terrainAtlas.height + 1
+  const count = width * height
+  const surfaces = new Float32Array(count)
+  const wetCells: number[] = []
+  for (let index = 0; index < waterBytes.length; index++) {
+    const level = waterBytes[index] / 255
+    if (level <= 0) continue
+    const start = index + Math.floor(index / terrainAtlas.width)
+    wetCells.push(start)
+    for (const corner of [start, start + 1, start + width, start + width + 1]) {
+      if (level > surfaces[corner]) surfaces[corner] = level
+    }
+  }
+  const positions = new Float32Array(count * 3)
+  const swamp = new Float32Array(count)
+  const depths = new Float32Array(count)
+  const contamination = new Float32Array(count)
+  for (let iy = 0; iy < height; iy++) {
+    for (let ix = 0; ix < width; ix++) {
+      const index = iy * width + ix
+      const x = (ix / (width - 1) - 0.5) * WORLD_SIZE
+      const z = (iy / (height - 1) - 0.5) * WORLD_SIZE
+      const level = surfaces[index]
+      if (level) swamp[index] = swampAt(x + HALF, z + HALF)
+      positions[index * 3] = x
+      positions[index * 3 + 1] = level * HEIGHT_SCALE + 0.015
+      positions[index * 3 + 2] = z
+      const sample = Math.min(iy, height - 2) * terrainAtlas.width + Math.min(ix, width - 2)
+      const ground = elevationBytes[sample] / 255
+      depths[index] = clamp((level - ground) / 0.17, 0, 1)
+      contamination[index] = contaminationAt(x + HALF, z + HALF)
+    }
+  }
+  const indices = new Uint32Array(wetCells.length * 6)
+  let cursor = 0
+  for (const a of wetCells) {
+    const b = a + 1
+    const c = a + width
+    const d = c + 1
+    indices[cursor++] = a
+    indices[cursor++] = c
+    indices[cursor++] = b
+    indices[cursor++] = b
+    indices[cursor++] = c
+    indices[cursor++] = d
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setAttribute('aSwamp', new THREE.BufferAttribute(swamp, 1))
+  geometry.setAttribute('aDepth', new THREE.BufferAttribute(depths, 1))
+  geometry.setAttribute('aContamination', new THREE.BufferAttribute(contamination, 1))
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1))
+  geometry.computeVertexNormals()
+
+  return geometry
 }
 
 class TerrainScene {
@@ -503,7 +599,13 @@ class TerrainScene {
   private fogVisible = true
   private terrainMaterial: THREE.MeshStandardMaterial | null = null
   private contoursEnabled = false
-  private waterTimeUniform: { value: number } | null = null
+  private readonly waterTimeUniform = new THREE.Uniform(0)
+  private readonly territoryMode = new THREE.Uniform(false)
+  private readonly territoryZones = territories.map(() => new THREE.Vector4(0, 0, 0, 0))
+
+  showTerritories(enabled: boolean) {
+    this.territoryMode.value = enabled
+  }
   private readonly detailGroup = new THREE.Group()
   private readonly roadClassGroups = new Map<string, THREE.Group>()
   private regionLineMaterial: THREE.MeshBasicMaterial | null = null
@@ -513,6 +615,16 @@ class TerrainScene {
   private scenery = terrainAtlas.scenery ?? []
   private cursor?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>
   private readonly startTime = performance.now()
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  private readonly caravans: Caravans
+  private following: ReturnType<Caravans['nextTarget']>
+  private previousCaravan?: THREE.Vector3
+  private readonly isCaravanRevealed = (x: number, z: number) =>
+    this.isRevealedAt(x + HALF, z + HALF)
+  private readonly stopFollowing = () => {
+    this.following = undefined
+  }
+  private readonly updateEffects: ReturnType<typeof attachSettlementEffects>
   private previewMesh: THREE.Mesh | null = null
   private raidGroup: THREE.Group | null = null
   private animationFrame = 0
@@ -575,7 +687,10 @@ class TerrainScene {
     this.layers.set('rivers', riverMesh)
     this.scene.add(riverMesh)
 
-    const roadsGroup = this.buildRoadsGroup()
+    const tracks = new Map<string, THREE.Vector3[]>()
+    const roadsGroup = this.buildRoadsGroup(tracks)
+    this.caravans = new Caravans(tradeLoops(terrainAtlas.roads, tracks))
+    this.detailGroup.add(this.caravans)
     this.layers.set('roads', roadsGroup)
     this.scene.add(roadsGroup)
 
@@ -594,6 +709,7 @@ class TerrainScene {
     this.scene.add(this.fogMesh)
 
     this.buildDetailScatter()
+    this.updateEffects = attachSettlementEffects(this.detailSpecs)
     void this.loadLandmarks().catch((error) => {
       console.warn('Terrain atlas using procedural landmarks after GLB load failure', error)
     })
@@ -608,6 +724,7 @@ class TerrainScene {
     this.resize()
     this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove)
     this.renderer.domElement.addEventListener('pointerleave', this.handlePointerLeave)
+    this.controls.addEventListener('start', this.stopFollowing)
     this.controls.addEventListener('change', this.handleControlsChange)
     this.animate()
   }
@@ -836,6 +953,10 @@ class TerrainScene {
     })
     const contoursConstant = this.contoursEnabled ? '1.0' : '0.0'
     material.onBeforeCompile = (shader) => {
+      shader.uniforms.uTerritories = this.territoryMode
+      shader.uniforms.uZones = { value: this.territoryZones }
+      shader.uniforms.uTints = { value: territories.map((entry) => new THREE.Color(entry.color)) }
+      shader.uniforms.uSeconds = this.waterTimeUniform
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
@@ -855,6 +976,10 @@ vTerrainSteep = 1.0 - clamp(normal.y, 0.0, 1.0);`
         .replace(
           '#include <common>',
           `#include <common>
+uniform bool uTerritories;
+uniform float uSeconds;
+uniform vec4 uZones[${territories.length}];
+uniform vec3 uTints[${territories.length}];
 const float CONTOURS = ${contoursConstant};
 varying vec3 vTerrainWorld;
 varying float vTerrainSteep;
@@ -898,6 +1023,28 @@ float terrainFbm(vec2 p) {
     vec3(0.97, 0.9, 0.7),
     CONTOURS * contourLine * 0.62
   );
+}`
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+for (int i=0; i<${territories.length}; ++i) {
+  vec4 zone = uZones[i];
+  if (zone.w < 0.0 || zone.z <= 0.0 || (!uTerritories && zone.w == 0.0)) continue;
+  vec2 p = vTerrainWorld.xz - zone.xy;
+  float r = length(p) / zone.z;
+  if (r > 1.3) continue;
+  float edge = r + (terrainFbm(p * 0.25) - 0.5) * 0.44;
+  if (zone.w > 0.0) {
+    float dust = terrainFbm(p * 0.49 + vec2(0.07, 0.028) * uSeconds);
+    float fallout = (1.0 - smoothstep(0.08,1.0,edge)) * smoothstep(0.24,0.76,dust);
+    totalEmissiveRadiance += vec3(0.35,0.49,0.047) * fallout;
+  }
+  if (uTerritories) {
+    float width = max(fwidth(edge),0.012);
+    float rim = 1.0 - smoothstep(width,2.2*width,abs(edge-1.0));
+    totalEmissiveRadiance += uTints[i] * (0.19 * (1.0-smoothstep(0.85,1.0,edge)) + 0.68 * rim);
+  }
 }`
         )
     }
@@ -957,87 +1104,29 @@ float terrainFbm(vec2 p) {
   }
 
   private buildWaterMesh(): THREE.Mesh {
-    const width = terrainAtlas.width
-    const height = terrainAtlas.height
-    const count = width * height
-    const surfaces = new Float32Array(count)
-    const wetCells: number[] = []
-    for (let index = 0; index < waterBytes.length; index++) {
-      const level = waterBytes[index] / 255
-      if (level <= 0) continue
-      wetCells.push(index)
-      const ix = index % width
-      const iy = Math.floor(index / width)
-      const corners = [
-        iy * width + ix,
-        iy * width + ix + 1,
-        (iy + 1) * width + ix,
-        (iy + 1) * width + ix + 1,
-      ]
-      for (const corner of corners) {
-        if (level > surfaces[corner]) surfaces[corner] = level
-      }
-    }
-    const positions = new Float32Array(count * 3)
-    const depths = new Float32Array(count)
-    const contamination = new Float32Array(count)
-    for (let iy = 0; iy < height; iy++) {
-      for (let ix = 0; ix < width; ix++) {
-        const index = iy * width + ix
-        const x = (ix / (width - 1) - 0.5) * WORLD_SIZE
-        const z = (iy / (height - 1) - 0.5) * WORLD_SIZE
-        const level = surfaces[index]
-        positions[index * 3] = x
-        positions[index * 3 + 1] = level * HEIGHT_SCALE + 0.015
-        positions[index * 3 + 2] = z
-        const ground = elevationBytes[index] / 255
-        depths[index] = clamp((level - ground) / 0.17, 0, 1)
-        contamination[index] = contaminationAt((ix / (width - 1)) * 100, (iy / (height - 1)) * 100)
-      }
-    }
-    const indices = new Uint32Array(wetCells.length * 6)
-    let cursor = 0
-    for (const cell of wetCells) {
-      const ix = cell % width
-      const iy = Math.floor(cell / width)
-      const a = iy * width + ix
-      const b = a + 1
-      const c = a + width
-      const d = c + 1
-      indices[cursor++] = a
-      indices[cursor++] = c
-      indices[cursor++] = b
-      indices[cursor++] = b
-      indices[cursor++] = c
-      indices[cursor++] = d
-    }
-    const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-    geometry.setAttribute('aDepth', new THREE.BufferAttribute(depths, 1))
-    geometry.setAttribute('aContamination', new THREE.BufferAttribute(contamination, 1))
-    geometry.setIndex(new THREE.BufferAttribute(indices, 1))
-    geometry.computeVertexNormals()
-    const timeUniform = { value: 0 }
-    this.waterTimeUniform = timeUniform
+    const geometry = buildWaterGeometry()
     const material = new THREE.ShaderMaterial({
       uniforms: {
-        uTime: timeUniform,
+        uTime: this.waterTimeUniform,
         uShallow: { value: new THREE.Color(COLORS.waterShallow) },
         uDeep: { value: new THREE.Color(COLORS.waterDeep) },
         uSunDir: { value: new THREE.Vector3(-0.74, 0.58, 0.48).normalize() },
         uSky: { value: new THREE.Color(COLORS.sky) },
       },
       vertexShader: /* glsl */ `
+        attribute float aSwamp;
         attribute float aDepth;
         attribute float aContamination;
         varying vec3 vWaterWorld;
         varying vec3 vWaterNormal;
+        varying float vSwamp;
         varying float vWaterDepth;
         varying float vWaterContamination;
         void main() {
           vec4 world = modelMatrix * vec4(position, 1.0);
           vWaterWorld = world.xyz;
           vWaterNormal = normalize(mat3(modelMatrix) * normal);
+          vSwamp = aSwamp;
           vWaterDepth = aDepth;
           vWaterContamination = aContamination;
           gl_Position = projectionMatrix * viewMatrix * world;
@@ -1051,6 +1140,7 @@ float terrainFbm(vec2 p) {
         uniform vec3 uSky;
         varying vec3 vWaterWorld;
         varying vec3 vWaterNormal;
+        varying float vSwamp;
         varying float vWaterDepth;
         varying float vWaterContamination;
         float waterHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -1087,6 +1177,12 @@ float terrainFbm(vec2 p) {
           float foam = (1.0 - smoothstep(0.0, 0.09, vWaterDepth))
             * (0.55 + 0.25 * waterNoise(p * 7.0 + t * 0.15));
           color = mix(color, vec3(0.82, 0.88, 0.85), clamp(foam, 0.0, 1.0) * 0.28);
+          if (vSwamp > 0.0) {
+            vec2 q = mat2(0.8, 0.6, -0.6, 0.8) * p + 0.27 * sin(3.0*p.yx + t*0.08);
+            float duckweed = smoothstep(0.64, 0.87, waterNoise(q*1.3) + 0.26*waterNoise(q*10.0));
+            vec3 bog = mix(vec3(0.022,0.065,0.056), vec3(0.16,0.21,0.043), duckweed);
+            color = mix(color, bog * (0.57 + diffuse) + vec3(spec*0.38 + fresnel*0.08), vSwamp);
+          }
           float toxicAmount = smoothstep(0.06, 0.38, vWaterContamination);
           vec3 toxicBase = mix(vec3(0.16, 0.38, 0.27), vec3(0.47, 0.72, 0.36),
             waterNoise(p * 1.8 + vec2(t * 0.05, 0.0)));
@@ -1100,7 +1196,7 @@ float terrainFbm(vec2 p) {
           color = mix(color, vec3(0.58, 0.8, 0.43), scum * 0.42);
           color += vec3(0.12, 0.23, 0.09) * toxicAmount * (0.35 + 0.65 * scum);
           float alpha = mix(0.72, 0.9, smoothstep(0.0, 0.55, vWaterDepth));
-          gl_FragColor = vec4(color, alpha);
+          gl_FragColor = vec4(color, mix(alpha, 0.94, vSwamp));
           #include <colorspace_fragment>
         }
       `,
@@ -1119,13 +1215,40 @@ float terrainFbm(vec2 p) {
     const bankIndices: number[] = []
     const waterPositions: number[] = []
     const waterIndices: number[] = []
+    const flow: number[] = []
+    const surface = (x: number, y: number) => this.surfaceAtMap(x, y)
     for (const river of terrainAtlas.rivers) {
-      const width = Math.max(0.16, river.width * 1.25)
-      appendRibbon(bankPositions, bankIndices, river.points, width + 0.32, 0.045, (x, y) =>
-        this.surfaceAtMap(x, y)
+      if (river.points.length < 2) continue
+      const width = channelWidth(river.width)
+      const profile = riverProfile(river.points)
+      flow.push(...profile.flow)
+      appendRibbon(
+        bankPositions,
+        bankIndices,
+        profile.points,
+        width + 0.23,
+        0.045,
+        surface,
+        false,
+        0,
+        undefined,
+        true,
+        undefined,
+        profile.scales
       )
-      appendRibbon(waterPositions, waterIndices, river.points, width, 0.115, (x, y) =>
-        this.surfaceAtMap(x, y)
+      appendRibbon(
+        waterPositions,
+        waterIndices,
+        profile.points,
+        width,
+        0.115,
+        surface,
+        false,
+        0,
+        undefined,
+        false,
+        undefined,
+        profile.scales
       )
     }
     const group = new THREE.Group()
@@ -1135,12 +1258,16 @@ float terrainFbm(vec2 p) {
     group.add(bank)
     const clean = new THREE.Color(COLORS.river)
     const toxic = new THREE.Color(0x4e8a62)
+    const peat = new THREE.Color(0x354f40)
     const riverColors = new Float32Array(waterPositions.length)
     for (let index = 0; index < waterPositions.length; index += 3) {
       const mapX = waterPositions[index] + HALF
       const mapY = waterPositions[index + 2] + HALF
       const toxicMix = smoothstep(0.08, 0.42, contaminationAt(mapX, mapY))
-      const color = clean.clone().lerp(toxic, toxicMix * 0.9)
+      const color = clean
+        .clone()
+        .lerp(toxic, toxicMix * 0.9)
+        .lerp(peat, swampAt(mapX, mapY))
       riverColors[index] = color.r
       riverColors[index + 1] = color.g
       riverColors[index + 2] = color.b
@@ -1150,15 +1277,37 @@ float terrainFbm(vec2 p) {
     waterGeometry.setAttribute('color', new THREE.BufferAttribute(riverColors, 3))
     waterGeometry.setIndex(waterIndices)
     waterGeometry.computeVertexNormals()
-    const water = new THREE.Mesh(
-      waterGeometry,
-      new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.28,
-        metalness: 0.04,
-        side: THREE.DoubleSide,
-      })
-    )
+    waterGeometry.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 2))
+    const material = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.32,
+      metalness: 0.04,
+      side: THREE.DoubleSide,
+    })
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = this.waterTimeUniform
+      shader.vertexShader =
+        'attribute vec2 aFlow; varying vec2 vFlow;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvFlow = aFlow;'
+        )
+      shader.fragmentShader =
+        'uniform float uTime; varying vec2 vFlow;\n' +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+        float bank = abs(vFlow.x);
+        float downstream = vFlow.y - uTime * 0.48;
+        float wave = downstream * 8.0 + 3.0 * bank * bank + sin(vFlow.y*3.0 + vFlow.x*7.0);
+        float detail = 1.0 - smoothstep(0.035, 0.16, fwidth(vFlow.y));
+        float streak = smoothstep(0.83,1.0,sin(wave)) * smoothstep(0.12,0.94,cos(vFlow.x*16.0+downstream*4.0));
+        float foam = smoothstep(0.74,1.0,bank) * (0.6 + 0.4*sin(wave*1.7));
+        diffuseColor.rgb *= 0.71 + 0.59 * bank;
+        diffuseColor.rgb += vec3(0.48,0.69,0.65) * (streak*0.32 + foam*0.6) * detail;`
+        )
+    }
+    const water = new THREE.Mesh(waterGeometry, material)
     water.receiveShadow = true
     group.add(water)
     return group
@@ -1451,7 +1600,7 @@ float terrainFbm(vec2 p) {
     }
   }
 
-  private buildRoadsGroup(): THREE.Group {
+  private buildRoadsGroup(tracks: Map<string, THREE.Vector3[]>): THREE.Group {
     const group = new THREE.Group()
     group.name = 'roads'
     interface RoadBuffers {
@@ -1513,11 +1662,30 @@ float terrainFbm(vec2 p) {
       const style = ROAD_CLASS_STYLES[styleKey] ?? ROAD_CLASS_STYLES.local
       const buffers = buffersFor(styleKey)
       const trail = styleKey === 'trail'
+      const track: THREE.Vector3[] = []
+      if (styleKey === 'highway' || styleKey === 'regional') tracks.set(road.id, track)
       const dense = densify(road.points, 0.28)
       for (const piece of this.routePieces(dense, road)) {
         if (piece.kind === 'tunnel') {
           if (!trail) this.collectTunnelPortals(piece.points, buffers.portals)
           continue
+        }
+        // Reuse deck elevations, including abutments, so walkers cross above the water.
+        if (tracks.has(road.id)) {
+          for (const [i, [x, y]] of piece.points.entries()) {
+            const last = track[track.length - 1]
+            if (last && last.x === x - HALF && last.z === y - HALF) {
+              if (piece.heights) last.y = piece.heights[i] + 0.025
+              continue
+            }
+            track.push(
+              new THREE.Vector3(
+                x - HALF,
+                piece.heights ? piece.heights[i] + 0.025 : surface(x, y) + style.topLift,
+                y - HALF
+              )
+            )
+          }
         }
         if (piece.kind === 'land') {
           const profile =
@@ -2164,48 +2332,9 @@ float terrainFbm(vec2 p) {
     const count = width * height
     const rng = seededRandom(`${terrainAtlas.seed}:detail-v1`)
     const tau = Math.PI * 2
-    const buckets: Record<DetailKind, DetailItem[]> = {
-      arctic: [],
-      subway: [],
-      pier: [],
-      highway: [],
-      market: [],
-      tree: [],
-      bush: [],
-      rock: [],
-      house: [],
-      tower: [],
-      bunker: [],
-      shack: [],
-      watertower: [],
-      warehouse: [],
-      chimney: [],
-      tank: [],
-      mast: [],
-      ruin: [],
-      wreck: [],
-      vaultdoor: [],
-      vaultHatch: [],
-      stash: [],
-      deadTree: [],
-      fence: [],
-      serviceStation: [],
-      highwaySign: [],
-      pylon: [],
-      checkpoint: [],
-      diner: [],
-      billboard: [],
-      bubbleCar: [],
-      suburbBlock: [],
-      redRocket: [],
-      scrapWall: [],
-      brahminPen: [],
-      farmPlot: [],
-      salvageYard: [],
-      freightDepot: [],
-      ashPile: [],
-      toxicPool: [],
-    }
+    const buckets = Object.fromEntries<DetailItem[]>(
+      DETAIL_KINDS.map((kind) => [kind, new Array<DetailItem>()])
+    )
     const roadMask = new Uint8Array(count)
     const placeMask = new Uint8Array(count)
     const markDisk = (mask: Uint8Array, x: number, y: number, mapRadius: number) => {
@@ -2598,7 +2727,8 @@ float terrainFbm(vec2 p) {
         tryPlace('house', 0.55, 1.2, 0.7, 0.85, 0.22, 0.45)
         addRing('fence', 3, 1.05, 0.8, 0.95)
       } else if (place.role === 'ruin') {
-        const landmark = landmarks.get(place.id)
+        const landmark =
+          landmarks.get(place.id) ?? ruinTerritories.find((entry) => entry.id === place.id)?.kind
         if (landmark) {
           if (!tryPlace(landmark, 1.3, 2.7, 0.85, 1.1, 0.35))
             tryPlace(landmark, 1, 3.2, 0.6, 0.85, 0.35)
@@ -3540,6 +3670,80 @@ float terrainFbm(vec2 p) {
     buckets.deadTree.push(...deadConversions)
     buckets.bush = buckets.bush.filter((item) => contaminationAt(item.x, item.y) <= 0.34)
 
+    // Place inhabited details last so older worlds retain their existing scatter.
+    for (const place of terrainAtlas.places) {
+      if (place.role !== 'major-town' && place.role !== 'minor-settlement') continue
+      placeNearPlace(place, 'campfire', 0.9, 1.12, 1.25, 4.4, 0.09, 1.15, 180)
+      if (
+        place.role === 'major-town' ||
+        place.regionId === 'divide' ||
+        place.regionId === 'saltmarsh'
+      ) {
+        placeNearPlace(place, 'windTurbine', 0.9, 1.15, 2.5, 6, 0.16, 1.5, 240)
+      }
+    }
+
+    for (const { place, kind } of surveyedTerritories(terrainAtlas.places)) {
+      if (buckets[kind].length) continue
+      if (!placeNearPlace(place, kind, 0.86, 1.04, 1.7, 4.3, 0.22, 1.6, 240))
+        placeNearPlace(place, kind, 0.65, 0.82, 2, 6, 0.3, 1.45, 600)
+      // Leave a short sightline from the inspection camera to the entrance.
+      for (const site of buckets[kind]) {
+        const x = site.x + 1.34 * Math.sin(site.rotation + 0.38)
+        const y = site.y + 1.34 * Math.cos(site.rotation + 0.38)
+        buckets.tree = buckets.tree.filter((tree) => Math.hypot(tree.x - x, tree.y - y) > 1.65)
+      }
+    }
+
+    for (const place of terrainAtlas.places) {
+      if (place.id === 'tidewater' || place.id === 'divide-minor-settlement-01')
+        placeNearPlace(place, 'militiaPost', 0.74, 0.86, 2, 5.3, 0.24, 1.4, 500)
+    }
+
+    for (const post of buckets.militiaPost) clearNaturalAround(post.x, post.y, 1.4)
+    const wetRandom = seededRandom(terrainAtlas.seed + ':wetlands')
+    const scatterBank = (
+      kind: 'cypress' | 'reeds' | 'rock' | 'lilies',
+      x: number,
+      y: number,
+      scale: number
+    ) => {
+      const cell = Math.floor((y * height) / 100) * width + Math.floor((x * width) / 100)
+      if (roadMask[cell] || placeMask[cell] || x < 0.5 || y < 0.5 || x > 99.5 || y > 99.5) return
+      buckets[kind].push({ x, y, scale, rotation: wetRandom() * tau, shade: wetRandom() })
+    }
+    for (let i = 0; i < waterBytes.length; i++) {
+      const wet = waterBytes[i] > 0
+      if (!wet && biomes[biomeBytes[i]] !== 'marsh') continue
+      const x = (((i % width) + 0.5) * 100) / width
+      const y = ((Math.floor(i / width) + 0.5) * 100) / height
+      const density = swampAt(x, y)
+      if (!density || wetRandom() > 0.2 * density) continue
+      // Keep a winding strip of open water through the flooded forest.
+      if (wet && Math.abs(x - swampCenter.x - 0.74 * Math.sin(y * 1.33)) < 0.94) continue
+      const roll = wetRandom()
+      const kind = wet && roll < 0.38 ? 'lilies' : roll > 0.84 ? 'cypress' : 'reeds'
+      scatterBank(kind, x, y, 0.66 + wetRandom() * 0.56)
+    }
+    // Group gravel bars and reed beds along one bank of each sampled reach.
+    for (const segment of this.riverSegments) {
+      if (wetRandom() > 0.18) continue
+      const dx = segment.bx - segment.ax
+      const dy = segment.by - segment.ay
+      const length = Math.hypot(dx, dy)
+      if (length < 0.25) continue
+      const bankSide = wetRandom() < 0.5 ? -1 : 1
+      const stones = wetRandom() < 0.64
+      for (let i = 0; i < 3; i++) {
+        const offset = ((segment.half + wetRandom() * 0.17) * bankSide) / length
+        const x = segment.ax + (dx * (i + 0.5)) / 3 - dy * offset
+        const y = segment.ay + (dy * (i + 0.5)) / 3 + dx * offset
+        if (!terrainValid(x, y, 0.19) || contaminationAt(x, y) > 0.24) continue
+        scatterBank(stones ? 'rock' : 'reeds', x, y, (stones ? 0.24 : 0.52) + wetRandom() * 0.32)
+      }
+    }
+    for (const fire of buckets.campfire) clearNaturalAround(fire.x, fire.y, 1.2 * fire.scale)
+
     // Global exact rotated-footprint vegetation clearing: remove trees, bushes,
     // rocks and dead trees inside any placed structure/story footprint.
     const footprintItems: {
@@ -3581,7 +3785,7 @@ float terrainFbm(vec2 p) {
       }
       return true
     }
-    for (const kind of ['tree', 'bush', 'rock', 'deadTree'] as const) {
+    for (const kind of naturalKinds) {
       buckets[kind] = buckets[kind].filter(outsideAllFootprints)
     }
 
@@ -3690,18 +3894,23 @@ float terrainFbm(vec2 p) {
       squared: (sceneryRadius(p) + 0.12) ** 2,
     }))
     for (const spec of this.detailSpecs) {
+      const territoryIndex = territories.findIndex((t) => t.kind === spec.kind)
       let visibleCount = 0
       const added = this.scenery
         .filter((p) => p.kind === spec.kind)
         .map((p) => ({ ...p, shade: 0.65 }))
-      const natural =
-        this.scenery.length > 0 && ['tree', 'bush', 'rock', 'deadTree'].includes(spec.kind)
+      const natural = this.scenery.length > 0 && naturalKinds.some((kind) => kind === spec.kind)
       for (const item of added.length ? [...spec.items, ...added] : spec.items) {
         if (natural && clearings.some((p) => (item.x - p.x) ** 2 + (item.y - p.y) ** 2 < p.squared))
           continue
+        if (territoryIndex >= 0 && !this.territoryZones[territoryIndex].z) continue
         if (!this.isRevealedAt(item.x, item.y)) continue
         const [worldX, worldZ] = mapToWorld(item.x, item.y)
-        position.set(worldX, this.surfaceAtMap(item.x, item.y) - 0.02, worldZ)
+        position.set(
+          worldX,
+          this.surfaceAtMap(item.x, item.y) + (spec.kind === 'lilies' ? 0.019 : -0.02),
+          worldZ
+        )
         rotation.setFromAxisAngle(up, item.rotation)
         scale.setScalar(item.scale)
         matrix.compose(position, rotation, scale)
@@ -3781,6 +3990,21 @@ float terrainFbm(vec2 p) {
     this.revealSize = size
     this.revealData = context.getImageData(0, 0, size, size).data
     this.revealClearAll = Boolean(state.clearAll)
+    for (const zone of this.territoryZones) zone.set(0, 0, 0, 0)
+    for (const entry of surveyedTerritories(
+      state.clearAll ? terrainAtlas.places : state.knownPlaces
+    )) {
+      const zone = this.territoryZones[territories.findIndex((t) => t.id === entry.id)]
+      zone.set(
+        ...mapToWorld(entry.place.x, entry.place.y),
+        entry.radius,
+        entry.kind === 'atomShrine'
+          ? 1
+          : entry.kind === 'enclave' || entry.kind === 'railroad'
+            ? -1
+            : 0
+      )
+    }
     this.updateDetailVisibility()
   }
 
@@ -3911,9 +4135,27 @@ float terrainFbm(vec2 p) {
     this.raidGroup.visible = true
   }
 
-  resetView(topDown = false): void {
+  toggleCaravan(): void {
+    if (this.following) {
+      this.stopFollowing()
+      return
+    }
+    const target = this.caravans.nextTarget(this.previousCaravan)
+    if (!target) return
+    this.following = target
+    this.previousCaravan = target.position
+    const angle = target.heading - 1.12
+    this.controls.target.copy(target.position)
+    this.camera.position
+      .copy(target.position)
+      .add(new THREE.Vector3(5 * Math.sin(angle), 5.6, 5 * Math.cos(angle)))
+    this.controls.update()
+  }
+
+  resetView(topDown = false, territoryOverview = false): void {
+    this.stopFollowing()
     if (topDown) {
-      this.camera.position.set(0, 148, 46)
+      this.camera.position.set(0, territoryOverview ? 178 : 148, 46)
       this.controls.target.set(0, 3, 0)
     } else {
       this.camera.position.set(90, 90, 108)
@@ -3924,12 +4166,23 @@ float terrainFbm(vec2 p) {
     this.reportCameraDistance()
   }
 
-  inspectLandmark(kind: LandmarkKind): void {
+  inspectSwamp(): void {
+    this.stopFollowing()
+    const { x, y } = swampCenter
+    this.controls.target.set(x - HALF, this.surfaceAtMap(x, y) + 0.35, y - HALF)
+    this.camera.position.set(1, 4.3, 7.7).add(this.controls.target)
+    this.controls.update()
+    this.reportCameraDistance()
+  }
+
+  inspectLandmark(kind: LandmarkKind | (typeof territories)[number]['kind']): void {
+    this.stopFollowing()
     const item = this.detailSpecs.find((spec) => spec.kind === kind)?.items[0]
     if (!item) return
     const [x, z] = mapToWorld(item.x, item.y)
     const angle = item.rotation + 0.38
-    this.controls.target.set(x, this.surfaceAtMap(item.x, item.y) + 0.55, z)
+    const height = territories.some((t) => t.kind === kind) ? item.scale * 1.42 : 0.55
+    this.controls.target.set(x, this.surfaceAtMap(item.x, item.y) + height, z)
     this.camera.position
       .set(6 * Math.sin(angle), 4.25, 6 * Math.cos(angle))
       .add(this.controls.target)
@@ -3938,6 +4191,7 @@ float terrainFbm(vec2 p) {
   }
 
   focusOn(x: number, y: number, zoom?: number): void {
+    this.stopFollowing()
     const targetX = clamp(x, 2, 98)
     const targetY = clamp(y, 2, 98)
     const [worldX, worldZ] = mapToWorld(targetX, targetY)
@@ -3969,6 +4223,7 @@ float terrainFbm(vec2 p) {
     this.resizeObserver.disconnect()
     this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove)
     this.renderer.domElement.removeEventListener('pointerleave', this.handlePointerLeave)
+    this.controls.removeEventListener('start', this.stopFollowing)
     this.controls.removeEventListener('change', this.handleControlsChange)
     this.controls.dispose()
     this.revealTexture?.dispose()
@@ -4035,12 +4290,13 @@ float terrainFbm(vec2 p) {
       return undefined
     }
     const water = waterBytes[iy * width + ix] > 0
+    const biome = this.biomeAtMap(x, y)
     const info = {
       x,
       y,
       elevation: hit.point.y / HEIGHT_SCALE,
       water,
-      biome: this.biomeAtMap(x, y),
+      biome: swampAt(x, y) > 0.5 && (water || biome === 'marsh') ? 'swamp' : biome,
       regionId: this.regionAtMap(x, y),
     }
     this.callbacks.onHover?.(info)
@@ -4073,17 +4329,38 @@ float terrainFbm(vec2 p) {
   private animate = (): void => {
     if (this.disposed) return
     this.animationFrame = requestAnimationFrame(this.animate)
-    if (this.waterTimeUniform) {
-      this.waterTimeUniform.value = (performance.now() - this.startTime) / 1000
-    }
+    const seconds = (performance.now() - this.startTime) / 1000
+    this.waterTimeUniform.value = this.reducedMotion.matches ? 0 : seconds
     this.controls.update()
     const target = this.controls.target
     target.x = clamp(target.x, -46, 46)
     target.y = clamp(target.y, 0, 14)
     target.z = clamp(target.z, -46, 46)
+    this.caravans.update(
+      this.reducedMotion.matches ? 0 : seconds,
+      this.detailGroup.visible && Boolean(this.layers.get('roads')?.visible),
+      this.camera.position.distanceTo(target) < 75,
+      this.isCaravanRevealed
+    )
+    const available = this.caravans.nextTarget()
+    if (this.following && !this.following.visible) this.stopFollowing()
+    if (this.following) {
+      this.camera.position.sub(target)
+      target.copy(this.following.position)
+      target.y += 0.32
+      this.camera.position.add(target)
+    }
+    this.callbacks.onCaravan?.(!!available, !!this.following)
     this.updateHover()
     this.reportCameraDistance()
     this.projectOverlays()
+    if (this.detailGroup.visible) {
+      this.updateEffects(
+        seconds,
+        this.camera.position.distanceTo(target),
+        this.reducedMotion.matches
+      )
+    }
     this.renderer.render(this.scene, this.camera)
   }
 }
@@ -4107,7 +4384,7 @@ function pointInPolygon(x: number, y: number, polygon: [number, number][]): bool
   return inside
 }
 
-function densify(points: readonly [number, number][], spacing: number): [number, number][] {
+export function densify(points: readonly [number, number][], spacing: number): [number, number][] {
   if (points.length < 2) return points.map((point) => [point[0], point[1]])
   const result: [number, number][] = []
   for (let index = 0; index < points.length - 1; index++) {

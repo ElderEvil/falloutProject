@@ -136,6 +136,11 @@ describe('animateVaultActor equipped outfits', () => {
     ['T-60f power armor', 'PowerArmor_51'],
     ['NCR Ranger outfit', 'ncr_ranger'],
     ['Vault 33 suit', 'Vault33Suit_{sex}'],
+    ['Vault Suit', 'jumpsuit'],
+    ['Blue Vault Suit', 'jumpsuit'],
+    ['Vault jumpsuit', 'jumpsuit'],
+    ['Advanced jumpsuit', 'jumpsuit'],
+    ['Expert jumpsuit', 'jumpsuit'],
     ['Vault security outfit', 'VaultSecurityOutfit_{sex}'],
     ['Raider armor', 'raider'],
     ['Enclave officer uniform', 'EnclaveOfficerUniform'],
@@ -378,6 +383,10 @@ it('gives an ordinary elder a vault suit and gray hair without changing the name
   })
   expect(rig.pages).toContain('gray.webp')
   expect(rig.pages).toContain('outfits.webp')
+  const pose = new Pose(rig.skeleton)
+  pose.reset(rig.skeleton)
+  const torso = rig.skeleton.slots.findIndex((slot) => slot.name === 'torso')
+  expect(pose.slotAttachment(rig.skeleton, torso)?.image).toBe('sports-fan-male-jumpsuit-torso')
   expect(renderResident('Frank Blitzer', '').pages).not.toContain('outfits.webp')
 })
 

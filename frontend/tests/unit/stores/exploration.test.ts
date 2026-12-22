@@ -702,6 +702,14 @@ describe('Exploration Store', () => {
   })
 
   describe('refreshActiveExplorations Action', () => {
+    it('keeps streamed vitals across list refreshes only for the same run', async () => {
+      store.activeExplorations['exploration-1'] = { ...mockExploration, health: 0, radiation: 54 }
+      api.getExplorationsByVault.mockResolvedValueOnce([mockExploration, run({ id: 'new' })])
+      await store.refreshActiveExplorations('vault-1', { silent: true })
+      expect(store.activeExplorations['exploration-1']).toMatchObject({ health: 0, radiation: 54 })
+      expect(store.activeExplorations.new?.radiation).toBeUndefined()
+    })
+
     it('exposes the shared refresh cadence', () => {
       expect(ACTIVE_EXPLORATIONS_REFRESH_MS).toBe(15_000)
     })

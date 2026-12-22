@@ -527,11 +527,15 @@ export const useExplorationStore = defineStore('exploration', () => {
       )
 
       explorations.value = fetched
-      // Update active explorations map
+      // The short list omits vitals received from expedition events.
+      const previous = activeExplorations.value
       activeExplorations.value = {}
       fetched
         .filter((e) => e.status === 'active' || e.status === 'returning')
         .forEach((e) => {
+          const last = previous[e.id]
+          if (last?.health != null) e.health ??= last.health
+          if (last?.radiation != null) e.radiation ??= last.radiation
           activeExplorations.value[e.id] = e
         })
 

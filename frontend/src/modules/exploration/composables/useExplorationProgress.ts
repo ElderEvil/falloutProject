@@ -1,5 +1,7 @@
 import { computed, toValue } from 'vue'
 import type { MaybeRefOrGetter } from 'vue'
+import { createSharedComposable } from '@vueuse/core'
+import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import { useNow } from '@/core/composables/useNow'
 import { formatRemaining, parseUtcMs as parseStartTimeMs } from '@/core/utils/time'
 import type { Exploration } from '@/modules/exploration/stores/exploration'
@@ -43,18 +45,70 @@ export function getTimeRemaining(exploration: Exploration, nowMs = Date.now()): 
   return formatRemaining(remaining)
 }
 
-export function canRecall(exploration: Exploration): boolean {
-  return exploration.status === 'active'
+// Ending a trip forces a retreat. Resolve the pending encounter before either action.
+function canEndTrip(exploration: Exploration): boolean {
+  return exploration.status === 'active' && !exploration.paused_at && !exploration.pending_toll
+}
+
+export function canRecall(exploration: Exploration, nowMs = Date.now()): boolean {
+  return canEndTrip(exploration) && getProgressPercentage(exploration, nowMs) < 100
 }
 
 export function isReadyToComplete(exploration: Exploration, nowMs = Date.now()): boolean {
-  return exploration.status === 'active' && getProgressPercentage(exploration, nowMs) >= 100
+  return canEndTrip(exploration) && getProgressPercentage(exploration, nowMs) >= 100
+}
+
+export const useExpeditionClock = createSharedComposable(() => useNow(60_000))
+
+type Vitals = Pick<DwellerShort, 'health' | 'max_health' | 'radiation'>
+
+export function tollMinutesLeft(deadline: string, now: number) {
+  return Math.max(0, Math.ceil((parseStartTimeMs(deadline) - now) / 60_000))
+}
+
+export function explorerVitals(run: Exploration, dweller?: Vitals | null) {
+  if (!dweller?.max_health) return null
+  const health = run.health ?? dweller.health
+  const radiation = run.radiation ?? dweller.radiation
+  const maxHealth = dweller.max_health
+  const lowHealth = health / maxHealth <= 0.3
+  const highRadiation = radiation / maxHealth >= 0.5
+  return {
+    health,
+    radiation,
+    maxHealth,
+    lowHealth,
+    highRadiation,
+    atRisk: lowHealth || highRadiation,
+  }
+}
+
+export function prioritizeExplorations(
+  runs: Exploration[],
+  getDweller: (id: string) => Vitals | null,
+  now: number
+) {
+  const priority = (run: Exploration) => {
+    if (run.pending_toll) return -1
+    if (run.paused_at) return 0
+    if (run.status === 'returning') return 4
+    if (explorerVitals(run, getDweller(run.dweller_id))?.atRisk) return 1
+    return isReadyToComplete(run, now) ? 2 : 3
+  }
+  return [...runs].sort((a, b) => {
+    if (a.pending_toll && b.pending_toll) {
+      return parseStartTimeMs(a.pending_toll.deadline) - parseStartTimeMs(b.pending_toll.deadline)
+    }
+    return (
+      priority(a) - priority(b) || getProgressPercentage(b, now) - getProgressPercentage(a, now)
+    )
+  })
 }
 
 export function useExplorationProgress(
   exploration: MaybeRefOrGetter<Exploration | null | undefined>
 ) {
-  const now = useNow(60_000)
+  const now = useExpeditionClock()
 
   const resolved = computed(() => toValue(exploration))
   const progress = computed(() => {
@@ -72,7 +126,7 @@ export function useExplorationProgress(
   })
   const recallable = computed(() => {
     const exp = resolved.value
-    return exp ? canRecall(exp) : false
+    return exp ? canRecall(exp, now.value) : false
   })
 
   return { progress, timeRemaining, isReturning, isReady, canRecall: recallable }

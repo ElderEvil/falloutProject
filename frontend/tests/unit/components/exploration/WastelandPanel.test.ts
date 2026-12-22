@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
 import { createIconifyMock, createToastMock } from '../../helpers/mocks'
+import { createExploration } from '../../helpers/explorationFixtures'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
@@ -128,6 +129,25 @@ describe('WastelandPanel', () => {
         interval: ACTIVE_EXPLORATIONS_REFRESH_MS,
         immediate: false,
       })
+      wrapper.unmount()
+    })
+
+    it('links to a paused encounter and offers only completion after expiry', async () => {
+      const run = createExploration({ paused_at: '2026-01-01T01:00:00Z' })
+      explorationStore.activeExplorations = { [run.id]: run }
+      const wrapper = mountPanel({ ActiveExplorationList: false })
+      await flushPromises()
+      const card = wrapper.get('.explorer-card')
+      expect(card.text()).not.toContain('Recall')
+      expect(card.get('a').attributes('href')).toBe(
+        '/vault/test-vault-id/exploration/exploration-1'
+      )
+      explorationStore.activeExplorations[run.id] = createExploration({
+        start_time: new Date(Date.now() - 9 * 3600000).toISOString(),
+      })
+      await nextTick()
+      expect(card.text()).toContain('Complete')
+      expect(card.text()).not.toContain('Recall')
       wrapper.unmount()
     })
 

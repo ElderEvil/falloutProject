@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { useNow } from '@/core/composables/useNow'
+import { tollMinutesLeft } from '../composables/useExplorationProgress'
 import type { PendingToll, TollChoice } from '../api/exploration'
 
 const props = defineProps<{
@@ -15,9 +16,7 @@ const props = defineProps<{
 const emit = defineEmits<{ answer: [choice: TollChoice] }>()
 
 const now = useNow(30_000)
-const minutesLeft = computed(() =>
-  Math.max(0, Math.ceil((Date.parse(props.toll.deadline) - now.value) / 60_000))
-)
+const minutesLeft = computed(() => tollMinutesLeft(props.toll.deadline, now.value))
 const canPay = computed(() => props.caps === null || props.caps >= props.toll.toll)
 const gang = computed(() => ['country road', 'highway', 'highway junction'][props.toll.tier - 1])
 </script>

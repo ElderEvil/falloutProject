@@ -410,6 +410,17 @@ describe('ExplorationDetailView', () => {
       expect(wrapper.text()).toContain('Found a medkit.')
     })
 
+    it('protects a paused site from recall even when the trip clock has elapsed', async () => {
+      Object.assign(exploration, {
+        start_time: '2026-01-01T00:00:00Z',
+        paused_at: '2026-01-01T05:00:00Z',
+      })
+      await mountView()
+      expect(wrapper.find('[aria-label="Recall dweller"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('Complete Exploration')
+      expect(siteButton().element).toBeTruthy()
+    })
+
     it('renders action buttons', async () => {
       await mountView()
 

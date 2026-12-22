@@ -14,6 +14,8 @@ import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import type { DetailedDweller, DwellerShort } from '@/modules/dwellers/models/dweller'
 import { getDwellerDisplayName } from '@/modules/dwellers/models/dweller'
 import {
+  prioritizeExplorations,
+  useExpeditionClock,
   canRecall,
   getProgressPercentage,
   isReadyToComplete,
@@ -74,12 +76,12 @@ const getExplorerImage = (dwellerId: string) => getDetailedDweller(dwellerId)?.i
 const getExplorerThumbnail = (dwellerId: string) =>
   getDwellerForBadges(dwellerId)?.thumbnail_url ?? null
 
-// Ready-to-collect first, then highest progress — keeps the actionable cards on top.
+const now = useExpeditionClock()
 const sortedExplorations = computed(() =>
-  [...props.explorations].sort((a, b) => getProgressPercentage(b) - getProgressPercentage(a))
+  prioritizeExplorations(props.explorations, getDwellerForBadges, now.value)
 )
 
-const isReady = (exploration: Exploration) => isReadyToComplete(exploration)
+const isReady = (exploration: Exploration) => isReadyToComplete(exploration, now.value)
 </script>
 
 <template>
@@ -132,14 +134,14 @@ const isReady = (exploration: Exploration) => isReadyToComplete(exploration)
           <div class="flex items-center gap-2">
             <!-- @vue-ignore -->
             <Progress
-              :model-value="getProgressPercentage(exploration)"
+              :model-value="getProgressPercentage(exploration, now)"
               class="h-1.5 flex-1"
               :fill="'linear-gradient(90deg, rgb(205 133 63 / 0.6), rgb(205 133 63))'"
               :aria-label="`Exploration progress for ${getExplorerName(exploration.dweller_id)}`"
             />
             <span
               class="shrink-0 whitespace-nowrap rounded-full border border-[rgba(205,133,63,0.35)] bg-[rgba(205,133,63,0.1)] px-1.5 py-0.5 font-mono text-[0.65rem] font-bold text-wasteland"
-              >{{ Math.round(getProgressPercentage(exploration)) }}%</span
+              >{{ Math.round(getProgressPercentage(exploration, now)) }}%</span
             >
           </div>
           <div class="explorer-stats">
@@ -235,11 +237,19 @@ const isReady = (exploration: Exploration) => isReadyToComplete(exploration)
             </TooltipProvider>
           </div>
         </div>
+        <router-link
+          v-if="exploration.paused_at || exploration.pending_toll"
+          :to="`/vault/${vaultId}/exploration/${exploration.id}`"
+          class="mt-auto text-xs font-bold text-warning underline underline-offset-2"
+        >
+          {{ exploration.pending_toll ? 'Respond to toll' : 'Open expedition' }}
+        </router-link>
         <ExplorerActions
+          v-else
           compact
           class="explorer-actions"
           :can-complete="isReady(exploration)"
-          :can-recall="canRecall(exploration)"
+          :can-recall="canRecall(exploration, now)"
           :is-returning="exploration.status === 'returning'"
           @complete="emit('complete', exploration.id)"
           @recall="emit('recall', exploration.id)"

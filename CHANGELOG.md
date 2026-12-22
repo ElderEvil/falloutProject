@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.174.0 (2026-12-22)
+
+### Features
+
+* **dwellers:** extract remaining controller states and add child rigs ([#2030](https://github.com/ElderEvil/falloutProject/issues/2030)) f6d8eff
+
 ## 3.173.0 (2026-12-22)
 
 ### Features

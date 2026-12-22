@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.178.0 (2026-12-22)
+
+### Features
+
+* **dwellers:** extract tools and mask piece classes ([#2035](https://github.com/ElderEvil/falloutProject/issues/2035)) dfb3f4b
+
 ## 3.177.2 (2026-12-22)
 
 ### Bug Fixes

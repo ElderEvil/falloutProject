@@ -138,6 +138,116 @@ STATES = {
     "FightInstituteRifleWalk": "walkInstituteRifle",
 }
 
+# Additional non-combat and special-event states shared by both dweller controllers.
+EXTRA_STATES = {
+    # Room work and social/idle props
+    "WorkingComputer": "workComputer",
+    "WorkingButtons": "workButtons",
+    "WorkingInventory": "workInventory",
+    "WorkingCleaning": "workCleaning",
+    "WorkingHatch": "workHatch",
+    "WorkingPush": "workPush",
+    "WorkingLever": "workLever",
+    "WorkingDrinking": "workDrinking",
+    "WorkingSitWriting": "workSitWriting",
+    "WorkingSitHammering": "workSitHammering",
+    "WorkingSitButtons": "workSitButtons",
+    "WorkingSitDrinking": "workSitDrinking",
+    "WorkingWater": "workWater",
+    "WorkingButcher": "workButcher",
+    "WorkingTeaching": "workTeaching",
+    "WorkingChecking": "workChecking",
+    "WorkingSinging": "workSinging",
+    "WorkingPipes": "workPipes",
+    "WorkingHandle": "workHandle",
+    "WorkingHarvest": "workHarvest",
+    "WorkingDancing": "workDancing",
+    "Kissing": "kiss",
+    "WorkingCards": "workCards",
+    "WorkingPinball": "workPinball",
+    "WorkingPool": "workPool",
+    "WorkingPingPong": "workPingPong",
+    "WorkingBowling": "workBowling",
+    "WorkingRope": "workRope",
+    "WorkingSitUps": "workSitUps",
+    "WorkingLegMachine": "workLegMachine",
+    "WorkingHammerCurls": "workHammerCurls",
+    "WorkingChemistry": "workChemistry",
+    "WorkingBar": "workBar",
+    "WorkingGun": "workGun",
+    "WorkingMachinery": "workMachinery",
+    "WorkingBartender": "workBartender",
+    "WorkingBoxing": "workBoxing",
+    "WorkingEasel": "workEasel",
+    "WorkingBaseball": "workBaseball",
+    "WorkingBicycle": "workBicycle",
+    "WorkingStair": "workStair",
+    "WorkingSleep": "workSleep",
+    "WorkingBoxes": "workBoxes",
+    "WorkingDrunk": "workDrunk",
+    "WorkingEating": "workEating",
+    "WorkingMusic": "workMusic",
+    "WorkingTreadmill": "workTreadmill",
+    "WorkingFactoryHammering": "workFactoryHammer",
+    "WorkingFactoryMend": "workFactoryMend",
+    "WorkingWeaponFactoryMachinery": "workWeaponMachinery",
+    "WorkingWeaponFactoryMachinery02": "workWeaponMachinery02",
+    "BuildingParts": "workBuildingParts",
+    "BuildingGun": "workBuildingGun",
+    "WorkingOutfitFactoryTailoring": "workOutfitTailoring",
+    "WorkingHaircutIdle": "workBarberHaircut",
+    "WorkingHaircutReaction": "workBarberHaircutReaction",
+    "WorkingFaceReconstructionIdle": "workBarberFace",
+    "WorkingFaceReconstructionReaction": "workBarberFaceReaction",
+    "WorkingDesignMachine01": "workDesignMachine01",
+    "WorkingDesignMachine02": "workDesignMachine02",
+    "WorkingDesignMachine03": "workDesignMachine03",
+    "WorkingDesignMachine03v2": "workDesignMachine03v2",
+    # Special events and service flows
+    "LevelUp01": "levelUp",
+    "LevelUpSit": "levelUpSit",
+    "NukaQuantumRush": "nukaRush",
+    "NukaQuantumRushFace": "nukaRushFace",
+    "NukaQuantumRushSitting": "nukaRushSit",
+    "ChallengePickAxe": "challengePickAxe",
+    "ChallengeRocks": "challengeRocks",
+    "ChallengeBarrels01": "challengeBarrels01",
+    "ChallengeBarrels02": "challengeBarrels02",
+    "ChallengeDodge": "challengeDodge",
+    "ChallengeDucking": "challengeDucking",
+    "ChallengeAgiIdle": "challengeAgiIdle",
+    "ChallengeJump": "challengeJump",
+    "ChallengePerception01": "challengePerception01",
+    "ChallengePerception02": "challengePerception02",
+    "ChallengeIdle": "challengeIdle",
+    "ChallengeHacking": "challengeHacking",
+    # Wasteland / eviction / incident / family states
+    "WalkingHappy": "walkHappy",
+    "WalkingDead": "walkCrippled",
+    "WalkingDead2": "walkConcussed",
+    "WalkingDead3": "walkPoisoned",
+    "WalkEvict": "walkEvict",
+    "RunEvict": "runEvict",
+    "IdleEvict": "idleEvict",
+    "DeathWasteland": "deathWasteland",
+    "DeathWastelandPose": "deathWastelandPose",
+    "IncidentRun": "incidentRun",
+    "IncidentExtinguish": "incidentExtinguish",
+    "IncidentSheathe": "incidentSheathe",
+    "IncidentUnsheathe": "incidentUnsheathe",
+    "IncidentChildRun": "incidentChildRun",
+    "IncidentPregnantRun": "incidentPregnantRun",
+    "HangLeft": "hangLeft",
+    "HangMid": "hangMid",
+    "HangRight": "hangRight",
+}
+STATES.update(EXTRA_STATES)
+STATE_OVERRIDES = {
+    "incidentPregnantRun": {"m": "IncidentRun"},
+    "challengeDodge": {"w": "ChallengeJump"},
+    "challengeDucking": {"w": "ChallengeAgiIdle"},
+}
+
 JOINT_PATHS = {
     "root": "Root",
     "chest": "Root/Chest",
@@ -330,6 +440,25 @@ def build_tree(objects: dict[int, Any], go_id: int):
     return tree, gmap[go_id]
 
 
+def finite_curves(clip: Any) -> dict[str, Any]:
+    """Keep non-finite Unity tangents from propagating through Hermite interpolation."""
+    curves = extract_curves(clip)
+    for channels in curves.values():
+        for _, frames in channels.values():
+            frames[:] = [
+                (
+                    time,
+                    *(
+                        tuple(v if math.isfinite(v) else 0.0 for v in vector)
+                        for vector in vectors
+                    ),
+                )
+                for time, *vectors in frames
+                if math.isfinite(time)
+            ]
+    return curves
+
+
 def seg_lean(points: dict[str, Any], a: str, b: str) -> float:
     dx = points[b][0] - points[a][0]
     dy = points[b][1] - points[a][1]
@@ -339,7 +468,7 @@ def seg_lean(points: dict[str, Any], a: str, b: str) -> float:
 def extract_rows(
     rig: PrefabRig, clip: Any, bias: tuple[float, float]
 ) -> tuple[list[list[float]], float]:
-    curves = extract_curves(clip)
+    curves = finite_curves(clip)
     duration = max(
         key[0]
         for channels in curves.values()
@@ -547,7 +676,7 @@ def avatar_motion(rig: PrefabRig, clips: dict[str, Any]) -> dict[str, Any]:
 
     motions = {}
     for name, (clip, count) in clips.items():
-        curves = extract_curves(clip)
+        curves = finite_curves(clip)
         tracks: dict[str, list[list[float]]] = {
             key: [[], [], []] for key in AVATAR_JOINTS
         }
@@ -657,9 +786,10 @@ def main():
         avatar_clips = {}
         state_entries = {entry["state"]: entry for entry in controllers[sex]["states"]}
         for state_name, clip_key in STATES.items():
-            entry = state_entries.get(state_name)
+            resolved_state = STATE_OVERRIDES.get(clip_key, {}).get(sex, state_name)
+            entry = state_entries.get(resolved_state)
             if not entry:
-                raise SystemExit(f"Missing state {state_name} for {sex}")
+                raise SystemExit(f"Missing state {resolved_state} for {sex}")
             clip_name = entry["clip"]
             clip = clips_by_name.get(clip_name)
             if clip is None:
@@ -674,9 +804,9 @@ def main():
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     with open(out_dir / "avatarMotion.json", "w") as handle:
-        json.dump(avatars, handle, separators=(",", ":"))
+        json.dump(avatars, handle, separators=(",", ":"), allow_nan=False)
     with open(out_dir / "clips.json", "w") as handle:
-        json.dump(clips_out, handle, separators=(",", ":"))
+        json.dump(clips_out, handle, separators=(",", ":"), allow_nan=False)
     with open(out_dir / "controllers.json", "w") as handle:
         json.dump(
             {
@@ -687,6 +817,7 @@ def main():
             },
             handle,
             separators=(",", ":"),
+            allow_nan=False,
         )
     print("Wrote clips.json, controllers.json and avatarMotion.json to", out_dir)
 

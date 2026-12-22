@@ -87,6 +87,7 @@ export const CREATURE_RIG_KEYS = [
   'protectron',
   'mr-handy',
   'eyebot',
+  'securitron',
 ] as const
 export type CreatureRigKey = (typeof CREATURE_RIG_KEYS)[number]
 const CREATURE_RIG_SET = new Set<string>(CREATURE_RIG_KEYS)
@@ -101,6 +102,7 @@ const CREATURE_RIG_ASPECTS: Record<CreatureRigKey, number> = {
   protectron: 0.616581,
   'mr-handy': 0.932063,
   eyebot: 0.980792,
+  securitron: 1.287877,
 }
 export const getCreatureAspect = (key: string): number =>
   isCreatureRigKey(key) ? CREATURE_RIG_ASPECTS[key] : 1
@@ -151,6 +153,7 @@ export const CREATURE_ASSETS = (
       arenaKey: 'training-mr-handy',
       originalImage: '/static/creature_images/originals/mr-handy.webp',
     },
+    { name: 'Securitron', key: 'securitron', modelScale: 1.3, arenaKey: 'training-securitron' },
     { name: 'Yao Guai', key: 'yao-guai', modelScale: 1.5, arenaKey: 'yao-guai', generated: true },
     { name: 'Mirelurk', key: 'mirelurk', modelScale: 1.3, arenaKey: 'mirelurk', generated: true },
     { name: 'Bloatfly', key: 'bloatfly', modelScale: 0.5, arenaKey: 'bloatfly', generated: true },

@@ -3,7 +3,6 @@ import clips from '../assets/legendary/clips.json'
 import controllerData from '../assets/legendary/controllers.json'
 
 export type SourceSex = 'm' | 'w'
-export type SourceClip = keyof typeof clips.m
 export const specialistFamilies = [
   'Flamer',
   'BigGun',
@@ -35,20 +34,6 @@ export const reactions = [
   'dead4',
 ] as const satisfies readonly SourceClip[]
 
-export type EquipmentClip =
-  | (typeof reactions)[number]
-  | 'kick'
-  | MeleeAttack
-  | 'idle'
-  | 'walk'
-  | 'run'
-  | 'attack'
-  | 'dance'
-  | 'sit'
-  | 'work'
-  | 'talk'
-  | 'special'
-
 export type SourceEvent = {
   function: string
   time: number
@@ -78,7 +63,7 @@ type ControllerData = {
 const controllers = controllerData as unknown as ControllerData
 const banks = clips as unknown as Record<SourceSex, Record<SourceClip, number[][]>>
 
-export const STATE_FOR_CLIP: Record<SourceClip, string> = {
+export const STATE_FOR_CLIP = {
   idle: 'Idle',
   walk: 'Walking',
   run: 'Running',
@@ -171,7 +156,62 @@ export const STATE_FOR_CLIP: Record<SourceClip, string> = {
   idleInstituteRifle: 'FightInstituteRifleIdle',
   runInstituteRifle: 'FightInstituteRifleRun',
   walkInstituteRifle: 'FightInstituteRifleWalk',
-}
+  challengeAgiIdle: 'ChallengeAgiIdle',
+  challengeBarrels01: 'ChallengeBarrels01',
+  challengeBarrels02: 'ChallengeBarrels02',
+  challengeDodge: 'ChallengeDodge',
+  challengeDucking: 'ChallengeDucking',
+  challengeHacking: 'ChallengeHacking',
+  challengeIdle: 'ChallengeIdle',
+  challengeJump: 'ChallengeJump',
+  challengePerception01: 'ChallengePerception01',
+  challengePerception02: 'ChallengePerception02',
+  challengePickAxe: 'ChallengePickAxe',
+  challengeRocks: 'ChallengeRocks',
+  deathWasteland: 'DeathWasteland',
+  deathWastelandPose: 'DeathWastelandPose',
+  hangLeft: 'HangLeft',
+  hangMid: 'HangMid',
+  hangRight: 'HangRight',
+  idleEvict: 'IdleEvict',
+  incidentChildRun: 'IncidentChildRun',
+  incidentExtinguish: 'IncidentExtinguish',
+  incidentPregnantRun: 'IncidentPregnantRun',
+  incidentRun: 'IncidentRun',
+  incidentSheathe: 'IncidentSheathe',
+  incidentUnsheathe: 'IncidentUnsheathe',
+  kiss: 'Kissing',
+  levelUp: 'LevelUp01',
+  levelUpSit: 'LevelUpSit',
+  nukaRush: 'NukaQuantumRush',
+  nukaRushFace: 'NukaQuantumRushFace',
+  nukaRushSit: 'NukaQuantumRushSitting',
+  runEvict: 'RunEvict',
+  walkConcussed: 'WalkingDead2',
+  walkCrippled: 'WalkingDead',
+  walkEvict: 'WalkEvict',
+  walkHappy: 'WalkingHappy',
+  walkPoisoned: 'WalkingDead3',
+  workBarberFace: 'WorkingFaceReconstructionIdle',
+  workBarberFaceReaction: 'WorkingFaceReconstructionReaction',
+  workBarberHaircut: 'WorkingHaircutIdle',
+  workBarberHaircutReaction: 'WorkingHaircutReaction',
+  workBoxes: 'WorkingBoxes',
+  workButcher: 'WorkingButcher',
+  workCards: 'WorkingCards',
+  workComputer: 'WorkingComputer',
+  workFactoryHammer: 'WorkingFactoryHammering',
+  workInventory: 'WorkingInventory',
+  workLever: 'WorkingLever',
+  workMusic: 'WorkingMusic',
+  workSitWriting: 'WorkingSitWriting',
+  workSleep: 'WorkingSleep',
+  workTreadmill: 'WorkingTreadmill',
+  workWater: 'WorkingWater',
+} as const
+
+export type SourceClip = keyof typeof STATE_FOR_CLIP
+export type EquipmentClip = SourceClip
 
 export const sourceClips = Object.keys(STATE_FOR_CLIP).filter(
   (clip): clip is SourceClip => Object.hasOwn(clips.m, clip) && Object.hasOwn(clips.w, clip)

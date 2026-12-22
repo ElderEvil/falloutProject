@@ -468,6 +468,7 @@ it('does not draw weapons for a fire', () => {
     dwellers: [dweller({ rarity: 'legendary', weapon_type: 'gun' })],
   })
   expect(wrapper.getComponent(VaultActor).props('weapon')).toBeUndefined()
+  expect(wrapper.getComponent(VaultActor).props('clip')).toBe('incidentExtinguish')
 })
 
 it('caps raiders at three and removes defeated enemies without replacing the survivors', async () => {

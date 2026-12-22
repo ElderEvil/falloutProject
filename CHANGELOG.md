@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.178.1 (2026-12-22)
+
+### Bug Fixes
+
+* batch ambient vault actors before copying WebGL frames ([#2038](https://github.com/ElderEvil/falloutProject/issues/2038)) fa63f93
+* preserve roster scroll depth across game ticks ([#2039](https://github.com/ElderEvil/falloutProject/issues/2039)) 3581dd7
+
 ## 3.178.0 (2026-12-22)
 
 ### Features

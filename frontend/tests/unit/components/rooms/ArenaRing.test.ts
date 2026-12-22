@@ -243,3 +243,12 @@ it('renders rigged creatures with their fallback artwork and leaves generated cr
   expect(wrapper.find('canvas[data-creature="bloatfly"]').exists()).toBe(false)
   expect(wrapper.get('img[alt="Bloatfly"]').exists()).toBe(true)
 })
+
+it('keeps a resident’s saved appearance in the ring without styling opponents', async () => {
+  const wrapper = render(state([fighter('Ada', { gender: 'female' })], [fighter('Bob')]))
+  const traits = { skin_tone: 'Ebony', hair_style: 'Curly Hair', hair_color: 'black' }
+  await wrapper.setProps({ appearances: new Map([['Ada', traits]]) })
+  const actors = wrapper.findAllComponents({ name: 'VaultActor' })
+  expect(actors[0]!.props()).toMatchObject({ model: 'soldier-female', appearance: traits })
+  expect(actors[1]!.props('appearance')).toBeUndefined()
+})

@@ -4,8 +4,11 @@ import { Icon } from '@iconify/vue/offline'
 import { getStaticImageUrl, normalizeImageUrl } from '@/core/utils/image'
 import { applyLegendaryArtPreference } from '../utils/legendaryPortraitArt'
 import { useClassicLegendaryPortraits } from '../composables/useClassicLegendaryPortraits'
+import { useResidentPortrait } from '../composables/useResidentPortrait'
+import type { Dweller, DwellerShort } from '../models/dweller'
 
 interface Props {
+  resident?: Dweller | DwellerShort | null
   imageUrl?: string | null
   thumbnailUrl?: string | null
   alt: string
@@ -47,8 +50,14 @@ const effectivePortraitSource = computed(() =>
 // Backend static paths (/static/...) must resolve against the API origin;
 // data:, blob:, absolute, and schemeless-host URLs pass through unchanged
 // (issue #620). normalizeImageUrl repairs the schemeless-hostname legacy case.
+const image = ref<HTMLImageElement | null>(null)
+const still = useResidentPortrait(
+  image,
+  () => props.resident,
+  () => effectivePortraitSource.value
+)
 const portraitUrl = computed(
-  () => getStaticImageUrl(normalizeImageUrl(effectivePortraitSource.value)) ?? ''
+  () => still.value ?? getStaticImageUrl(normalizeImageUrl(effectivePortraitSource.value)) ?? ''
 )
 
 const isThumbnailPreview = computed(
@@ -127,6 +136,7 @@ watch(portraitUrl, () => {
 <template>
   <span v-if="portraitUrl && !hasImageError" :class="clipClass">
     <img
+      ref="image"
       :src="portraitUrl"
       :alt="alt"
       :width="isStandardPortrait ? 150 : undefined"
@@ -135,7 +145,10 @@ watch(portraitUrl, () => {
         'portrait-clip-image',
         imageClass,
         {
-          'default-portrait-zoom': usesCuratedZoom && zoom,
+          'default-portrait-zoom':
+            usesCuratedZoom &&
+            zoom &&
+            (!still || (isThumbnailPreview && objectPosition !== 'center bottom')),
           'dead-portrait-image': dead,
         },
       ]"

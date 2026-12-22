@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { getRoomImageUrl } from '@/core/utils/image'
 import type { Room } from '../models/room'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
+import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import ArenaPreview from './ArenaPreview.vue'
 import { useArenaRoom } from '../composables/useArenaRoom'
 import { useArenaMatchDraft } from '../composables/useArenaMatchDraft'
@@ -44,6 +45,12 @@ const emit = defineEmits<{
   viewDweller: [dwellerId: string]
 }>()
 
+// Fighter snapshots omit appearance. Reuse the local roster without fetching on each turn.
+const roster = useVaultRoster()
+const appearances = computed(
+  () =>
+    new Map([...props.assignedDwellers, ...roster.value].map((d) => [d.id, d.visual_attributes]))
+)
 const controller = useArenaRoom(props.vaultId, props.room.id)
 const match = useArenaMatchDraft(
   props.vaultId,
@@ -79,6 +86,7 @@ const confirmStop = async () => {
     <ArenaPreview
       v-else
       :match="match"
+      :appearances="appearances"
       :scene-image-url="roomImageUrl ?? getRoomImageUrl(room.image_url)"
       :skills-enabled="controller.skillsEnabled.value"
       :pending-skills="controller.pendingSkills.value"

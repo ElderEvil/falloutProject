@@ -1,4 +1,4 @@
-import { portraitCut, portraitDye } from '@fallout/rigby2d/hair'
+import { ordinaryHair, portraitCut, portraitDye, type HairTraits } from '@fallout/rigby2d/hair'
 import {
   attackVariantClip,
   equipmentClip,
@@ -24,6 +24,7 @@ import {
   isCreatureKey,
 } from '@fallout/rigby2d/creatures'
 import { animateRig, type AtlasPage, type PlaybackState } from '@fallout/rigby2d/renderer'
+import { isGenericRigModel } from './dwellerRig'
 import { raiderAtlasPages, raiderBody, raiderRig } from './raiderRig'
 
 // Alternate names used by the vault's legendary templates.
@@ -149,7 +150,8 @@ export function animateVaultActor(
   portraitUrl?: string | null,
   arena = false,
   pregnant = false,
-  outfitName?: string | null
+  outfitName?: string | null,
+  appearance?: HairTraits | null
 ) {
   const raider = isRaiderLook(model)
   const creature = typeof model === 'string' && isCreatureKey(model) ? model : undefined
@@ -157,16 +159,26 @@ export function animateVaultActor(
   if (!body && !raider && !creature && typeof model === 'string') return undefined
   const robot = body === 'snip-snip'
   const sex = bodySex(raider ? raiderBody(model.variant) : (body ?? 'male'))
-  const dye = body ? portraitDye(portraitUrl) : undefined
-  const cut = portraitCut(portraitUrl)
+  // Match the incoming id, since named rares can share an underlying generic body.
+  const ordinary = typeof model === 'string' && isGenericRigModel(model)
   const character = body && !robot ? ASSEMBLED.characters[body] : undefined
+  const traits =
+    ordinary && character ? ordinaryHair(character.sex, appearance, portraitUrl) : undefined
+  const cut = traits ? traits.cut : portraitCut(portraitUrl)
+  const dye = traits ? traits.dye : body ? portraitDye(portraitUrl) : undefined
   const maternity = pregnant && character?.sex === 'female'
-  const rigOutfit = maternity ? 'pregnant' : character ? rigOutfitForName(outfitName) : undefined
+  const rigOutfit = maternity
+    ? 'pregnant'
+    : character
+      ? (rigOutfitForName(outfitName) ?? (ordinary ? 'Vault33Suit_{sex}' : undefined))
+      : undefined
   const armored = character?.outfit?.endsWith('/power_armor.png')
   const look =
     character && (cut || rigOutfit)
       ? {
           hair: cut ?? 'none',
+          hairSource: traits?.hairSource,
+          facialHair: traits ? (traits.facialHair ?? null) : undefined,
           headwear: 'none',
           outfit: rigOutfit ?? 'original',
           expression: character.expression,
@@ -186,7 +198,7 @@ export function animateVaultActor(
       : [robot ? 'cast.webp' : body ? 'characters.webp' : 'pets.webp']
   if (look) {
     pages.push('faces.webp')
-    if (cut) pages.push('raider-hair.webp')
+    if ((cut && cut !== 'bald') || traits?.facialHair) pages.push('raider-hair.webp')
     if (rigOutfit)
       pages.push(bodySex(body ?? 'male') === 'w' ? 'outfits-female.webp' : 'outfits.webp')
   }
@@ -220,6 +232,7 @@ export function animateVaultActor(
       skeleton,
       pages,
       height,
+      humanoid: Boolean(raider || (body && !robot)),
       sex,
       images,
       framing,

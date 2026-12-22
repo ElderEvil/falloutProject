@@ -18,7 +18,7 @@ import { getStaticImageUrl } from '@/core/utils/image'
 import CombatSkillIcon from '@/modules/combat/components/CombatSkillIcon.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
-import { arenaRigModel } from '@/modules/dwellers/models/dwellerRig'
+import { arenaRigModel, type FighterAppearances } from '@/modules/dwellers/models/dwellerRig'
 import {
   arenaWeapon,
   combatActorClip,
@@ -35,6 +35,7 @@ import CombatantMeters from './CombatantMeters.vue'
 
 const props = withDefaults(
   defineProps<{
+    appearances?: FighterAppearances
     match: ArenaMatchDraft
     sceneImageUrl?: string | null
     skillsEnabled?: boolean
@@ -242,6 +243,7 @@ const modeLabel = computed(
       v-if="state && (match.isFighting || showingResult)"
       fixed-controls
       :state="state"
+      :appearances="appearances"
       :scene-image-url="sceneImageUrl"
       :skill-enabled="skillsEnabled && match.countdown === 0"
       :status-label="attackingTeam ? `TEAM ${attackingTeam} · ATTACK` : undefined"
@@ -370,7 +372,8 @@ const modeLabel = computed(
                 />
                 <VaultActor
                   v-else-if="!fighter.is_creature && !fighter.is_robot"
-                  :model="arenaRigModel(fighter)"
+                  :model="arenaRigModel(fighter, appearances?.get(fighter.id))"
+                  :appearance="appearances?.get(fighter.id)"
                   :portrait-url="fighter.thumbnail_url ?? fighter.image_url"
                   :outfit="fighter.outfit_name"
                   :weapon="arenaWeapon(fighter)"

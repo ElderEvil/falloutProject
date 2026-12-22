@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RigAppearance } from '@/modules/dwellers/models/dwellerRig'
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
@@ -15,6 +16,7 @@ import type { SiteRoomView } from '../api/expeditionSite'
 interface Props {
   room: SiteRoomView
   dwellerName?: string
+  dwellerAppearance?: RigAppearance | null
   dwellerModel?: string
   dwellerOutfitName?: string | null
   dwellerWeapon?: StudyWeapon
@@ -150,6 +152,7 @@ const answer = (id: string) => {
       >
         <VaultActor
           :model="dwellerModel ?? dwellerName"
+          :appearance="dwellerAppearance"
           :portrait-url="dwellerThumbnailUrl"
           :outfit="dwellerOutfitName"
           :weapon="dwellerWeapon"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RigAppearance } from '@/modules/dwellers/models/dwellerRig'
 import { computed, onUnmounted, watch } from 'vue'
 import { useSound } from '@/core/composables/useSound'
 import { explorationMusicForScene } from '@/core/audio/soundManifest'
@@ -9,6 +10,7 @@ import { WASTELAND_SCENES, widestSceneImage } from '../models/wastelandScenes'
 import type { SiteRoomView } from '../api/expeditionSite'
 
 const props = defineProps<{
+  dwellerAppearance?: RigAppearance | null
   room: SiteRoomView
   running: boolean
   loading: boolean
@@ -55,6 +57,12 @@ const fighters = computed(() =>
     health: playback.health.value[fighter.id] ?? fighter.health,
   }))
 )
+const appearances = computed(() => {
+  const explorer = combat.value.fighters[0]
+  return explorer && props.dwellerAppearance
+    ? new Map([[explorer.id, props.dwellerAppearance]])
+    : undefined
+})
 const ring = computed(() => ({
   team_a: fighters.value.slice(0, 1),
   team_b: fighters.value.slice(1),
@@ -70,6 +78,7 @@ const ring = computed(() => ({
       <ArenaRing
         class="absolute top-1/2 left-1/2 w-[min(100cqw,calc(100cqh*50/37))] -translate-x-1/2 -translate-y-1/2 lg:w-[min(100cqw,calc(100cqh*16/9))]"
         :state="ring"
+        :appearances="appearances"
         :scene-image-url="sceneUrl"
         :scene-srcset="sceneSrcset"
         :wide-scene-image-url="sceneUrl"

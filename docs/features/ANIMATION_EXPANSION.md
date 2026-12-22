@@ -4,7 +4,7 @@ This is the follow-up catalog after wiring the existing Rigby2D animation pipeli
 production game views. It inventories the locally supplied Fallout Shelter 2.8.0 extraction so the
 next animation batches can be chosen without re-discovering the APK.
 
-Current branch wiring covers the 108 assembled humanoids plus Snip Snip, all six pet species
+Current branch wiring covers the 112 assembled humanoids (including child and teen recipes) plus Snip Snip, all six pet species
 (47 breeds/coats), the six raider variants, and seven production surfaces: Living Vault rooms and
 transfers, incidents, Arena ring, arena preview, wasteland exploration, trivia encounters, and
 room dweller slots. `CombatPet` drives companions in all of those views.
@@ -18,7 +18,7 @@ The [asset guide](../../frontend/packages/rigby2d/assets/rigby/README.md) covers
 
 ## Current coverage
 
-- **Actors wired:** 108 assembled humanoids from all 105 `UniqueDwellerData` presets (58 legendary, 20 generic and 27 quest; one legendary preset is shared by two humanoids) plus two explicit recipes, Snip Snip, and every APK pet species: cats (22 bones / 19 clips / 19 breeds), dogs
+- **Actors wired:** 112 assembled humanoids from all 105 `UniqueDwellerData` presets (58 legendary, 20 generic and 27 quest; one legendary preset is shared by two humanoids), two explicit recipes, child/teen recipes, plus Snip Snip, and every APK pet species: cats (22 bones / 19 clips / 19 breeds), dogs
   (20 bones / 38 clips including 19 floppy-ear variants / 22 breeds), macaws (16 bones / 22 clips /
   3 breeds), mini deathclaws (21 bones / 9 clips / 1 breed), rollerbrains (7 bones / 12 clips /
   1 breed) and alien drones (9 bones / 8 clips / 1 breed). `vaultPet()` maps all 47 `PetPiece`
@@ -42,11 +42,11 @@ The [asset guide](../../frontend/packages/rigby2d/assets/rigby/README.md) covers
   fallback, and hidden actors stop rendering.
 - **Launch method:** one lazy-loaded renderer module and one shared offscreen WebGL stage, drawn at
   up to 20 fps, with the shared `VaultActor` canvas/visibility wrapper.
-- **Clips used in production:** idle, walk, attack, armed gun/rifle and melee attacks with combo
-  variants, weapon-specific melee and specialist hit reactions, armed melee locomotion, hit and the
-  raider `special` beat (with `VaultActor` also able to expose any named rig clip through its `clip`
-  prop). The full extracted library contains **471 clips** across 18 legacy controller mappings and
-  13 families.
+- **Clips used in production:** idle, walk (including unhappy status walks), attack, weapon kicks,
+  armed gun/rifle and melee attacks with combo variants, weapon-specific melee and specialist hit
+  reactions, armed melee locomotion, hit and the raider `special` beat (with `VaultActor` also able
+  to expose any named rig clip through its `clip` prop). The full extracted library contains **471
+  clips** across 18 legacy controller mappings and 13 families.
 
 ## Follow-up option 1 — every pet species (complete)
 
@@ -159,10 +159,11 @@ Options:
    Remaining source classes are 90 `DwellerTool` pieces, 74 `DwellerHelmetMask` pieces (short UV-only
    records) and 37 `DwellerOutfitColoringMask` pieces. Adding them enables tool/weapon visuals,
    helmet-mask clipping and outfit recolouring for more outfits.
-3. **Children and teens:** the APK has child faces (`Female/faces/child*.png`,
-   `Male/faces/child*.png`), child outfits and masks, and `ANI_Dweller_Boy_Incident_Run` /
-   `ANI_Dweller_Girl_Incident_Run`. Build child/teen proportions and a child preset recipe; use the
-   existing child/teen production silhouettes as fallback.
+3. **Children and teens (complete):** the APK child faces, child costume sheets and
+   `ANI_Dweller_Boy_Incident_Run` / `ANI_Dweller_Girl_Incident_Run` now back four assembled
+   child/teen recipes (`child-male`, `child-female`, `teen-male`, `teen-female`). Production actors
+   use them with the existing 0.6/0.85 figure scales; static silhouettes remain the fallback when
+   rigs are disabled or for non-human children.
 4. **Customization-aware actors:** expose the full 18 outfits, 12 headwear choices, 5 expressions
    and color masks per actor (current production actors use original/default looks). This also
    enables equipped outfit/weapon state from saves to match the rendered actor.
@@ -205,7 +206,9 @@ Options:
    revolver, laser pistol, alien blaster; hunting/assault/sniper/shotgun/combat shotgun/lever-action/
    laser rifle) plus 7 melee weapons (bat, cleaver, sword, pipe, pickaxe, fire hydrant bat, kitchen
    knife). Raider and dweller combat now map equipped weapons to dedicated melee/specialist attacks,
-   combo variants, reactions and armed locomotion.
+   combo variants, reactions, weapon kicks and armed locomotion. Remaining controller states are
+   extracted too: unarmed/incident fight idles, generic/extra work loops, and the woman-only
+   unhappy walk; duplicate state aliases reuse their existing clips.
 3. **Locomotion states:** use `walk_happy`, `walk_unhappy`, `walk_concussed`, `walk_crippled`,
    `walk_poisoned`, `run_evict`, `walk_evict` based on dweller health/happiness/status; use
    `pregnant_incident_run` and incident reactions in room scenes.

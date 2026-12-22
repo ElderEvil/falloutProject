@@ -44,6 +44,13 @@ describe('animateVaultActor creature rigs', () => {
   })
 })
 
+it('renders child and teen rigs from the youth recipes', () => {
+  for (const model of ['child-male', 'child-female', 'teen-male', 'teen-female'] as const) {
+    animateVaultActor(canvas(), model, () => ({ clip: 'idle', speed: 1 }))
+    expect(animateRig.mock.lastCall?.[1].skeleton.skin).toBe(model)
+  }
+})
+
 it('resolves a generic preset id directly for mapped ordinary dwellers', () => {
   animateVaultActor(canvas(), 'cleric-male', () => ({ clip: 'idle', speed: 1 }))
   expect(animateRig).toHaveBeenCalledTimes(1)
@@ -93,6 +100,24 @@ describe('animateVaultActor weapon clips', () => {
     ['hitRifle', 'laserRifle', 'hitInstituteRifle'],
   ] as const)('maps %s with %s to %s', (clip, weapon, expected) => {
     expect(equipped(clip, weapon)).toBe(expected)
+  })
+
+  it.each([
+    ['bat', 'kick'],
+    ['pistol', 'kick'],
+    ['rifle', 'kickRifle'],
+    ['shotgun', 'kickRifle'],
+    ['minigun', 'kickMinigun'],
+    ['gatlingLaser', 'kickGatlin'],
+    ['missile', 'kickMissile'],
+    ['fatMan', 'kickFatMan'],
+    ['flamer', 'kickFlamer'],
+    ['junkJet', 'kickJunkJet'],
+    ['laserPistol', 'kickInstitutePistol'],
+    ['alienBlaster', 'kickInstitutePistol'],
+    ['laserRifle', 'kickInstituteRifle'],
+  ] as const)('maps kick with %s to %s', (weapon, expected) => {
+    expect(equipped('kick', weapon)).toBe(expected)
   })
 
   it('keeps melee locomotion and attack variant suffixes on equipped weapons', () => {

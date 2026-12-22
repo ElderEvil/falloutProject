@@ -31,6 +31,19 @@ const GENERIC_FEMALE = [
 export type GenericRigModel = (typeof GENERIC_MALE)[number] | (typeof GENERIC_FEMALE)[number]
 export const GENERIC_RIG_MODELS: readonly GenericRigModel[] = [...GENERIC_MALE, ...GENERIC_FEMALE]
 
+// Child and teen humanoids use the APK child costume/face recipes, scaled by CSS.
+export const YOUTH_RIG_MODELS = ['child-male', 'child-female', 'teen-male', 'teen-female'] as const
+export type YouthRigModel = (typeof YOUTH_RIG_MODELS)[number]
+
+export function youthRigModel(
+  ageGroup: string | null | undefined,
+  gender?: string | null
+): YouthRigModel | undefined {
+  const age = String(ageGroup ?? '').toLowerCase()
+  if (age !== 'child' && age !== 'teen') return undefined
+  return `${age}-${String(gender ?? '').toLowerCase() === 'female' ? 'female' : 'male'}`
+}
+
 // Named modular dwellers resolve through the renderer, which owns the assembled
 // atlas. Keeping this list lightweight avoids loading characters.json eagerly.
 const NAMED_RIG_NAMES = new Set<string>([
@@ -177,7 +190,12 @@ export interface RigDweller {
 }
 
 export function dwellerRigModel(dweller: RigDweller | null | undefined): string | undefined {
-  if (!dweller || !['adult', 'elder'].includes(dweller.age_group ?? '')) return undefined
+  if (!dweller) return undefined
+  const age = dweller.age_group ?? 'adult'
+  if (age === 'child' || age === 'teen') {
+    return passesAsHuman(dweller) ? youthRigModel(age, dweller.gender) : undefined
+  }
+  if (!['adult', 'elder'].includes(age)) return undefined
   if (dweller.rarity === 'legendary') {
     return getDwellerDisplayName(dweller).trim().toLowerCase() || undefined
   }
@@ -197,9 +215,14 @@ export interface ArenaRigFighter {
 
 /** Rig model for an arena fighter; keeps the caller's name casing for named rigs. */
 export function arenaRigModel(fighter: ArenaRigFighter | null | undefined): string | undefined {
-  if (!fighter || (fighter.age_group && !['adult', 'elder'].includes(fighter.age_group))) {
-    return undefined
+  if (!fighter) return undefined
+  const age = fighter.age_group ?? 'adult'
+  if (age === 'child' || age === 'teen') {
+    return passesAsHuman({ visual_attributes: { race: fighter.race } })
+      ? youthRigModel(age, fighter.gender)
+      : undefined
   }
+  if (!['adult', 'elder'].includes(age)) return undefined
   if (!passesAsHuman({ visual_attributes: { race: fighter.race } })) return undefined
   if (isNamedRig(fighter.name)) return fighter.name
   return genericRigModel(fighter.id, fighter.gender)

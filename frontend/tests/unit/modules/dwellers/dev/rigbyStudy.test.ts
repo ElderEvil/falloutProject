@@ -748,7 +748,14 @@ it.each(['piper', 'jericho'] as const)('points melee weapons forward at impact f
   const rig = createStudySkeleton(body)
   const pose = new Pose(rig)
   const weapon = rig.bones.findIndex((bone) => bone.name === 'weapon')
-  for (const clip of ['attackBat', 'attackCleaver', 'attackPipe', 'attackSword'] as const) {
+  for (const clip of [
+    'attackBat',
+    'attackCleaver',
+    'attackPipe',
+    'attackSword',
+    'attackCleaver2',
+    'attackKnife2',
+  ] as const) {
     const animation = rig.animations.find((entry) => entry.name === clip)!
     pose.reset(rig)
     pose.apply(rig, animation, meleeContact(bodySex(body), clip), 1)

@@ -334,12 +334,18 @@ export function sourceEvents(sex: SourceSex, clip: SourceClip) {
   return controllerState(sex, clip)?.events ?? []
 }
 
+// Both second swings start with a backward roll. In combat, play only the
+// planted swing so the attacker stays in reach when the hit lands.
+export const swingStart = (clip: string) =>
+  clip === 'attackCleaver2' || clip === 'attackKnife2' ? 47 / 30 : 0
+
 export function meleeContact(sex: SourceSex, clip: MeleeAttack | 'kick') {
   // Controller events can fire during windup (or be absent on the female
   // pool cue). Sample the forward wrist pose on the 30 fps source timeline.
   if (clip === 'kick') return (sex === 'w' ? 14 : 11.4) / 30
   if (clip === 'attackBat') return 17.75 / 30
   if (clip === 'attackCleaver') return 18.7 / 30
+  if (swingStart(clip)) return 59 / 30
   if (clip === 'attackSword' && sex === 'w') return 19 / 30
   if (clip === 'attackPipe') return 12 / 30
   return (

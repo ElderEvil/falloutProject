@@ -6385,6 +6385,8 @@ export interface components {
             gender?: string | null;
             /** Outfit Name */
             outfit_name?: string | null;
+            /** Weapon Family */
+            weapon_family?: string | null;
             active_skill?: components["schemas"]["ArenaActiveSkill"] | null;
             pet?: components["schemas"]["CombatPet"] | null;
             /** Room Id */

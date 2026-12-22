@@ -128,28 +128,35 @@ describe('PregnancyTracker', () => {
     expect(fetchVaultPregnancies).toHaveBeenCalledWith('v1')
   })
 
-  it('force-refreshes both dweller roster projections after delivery', async () => {
-    activePregnancies.push({
-      id: 'p1',
-      mother_id: 'm1',
-      father_id: 'f1',
-      status: 'pregnant',
-      progress_percentage: 100,
-      time_remaining_seconds: 0,
-      is_due: true,
-    })
-    fetchVaultPregnancies.mockResolvedValue(undefined)
-    deliverBaby.mockResolvedValue({ pregnancy_id: 'p1', children: [], message: 'Delivered' })
-    refreshDwellerProjections.mockResolvedValue(undefined)
+  it.each([false, true])(
+    'refreshes rosters only for the delivering vault (switched %s)',
+    async (switched) => {
+      activePregnancies.push({
+        id: 'p1',
+        mother_id: 'm1',
+        father_id: 'f1',
+        status: 'pregnant',
+        progress_percentage: 100,
+        time_remaining_seconds: 0,
+        is_due: true,
+      })
+      fetchVaultPregnancies.mockResolvedValue(undefined)
+      deliverBaby.mockImplementation(async () => {
+        if (switched) await wrapper.setProps({ vaultId: 'v2' })
+        return { pregnancy_id: 'p1', children: [], message: 'Delivered' }
+      })
+      refreshDwellerProjections.mockResolvedValue(undefined)
 
-    const wrapper = mountTracker()
-    await flushPromises()
-    await wrapper.get('.deliver').trigger('click')
-    await flushPromises()
+      const wrapper = mountTracker()
+      await flushPromises()
+      await wrapper.get('.deliver').trigger('click')
+      await flushPromises()
 
-    expect(deliverBaby).toHaveBeenCalledWith('p1')
-    expect(refreshDwellerProjections).toHaveBeenCalledWith('v1')
-  })
+      expect(deliverBaby).toHaveBeenCalledWith('p1')
+      expect(refreshDwellerProjections.mock.calls).toEqual(switched ? [] : [['v1']])
+      expect(wrapper.emitted('delivered')?.length ?? 0).toBe(switched ? 0 : 1)
+    }
+  )
 
   it('passes undefined parents when dwellers are not loaded yet', async () => {
     activePregnancies.push({

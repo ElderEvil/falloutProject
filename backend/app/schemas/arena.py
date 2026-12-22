@@ -92,6 +92,7 @@ class ArenaRosterEntry(BaseModel):
     race: str | None = None
     gender: str | None = None
     outfit_name: str | None = None
+    weapon_family: str | None = None
     active_skill: ArenaActiveSkill | None = None
     pet: CombatPet | None = None
     room_id: str | None = None

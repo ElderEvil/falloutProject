@@ -108,12 +108,14 @@ async function refreshPregnancies() {
 
 /** Deliver a baby, refreshing the dweller roster so the newborn appears. */
 async function deliverBaby(pregnancyId: string) {
+  const requestedVault = vaultId
+  const session = authStore.sessionGeneration
   deliveringId.value = pregnancyId
   try {
     const result = await pregnancyStore.deliverBaby(pregnancyId)
-    if (result) {
+    if (result && requestedVault === vaultId && session === authStore.sessionGeneration) {
       emit('delivered')
-      await dwellerStore.refreshDwellerProjections(vaultId)
+      await dwellerStore.refreshDwellerProjections(requestedVault)
     }
   } finally {
     deliveringId.value = null

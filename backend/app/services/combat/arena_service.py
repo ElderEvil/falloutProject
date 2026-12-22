@@ -429,6 +429,8 @@ class ArenaService:
                     age_group=d.age_group.value if d.age_group else None,
                     race=(d.visual_attributes or {}).get("race"),
                     gender=d.gender.value if d.gender else None,
+                    outfit_name=d.outfit_name,
+                    weapon_family=d.weapon_family,
                 )
                 for d in roster
             ],
@@ -445,6 +447,8 @@ class ArenaService:
                     age_group=d.age_group.value,
                     race=(d.visual_attributes or {}).get("race"),
                     gender=d.gender.value if d.gender else None,
+                    outfit_name=d.outfit_name,
+                    weapon_family=d.weapon_family,
                     active_skill=active_skill_out(d),
                     room_id=str(d.room_id) if d.room_id else None,
                     room_name=d.room.name if d.room else None,

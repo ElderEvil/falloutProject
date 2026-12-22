@@ -105,6 +105,18 @@ describe('useArenaMatchDraft capacity', () => {
     stateRef.value = null
   })
 
+  it('keeps the selected challenger’s rig and equipment in the preview', async () => {
+    const wrapper = await mountDraft()
+    const gear = { gender: 'female', weapon_family: 'sniper rifle', outfit_name: 'Lab coat' }
+    stateRef.value!.candidates = stateRef.value!.candidates!.map((candidate) =>
+      candidate.id === 'o1' ? { ...candidate, ...gear } : candidate
+    )
+    match.selectFighter('a', outsiders[0])
+    await wrapper.vm.$nextTick()
+    expect(match.slotFighter('a')).toMatchObject(gear)
+    wrapper.unmount()
+  })
+
   it('blocks Start and names the dweller when the Arena has no free seat', async () => {
     const wrapper = await mountDraft()
     match.selectFighter('a', outsiders[0])

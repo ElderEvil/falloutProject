@@ -140,6 +140,7 @@ class DwellerTickSnapshot(TypedDict):
     status: str
     room_id: str | None
     is_dead: bool
+    is_pregnant: bool
     effective_max_health: int
 
 

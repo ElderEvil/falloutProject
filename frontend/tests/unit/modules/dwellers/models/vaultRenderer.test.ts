@@ -1,3 +1,4 @@
+import { Pose, type Skeleton } from '@fallout/rigby2d'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { creatureFraming, creatureHeight, creatureTextureUrl } from '@fallout/rigby2d/creatures'
 
@@ -7,7 +8,7 @@ vi.mock('@fallout/rigby2d/renderer', async (importOriginal) => {
   return { ...actual, animateRig }
 })
 
-import { animateVaultActor } from '@/modules/dwellers/models/vaultRenderer'
+import { animateVaultActor, rigOutfitForName } from '@/modules/dwellers/models/vaultRenderer'
 
 const canvas = () => document.createElement('canvas')
 
@@ -49,6 +50,157 @@ it('renders child and teen rigs from the youth recipes', () => {
     animateVaultActor(canvas(), model, () => ({ clip: 'idle', speed: 1 }))
     expect(animateRig.mock.lastCall?.[1].skeleton.skin).toBe(model)
   }
+})
+
+describe('animateVaultActor pregnant rigs', () => {
+  beforeEach(() => {
+    animateRig.mockClear()
+  })
+
+  it('dresses pregnant female rigs in the maternity outfit and loads the female outfit page', () => {
+    animateVaultActor(
+      canvas(),
+      'piper',
+      () => ({ clip: 'idle', speed: 1 }),
+      undefined,
+      undefined,
+      undefined,
+      false,
+      true
+    )
+    const rig = animateRig.mock.lastCall?.[1]
+    expect(rig.skeleton.skin).toBe('piper')
+    expect(rig.pages).toContain('outfits-female.webp')
+    expect(rig.pages).toContain('faces.webp')
+    expect(rig.skeleton.animations.map((entry: { name: string }) => entry.name)).toContain(
+      'incidentPregnantRun'
+    )
+  })
+
+  it.each([
+    ['original', 'headwear', 'piper-faces-none'],
+    ['violet', 'headwear', 'piper-dye-violet-none'],
+    ['mohawk', 'hair', 'female-mohawk'],
+  ] as const)(
+    'keeps %s hair with maternity clothes during facial changes',
+    (style, layer, image) => {
+      animateVaultActor(
+        canvas(),
+        'piper',
+        () => ({ clip: 'idle', speed: 1 }),
+        undefined,
+        undefined,
+        `/static/legendary_dweller_images/${style}/piper.png`,
+        false,
+        true
+      )
+      const rig = animateRig.mock.lastCall?.[1]
+      expect(rig.pages).toContain('outfits-female.webp')
+      const skeleton: Skeleton = rig.skeleton
+      const pose = new Pose(skeleton)
+      pose.reset(skeleton)
+      const index = skeleton.slots.findIndex((slot) => slot.name === layer)
+      if (layer === 'headwear') pose.attachment[index] = 'original'
+      expect(pose.slotAttachment(skeleton, index)?.image).toBe(image)
+    }
+  )
+
+  it('does not apply the maternity outfit to normal or male rigs', () => {
+    animateVaultActor(canvas(), 'piper', () => ({ clip: 'idle', speed: 1 }))
+    expect(animateRig.mock.lastCall?.[1].pages).not.toContain('outfits-female.webp')
+    animateVaultActor(
+      canvas(),
+      'jericho',
+      () => ({ clip: 'idle', speed: 1 }),
+      undefined,
+      undefined,
+      undefined,
+      false,
+      true
+    )
+    expect(animateRig.mock.lastCall?.[1].pages).not.toContain('outfits-female.webp')
+  })
+})
+
+describe('animateVaultActor equipped outfits', () => {
+  beforeEach(() => {
+    animateRig.mockClear()
+  })
+
+  it.each([
+    ['Lab coat', 'lab'],
+    ['Combat armor', 'combat_armor'],
+    ['T-51 power armor', 'PowerArmor_51'],
+    ['T-60f power armor', 'PowerArmor_51'],
+    ['NCR Ranger outfit', 'ncr_ranger'],
+    ['Vault 33 suit', 'Vault33Suit_{sex}'],
+    ['Vault security outfit', 'VaultSecurityOutfit_{sex}'],
+    ['Raider armor', 'raider'],
+    ['Enclave officer uniform', 'EnclaveOfficerUniform'],
+    ['Pre-War cowboy costume', 'PrewarCowboyOutfit'],
+    ['Wasteland doctor', 'lab'],
+    ['Brotherhood scribe robe', 'scribe'],
+    ['Hazmat suit', 'hazmat'],
+    ['Handyman jumpsuit', 'handyman'],
+  ] as const)('maps catalog outfit %s to rig outfit %s', (name, expected) => {
+    expect(rigOutfitForName(name)).toBe(expected)
+  })
+
+  it.each([null, undefined, '', 'Unknown wasteland rags'])('falls back for %s', (name) => {
+    expect(rigOutfitForName(name)).toBeUndefined()
+  })
+
+  it('loads the matching outfit page for male and female equipped outfits', () => {
+    animateVaultActor(
+      canvas(),
+      'piper',
+      () => ({ clip: 'idle', speed: 1 }),
+      undefined,
+      undefined,
+      undefined,
+      false,
+      false,
+      'Combat armor'
+    )
+    expect(animateRig.mock.lastCall?.[1].pages).toContain('outfits-female.webp')
+    expect(animateRig.mock.lastCall?.[1].pages).not.toContain('outfits.webp')
+
+    animateVaultActor(
+      canvas(),
+      'jericho',
+      () => ({ clip: 'idle', speed: 1 }),
+      undefined,
+      undefined,
+      undefined,
+      false,
+      false,
+      'Lab coat'
+    )
+    expect(animateRig.mock.lastCall?.[1].pages).toContain('outfits.webp')
+    expect(animateRig.mock.lastCall?.[1].pages).not.toContain('outfits-female.webp')
+  })
+
+  it('lets the maternity outfit override the equipped outfit', () => {
+    animateVaultActor(
+      canvas(),
+      'piper',
+      () => ({ clip: 'idle', speed: 1 }),
+      undefined,
+      undefined,
+      undefined,
+      false,
+      true,
+      'Combat armor'
+    )
+    const rig = animateRig.mock.lastCall?.[1]
+    expect(rig.pages).toContain('outfits-female.webp')
+    const skeleton: Skeleton = rig.skeleton
+    const pose = new Pose(skeleton)
+    pose.reset(skeleton)
+    const index = skeleton.slots.findIndex((slot) => slot.name === 'headwear')
+    pose.attachment[index] = 'original'
+    expect(pose.slotAttachment(skeleton, index)?.image).toBe('piper-faces-none')
+  })
 })
 
 it('resolves a generic preset id directly for mapped ordinary dwellers', () => {

@@ -41,7 +41,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function mountActor(options: { provideMotion?: boolean; model?: string; clip?: string } = {}) {
+function mountActor(
+  options: { provideMotion?: boolean; model?: string; clip?: string; pregnant?: boolean } = {}
+) {
   const Host = defineComponent({
     components: { VaultActor },
     setup() {
@@ -52,10 +54,14 @@ function mountActor(options: { provideMotion?: boolean; model?: string; clip?: s
           speed: ref(1),
         })
       }
-      return { model: options.model ?? 'piper', clip: options.clip }
+      return {
+        model: options.model ?? 'piper',
+        clip: options.clip,
+        pregnant: options.pregnant ?? false,
+      }
     },
     template:
-      '<VaultActor :model="model" :clip="clip" label="Piper"><span data-fallback>Portrait</span></VaultActor>',
+      '<VaultActor :model="model" :clip="clip" :pregnant="pregnant" label="Piper"><span data-fallback>Portrait</span></VaultActor>',
   })
   return mount(Host, { attachTo: document.body })
 }
@@ -93,6 +99,16 @@ describe('VaultActor', () => {
     expect(wrapper.find('[data-fallback]').exists()).toBe(false)
     wrapper.unmount()
     expect(stop).toHaveBeenCalled()
+  })
+
+  it('passes pregnancy state through to the renderer', async () => {
+    localStorage.setItem('visual-effects:living-vault-choice', 'false')
+    const wrapper = mountActor({ provideMotion: true, model: 'piper', pregnant: true })
+    await settle()
+
+    expect(animateVaultActor).toHaveBeenCalledTimes(1)
+    expect(animateVaultActor.mock.calls[0]![7]).toBe(true)
+    wrapper.unmount()
   })
 
   it('drives a rigged creature and keeps the static fallback until the stage is ready', async () => {

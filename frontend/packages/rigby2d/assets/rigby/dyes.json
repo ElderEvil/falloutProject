@@ -87,11 +87,12 @@
   "FOS_Dw_Piper": {
     "key": "piper",
     "sex": "female",
-    "rect": [144, 272, 136, 128]
+    "rect": [144, 272, 136, 128],
+    "bare": [288, 272, 136, 128]
   },
   "FOS_Dw_Scribe_Valdez": {
     "key": "scribe-valdez",
     "sex": "female",
-    "rect": [288, 272, 136, 128]
+    "rect": [432, 272, 136, 128]
   }
 }

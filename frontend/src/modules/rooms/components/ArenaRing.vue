@@ -485,6 +485,7 @@ const actionFor = (fighter: ArenaFighter) => {
                   v-else
                   :model="arenaRigModel(fighter)"
                   :portrait-url="fighter.thumbnail_url ?? fighter.image_url"
+                  :outfit="fighter.outfit_name"
                   :weapon="
                     fixedControls && state.fight_started && !state.match_done
                       ? arenaWeapon(fighter)

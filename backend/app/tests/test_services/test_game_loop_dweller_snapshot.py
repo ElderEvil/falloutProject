@@ -7,18 +7,19 @@ from sqlalchemy import text
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.core.enums import DwellerStatusEnum, RarityEnum
+from app.core.enums import AgeGroupEnum, DwellerStatusEnum, GenderEnum, PregnancyStatusEnum, RarityEnum
 from app.core.stream_manager import sse_manager
 from app.models.dweller import Dweller
 from app.models.pet import Pet
 from app.models.vault import Vault
 from app.options.pet_modifiers import pet_effect_for_name
 from app.schemas.dweller import DwellerCreate
+from app.services.family.breeding_service import BreedingService
 from app.services.game_loop_service import game_loop_service
 from app.tests.factory.dwellers import create_fake_dweller
 from app.tests.utils.query_counter import count_sql_statements
 
-SNAPSHOT_KEYS = {"id", "health", "max_health", "radiation", "happiness", "level", "experience", "status", "room_id", "is_dead", "effective_max_health"}  # fmt: skip
+SNAPSHOT_KEYS = {"id", "health", "max_health", "radiation", "happiness", "level", "experience", "status", "room_id", "is_dead", "is_pregnant", "effective_max_health"}  # fmt: skip
 
 
 async def _tick_and_capture(async_session, vault_id, **kwargs) -> dict:
@@ -98,6 +99,37 @@ async def test_snapshot_values_match_db_and_effective_max_health(
     assert pet_bonus > 0
     assert entry["effective_max_health"] == max(1, persisted.max_health + pet_bonus - max(0, persisted.radiation))
     assert entry["effective_max_health"] == persisted.effective_max_health
+
+
+async def test_tick_snapshot_marks_active_mothers_and_clears_after_delivery(async_session, vault):
+    def parent(gender: GenderEnum) -> DwellerCreate:
+        return DwellerCreate(
+            **(
+                create_fake_dweller()
+                | {
+                    "vault_id": vault.id,
+                    "gender": gender,
+                    "age_group": AgeGroupEnum.ADULT,
+                    "visual_attributes": {"race": "human"},
+                }
+            )
+        )
+
+    mother = await crud.dweller.create(db_session=async_session, obj_in=parent(GenderEnum.FEMALE))
+    father = await crud.dweller.create(db_session=async_session, obj_in=parent(GenderEnum.MALE))
+    pregnancy = await BreedingService.create_pregnancy(async_session, mother.id, father.id)
+
+    rows = {row.id: bool(row.is_pregnant) for row in await crud.dweller.get_tick_snapshot(async_session, vault.id)}
+    assert rows[mother.id] is True
+    assert rows[father.id] is False
+
+    pregnancy.status = PregnancyStatusEnum.DELIVERED
+    async_session.add(pregnancy)
+    await async_session.commit()
+
+    rows = {row.id: bool(row.is_pregnant) for row in await crud.dweller.get_tick_snapshot(async_session, vault.id)}
+    assert rows[mother.id] is False
+    assert rows[father.id] is False
 
 
 async def test_snapshot_db_failure_recovers_session_and_commits_marker(async_session, vault):

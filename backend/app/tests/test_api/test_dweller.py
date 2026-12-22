@@ -14,6 +14,7 @@ from app.core.enums import (
     DwellerStatusEnum,
     GenderEnum,
     LifecycleEnum,
+    PregnancyStatusEnum,
     RarityEnum,
     RoomTypeEnum,
     SPECIALEnum,
@@ -29,6 +30,7 @@ from app.schemas.room import RoomCreate
 from app.services.chat.guardrail import GuardrailVerdict
 from app.services.dweller_service import dweller_service
 from app.services.exploration_service import exploration_service
+from app.services.family.breeding_service import BreedingService
 from app.tests.factory.dwellers import create_fake_dweller
 from app.utils.exceptions import ResourceNotFoundException
 from app.utils.weapon_naming import family_key
@@ -91,6 +93,59 @@ async def test_read_dweller_list_exposes_weapon_type(async_client, superuser_tok
     assert row["weapon_type"] == weapon.weapon_type.value
     assert row["weapon_family"] == family_key(weapon.name)
     assert row["weapon_subtype"] == weapon.weapon_subtype.value
+
+
+async def test_roster_exposes_equipped_outfit_name(async_client, superuser_token_headers, equipped_dweller) -> None:
+    dweller, outfit, _ = equipped_dweller
+    response = await async_client.get(f"/dwellers/vault/{dweller.vault_id}/", headers=superuser_token_headers)
+    assert response.status_code == 200
+    rows = {row["id"]: row for row in response.json()}
+    assert rows[str(dweller.id)]["outfit_name"] == outfit.name
+
+
+async def test_roster_exposes_is_pregnant(async_client, async_session, superuser_token_headers, vault) -> None:
+    mother = await crud.dweller.create(
+        async_session,
+        DwellerCreate(
+            **(
+                create_fake_dweller()
+                | {
+                    "vault_id": vault.id,
+                    "gender": GenderEnum.FEMALE,
+                    "age_group": AgeGroupEnum.ADULT,
+                    "visual_attributes": {"race": "human"},
+                }
+            )
+        ),
+    )
+    father = await crud.dweller.create(
+        async_session,
+        DwellerCreate(
+            **(
+                create_fake_dweller()
+                | {
+                    "vault_id": vault.id,
+                    "gender": GenderEnum.MALE,
+                    "age_group": AgeGroupEnum.ADULT,
+                    "visual_attributes": {"race": "human"},
+                }
+            )
+        ),
+    )
+    pregnancy = await BreedingService.create_pregnancy(async_session, mother.id, father.id)
+
+    response = await async_client.get(f"/dwellers/vault/{vault.id}/", headers=superuser_token_headers)
+    assert response.status_code == 200
+    rows = {row["id"]: row for row in response.json()}
+    assert rows[str(mother.id)]["is_pregnant"] is True
+    assert rows[str(father.id)]["is_pregnant"] is False
+
+    pregnancy.status = PregnancyStatusEnum.DELIVERED
+    await _save(async_session, pregnancy)
+    response = await async_client.get(f"/dwellers/vault/{vault.id}/", headers=superuser_token_headers)
+    assert response.status_code == 200
+    rows = {row["id"]: row for row in response.json()}
+    assert rows[str(mother.id)]["is_pregnant"] is False
 
 
 @pytest.mark.smoke

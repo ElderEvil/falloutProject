@@ -167,5 +167,6 @@ def fighter_view(participant: ArenaParticipant, charge: int = 0, queued: bool = 
         ),
         race=((participant.dweller.visual_attributes or {}).get("race") if participant.dweller else None),
         gender=(participant.dweller.gender.value if participant.dweller and participant.dweller.gender else None),
+        outfit_name=participant.dweller.outfit_name if participant.dweller else None,
         pet=pet_out(participant.dweller) if participant.dweller else None,
     )

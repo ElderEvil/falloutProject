@@ -36,6 +36,9 @@
     "scribe": "Brotherhood scribe",
     "Courser": "Courser"
   },
+  "femaleOutfits": {
+    "pregnant": "Pregnant"
+  },
   "characters": [
     {"id": "76-overseer", "name": "76 Overseer", "preset": "L_Vault76Overseer", "expression": "smile"},
     {"id": "abraham-washington", "name": "Abraham Washington", "preset": "L_Abraham Washington", "expression": "smile"},

@@ -11,16 +11,14 @@ const {
   dwellers,
   fetchVaultPregnancies,
   deliverBaby,
-  fetchDwellersByVault,
-  fetchAllDwellers,
+  refreshDwellerProjections,
 } = vi.hoisted(() => ({
   activePregnancies: [] as Record<string, unknown>[],
   allDwellers: [] as Record<string, unknown>[],
   dwellers: [] as Record<string, unknown>[],
   fetchVaultPregnancies: vi.fn(),
   deliverBaby: vi.fn(),
-  fetchDwellersByVault: vi.fn(),
-  fetchAllDwellers: vi.fn(),
+  refreshDwellerProjections: vi.fn(),
 }))
 
 vi.mock('@/modules/social/stores/pregnancy', () => ({
@@ -38,8 +36,7 @@ vi.mock('@/modules/dwellers/stores/dweller', () => ({
     filter: {
       allDwellers,
       dwellers,
-      fetchDwellersByVault,
-      fetchAllDwellers,
+      refreshDwellerProjections,
     },
   }),
 }))
@@ -74,8 +71,7 @@ describe('PregnancyTracker', () => {
     dwellers.length = 0
     fetchVaultPregnancies.mockReset()
     deliverBaby.mockReset()
-    fetchDwellersByVault.mockReset()
-    fetchAllDwellers.mockReset()
+    refreshDwellerProjections.mockReset()
   })
 
   it('resolves parent dwellers from allDwellers and passes objects to PregnancyCard', async () => {
@@ -132,7 +128,7 @@ describe('PregnancyTracker', () => {
     expect(fetchVaultPregnancies).toHaveBeenCalledWith('v1')
   })
 
-  it('refreshes both dweller roster projections after delivery', async () => {
+  it('force-refreshes both dweller roster projections after delivery', async () => {
     activePregnancies.push({
       id: 'p1',
       mother_id: 'm1',
@@ -144,8 +140,7 @@ describe('PregnancyTracker', () => {
     })
     fetchVaultPregnancies.mockResolvedValue(undefined)
     deliverBaby.mockResolvedValue({ pregnancy_id: 'p1', children: [], message: 'Delivered' })
-    fetchDwellersByVault.mockResolvedValue(undefined)
-    fetchAllDwellers.mockResolvedValue(true)
+    refreshDwellerProjections.mockResolvedValue(undefined)
 
     const wrapper = mountTracker()
     await flushPromises()
@@ -153,8 +148,7 @@ describe('PregnancyTracker', () => {
     await flushPromises()
 
     expect(deliverBaby).toHaveBeenCalledWith('p1')
-    expect(fetchDwellersByVault).toHaveBeenCalledWith('v1')
-    expect(fetchAllDwellers).toHaveBeenCalledWith('v1')
+    expect(refreshDwellerProjections).toHaveBeenCalledWith('v1')
   })
 
   it('passes undefined parents when dwellers are not loaded yet', async () => {

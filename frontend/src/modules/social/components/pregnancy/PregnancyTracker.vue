@@ -113,10 +113,7 @@ async function deliverBaby(pregnancyId: string) {
     const result = await pregnancyStore.deliverBaby(pregnancyId)
     if (result) {
       emit('delivered')
-      await Promise.all([
-        dwellerStore.fetchDwellersByVault(vaultId),
-        dwellerStore.fetchAllDwellers(vaultId),
-      ])
+      await dwellerStore.refreshDwellerProjections(vaultId)
     }
   } finally {
     deliveringId.value = null

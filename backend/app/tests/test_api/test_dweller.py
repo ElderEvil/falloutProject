@@ -95,6 +95,14 @@ async def test_read_dweller_list_exposes_weapon_type(async_client, superuser_tok
     assert row["weapon_subtype"] == weapon.weapon_subtype.value
 
 
+async def test_roster_exposes_equipped_outfit_name(async_client, superuser_token_headers, equipped_dweller) -> None:
+    dweller, outfit, _ = equipped_dweller
+    response = await async_client.get(f"/dwellers/vault/{dweller.vault_id}/", headers=superuser_token_headers)
+    assert response.status_code == 200
+    rows = {row["id"]: row for row in response.json()}
+    assert rows[str(dweller.id)]["outfit_name"] == outfit.name
+
+
 async def test_roster_exposes_is_pregnant(async_client, async_session, superuser_token_headers, vault) -> None:
     mother = await crud.dweller.create(
         async_session,

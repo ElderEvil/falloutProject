@@ -74,6 +74,7 @@ class ArenaFighter(BaseModel):
     age_group: str | None = None
     race: str | None = None
     gender: str | None = None
+    outfit_name: str | None = None
     pet: CombatPet | None = None
 
 
@@ -90,6 +91,7 @@ class ArenaRosterEntry(BaseModel):
     age_group: str | None = None
     race: str | None = None
     gender: str | None = None
+    outfit_name: str | None = None
     active_skill: ArenaActiveSkill | None = None
     pet: CombatPet | None = None
     room_id: str | None = None

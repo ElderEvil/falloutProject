@@ -805,7 +805,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         """Adult, alive dwellers assigned to a room, oldest first (arena roster)."""
         query = (
             select(self.model)
-            .options(selectinload(self.model.pet))
+            .options(*_WEAPON_OUTFIT_LOADS, selectinload(self.model.pet))
             .where(*self._arena_fighter_conditions(room_id))
             .order_by(self.model.created_at)
         )

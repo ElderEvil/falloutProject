@@ -520,6 +520,13 @@ it.each([
   }
 )
 
+it('passes the responder’s equipped outfit to their rig', () => {
+  const wrapper = mountScene({
+    dwellers: [dweller({ outfit_name: 'Lab coat' })],
+  })
+  expect(wrapper.getComponent(VaultActor).props('outfit')).toBe('Lab coat')
+})
+
 it('does not draw weapons for a fire', () => {
   const wrapper = mountScene({
     incident: hazard(),

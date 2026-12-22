@@ -20,6 +20,7 @@ export function makeDweller(overrides: Record<string, unknown> = {}): DwellerSho
     age_group: 'adult',
     gender: 'female',
     rarity: 'rare',
+    outfit_name: null,
     strength: 8,
     perception: 4,
     endurance: 4,

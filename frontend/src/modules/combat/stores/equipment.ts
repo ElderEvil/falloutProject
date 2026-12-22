@@ -6,6 +6,7 @@ import { handleStoreError } from '@/core/utils/errorHandler'
 import { useToast } from '@/core/composables/useToast'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
+import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
 
 export const useEquipmentStore = defineStore('equipment', () => {
   const toast = useToast()
@@ -21,6 +22,11 @@ export const useEquipmentStore = defineStore('equipment', () => {
   let weaponsRequest = 0
   let outfitsRequest = 0
   let context = ''
+
+  async function refreshRosterAfterEquip(): Promise<void> {
+    const vaultId = useVaultStore().activeVaultId
+    if (vaultId) await useDwellerFilterStore().refreshDwellerProjections(vaultId)
+  }
 
   function beginContext(vaultId: string): void {
     const next = `${authStore.sessionGeneration}:${vaultId}`
@@ -91,6 +97,7 @@ export const useEquipmentStore = defineStore('equipment', () => {
         weapons.value[weaponIndex] = weapon
       }
 
+      await refreshRosterAfterEquip()
       toast.success('Weapon equipped successfully!')
       return weapon
     } catch (err) {
@@ -113,6 +120,7 @@ export const useEquipmentStore = defineStore('equipment', () => {
         weapons.value[weaponIndex] = weapon
       }
 
+      await refreshRosterAfterEquip()
       toast.success('Weapon unequipped successfully!')
       return weapon
     } catch (err) {
@@ -135,6 +143,7 @@ export const useEquipmentStore = defineStore('equipment', () => {
         outfits.value[outfitIndex] = outfit
       }
 
+      await refreshRosterAfterEquip()
       toast.success('Outfit equipped successfully!')
       return outfit
     } catch (err) {
@@ -157,6 +166,7 @@ export const useEquipmentStore = defineStore('equipment', () => {
         outfits.value[outfitIndex] = outfit
       }
 
+      await refreshRosterAfterEquip()
       toast.success('Outfit unequipped successfully!')
       return outfit
     } catch (err) {

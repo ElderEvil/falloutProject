@@ -20,6 +20,7 @@ import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { arenaRigModel } from '@/modules/dwellers/models/dwellerRig'
 import {
+  arenaWeapon,
   combatActorClip,
   raiderCombatClip,
   type CombatSkillIcon as SkillIconKey,
@@ -371,7 +372,17 @@ const modeLabel = computed(
                   v-else-if="!fighter.is_creature && !fighter.is_robot"
                   :model="arenaRigModel(fighter)"
                   :portrait-url="fighter.thumbnail_url ?? fighter.image_url"
-                  :clip="combatActorClip(activeAction, combatPhase, fighter.id)"
+                  :outfit="fighter.outfit_name"
+                  :weapon="arenaWeapon(fighter)"
+                  :clip="
+                    combatActorClip(
+                      activeAction,
+                      combatPhase,
+                      fighter.id,
+                      false,
+                      arenaWeapon(fighter)
+                    )
+                  "
                   :facing="team.side === 'B' ? 'left' : 'right'"
                   :label="fighter.name"
                   variant="arena"

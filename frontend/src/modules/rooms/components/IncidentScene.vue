@@ -586,6 +586,7 @@ function responderWeapon(responder: IncidentParticipant) {
                   :model="dwellerRigModel(responder.dweller)"
                   :portrait-url="responder.dweller?.thumbnail_url"
                   :pregnant="responder.dweller?.is_pregnant"
+                  :outfit="responder.dweller?.outfit_name"
                   :weapon="responderWeapon(responder)"
                   :clip="responderClip(responder)"
                   facing="right"

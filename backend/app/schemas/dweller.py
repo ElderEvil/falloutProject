@@ -282,6 +282,7 @@ class DwellerReadLess(SQLModel):
     apprentice_started_at: OptionalUTCDateTimeJSON = None
     visual_attributes: DwellerVisualAttributes | None = None
     is_pregnant: bool = False
+    outfit_name: str | None = None
 
     strength: int
     perception: int

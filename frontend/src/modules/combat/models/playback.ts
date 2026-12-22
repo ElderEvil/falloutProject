@@ -119,14 +119,21 @@ const roomWeapons = {
   energy: 'laserPistol',
 } as const
 
-export function roomWeapon(dweller: components['schemas']['DwellerReadLess']): StudyWeapon {
+export function roomWeapon(
+  dweller: Pick<
+    components['schemas']['DwellerReadLess'],
+    'weapon_type' | 'weapon_subtype' | 'weapon_family'
+  >
+): StudyWeapon {
   const { weapon_type: type, weapon_subtype: subtype, weapon_family: family } = dweller
   if (!type) return 'none'
   const icon = `${type}-${subtype}` as CombatSkillIcon
-  return familyWeapons.get(family ?? '') ?? skillWeapons[icon] ?? roomWeapons[type]
+  return familyWeapons.get((family ?? '').toLowerCase()) ?? skillWeapons[icon] ?? roomWeapons[type]
 }
 
-export function arenaWeapon(fighter: components['schemas']['ArenaFighter']) {
+export function arenaWeapon(
+  fighter: Pick<components['schemas']['ArenaFighter'], 'active_skill' | 'weapon_family'>
+) {
   const icon = fighter.active_skill?.icon
   return familyWeapons.get(fighter.weapon_family ?? '') ?? (icon ? skillWeapons[icon] : undefined)
 }

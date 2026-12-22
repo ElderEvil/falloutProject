@@ -57,6 +57,44 @@ const specialistReactions: Partial<Record<StudyWeapon, SpecialistFamily>> = {
   laserRifle: 'InstituteRifle',
 }
 
+// Gameplay outfit catalog names mapped to the nearest assembled wardrobe key.
+// Order matters: specific catalogs (power armor, jumpsuits, vault security) win.
+const OUTFIT_RULES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/power armor/i, 'PowerArmor_51'],
+  [/vault security/i, 'VaultSecurityOutfit_{sex}'],
+  [/handyman|mechanic|engineer|robco|factory/i, 'handyman'],
+  [/vault(?: 33)?\b.*\b(?:suit|jumpsuit)|\bvault suit\b|\bjumpsuit\b/i, 'Vault33Suit_{sex}'],
+  [/courser|institute|synth/i, 'Courser'],
+  [/hazmat|radiation suit|rad helmet/i, 'hazmat'],
+  [/enclave/i, 'EnclaveOfficerUniform'],
+  [/ncr\b/i, 'ncr_ranger'],
+  [/brotherhood|\bbos\b|scribe|initiate|\brobe\b|clergy|confessor|elder|pilgrim/i, 'scribe'],
+  [/raider|metal armor|spike armor/i, 'raider'],
+  [
+    /combat armor|battle armor|leather armor|merc gear|mercenary|firefighter|robot armor|synth armor/i,
+    'combat_armor',
+  ],
+  [/cowboy/i, 'PrewarCowboyOutfit'],
+  [
+    /duster|trench coat|longcoat|sheriff|bounty hunter|survivor|wasteland gear|explorer gear|travelwear/i,
+    'RottedDuster',
+  ],
+  [
+    /gambler|formal|\bsuit\b|nightwear|wedding|\bdress\b|provocateur|attire|casualwear|relaxedwear|socialite|schoolmarm|waitress|rocker/i,
+    'gambler',
+  ],
+  [/lab coat|scientist|doctor|medic|surgeon|chemist|science/i, 'lab'],
+  [/baseball|sports fan|wrestler|athletic/i, 'baseballUniform'],
+  [/military|fatigues|commander|officer|soldier|uniform/i, 'military'],
+]
+
+/** Resolve a player-equipped outfit name to an assembled rig wardrobe key. */
+export function rigOutfitForName(name: string | null | undefined): string | undefined {
+  const normalized = (name ?? '').trim()
+  if (!normalized) return undefined
+  return OUTFIT_RULES.find(([pattern]) => pattern.test(normalized))?.[1]
+}
+
 const specialistKicks: Partial<Record<StudyWeapon, string>> = {
   minigun: 'kickMinigun',
   gatlingLaser: 'kickGatlin',
@@ -109,7 +147,8 @@ export function animateVaultActor(
   weapon?: StudyWeapon,
   portraitUrl?: string | null,
   arena = false,
-  pregnant = false
+  pregnant = false,
+  outfitName?: string | null
 ) {
   const raider = isRaiderLook(model)
   const creature = typeof model === 'string' && isCreatureKey(model) ? model : undefined
@@ -124,13 +163,14 @@ export function animateVaultActor(
   )?.[1]
   const character = body && !robot ? ASSEMBLED.characters[body] : undefined
   const maternity = pregnant && character?.sex === 'female'
+  const rigOutfit = maternity ? 'pregnant' : character ? rigOutfitForName(outfitName) : undefined
   const armored = character?.outfit?.endsWith('/power_armor.png')
   const look =
-    character && (cut || maternity)
+    character && (cut || rigOutfit)
       ? {
           hair: cut ?? 'none',
           headwear: 'none',
-          outfit: maternity ? 'pregnant' : 'original',
+          outfit: rigOutfit ?? 'original',
           expression: character.expression,
         }
       : undefined
@@ -149,7 +189,8 @@ export function animateVaultActor(
   if (look) {
     pages.push('faces.webp')
     if (cut) pages.push('raider-hair.webp')
-    if (maternity) pages.push('outfits-female.webp')
+    if (rigOutfit)
+      pages.push(bodySex(body ?? 'male') === 'w' ? 'outfits-female.webp' : 'outfits.webp')
   }
   if (dye) pages.push(`${dye}.webp`)
   const images = creature

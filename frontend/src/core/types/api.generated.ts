@@ -6246,6 +6246,8 @@ export interface components {
             race?: string | null;
             /** Gender */
             gender?: string | null;
+            /** Outfit Name */
+            outfit_name?: string | null;
             pet?: components["schemas"]["CombatPet"] | null;
         };
         /**
@@ -6381,6 +6383,8 @@ export interface components {
             race?: string | null;
             /** Gender */
             gender?: string | null;
+            /** Outfit Name */
+            outfit_name?: string | null;
             active_skill?: components["schemas"]["ArenaActiveSkill"] | null;
             pet?: components["schemas"]["CombatPet"] | null;
             /** Room Id */
@@ -8678,6 +8682,8 @@ export interface components {
              * @default false
              */
             is_pregnant: boolean;
+            /** Outfit Name */
+            outfit_name?: string | null;
             /** Strength */
             strength: number;
             /** Perception */

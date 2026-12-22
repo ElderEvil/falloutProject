@@ -3,6 +3,8 @@ import { createToastMock } from '../helpers/mocks'
 import { createPinia, setActivePinia } from 'pinia'
 import * as equipmentService from '@/modules/combat/services/equipment'
 import { useEquipmentStore } from '@/modules/combat/stores/equipment'
+import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
+import { useVaultStore } from '@/modules/vault/stores/vault'
 
 vi.mock('@/modules/combat/services/equipment')
 
@@ -64,4 +66,21 @@ describe('equipment store error feedback', () => {
       expect(toastMock.success).not.toHaveBeenCalled()
     }
   )
+
+  it('refreshes dweller projections after equipping an outfit so rooms update immediately', async () => {
+    const store = useEquipmentStore()
+    useVaultStore().activeVaultId = 'vault-a'
+    const filters = useDwellerFilterStore()
+    const refresh = vi.spyOn(filters, 'refreshDwellerProjections').mockResolvedValue(undefined)
+    vi.mocked(equipmentService.equipOutfit).mockResolvedValueOnce({
+      id: 'o1',
+      name: 'Lab coat',
+      dweller_id: 'd1',
+    } as Outfit)
+
+    await store.equipOutfit('d1', 'o1')
+
+    expect(refresh).toHaveBeenCalledWith('vault-a')
+    refresh.mockRestore()
+  })
 })

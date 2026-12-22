@@ -193,8 +193,11 @@ function defenderAction(index: number) {
 }
 function defenderWeapon(index: number) {
   const dweller = roomDwellers.value[index]
-  if (!dweller || !intrusion.value) return undefined
-  return defenderAction(index).clip === 'incidentPregnantRun' ? undefined : roomWeapon(dweller)
+  if (!dweller) return undefined
+  if (defenderAction(index).clip === 'incidentPregnantRun') return undefined
+  const weapon = roomWeapon(dweller)
+  if (!intrusion.value && weapon === 'none') return undefined
+  return weapon
 }
 function petClip(index: number) {
   if (firefighting.value || (!fighting.value && outcome.value === 'defeat')) return 'Stand_Sad'
@@ -570,6 +573,7 @@ const handleDragEnd = () => {
                   :max-health="dweller.max_health"
                   :radiation="dweller.radiation"
                   :pregnant="dweller.is_pregnant"
+                  :outfit="dweller.outfit_name"
                   :room-name="room?.name"
                   :fighting="fighting"
                   v-bind="defenderAction(index)"

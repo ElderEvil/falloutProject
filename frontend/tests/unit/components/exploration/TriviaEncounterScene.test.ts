@@ -36,9 +36,18 @@ const triviaRoom: SiteRoomView = {
   dweller_max_health: 60,
 }
 
-const mountScene = (overrides: Partial<SiteRoomView> = {}, busy = false) =>
+const mountScene = (
+  overrides: Partial<SiteRoomView> = {},
+  busy = false,
+  dweller: Record<string, unknown> = {}
+) =>
   mount(TriviaEncounterScene, {
-    props: { room: { ...triviaRoom, ...overrides }, dwellerName: 'Lucy', busy },
+    props: {
+      room: { ...triviaRoom, ...overrides },
+      dwellerName: 'Lucy',
+      busy,
+      ...dweller,
+    },
   })
 
 describe('TriviaEncounterScene', () => {
@@ -100,6 +109,21 @@ describe('TriviaEncounterScene', () => {
 
     expect(wrapper.text()).toContain('Correct answer — the raider waves you through.')
   })
+})
+
+it('passes the explorer’s equipped outfit and weapon to their rig', () => {
+  const wrapper = mountScene({}, false, {
+    dwellerModel: 'piper',
+    dwellerOutfitName: 'NCR Ranger outfit',
+    dwellerWeapon: 'sniperRifle',
+    dwellerThumbnailUrl: '/static/legendary_dweller_images/piper.webp',
+  })
+  const actor = wrapper
+    .findAllComponents(VaultActor)
+    .find((candidate) => candidate.props('model') === 'piper')!
+  expect(actor).toBeDefined()
+  expect(actor.props('outfit')).toBe('NCR Ranger outfit')
+  expect(actor.props('weapon')).toBe('sniperRifle')
 })
 
 it('renders the raider with the shared rig while preserving fallback artwork', () => {

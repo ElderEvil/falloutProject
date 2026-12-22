@@ -289,6 +289,7 @@ it('passes room and status props to the rig for work and condition clips', () =>
       radiation: 10,
       happiness: 90,
       is_pregnant: true,
+      outfit_name: 'Combat armor',
     },
   ])
   const wrapper = mount(
@@ -308,6 +309,34 @@ it('passes room and status props to the rig for work and condition clips', () =>
   expect(actor.props('radiation')).toBe(10)
   expect(actor.props('happiness')).toBe(90)
   expect(actor.props('pregnant')).toBe(true)
+  expect(actor.props('outfit')).toBe('Combat armor')
+})
+
+it('shows an equipped weapon in a normal room and leaves unarmed rigs alone', async () => {
+  localStorage.setItem('visual-effects:living-vault-choice', 'true')
+  setFilteredDwellers([
+    {
+      ...alice,
+      weapon_type: 'melee',
+      weapon_subtype: 'blunt',
+      weapon_family: 'baseball bat',
+    },
+  ])
+  const wrapper = mount(
+    defineComponent({
+      components: { RoomDwellers, TooltipProvider },
+      template:
+        '<TooltipProvider :delay-duration="0"><RoomDwellers room-id="r1" :room="{ name: \'Living Quarters\', category: \'capacity\', ability: \'charisma\' }" /></TooltipProvider>',
+    }),
+    { attachTo: document.body }
+  )
+  localStorage.removeItem('visual-effects:living-vault-choice')
+  expect(wrapper.findComponent(VaultActor).props('weapon')).toBe('bat')
+
+  setFilteredDwellers([{ ...alice, weapon_type: null, weapon_subtype: null, weapon_family: null }])
+  await wrapper.vm.$nextTick()
+  expect(wrapper.findComponent(VaultActor).props('weapon')).toBeUndefined()
+  wrapper.unmount()
 })
 
 it('wraps the portrait and pet in one facing wrapper and paces room strides', () => {

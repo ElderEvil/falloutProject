@@ -41,9 +41,25 @@ function createStage() {
   const textures = new Set<WebGLTexture>()
   const ticks = new Set<Tick>()
   let frame = 0
+  // Fill the existing 2x2 surface before sampling it from any 2D canvas.
+  const copies: Array<() => void> = []
+  function flushCopies() {
+    for (const copy of copies) copy()
+    copies.length = 0
+  }
+  const viewport = (pixels: number, batch: boolean) => {
+    if (!batch || copies.length === 4) flushCopies()
+    if (surface.width < pixels) surface.width = surface.height = pixels
+    const x = (copies.length % 2) * size
+    const y = Math.floor(copies.length / 2) * size
+    gl.viewport(x, y, pixels, pixels)
+    if (!copies.length) gl.clear(gl.COLOR_BUFFER_BIT)
+    return { x, y: surface.height - y - pixels }
+  }
   let group = 0
   function update(now: number) {
     for (const tick of ticks) tick(now, ticks.size > 16 ? group : -1)
+    flushCopies()
     group = (group + 1) % 6
     if (ticks.size) frame = requestAnimationFrame(update)
   }
@@ -111,6 +127,8 @@ function createStage() {
   }
   return {
     surface,
+    viewport,
+    copies,
     renderer,
     gl,
     size,
@@ -307,9 +325,8 @@ export function animateRig(
     const frameScale = beat?.contact != null ? 2 : baseFrameScale
     const frame = size * frameScale
     const pixels = frame * (rig.resolution ?? 1)
-    if (surface.width < pixels) surface.width = surface.height = pixels
-    gl.viewport(0, 0, pixels, pixels)
-    gl.clear(gl.COLOR_BUFFER_BIT)
+    const batch = ambient && pixels === size && !gesture && clip !== 'sit'
+    const { x, y } = shared.viewport(pixels, batch)
     renderer.begin(frame, frame, { x: size / 2, y: frame / 2, zoom: 1 })
     renderer.drawSkeleton(skeleton, pose, lookup)
     renderer.end()
@@ -320,7 +337,9 @@ export function animateRig(
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     if (gesture || clip === 'sit') {
       drawGesture(ctx, surface, pose, skeleton, clip, time, frame)
-    } else ctx.drawImage(surface, 0, surface.height - pixels, pixels, pixels, 0, 0, pixels, pixels)
+    } else if (batch) {
+      shared.copies.push(() => ctx.drawImage(surface, x, y, pixels, pixels, 0, 0, pixels, pixels))
+    } else ctx.drawImage(surface, x, y, pixels, pixels, 0, 0, pixels, pixels)
     if (previous !== clip) {
       previous = canvas.dataset.clip = clip
       ready?.(true)

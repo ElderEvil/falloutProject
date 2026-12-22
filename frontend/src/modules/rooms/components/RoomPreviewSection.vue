@@ -7,6 +7,7 @@ import {
   type DwellerShort,
 } from '@/modules/dwellers/models/dweller'
 import { getRoomImageUrl, getStaticImageUrl } from '@/core/utils/image'
+import { roomWorkClip } from '@/modules/dwellers/models/roomMotion'
 import { useFallbackImage } from '../composables/useFallbackImage'
 import { RESPONSE_DETAIL_SCENES } from '../models/roomScenes'
 import type { RoomStyleValue } from '../models/room'
@@ -171,6 +172,7 @@ onMounted(() => {
                 :assign-enabled="assignEnabled"
                 :selection-mode="selectionMode"
                 :room-name="roomName"
+                :clip="roomWorkClip(roomName)"
                 :slot-id="slotIdPrefix ? `${slotIdPrefix}-worker-${slot}` : undefined"
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"
@@ -192,6 +194,7 @@ onMounted(() => {
                 :assign-enabled="assignEnabled"
                 :selection-mode="selectionMode"
                 :room-name="roomName"
+                clip="sit"
                 :slot-id="slotIdPrefix ? `${slotIdPrefix}-client` : undefined"
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"

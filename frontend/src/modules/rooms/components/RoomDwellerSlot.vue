@@ -22,8 +22,9 @@ const props = withDefaults(
     selectionMode?: boolean
     slotId?: string
     roomName?: string
+    clip?: string
   }>(),
-  { kind: 'worker', assignEnabled: true, selectionMode: false, roomName: 'room' }
+  { kind: 'worker', assignEnabled: true, selectionMode: false, roomName: 'room', clip: 'idle' }
 )
 const emit = defineEmits<{ activate: [id: string]; unassign: [id: string]; assign: [] }>()
 const name = computed(() => getDwellerDisplayName(props.dweller))

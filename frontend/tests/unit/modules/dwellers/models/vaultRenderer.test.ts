@@ -44,6 +44,25 @@ describe('animateVaultActor creature rigs', () => {
   })
 })
 
+it('resolves a generic preset id directly for mapped ordinary dwellers', () => {
+  animateVaultActor(canvas(), 'cleric-male', () => ({ clip: 'idle', speed: 1 }))
+  expect(animateRig).toHaveBeenCalledTimes(1)
+  expect(animateRig.mock.lastCall?.[1].skeleton.skin).toBe('cleric-male')
+})
+
+it.each([
+  ['Liam Binet', 'liam-binet'],
+  ['Cait', 'cait'],
+  ['The Ghoul (New Vegas)', 'the-ghoul-new-vegas'],
+  ['Rex Chessman', 'cleric-male'],
+  ['Frank Blitzer', 'sports-fan-male'],
+  ['Victoria Watts', 'quest-victoria-watts'],
+] as const)('wires the extracted preset %s into the modular rig', (name, id) => {
+  animateVaultActor(canvas(), name, () => ({ clip: 'idle', speed: 1 }))
+  expect(animateRig).toHaveBeenCalledTimes(1)
+  expect(animateRig.mock.lastCall?.[1].skeleton.skin).toBe(id)
+})
+
 it.each([
   ['Sarah Lyons', true, 1.1, 2],
   ['Piper', true, 1, 2],

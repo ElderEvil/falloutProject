@@ -20,6 +20,7 @@ const props = withDefaults(
     heading: string
     description?: string
     dwellerName?: string
+    dwellerModel?: string
     imageUrl?: string | null
     thumbnailUrl?: string | null
     compact?: boolean
@@ -29,6 +30,7 @@ const props = withDefaults(
     frame: 'wide',
     description: '',
     dwellerName: '',
+    dwellerModel: undefined,
     imageUrl: null,
     thumbnailUrl: null,
     compact: false,
@@ -88,7 +90,7 @@ const { url: sceneImage, onError: imageFailed } = useFallbackImage(() => [fullIm
         role="group"
       >
         <VaultActor
-          :model="dwellerName"
+          :model="dwellerModel ?? dwellerName"
           :portrait-url="thumbnailUrl ?? imageUrl"
           clip="idle"
           facing="right"

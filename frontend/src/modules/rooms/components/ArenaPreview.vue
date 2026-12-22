@@ -18,6 +18,7 @@ import { getStaticImageUrl } from '@/core/utils/image'
 import CombatSkillIcon from '@/modules/combat/components/CombatSkillIcon.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { arenaRigModel } from '@/modules/dwellers/models/dwellerRig'
 import {
   combatActorClip,
   raiderCombatClip,
@@ -368,7 +369,7 @@ const modeLabel = computed(
                 />
                 <VaultActor
                   v-else-if="!fighter.is_creature && !fighter.is_robot"
-                  :model="fighter.name"
+                  :model="arenaRigModel(fighter)"
                   :portrait-url="fighter.thumbnail_url ?? fighter.image_url"
                   :clip="combatActorClip(activeAction, combatPhase, fighter.id)"
                   :facing="team.side === 'B' ? 'left' : 'right'"

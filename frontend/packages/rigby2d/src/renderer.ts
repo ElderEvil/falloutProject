@@ -206,6 +206,13 @@ export function meleeFrameScale(weapon: string | null | undefined) {
 
 let nextCohort = 0
 
+/** Hold authored one-shot death and power-off poses on their final frame. */
+export function clipSampleTime(clip: string, time: number, duration: number): number {
+  const holding =
+    /^(dead|death)/i.test(clip) || clip === 'bossDeath' || clip === 'turnOff' || clip === 'turn off'
+  return holding ? Math.min(time, duration) : time % duration
+}
+
 export function animateRig(
   canvas: HTMLCanvasElement,
   rig: {
@@ -276,7 +283,7 @@ export function animateRig(
     if (!speed && previous === clip) return
     if (previous !== clip || previousPhase !== beat?.phase) time = 0
     previousPhase = beat?.phase
-    let sample = time % animation.duration
+    let sample = clipSampleTime(clip, time, animation.duration)
     const contact =
       beat &&
       (beat.contact ??

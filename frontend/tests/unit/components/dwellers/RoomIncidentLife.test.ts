@@ -145,4 +145,37 @@ describe('RoomIncidentLife', () => {
     expect(raider.find('.invader-art--raider img').exists()).toBe(true)
     raider.unmount()
   })
+
+  it('plays digging, attack-variant and death clips for extracted creatures', async () => {
+    const wrapper = mount(RoomIncidentLife, {
+      props: {
+        incident: incident({ type: 'mole_rat_attack' }),
+        side: 'left',
+        nearby: false,
+        step: 0,
+        defenders: 1,
+      },
+    })
+    const clip = () => wrapper.findComponent(VaultActor).props('clip')
+    expect(wrapper.get('.pack').classes()).toContain('burrows')
+    expect(clip()).toBe('digOut')
+
+    await wrapper.setProps({ step: 7 })
+    expect(clip()).toBe('attack2')
+
+    await wrapper.setProps({
+      incident: incident({
+        type: 'mole_rat_attack',
+        progress: { current: 90, target: 90, label: '' },
+      }),
+    })
+    expect(clip()).toBe('digIn')
+
+    await wrapper.setProps({ incident: incident({ type: 'radscorpion_attack' }), step: 0 })
+    expect(clip()).toBe('digOut')
+
+    await wrapper.setProps({ incident: incident({ type: 'feral_ghoul_attack' }), step: 0 })
+    expect(clip()).toBe('special')
+    wrapper.unmount()
+  })
 })

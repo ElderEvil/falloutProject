@@ -36,9 +36,11 @@ import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import {
   arenaWeapon,
   combatActorClip,
+  creatureCombatClip,
   raiderCombatClip,
   type PlayingCombatAction,
 } from '@/modules/combat/models/playback'
+import { creatureRoutineClip, type CreatureRoutine } from '@/modules/combat/models/creatureMotion'
 import { useFallbackImage } from '../composables/useFallbackImage'
 
 defineOptions({ inheritAttrs: false })
@@ -151,6 +153,22 @@ const imageFor = (fighter: ArenaFighter) =>
 const raiderLook = (fighter: ArenaFighter): RaiderLook | undefined =>
   creatureKeyOf(fighter.id) === 'raider' ? raiderLookFor(creatureSeed(fighter.id)) : undefined
 const creatureRigKey = (fighter: ArenaFighter) => getCreatureRigKey(creatureKeyOf(fighter.id))
+const robotRoutine = (fighter: ArenaFighter, routine: CreatureRoutine) =>
+  fighter.is_robot ? creatureRoutineClip(creatureRigKey(fighter), routine) : undefined
+const creatureClip = (fighter: ArenaFighter, side: 'A' | 'B') => {
+  const key = creatureRigKey(fighter)
+  if (!key) return 'idle'
+  const matchDone = props.state.match_done
+  const counting = (props.state.countdown_remaining ?? 0) > 0
+  const idle = counting ? robotRoutine(fighter, 'turnOn') : robotRoutine(fighter, 'working')
+  return creatureCombatClip(key, props.activeAction, props.combatPhase, fighter.id, {
+    dead: fighter.health <= 0,
+    poweredOff: matchDone && fighter.health <= 0 && fighter.is_robot,
+    seed: creatureSeed(fighter.id),
+    facing: side === 'A' ? 'right' : 'left',
+    idle,
+  })
+}
 const raiderClip = (fighter: ArenaFighter) => {
   const look = raiderLook(fighter)
   return look
@@ -449,7 +467,7 @@ const actionFor = (fighter: ArenaFighter) => {
                     <VaultActor
                       v-if="creatureRigKey(fighter)"
                       :model="creatureRigKey(fighter)"
-                      :clip="combatActorClip(activeAction, combatPhase, fighter.id)"
+                      :clip="creatureClip(fighter, team.side)"
                       :facing="team.side === 'B' && fighter.is_robot ? 'right' : 'left'"
                       :label="fighter.name"
                       variant="fill"

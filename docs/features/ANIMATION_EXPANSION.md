@@ -257,6 +257,8 @@ Priority order for extending wiring beyond the current seven surfaces:
    every clip from each rig's `AnimationController`: deathclaw 12, feral ghoul 12, mole rat 11,
    radscorpion 13, radroach 9, protectron 6, Mr. Handy 12, eyebot 5 and securitron 13, adding extra
    attacks and deaths plus dig-in/out, revive, extinguish, turn-on/off, go-left/right and working.
+   Production wiring cycles attack/hit/death variants, plays dig-in/out for burrowing incidents and
+   uses robot working, power-on/off and movement clips in Arena and incidents.
 6. **Audio sync:** the APK also holds 1,217 `AudioClip` objects and controller timed events;
    combine later with a curated audio subset rather than bundling everything.
 

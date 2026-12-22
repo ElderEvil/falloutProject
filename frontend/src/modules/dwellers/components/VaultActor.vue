@@ -20,7 +20,7 @@ const props = defineProps<{
   roomBeat?: PlaybackState['beat']
   speed?: number
   facing?: 'left' | 'right'
-  variant?: 'vault' | 'fill'
+  variant?: 'vault' | 'fill' | 'arena'
   label?: string
 }>()
 const beat = inject(combatBeat, null)
@@ -143,7 +143,8 @@ watch(
           if (!cancelled) ready.value = value
         },
         weapon,
-        portraitUrl
+        portraitUrl,
+        props.variant === 'arena'
       )
       if (!stop) ready.value = false
     } catch (error) {
@@ -160,7 +161,7 @@ const flipped = computed(
   () => !!props.facing && props.facing === (isCreature.value ? 'right' : 'left')
 )
 const canvasClasses = computed(() => {
-  if (props.variant === 'fill') {
+  if (props.variant === 'fill' || props.variant === 'arena') {
     return humanoid.value
       ? ['pointer-events-none absolute bottom-0 left-1/2 h-full w-auto max-w-none -translate-x-1/2']
       : ['pointer-events-none absolute inset-0 size-full object-contain']

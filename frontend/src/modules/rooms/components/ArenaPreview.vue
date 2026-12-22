@@ -373,7 +373,7 @@ const modeLabel = computed(
                   :clip="combatActorClip(activeAction, combatPhase, fighter.id)"
                   :facing="team.side === 'B' ? 'left' : 'right'"
                   :label="fighter.name"
-                  variant="fill"
+                  variant="arena"
                 >
                   <div class="size-full" :class="{ '-scale-x-100': team.side === 'B' }">
                     <DwellerPortrait

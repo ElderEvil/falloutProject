@@ -46,7 +46,6 @@ import type { OverseerBriefingData } from '@/modules/vault/models/overseerBriefi
 import { useSound } from '@/core/composables/useSound'
 import { getRoomAmbienceKey, isThemedRoomKey } from '@/core/audio/soundManifest'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
-import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 
 interface Props {
   room: Room | null
@@ -105,6 +104,7 @@ const isCorridorRoom = computed(() => isCorridor(props.room))
 
 // Composables
 const {
+  vaultDwellers,
   assignedDwellers,
   dwellerCapacity,
   handleUnassignAll,
@@ -124,9 +124,6 @@ watch([() => props.modelValue, () => props.room?.id], () => {
   cancelRemodel()
   cancelDestroy()
 })
-
-const { filter: dwellerStore } = useDwellerStore()
-const vaultDwellers = computed(() => dwellerStore.dwellers)
 
 const sceneCapacity = computed(() =>
   isElevatorRoom.value ? 1 : isCorridorRoom.value ? 0 : dwellerCapacity.value

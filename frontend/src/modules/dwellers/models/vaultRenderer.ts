@@ -69,7 +69,8 @@ export function animateVaultActor(
   state: () => PlaybackState,
   ready?: (visible: boolean) => void,
   weapon?: StudyWeapon,
-  portraitUrl?: string | null
+  portraitUrl?: string | null,
+  arena = false
 ) {
   const raider = isRaiderLook(model)
   const creature = typeof model === 'string' && isCreatureKey(model) ? model : undefined
@@ -104,9 +105,12 @@ export function animateVaultActor(
     if (!raider) pages.push('weapons.png')
     canvas.dataset.weapon = equipped
   } else delete canvas.dataset.weapon
+  // The enclosed power helmet sits lower than the hair on the standard rig.
+  const armored = body && !robot && ASSEMBLED.characters[body].outfit?.endsWith('/power_armor.png')
+  const displayScale = arena && armored ? 1.1 : 1
   return animateRig(
     canvas,
-    { skeleton, pages, height, sex, images, framing },
+    { skeleton, pages, height, sex, images, framing, displayScale, resolution: arena ? 2 : 1 },
     equipped
       ? () => {
           const playback = state()

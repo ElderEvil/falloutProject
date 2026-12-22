@@ -1034,6 +1034,18 @@ describe('RoomDetailModal', () => {
         ...overrides,
       } as never)
 
+    it('keeps raider defenders visible when a roster filter hides them', () => {
+      seedIncident()
+      seedDwellers([], {
+        allDwellersLoadedVaultId: 'vault-1',
+        allDwellers: [
+          idleAdult({ first_name: 'Sarah', room_id: 'room-1', status: 'fighting', health: 80 }),
+        ],
+      })
+      const wrapper = mountRoom({}, { vaultId: 'vault-1' })
+      expect(wrapper.get('.incident-responder').text()).toContain('Sarah')
+    })
+
     it('replaces the generic sections with the incident overlay', () => {
       seedIncident()
 

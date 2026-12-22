@@ -172,9 +172,9 @@ export function drawGesture(
   ctx.drawImage(
     surface,
     0,
-    surface.height - size,
-    size,
-    size,
+    surface.height - ctx.canvas.height,
+    ctx.canvas.width,
+    ctx.canvas.height,
     0,
     0,
     ctx.canvas.width,

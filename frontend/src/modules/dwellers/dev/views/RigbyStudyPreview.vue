@@ -170,6 +170,13 @@ const originalStride = ref(false)
 const look = computed(() =>
   assembledMeta.value ? { ...appearance.value, originalStride: originalStride.value } : undefined
 )
+const outfitChoices = computed(() => {
+  const available: Record<string, string> = {}
+  for (const [outfit, label] of Object.entries(ASSEMBLED.outfits)) {
+    if (Object.hasOwn(ASSEMBLED.wardrobe, `${character.value}-${outfit}`)) available[outfit] = label
+  }
+  return { original: 'Original outfit', ...available }
+})
 const controls = computed(
   () =>
     [
@@ -177,7 +184,7 @@ const controls = computed(
       {
         key: 'outfit',
         label: 'Outfit',
-        choices: { original: 'Original outfit', ...ASSEMBLED.outfits },
+        choices: outfitChoices.value,
       },
       {
         key: 'headwear',

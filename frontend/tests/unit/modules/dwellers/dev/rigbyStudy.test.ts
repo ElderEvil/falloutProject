@@ -1186,6 +1186,32 @@ it.each(ASSEMBLED_IDS)(
   }
 )
 
+it('builds the pregnant outfit for every female rig and keeps it off male rigs', () => {
+  expect(ASSEMBLED.outfits.pregnant).toBe('Pregnant')
+  const female = ASSEMBLED_IDS.filter((id) => ASSEMBLED.characters[id].sex === 'female')
+  for (const id of female) {
+    expect(ASSEMBLED.wardrobe[`${id}-pregnant`]).toBeDefined()
+  }
+  for (const id of ASSEMBLED_IDS.filter((entry) => ASSEMBLED.characters[entry].sex === 'male')) {
+    expect(ASSEMBLED.wardrobe[`${id}-pregnant`]).toBeUndefined()
+  }
+  const rig = createStudySkeleton('piper', false, {
+    outfit: 'pregnant',
+    expression: 'smile',
+    headwear: 'none',
+  })
+  const pose = new Pose(rig)
+  pose.reset(rig)
+  const image = (name: string) =>
+    pose.slotAttachment(
+      rig,
+      rig.slots.findIndex((slot) => slot.name === name)
+    )?.image
+  expect(image('torso')).toBe('piper-pregnant-torso')
+  expect(image('head')).toBe('piper-faces-smile')
+  expect(REGIONS['piper-pregnant-torso']?.page).toBe('outfits-female.webp')
+})
+
 it('reconstructs the Woman idle joints sampled from the prefab at t=0', () => {
   const rig = createStudySkeleton('piper')
   const pose = new Pose(rig)
@@ -1219,6 +1245,7 @@ it.each(ASSEMBLED_IDS)('exports every outfit and expression layers for %s', (bod
     expect(REGIONS[`${body}-faces-${hat}`]?.page).toBe('faces.webp')
   }
   for (const outfit of Object.keys(ASSEMBLED.outfits)) {
+    if (!Object.hasOwn(ASSEMBLED.wardrobe, `${body}-${outfit}`)) continue
     const rig = createStudySkeleton(body, false, {
       outfit,
       expression: 'angry',

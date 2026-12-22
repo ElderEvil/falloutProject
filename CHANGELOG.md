@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.165.0 (2026-12-22)
+
+### Features
+
+* **dwellers:** offer legendary raider haircuts in the Barbershop ([#2022](https://github.com/ElderEvil/falloutProject/issues/2022)) fdf7290
+
 ## 3.164.0 (2026-12-22)
 
 ### Features

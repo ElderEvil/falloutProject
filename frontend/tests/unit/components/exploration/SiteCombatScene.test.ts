@@ -3,8 +3,8 @@ import { mount } from '@vue/test-utils'
 import SiteCombatScene from '@/modules/exploration/components/SiteCombatScene.vue'
 import type { SiteRoomView } from '@/modules/exploration/api/expeditionSite'
 
-const { playSound } = vi.hoisted(() => ({ playSound: vi.fn() }))
-vi.mock('@/core/composables/useSound', () => ({ useSound: () => ({ playSound }) }))
+const { playSound, playMusic } = vi.hoisted(() => ({ playSound: vi.fn(), playMusic: vi.fn() }))
+vi.mock('@/core/composables/useSound', () => ({ useSound: () => ({ playSound, playMusic }) }))
 afterEach(() => {
   vi.useRealTimers()
   vi.clearAllMocks()
@@ -84,3 +84,40 @@ it.each([
     expect(playSound).toHaveBeenCalledTimes(1)
   }
 )
+
+it('switches to quest combat music while a fight plays and restores the site track', async () => {
+  vi.useFakeTimers()
+  const initial = { ...room(), scene_id: 'red_rocket' } as SiteRoomView
+  const wrapper = mount(SiteCombatScene, {
+    props: { room: initial, running: true, loading: false },
+    global: { stubs: { ArenaRing: true } },
+  })
+  expect(playMusic).toHaveBeenLastCalledWith('explorationRedRocket')
+  await wrapper.setProps({
+    room: {
+      ...initial,
+      combat_state: {
+        ...initial.combat_state!,
+        round: 1,
+        events: [
+          ...initial.combat_state!.events,
+          {
+            id: '1',
+            message: 'Attack',
+            action: {
+              actor_id: 'lucy',
+              actor_body: 'human',
+              effect: 'shot',
+              skill: null,
+              targets: [],
+            },
+          },
+        ],
+      },
+    },
+  })
+  expect(playMusic).toHaveBeenLastCalledWith('explorationCombat')
+  await vi.advanceTimersByTimeAsync(350)
+  expect(playMusic).toHaveBeenLastCalledWith('explorationRedRocket')
+  wrapper.unmount()
+})

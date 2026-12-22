@@ -72,7 +72,8 @@ export const SOUND_MANIFEST = {
   resourceLow: '/audio/ui/resource-low.mp3',
   resourceCritical: '/audio/ui/resource-critical.mp3',
   powerOutage: '/audio/ui/power-outage.mp3',
-  questComplete: '/audio/ui/quest-complete.mp3',
+  // The source library's 4 s quest-complete fanfare (MU_Quest_Complete).
+  questComplete: '/audio/ui/quest-complete-fanfare.mp3',
   objectivesRefreshed: '/audio/ui/objectives-refreshed.mp3',
   mapRegistrationFailed: '/audio/ui/map-registration-failed.mp3',
   locationCleared: '/audio/ui/location-cleared.mp3',
@@ -89,7 +90,7 @@ export const MUSIC_MANIFEST = {
   vaultAmbient: [
     // Entries 1-4 are the original curated tracks. Cafeteria, vault-theme and
     // living-quarters loops alternate from there without neighbouring repeats;
-    // the main-menu cut and the two holiday variants close the list.
+    // the two holiday variants close the list. Main-menu themes live in `mainMenu`.
     '/audio/music/vault-ambient-1.mp3',
     '/audio/music/vault-ambient-2.mp3',
     '/audio/music/vault-ambient-3.mp3',
@@ -105,19 +106,60 @@ export const MUSIC_MANIFEST = {
     '/audio/music/vault-ambient-13.mp3', // 426. MUS Vault Clari03.mp3
     '/audio/music/vault-ambient-14.mp3', // 380. MU LivingQuarters Minutemen 02.mp3
     '/audio/music/vault-ambient-15.mp3', // 350. MU Cafeteria Railroad 02.mp3
-    '/audio/music/vault-ambient-16.mp3', // 389. MU MainMenu.mp3
     '/audio/music/vault-ambient-17.mp3', // 354. MU Cafeteria Xmas Jingle Bells.mp3
     '/audio/music/vault-ambient-18.mp3', // 388. MU LivingRoom Xmas SilentNight.mp3
   ],
+  // The four source main-menu themes (MU_MainMenu and MU_MainMenu_01..03).
+  mainMenu: [
+    '/audio/music/main-menu-1.mp3',
+    '/audio/music/main-menu-2.mp3',
+    '/audio/music/main-menu-3.mp3',
+    '/audio/music/main-menu-4.mp3',
+  ],
   exploration: [
-    '/audio/music/exploration-1.mp3',
+    '/audio/music/exploration-1.mp3', // 371. MU Explo Standard.mp3
     '/audio/music/exploration-2.mp3',
     '/audio/music/exploration-3.mp3',
     '/audio/music/exploration-4.mp3',
   ],
+  // Site-specific exploration tracks from the source MU_Explo_* set.
+  explorationRedRocket: ['/audio/music/exploration-red-rocket.mp3'], // 370. MU Explo RedRocket.mp3
+  explorationSuperDuperMart: ['/audio/music/exploration-super-duper-mart.mp3'], // 372. MU Explo SuperDuperMarket.mp3
+  explorationCave: ['/audio/music/exploration-cave.mp3'], // 367. MU Explo Cave.mp3
+  explorationIndustrial: ['/audio/music/exploration-industrial.mp3'], // 368. MU Explo Industrial.mp3
+  // Quest combat music (398-402. MU Quest Combat 01-05), 15-34 s loops.
+  explorationCombat: [
+    '/audio/music/exploration-combat-1.mp3',
+    '/audio/music/exploration-combat-2.mp3',
+    '/audio/music/exploration-combat-3.mp3',
+    '/audio/music/exploration-combat-4.mp3',
+    '/audio/music/exploration-combat-5.mp3',
+  ],
 } as const
 
 export type MusicKey = keyof typeof MUSIC_MANIFEST
+
+/**
+ * Pick the exploration playlist for an expedition scene. Scenes the source set
+ * has no track for share the standard exploration rotation.
+ */
+export function explorationMusicForScene(sceneId?: string | null): MusicKey {
+  switch (sceneId) {
+    case 'red_rocket':
+      return 'explorationRedRocket'
+    case 'supermarket_interior':
+      return 'explorationSuperDuperMart'
+    case 'gloomwater_bog':
+    case 'gloomwater_bog_night':
+      return 'explorationCave'
+    case 'subway_station':
+    case 'outskirts_interchange':
+    case 'raider_tollbooth':
+      return 'explorationIndustrial'
+    default:
+      return 'exploration'
+  }
+}
 
 /**
  * Room-category ambience loops, keyed by the room's lowercased category.

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vite-plus/test'
 import {
   AMBIENCE_MANIFEST,
   ROOM_AMBIENCE_MANIFEST,
+  explorationMusicForScene,
   getAmbienceSrc,
   getRoomAmbienceKey,
 } from '@/core/audio/soundManifest'
@@ -54,4 +55,19 @@ it('gives every room in the backend catalog a per-room loop', () => {
 
   expect(uncovered).toEqual([])
   expect(Object.keys(ROOM_AMBIENCE_MANIFEST)).toHaveLength(rooms.length)
+})
+
+describe('explorationMusicForScene', () => {
+  it('maps source scene families to their own exploration tracks', () => {
+    expect(explorationMusicForScene('red_rocket')).toBe('explorationRedRocket')
+    expect(explorationMusicForScene('supermarket_interior')).toBe('explorationSuperDuperMart')
+    expect(explorationMusicForScene('gloomwater_bog')).toBe('explorationCave')
+    expect(explorationMusicForScene('subway_station')).toBe('explorationIndustrial')
+  })
+
+  it('falls back to the standard exploration rotation for other scenes', () => {
+    expect(explorationMusicForScene('desert_highway')).toBe('exploration')
+    expect(explorationMusicForScene(null)).toBe('exploration')
+    expect(explorationMusicForScene(undefined)).toBe('exploration')
+  })
 })

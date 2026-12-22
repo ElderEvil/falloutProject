@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Button } from '@/core/components/ui/button'
 import { useAsyncAction } from '@/core/composables/useAsyncAction'
+import { useSound } from '@/core/composables/useSound'
 import { useAuthStore } from '../stores/auth'
 import { getLastAuthMethod, setLastAuthMethod } from '../utils/lastAuthMethod'
 import OAuthProviderButtons from './OAuthProviderButtons.vue'
@@ -11,6 +12,10 @@ import AuthTerminalFrame from './AuthTerminalFrame.vue'
 
 const authStore = useAuthStore()
 const router = useRouter()
+const { playMusic } = useSound()
+onMounted(() => playMusic('mainMenu'))
+// Hand the music bus back when leaving the login screen (signed-in routes start their own loop).
+onUnmounted(() => playMusic('vaultAmbient'))
 const email = ref('')
 const password = ref('')
 const error = ref('')

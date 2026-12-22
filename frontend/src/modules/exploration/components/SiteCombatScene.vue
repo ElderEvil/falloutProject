@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, onUnmounted, watch } from 'vue'
 import { useSound } from '@/core/composables/useSound'
+import { explorationMusicForScene } from '@/core/audio/soundManifest'
 import ArenaRing from '@/modules/rooms/components/ArenaRing.vue'
 import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlayback'
 import { WASTELAND_SCENES, widestSceneImage } from '../models/wastelandScenes'
@@ -13,7 +14,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ playing: [value: boolean]; skill: [] }>()
 const combat = computed(() => props.room.combat_state!)
-const { playSound } = useSound()
+const { playSound, playMusic } = useSound()
 const playback = useCombatPlayback(
   () => ({
     key: `${props.room.exploration_id}:${props.room.site_id}`,
@@ -24,7 +25,22 @@ const playback = useCombatPlayback(
   }),
   (event) => playSound(event.action.skill ? 'arenaSkill' : 'incidentHit', 'sfx')
 )
-watch(playback.isPlaying, (value) => emit('playing', value), { immediate: true })
+const sceneMusic = () => explorationMusicForScene(props.room.scene_id)
+let combatMusic = false
+// Swap to the source quest-combat loops for the fight, then hand the music bus
+// back to the site's own exploration track once playback settles.
+watch(
+  playback.isPlaying,
+  (value) => {
+    emit('playing', value)
+    combatMusic = value
+    playMusic(value ? 'explorationCombat' : sceneMusic())
+  },
+  { immediate: true }
+)
+onUnmounted(() => {
+  if (combatMusic) playMusic(sceneMusic())
+})
 const artwork = computed(() =>
   props.room.scene_id ? WASTELAND_SCENES[props.room.scene_id].landscape : null
 )

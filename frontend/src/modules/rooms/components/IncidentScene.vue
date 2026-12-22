@@ -7,7 +7,6 @@ import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import { getDwellerPortraitScale, getEffectiveMaxHealth } from '@/modules/dwellers/models/dweller'
 import {
-  IncidentType,
   getIncidentParticipants,
   getIncidentIcon,
   type Incident,
@@ -21,7 +20,7 @@ import {
   getCreatureRigKey,
   raiderLookFor,
   RAIDER_WEAPONS,
-  type RaiderLook,
+  raiderWeaponKind,
 } from '@/core/utils/creatureAssets'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { humanizePreserveCase } from '@/core/utils/format'
@@ -30,8 +29,9 @@ import { useFallbackImage } from '../composables/useFallbackImage'
 import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlayback'
 import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
+import { invaderKeys } from '@/modules/dwellers/models/roomIncident'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
-import { combatActorClip, raiderCombatClip } from '@/modules/combat/models/playback'
+import { combatActorClip, raiderCombatClip, roomWeapon } from '@/modules/combat/models/playback'
 import CombatDamageNumbers from '@/modules/combat/components/CombatDamageNumbers.vue'
 import { useSound } from '@/core/composables/useSound'
 
@@ -141,15 +141,7 @@ const progressPercent = computed(() =>
       )
     : 0
 )
-const creatureKeys: Partial<Record<IncidentType, string>> = {
-  [IncidentType.RAIDER_ATTACK]: 'raider',
-  [IncidentType.RADROACH_INFESTATION]: 'radroach',
-  [IncidentType.MOLE_RAT_ATTACK]: 'mole-rat',
-  [IncidentType.DEATHCLAW_ATTACK]: 'deathclaw',
-  [IncidentType.FERAL_GHOUL_ATTACK]: 'feral-ghoul',
-  [IncidentType.RADSCORPION_ATTACK]: 'radscorpion',
-}
-const creatureKey = computed(() => creatureKeys[props.incident.type])
+const creatureKey = computed(() => invaderKeys[props.incident.type])
 const creatureRigKey = computed(() =>
   creatureKey.value ? getCreatureRigKey(creatureKey.value) : undefined
 )
@@ -159,21 +151,35 @@ const { url: creatureImage, onError: creatureFailed } = useFallbackImage(() => [
 const creatureName = computed(() =>
   humanizePreserveCase((creatureKey.value ?? 'Raider').replaceAll('-', '_'))
 )
-const raiderLook = computed<RaiderLook | undefined>(() =>
-  props.incident.type === 'raider_attack'
-    ? raiderLookFor(creatureSeed(props.incident.id))
-    : undefined
-)
-const raiderClip = computed(() =>
-  raiderLook.value
-    ? raiderCombatClip(
-        activeAction.value,
-        combatPhase.value,
-        'threat',
-        RAIDER_WEAPONS[raiderLook.value.variant]
-      )
-    : undefined
-)
+// Keep a stable front line as reserves run out. The journal has one shared
+// threat, so only one raider plays each strike or reaction.
+const raiderSlots = [0, 1, 2].map((offset) => {
+  const seed = computed(() => creatureSeed(props.incident.id) + offset)
+  const { url, onError } = useFallbackImage(() => [
+    getStaticImageUrl(getCreatureImagePath('raider', seed.value)),
+  ])
+  return computed(() => {
+    const look = raiderLookFor(seed.value)
+    return { look, ranged: raiderWeaponKind(look.variant) === 'rifle', image: url.value, onError }
+  })
+})
+const raiders = computed(() => {
+  const count = Math.min(raiderSlots.length, displayedProgress.value.target)
+  return raiderSlots
+    .slice(0, count)
+    .map((slot) => slot.value)
+    .sort((a, b) => Number(a.ranged) - Number(b.ranged))
+    .slice(Math.max(0, count - remainingEnemies.value))
+})
+const actingRaider = computed(() => {
+  const event = activeAction.value
+  if (event?.action.actor_id !== 'threat') return 0
+  const shooters = raiders.value.filter((member) => member.ranged)
+  if (event.action.effect !== 'shot' || !shooters.length) return 0
+  return (
+    raiders.value.length - shooters.length + (Math.abs(creatureSeed(event.id)) % shooters.length)
+  )
+})
 // A round is a `turn` line followed by one `hit` line per attack, so the scene
 // sums the whole round instead of reading a single aggregate event.
 const latestTurnIndex = computed(() => {
@@ -213,9 +219,7 @@ const threatMotion = computed(() => ({
 }))
 // Fire is environmental: it gets the flicker, never a fighter's lunge/shadow.
 const isFire = computed(() => props.incident.type === 'fire')
-const isHumanoidThreat = computed(() =>
-  ['raider_attack', 'feral_ghoul_attack'].includes(props.incident.type)
-)
+
 const fireFlames = ['hazard-flame--side', 'hazard-flame--main', 'hazard-flame--tail'] as const
 // Responders shrink to share the scene lane at any roster size; the lane never
 // becomes a scroll container (a scrollbar beside the fighters read as a bug).
@@ -245,7 +249,7 @@ const actorStyle = (responder: IncidentParticipant) => ({
 <template>
   <section
     class="incident-scene relative isolate aspect-[5/2] min-h-80 w-full min-w-0 overflow-hidden rounded-lg border border-theme-primary/30 bg-surface-sunken"
-    :class="{ 'is-compact': isCompact }"
+    :class="{ 'is-compact': isCompact, 'is-raid': creatureKey === 'raider' }"
     v-bind="{ 'data-incident-scene-id': incident.id }"
     aria-label="Incident live status"
   >
@@ -272,7 +276,7 @@ const actorStyle = (responder: IncidentParticipant) => ({
     </div>
 
     <div
-      class="scene-lanes absolute inset-x-3 top-12 bottom-16 grid items-end gap-5 sm:inset-x-6 sm:gap-10"
+      class="scene-lanes absolute inset-x-0 top-12 bottom-16 grid items-end gap-5 overflow-x-clip px-3 sm:gap-10 sm:px-6"
       :class="{ 'lane-wide': isCompact }"
     >
       <div class="relative min-w-0" :class="responderMotion">
@@ -283,8 +287,9 @@ const actorStyle = (responder: IncidentParticipant) => ({
           aria-hidden="true"
           >-{{ Math.round(dwellerDamage) }}</span
         >
-        <!-- Keep responders spread across their half of the scene instead of clustering left. -->
-        <div class="flex w-full min-w-0 items-end justify-evenly gap-1 pt-6 pb-1 sm:gap-2">
+        <div
+          class="responder-row flex w-full min-w-0 items-end justify-evenly gap-1 pt-6 pb-1 sm:gap-2"
+        >
           <div
             v-for="responder in visibleResponders"
             :key="responder.id"
@@ -318,6 +323,7 @@ const actorStyle = (responder: IncidentParticipant) => ({
             >
             <div
               class="incident-actor relative flex items-end justify-center"
+              :class="{ 'actor-ground-shadow': creatureKey === 'raider' }"
               :style="actorStyle(responder)"
             >
               <CombatantMotion
@@ -328,6 +334,12 @@ const actorStyle = (responder: IncidentParticipant) => ({
               >
                 <VaultActor
                   :model="responder.dweller?.rarity === 'legendary' ? responder.name : undefined"
+                  :portrait-url="responder.dweller?.thumbnail_url"
+                  :weapon="
+                    !isFire && responder.dweller?.rarity === 'legendary'
+                      ? roomWeapon(responder.dweller)
+                      : undefined
+                  "
                   :clip="combatActorClip(activeAction, combatPhase, responder.id)"
                   facing="right"
                   :label="responder.name"
@@ -406,7 +418,7 @@ const actorStyle = (responder: IncidentParticipant) => ({
           class="threat-remaining rounded bg-black/85 px-2 py-1 text-xs font-semibold text-theme-primary"
           >{{ remainingEnemies }} remaining</span
         >
-        <div class="relative flex w-full max-w-full items-end justify-center">
+        <div class="threat-row relative flex w-full max-w-full items-end justify-center">
           <div
             v-if="isFire"
             class="hazard-fire flex h-[var(--scene-actor-height)] w-full items-end justify-center"
@@ -429,35 +441,38 @@ const actorStyle = (responder: IncidentParticipant) => ({
               />
             </svg>
           </div>
-          <CombatantMotion
-            v-else
-            fighter-id="threat"
-            facing="left"
-            :action="activeAction"
-            :phase="combatPhase"
-          >
-            <div
-              v-if="raiderLook || creatureImage"
-              class="relative flex max-w-full origin-bottom items-end justify-center"
-              :class="[
-                isHumanoidThreat ? undefined : 'sm:scale-125',
-                getCreatureModelSizeClass(creatureKey ?? ''),
-              ]"
+          <template v-else-if="creatureKey === 'raider'">
+            <CombatantMotion
+              v-for="({ look, image, onError }, index) in raiders"
+              :key="look.variant"
+              class="raider-slot actor-ground-shadow"
+              :class="{ 'z-10': index === actingRaider }"
+              fighter-id="threat"
+              facing="left"
+              :action="index === actingRaider ? activeAction : null"
+              :phase="combatPhase"
             >
               <VaultActor
-                v-if="raiderLook"
-                :model="raiderLook"
-                :clip="raiderClip"
+                :model="look"
+                :weapon="RAIDER_WEAPONS[look.variant]"
+                :clip="
+                  raiderCombatClip(
+                    index === actingRaider ? activeAction : null,
+                    combatPhase,
+                    'threat',
+                    RAIDER_WEAPONS[look.variant]
+                  )
+                "
                 facing="left"
                 :label="creatureName"
                 variant="fill"
               >
                 <img
-                  v-if="creatureImage"
-                  :src="creatureImage"
+                  v-if="image"
+                  :src="image"
                   :alt="creatureName"
-                  class="size-full object-contain drop-shadow-lg"
-                  @error="creatureFailed"
+                  class="size-full object-contain object-bottom drop-shadow-lg"
+                  @error="onError"
                 />
                 <Icon
                   v-else
@@ -466,8 +481,25 @@ const actorStyle = (responder: IncidentParticipant) => ({
                   v-bind="{ role: 'img', 'aria-label': 'Raider' }"
                 />
               </VaultActor>
+            </CombatantMotion>
+          </template>
+          <CombatantMotion
+            v-else
+            fighter-id="threat"
+            facing="left"
+            :action="activeAction"
+            :phase="combatPhase"
+          >
+            <div
+              v-if="creatureRigKey || creatureImage"
+              class="relative flex max-w-full origin-bottom items-end justify-center"
+              :class="[
+                creatureKey === 'feral-ghoul' ? undefined : 'sm:scale-125',
+                getCreatureModelSizeClass(creatureKey ?? ''),
+              ]"
+            >
               <VaultActor
-                v-else-if="creatureRigKey"
+                v-if="creatureRigKey"
                 :model="creatureRigKey"
                 :clip="combatActorClip(activeAction, combatPhase, 'threat')"
                 facing="left"
@@ -491,12 +523,6 @@ const actorStyle = (responder: IncidentParticipant) => ({
                 @error="creatureFailed"
               />
             </div>
-            <Icon
-              icon="lucide:user-round"
-              v-else-if="incident.type === 'raider_attack'"
-              class="size-full text-danger drop-shadow-lg"
-              v-bind="{ role: 'img', 'aria-label': 'Raider' }"
-            />
             <Icon
               v-else
               :icon="getIncidentIcon(incident.type)"
@@ -539,6 +565,10 @@ const actorStyle = (responder: IncidentParticipant) => ({
 .incident-scene.is-compact {
   --scene-actor-height: 5rem;
   --dweller-name-size: 0.5rem;
+}
+.raider-slot {
+  min-width: 0;
+  height: var(--scene-actor-height);
 }
 .scene-lanes {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -596,6 +626,34 @@ const actorStyle = (responder: IncidentParticipant) => ({
     flex-basis: 4.85rem;
     max-width: 4.85rem;
   }
+}
+/* Keep the painted floor visible above the progress strip. Match the
+   occupant band and foot line in RoomPreviewSection, even on a wide crop. */
+.is-raid {
+  container-type: size;
+  --room-height: calc(100cqh - 2.5rem);
+}
+.is-raid .scene-backdrop {
+  height: var(--room-height);
+  object-position: center 93%;
+}
+.is-raid .scene-lanes {
+  --scene-actor-height: calc(var(--room-height) * 0.446);
+  display: flex;
+  justify-content: center;
+  bottom: calc(2.5rem + var(--room-height) * 0.07);
+  gap: calc(var(--scene-actor-height) * 0.38);
+  padding-inline: 0.375rem;
+}
+.is-raid .responder-row {
+  padding-bottom: 0;
+  gap: 0;
+}
+.is-raid .incident-responder,
+.raider-slot {
+  flex: 0 1 auto;
+  width: calc(var(--scene-actor-height) * 0.51);
+  max-width: none;
 }
 /* Incident sprites are smaller than Arena's, so the shared 4deg/4px motion
    reads as a twitch. Amplify the lean and recoil here without retuning Arena. */

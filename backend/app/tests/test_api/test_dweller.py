@@ -31,6 +31,7 @@ from app.services.dweller_service import dweller_service
 from app.services.exploration_service import exploration_service
 from app.tests.factory.dwellers import create_fake_dweller
 from app.utils.exceptions import ResourceNotFoundException
+from app.utils.weapon_naming import family_key
 
 DOGMEAT = {"name": "Dogmeat (Fallout 4)", "rarity": RarityEnum.LEGENDARY, "value": 500}
 SPECIAL_FIELDS = {"strength", "perception", "endurance", "charisma", "intelligence", "agility", "luck"}
@@ -86,7 +87,10 @@ async def test_read_dweller_list_exposes_weapon_type(async_client, superuser_tok
     dweller, _, weapon = equipped_dweller
     response = await async_client.get("/dwellers/", headers=superuser_token_headers)
     assert response.status_code == 200
-    assert {d["id"]: d for d in response.json()}[str(dweller.id)]["weapon_type"] == weapon.weapon_type.value
+    row = {d["id"]: d for d in response.json()}[str(dweller.id)]
+    assert row["weapon_type"] == weapon.weapon_type.value
+    assert row["weapon_family"] == family_key(weapon.name)
+    assert row["weapon_subtype"] == weapon.weapon_subtype.value
 
 
 @pytest.mark.smoke

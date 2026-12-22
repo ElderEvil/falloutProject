@@ -109,12 +109,12 @@ for (const width of [390, 900]) {
       const scene = page.getByRole('region', { name: 'Incident live status' })
       const threat =
         label === 'Raider'
-          ? scene.locator('canvas[data-raider]')
+          ? scene.locator('canvas[data-raider]').first()
           : scene.getByAltText(label, { exact: true })
       const dweller = scene.locator('.incident-responder img').first()
       await expect(threat).toBeVisible()
       if (label === 'Raider') {
-        await expect(threat).toHaveAttribute('data-clip', 'idle')
+        await expect(threat).toHaveAttribute('data-clip', /^idle/)
       } else {
         await expect
           .poll(() => threat.evaluate((element: HTMLImageElement) => element.naturalWidth))
@@ -123,7 +123,8 @@ for (const width of [390, 900]) {
       await expect
         .poll(() => dweller.evaluate((element: HTMLImageElement) => element.naturalWidth))
         .toBeGreaterThan(0)
-      const threatBox = (await threat.boundingBox())!
+      // Melee canvases include transparent space above the fighter for raised weapons.
+      const threatBox = (await (label === 'Raider' ? threat.locator('..') : threat).boundingBox())!
       const dwellerBox = (await dweller.boundingBox())!
       const ratio = threatBox.height / dwellerBox.height
       expect(ratio).toBeGreaterThan(0.85)
@@ -138,12 +139,14 @@ test('remaining threat count sits above the threat actor', async ({ page }) => {
   const count = scene.locator('.threat-remaining')
   const threat = scene.locator('canvas[data-raider]')
   await expect(count).toHaveText('6 remaining')
-  await expect(threat).toBeVisible()
-  await expect(threat).toHaveAttribute('data-clip', 'idle')
-
+  await expect(threat).toHaveCount(3)
   const countBox = (await count.boundingBox())!
-  const threatBox = (await threat.boundingBox())!
-  expect(countBox.y + countBox.height).toBeLessThanOrEqual(threatBox.y + 1)
+  for (const actor of await threat.all()) {
+    await expect(actor).toBeVisible()
+    await expect(actor).toHaveAttribute('data-clip', /^idle/)
+    const body = (await actor.locator('..').boundingBox())!
+    expect(countBox.y + countBox.height).toBeLessThanOrEqual(body.y + 1)
+  }
 })
 
 for (const width of [390, 900]) {
@@ -188,6 +191,33 @@ test('reduced motion keeps raider fallback artwork instead of loading the rig', 
   await page.goto('/tests/e2e/fixtures/incident-scene.html?type=raider_attack&responders=2')
   const scene = page.getByRole('region', { name: 'Incident live status' })
   const fallback = scene.getByAltText('Raider', { exact: true })
-  await expect(fallback).toBeVisible()
-  await expect(scene.locator('canvas[data-raider]')).toHaveClass(/invisible/)
+  await expect(fallback).toHaveCount(3)
+  for (const image of await fallback.all()) await expect(image).toBeVisible()
+  await expect(scene.locator('canvas[data-raider]:visible')).toHaveCount(0)
 })
+
+for (const width of [390, 980]) {
+  test(`responders and raiders share the room floor at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/tests/e2e/fixtures/incident-scene.html?type=raider_attack&responders=4')
+    const scene = page.getByRole('region', { name: 'Incident live status' })
+    const frames = scene.locator('.incident-actor, .raider-slot')
+    await expect(frames).toHaveCount(7)
+    const room = (await scene.locator('.scene-backdrop').boundingBox())!
+    const boxes = await frames.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { bottom, height, x, width } = node.getBoundingClientRect()
+        return { bottom, height, center: x + width / 2 }
+      })
+    )
+    for (const frame of boxes) {
+      expect(Math.abs(frame.bottom - (room.y + room.height * 0.93))).toBeLessThan(2)
+      expect(Math.abs(frame.height - room.height * 0.446)).toBeLessThan(1)
+    }
+    const centers = boxes.map((frame) => frame.center)
+    for (let i = 1; i < centers.length; i++) {
+      expect(centers[i]).toBeGreaterThan(centers[i - 1])
+      expect(centers[i] - centers[i - 1]).toBeLessThan(boxes[0].height * (i === 4 ? 1 : 0.65))
+    }
+  })
+}

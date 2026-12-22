@@ -26,6 +26,7 @@ import {
 import VaultDoor from './VaultDoor.vue'
 import DwellerPortrait from './DwellerPortrait.vue'
 import VaultActor from './VaultActor.vue'
+import { roomWeapon } from '@/modules/combat/models/playback'
 import { vaultPetHeight, vaultPet } from '@/modules/pets/models/pet'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip'
@@ -151,13 +152,6 @@ const fighting = computed(
 )
 const firefighting = computed(() => fighting.value && scene.value?.type === 'fire')
 const threatFace = computed(() => (side.value === 'left' ? -1 : 1))
-// Short rosters carry weapon class only. Use a matching grip without changing equipment.
-const roomWeapons = {
-  gun: 'pistol',
-  melee: 'bat',
-  heavy: 'minigun',
-  energy: 'laserPistol',
-} as const
 const intrusion = computed(() => fighting.value && !firefighting.value)
 const remaining = computed(() => {
   const fight = scene.value
@@ -568,13 +562,7 @@ const handleDragEnd = () => {
                   :happiness="dweller.happiness"
                   :fighting="fighting"
                   v-bind="defenderAction(index)"
-                  :weapon="
-                    intrusion
-                      ? dweller.weapon_type
-                        ? roomWeapons[dweller.weapon_type]
-                        : 'none'
-                      : undefined
-                  "
+                  :weapon="intrusion ? roomWeapon(dweller) : undefined"
                 >
                   <DwellerPortrait
                     :thumbnail-url="dweller.thumbnail_url"

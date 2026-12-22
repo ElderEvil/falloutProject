@@ -69,6 +69,21 @@ const skillWeapons: Record<CombatSkillIcon, StudyWeapon> = {
   unarmed: 'none',
 }
 
+// Older roster snapshots carry only the broad weapon class.
+const roomWeapons = {
+  gun: 'pistol',
+  melee: 'bat',
+  heavy: 'minigun',
+  energy: 'laserPistol',
+} as const
+
+export function roomWeapon(dweller: components['schemas']['DwellerReadLess']): StudyWeapon {
+  const { weapon_type: type, weapon_subtype: subtype, weapon_family: family } = dweller
+  if (!type) return 'none'
+  const icon = `${type}-${subtype}` as CombatSkillIcon
+  return familyWeapons.get(family ?? '') ?? skillWeapons[icon] ?? roomWeapons[type]
+}
+
 export function arenaWeapon(fighter: components['schemas']['ArenaFighter']) {
   const icon = fighter.active_skill?.icon
   return familyWeapons.get(fighter.weapon_family ?? '') ?? (icon ? skillWeapons[icon] : undefined)

@@ -529,6 +529,42 @@ describe('BarbershopPanel', () => {
     expect(feeText(wrapper)).toBe('150 caps')
   })
 
+  it('clears a selected haircut when regeneration drops legendary support', async () => {
+    const base = '/static/legendary_dweller_images/'
+    const client = dweller({
+      is_default_portrait: false,
+      thumbnail_url: base + 'FOS_Dw_Bittercup.png',
+    })
+    const regenerated = dweller({
+      is_default_portrait: false,
+      thumbnail_url: '/static/dweller_images/custom/ada-gen.webp',
+    })
+    vi.mocked(store.generation.generateDwellerPortrait).mockResolvedValue(regenerated)
+    vi.mocked(store.filter.fetchDwellerDetails).mockImplementation(async (id: string) => {
+      store.filter.detailedDwellers[id] = regenerated
+      return regenerated
+    })
+    vi.mocked(barbershopApi.changeAppearance).mockResolvedValue(changeResponse(regenerated))
+
+    const wrapper = mountPanel([client]) as VueWrapper
+    await flushPromises()
+    await wrapper.get('[aria-label="Spiked ponytail"]').trigger('click')
+    expect(feeText(wrapper)).toBe('150 caps')
+
+    await wrapper.get('[data-testid="barbershop-regenerate"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[aria-label="Spiked ponytail"]').exists()).toBe(false)
+    expect(saveButton(wrapper).disabled).toBe(true)
+
+    await wrapper.get('[data-testid="barbershop-skin-swatch"][data-value="Tan"]').trigger('click')
+    await wrapper.get('[data-testid="barbershop-save"]').trigger('click')
+    await flushPromises()
+    expect(barbershopApi.changeAppearance).toHaveBeenCalledWith('room-1', ADULT_ID, {
+      skin_tone: 'Tan',
+      hair_color: 'Blonde',
+    })
+  })
+
   it('preserves custom art and reports it after a real change', async () => {
     const custom = dweller({
       is_default_portrait: false,

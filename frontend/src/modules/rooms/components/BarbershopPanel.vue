@@ -535,6 +535,7 @@ async function handleRegenerate(): Promise<void> {
     const updated = refreshed ?? generated
     filterStore.detailedDwellers[dweller.id] = updated
     patchPortraitSnapshot(dweller.id, updated.thumbnail_url, updated.is_default_portrait)
+    if (!legend.value) hairCut.value = 'none'
     portraitVersion.value += 1
     emit('changed')
   } catch (error) {

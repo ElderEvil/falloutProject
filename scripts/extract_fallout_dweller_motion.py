@@ -270,12 +270,33 @@ EXTRA_STATES = {
     "FightBaseball3": "attackBat3",
     "FightPoolCue3": "attackPipe3",
     "FightPickAxe3": "attackPickaxe3",
+    # Remaining combat/idle kicks, incident stances, generic work loops and the
+    # woman-only unhappy walk. Duplicate state aliases stay on their existing clips.
+    "FightIdleFist": "idleFist",
+    "FightIdleNoWeapon": "idleNoWeapon",
+    "FightKickBigGun": "kickBigGun",
+    "FightKickFatMan": "kickFatMan",
+    "FightKickFlamer": "kickFlamer",
+    "FightKickGatlin": "kickGatlin",
+    "FightKickMinigun": "kickMinigun",
+    "FightKickMissile": "kickMissile",
+    "FightKickRifle": "kickRifle",
+    "FightInstitutePistolKick": "kickInstitutePistol",
+    "FightInstituteRifleKick": "kickInstituteRifle",
+    "FightJunkJetKick": "kickJunkJet",
+    "FightPlasmaThrowerKick": "kickPlasmaThrower",
+    "Working": "workGeneral",
+    "WorkingChecking02": "workChecking02",
+    "WorkingThings": "workThings",
+    "WalkingUnhappy": "walkUnhappy",
 }
 STATES.update(EXTRA_STATES)
 STATE_OVERRIDES = {
     "incidentPregnantRun": {"m": "IncidentRun"},
     "challengeDodge": {"w": "ChallengeJump"},
     "challengeDucking": {"w": "ChallengeAgiIdle"},
+    # The man controller has no unhappy walk state; use his neutral walk.
+    "walkUnhappy": {"m": "Walking"},
 }
 
 JOINT_PATHS = {

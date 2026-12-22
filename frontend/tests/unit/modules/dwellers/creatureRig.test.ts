@@ -147,6 +147,10 @@ describe('creature rigs', () => {
     const animations = ['idle', 'run', 'attack', 'hit'].map((name) => ({ name }))
     expect(resolveAnimation(animations, 'special')?.name).toBe('attack')
     expect(resolveAnimation(animations, 'attack2')?.name).toBe('attack')
+    const withKick = [...animations, { name: 'kick' }]
+    expect(resolveAnimation(withKick, 'attack2')?.name).toBe('attack')
+    expect(resolveAnimation(withKick, 'kickRifle')?.name).toBe('kick')
+    expect(resolveAnimation(animations, 'kickRifle')?.name).toBe('attack')
     expect(resolveAnimation(animations, 'hitMelee')?.name).toBe('hit')
     expect(resolveAnimation(animations, 'walk')?.name).toBe('run')
     expect(resolveAnimation(animations, 'death')?.name).toBe('idle')

@@ -30,13 +30,13 @@ export function faceFor(clip: string, happiness?: number, defending = false): Ex
   )
     return 'smile'
   if (clip === 'walkHappy') return 'smile'
-  if (clip === 'walkPoisoned' || clip === 'walkCrippled') return 'sad'
+  if (clip === 'walkPoisoned' || clip === 'walkCrippled' || clip === 'walkUnhappy') return 'sad'
   if (clip !== 'idle' && clip !== 'walk' && clip !== 'talk') return 'normal'
   const mood = getHappinessLevel(happiness)
   return mood === 'high' ? 'smile' : mood === 'medium' ? 'normal' : 'sad'
 }
 
-export type LocomotionClip = 'walk' | 'walkHappy' | 'walkPoisoned' | 'walkCrippled'
+export type LocomotionClip = 'walk' | 'walkHappy' | 'walkUnhappy' | 'walkPoisoned' | 'walkCrippled'
 
 export interface DwellerMotionState {
   health?: number
@@ -59,7 +59,9 @@ export function locomotionClip(state?: DwellerMotionState): LocomotionClip {
     }) < NEEDS_CARE_HEALTH_PERCENT
   )
     return 'walkCrippled'
-  if (getHappinessLevel(state.happiness) === 'high') return 'walkHappy'
+  const mood = getHappinessLevel(state.happiness)
+  if (mood === 'high') return 'walkHappy'
+  if (mood === 'low' || mood === 'critical') return 'walkUnhappy'
   return 'walk'
 }
 

@@ -527,6 +527,7 @@ def resolve_character(
         "sex": sex,
         "preset": config.get("preset"),
         "expression": config.get("expression", DEFAULT_FACE),
+        "faces": config.get("faces"),
         "outfit": outfit_piece,
         "hair": resolve_piece(pieces, hair_path) if hair_path else None,
         "body": resolve_piece(pieces, skin_path),
@@ -561,6 +562,11 @@ OPEN_HELMETS = {
 }
 
 
+def face_path(recipe: dict[str, Any], expression: str) -> str:
+    faces = recipe.get("faces") or {}
+    return f"{FACES_DIR[recipe['sex']]}/{faces.get(expression, f'{expression}.png')}"
+
+
 def build_head(
     recipe: dict[str, Any],
     pieces: dict[int, Piece],
@@ -588,9 +594,8 @@ def build_head(
         tint(cache[body_piece.pid], recipe["skin_color"]), HEAD_PASTE[sex]
     )
 
-    face_path = f"{FACES_DIR[sex]}/{recipe['expression']}.png"
     try:
-        face_piece = resolve_piece(pieces, face_path)
+        face_piece = resolve_piece(pieces, face_path(recipe, recipe["expression"]))
     except KeyError:
         face_piece = resolve_piece(pieces, f"{FACES_DIR[sex]}/{DEFAULT_FACE}.png")
     face_sheet = cache.setdefault(face_piece.pid, piece_image(face_piece, store))

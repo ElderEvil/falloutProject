@@ -3,6 +3,7 @@ import { drawGesture, gestures, poseGesture } from './gestures'
 import { Pose, WebGLRenderer, parseAtlas, type Skeleton, type TextureLookup } from '../runtime'
 import { REGIONS, ATLAS_IMAGES, atlasPage } from './rigbyStudy'
 import {
+  isKickClip,
   isMeleeAttack,
   meleeContact,
   swingStart,
@@ -165,10 +166,10 @@ export function clipTransform(
 export function resolveAnimation<T extends { name: string }>(animations: T[], clip: string) {
   return (
     animations.find((a) => a.name === clip) ??
-    (clip.startsWith('attack') || clip === 'kick'
+    (clip.startsWith('kick') ? animations.find((a) => a.name === 'kick') : undefined) ??
+    (clip.startsWith('attack') || clip.startsWith('kick') || clip === 'special'
       ? animations.find((a) => a.name === 'attack')
       : undefined) ??
-    (clip === 'special' ? animations.find((a) => a.name === 'attack') : undefined) ??
     (clip.startsWith('hit') ? animations.find((a) => a.name === 'hit') : undefined) ??
     (clip.startsWith('work') ? animations.find((a) => a.name === 'work') : undefined) ??
     (clip.startsWith('walk')
@@ -247,7 +248,7 @@ export function animateRig(
     if (guard) sample = 0
     else if (beat && (clip.startsWith('hit') || clip === 'Fight_Attack')) {
       sample = animation.duration * Math.min(1, time / beat.seconds)
-    } else if (beat && (isMeleeAttack(clip) || clip === 'kick' || isSpecialistAttack(clip))) {
+    } else if (beat && (isMeleeAttack(clip) || isKickClip(clip) || isSpecialistAttack(clip))) {
       const contact = isSpecialistAttack(clip)
         ? specialistContact(sex, clip)
         : meleeContact(sex, clip)

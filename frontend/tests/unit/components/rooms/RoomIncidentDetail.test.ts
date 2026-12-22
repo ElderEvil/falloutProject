@@ -111,6 +111,43 @@ describe('RoomIncidentDetail', () => {
     unloadedTeams.clear()
   })
 
+  it('retries missing teams without sending a squad', async () => {
+    unloadedTeams.add('incident-1')
+    const wrapper = await mountDetail()
+    await clickButton(wrapper, 'Retry')
+    expect(fetchIncidentTeam).toHaveBeenCalledTimes(2)
+    expect(assignResponders).not.toHaveBeenCalled()
+  })
+
+  it('warns about training and totals the selected power before dispatch', async () => {
+    const wrapper = await mountDetail({ dwellers: [dweller({ status: 'training' })] })
+    await clickButton(wrapper, 'Suggest squad')
+    expect(wrapper.text()).toContain('10 POW')
+    expect(wrapper.text()).toContain('Training stops for Alice')
+    expect(assignResponders).not.toHaveBeenCalled()
+  })
+
+  it('anchors care to each defender at the shared health and radiation thresholds', async () => {
+    const wrapper = await mountDetail({
+      dwellers: [
+        [49, 0],
+        [50, 0],
+        [50, 50],
+        [24, 50],
+        [51, 49],
+      ].map(([health, radiation], i) =>
+        dweller({ id: String(i), room_id: 'room-1', radiation, health })
+      ),
+    })
+    const icons = wrapper
+      .findAll('.incident-responder')
+      .map((slot) =>
+        slot.findAll('button').map((button) => button.attributes('aria-label')?.split(' ')[1])
+      )
+    expect(icons).toEqual([['Stimpak'], [], ['RadAway'], ['Stimpak', 'RadAway'], []])
+    expect(wrapper.find('header button').exists()).toBe(false)
+  })
+
   it('names the threat above the scene progress', async () => {
     const text = (await mountDetail()).text()
     expect(text).toContain('RAIDER ATTACK')
@@ -483,7 +520,7 @@ describe('RoomIncidentDetail', () => {
       const wrapper = await mountDetail({ dwellers: [dweller()] })
 
       expect(wrapper.findAllComponents(DwellerListRow)).toHaveLength(0)
-      expect(wrapper.findAll('button')).toHaveLength(0)
+      expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Retry'])
       expect(wrapper.text()).toContain('Waiting for incident teams')
       expect(wrapper.text()).not.toContain('All available adults')
       expect(assignResponders).not.toHaveBeenCalled()

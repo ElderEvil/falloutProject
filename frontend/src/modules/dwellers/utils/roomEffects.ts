@@ -46,6 +46,21 @@ function creatureStrike(
   return { move, impactY }
 }
 
+export function roomMuzzle(actor: HTMLCanvasElement | null, bounds: DOMRect, dir: number) {
+  const weapon = actor?.dataset.weapon
+  const muzzle =
+    actor && weapon && actor.dataset.clip?.startsWith('attack') && !isMeleeWeapon(weapon)
+      ? muzzles.get(actor)
+      : undefined
+  const gun = actor?.getBoundingClientRect()
+  return gun && muzzle
+    ? {
+        x: gun.left - bounds.left + gun.width * (dir > 0 ? muzzle.x : 1 - muzzle.x),
+        y: gun.top - bounds.top + gun.height * muzzle.y,
+      }
+    : null
+}
+
 // Snapshot both actors at launch so recoil cannot drag the bolt off course.
 export function roomStrike(canvas: HTMLCanvasElement, tick: number) {
   const room = canvas.parentElement
@@ -62,10 +77,6 @@ export function roomStrike(canvas: HTMLCanvasElement, tick: number) {
   if (!attacker || !target) return undefined
   const actor = attacker.querySelector<HTMLCanvasElement>('canvas[data-body],canvas[data-raider]')
   const weapon = actor?.dataset.weapon
-  const muzzle =
-    actor && weapon && actor.dataset.clip?.startsWith('attack') && !isMeleeWeapon(weapon)
-      ? muzzles.get(actor)
-      : undefined
   const ctx = canvas.getContext('2d')
   const bounds = canvas.getBoundingClientRect()
   if (!ctx || !bounds.width || !bounds.height) return undefined
@@ -85,14 +96,7 @@ export function roomStrike(canvas: HTMLCanvasElement, tick: number) {
   const color = style.getPropertyValue(laser ? '--color-danger' : '--color-warning')
   ctx.setTransform(canvas.width / bounds.width, 0, 0, canvas.height / bounds.height, 0, 0)
   ctx.lineCap = 'round'
-  const gun = actor?.getBoundingClientRect()
-  const start =
-    gun && muzzle
-      ? {
-          x: gun.left - bounds.left + gun.width * (dir > 0 ? muzzle.x : 1 - muzzle.x),
-          y: gun.top - bounds.top + gun.height * muzzle.y,
-        }
-      : null
+  const start = roomMuzzle(actor, bounds, dir)
   const claw = creature?.dataset.creature
   const slash = (p: number) => {
     ctx.save()

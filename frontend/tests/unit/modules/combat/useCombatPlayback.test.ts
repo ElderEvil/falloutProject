@@ -48,6 +48,23 @@ describe('combat playback', () => {
     vi.useRealTimers()
   })
 
+  it('waits for the approach before winding up and applying one impact', async () => {
+    start()
+    snapshot.value = { ...snapshot.value, events: [hit('1')] }
+    const action = playback.active.value!
+    action.startRun?.(600)
+    await vi.advanceTimersByTimeAsync(599)
+    expect(action.running).toBe(true)
+    expect(playback.health.value.b).toBe(100)
+    await vi.advanceTimersByTimeAsync(150)
+    expect(action.running).toBe(false)
+    expect(impact).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(playback.health.value.b).toBe(90)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(impact).toHaveBeenCalledTimes(1)
+  })
+
   it('plays participants in order and applies each target outcome at impact', async () => {
     start()
     snapshot.value = {

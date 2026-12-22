@@ -527,6 +527,7 @@ class DwellerService:
         dweller_data: DwellerUpdate | DwellerUpdateRequest | dict[str, Any],
         *,
         merge_player_visual_attributes: bool = False,
+        commit: bool = True,
     ) -> Any:
         """Update a dweller, computing room-based status automatically from the target room's category."""
         data = dweller_data if isinstance(dweller_data, dict) else dweller_data.model_dump(exclude_unset=True)
@@ -614,7 +615,10 @@ class DwellerService:
                 )
             db_session.add(updated)
 
-        await db_session.commit()
+        if commit:
+            await db_session.commit()
+        else:
+            await db_session.flush()
         return updated
 
     async def move_to_room(

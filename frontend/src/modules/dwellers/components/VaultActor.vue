@@ -206,6 +206,7 @@ const modelAttrs = computed(() => {
 /* Match the extra drawing space around a melee swing, anchored at the feet. */
 canvas[data-body],
 canvas[data-creature],
+canvas[data-pet],
 canvas[data-raider] {
   transform-origin: center bottom;
   transform: scale(var(--frame-scale, 1));

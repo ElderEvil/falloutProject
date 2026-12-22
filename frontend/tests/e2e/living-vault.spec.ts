@@ -61,7 +61,9 @@ async function openVault(page: Page, incidents: unknown[] = [], livingVault = tr
       {
         prefix: '/api/v1/game/vaults/vault-1/incidents/',
         reply: (_route, url) =>
-          json(incidents.find((i) => url.pathname.includes((i as { id: string }).id)) ?? {}),
+          url.pathname.endsWith('/team')
+            ? json([])
+            : json(incidents.find((i) => url.pathname.includes((i as { id: string }).id)) ?? {}),
       },
       { prefix: '/api/v1/stream/', reply: sse() },
       { path: '/api/v1/petition/vault/vault-1', reply: json({ cases: [] }) },

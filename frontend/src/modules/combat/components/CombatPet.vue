@@ -16,6 +16,7 @@ const props = defineProps<{
   ownerId?: string
   ownerDown?: boolean
   arena?: boolean
+  incident?: boolean
   action?: PlayingCombatAction | null
   phase?: 'prepare' | 'impact' | null
 }>()
@@ -24,10 +25,18 @@ const label = computed(() => `${props.pet.name}, ${props.ownerName}’s pet`)
 const model = computed(() => vaultPet(props.pet))
 const clip = computed(() => {
   const owner = props.ownerId ?? ''
-  if (!props.arena || !props.ownerId) return combatActorClip(props.action, props.phase, owner, true)
+  if ((!props.arena && !props.incident) || !props.ownerId)
+    return combatActorClip(props.action, props.phase, owner, true)
   if (props.ownerDown) return 'Stand_Sad'
   const action = props.action?.action
   if (!props.action?.accelerated && action?.actor_id === owner) {
+    if (props.action?.running && model.value?.species !== 'drone')
+      return flying.value ? 'Run_Fly' : 'Run'
+    if (props.incident && props.action?.petAttack) return props.action.petAttack.clip
+    if (props.incident && props.phase === 'prepare') {
+      if (model.value?.species === 'drone') return 'Idle01'
+      return flying.value ? 'Run_Fly' : 'Run'
+    }
     if (props.phase === 'prepare' && !flying.value) {
       return isMeleeEffect(action.effect) ? 'Run' : 'Fight_Stand'
     }

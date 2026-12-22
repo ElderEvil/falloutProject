@@ -76,6 +76,7 @@ const props = withDefaults(
 )
 const ring = useTemplateRef<HTMLElement>('ring')
 const positions = new Map<string, ArenaPosition>()
+const petTargets = new Map<string, string>()
 const reducedMotion = usePreferredReducedMotion()
 const { width, height } = useElementSize(ring)
 const inFight = computed(
@@ -88,11 +89,18 @@ const inFight = computed(
 watchPostEffect((onCleanup) => {
   if (!inFight.value || !ring.value) {
     positions.clear()
+    petTargets.clear()
     return
   }
   // Re-measure the formation on resize, including between actions.
   if (!width.value || !height.value) return
-  const cancel = playArenaMotion(ring.value, positions, props.activeAction, props.combatPhase)
+  const cancel = playArenaMotion(
+    ring.value,
+    positions,
+    petTargets,
+    props.activeAction,
+    props.combatPhase
+  )
   if (cancel) onCleanup(cancel)
 })
 const emit = defineEmits<{ skill: [fighterId: string] }>()

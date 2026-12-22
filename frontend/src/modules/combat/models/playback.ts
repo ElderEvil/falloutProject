@@ -1,3 +1,4 @@
+import type { petStrike } from '@/modules/pets/models/pet'
 import type { CombatBeat } from '@fallout/rigby2d/renderer'
 import type { InjectionKey } from 'vue'
 import { meleeAttackClip, meleeReactionClip } from '@fallout/rigby2d/motion'
@@ -25,6 +26,9 @@ export interface CombatPlaybackSnapshot {
 
 export interface PlayingCombatAction extends CombatPlaybackEvent {
   action: CombatAction
+  petAttack?: ReturnType<typeof petStrike>
+  running?: boolean
+  startRun?: (ms: number) => void
   accelerated?: boolean
   rate?: number
   /** Per-actor strike count used to cycle combo variants. */
@@ -35,8 +39,15 @@ export type { CombatBeat }
 export const combatBeat: InjectionKey<() => CombatBeat | undefined> = Symbol('combatBeat')
 export const isMeleeEffect = (effect: CombatEffect) =>
   ['strike', 'thrust', 'punch', 'sweep'].includes(effect)
-export const windupMs = (event: PlayingCombatAction) => (event.action.skill ? 250 : 150)
-export const impactMs = (event: PlayingCombatAction) => (event.action.skill ? 300 : 200)
+// Three fighter heights per second. A short step can fit inside the windup.
+export function approachMs(distance: number, height: number, windup: number) {
+  const ms = height > 0 ? Math.ceil((Math.abs(distance) * 1000) / (3 * height)) : 0
+  return ms > windup ? ms : 0
+}
+export const windupMs = (event: PlayingCombatAction) =>
+  event.petAttack ? 350 : event.action.skill ? 250 : 150
+export const impactMs = (event: PlayingCombatAction) =>
+  event.petAttack ? 400 : event.action.skill ? 300 : 200
 
 /** Pick the impact sound for a resolved combat action from its visual effect. */
 export function combatImpactSound(action: CombatAction): SoundKey {
@@ -152,6 +163,7 @@ export function combatActorClip(
   const attacking = action?.action.actor_id === fighterId
   if (pet) return attacking ? 'Fight_Attack' : 'Idle01'
   if (attacking && action) {
+    if (action.running) return isMeleeEffect(action.action.effect) ? 'run' : 'idle'
     const { skill_icon: icon, effect } = action.action
     const strike = action.strike ?? 1
     // Incident rounds address their shared opponent as "threat".
@@ -194,6 +206,7 @@ export function raiderCombatClip(
   const attacking = action?.action.actor_id === fighterId
   const family = weapon && isMeleeWeapon(weapon) ? meleeFamilies[weapon] : null
   if (attacking) {
+    if (action?.running) return 'run'
     if (family) return meleeAttackClip(family, action?.strike ?? 1)
     return weapon === 'pistol'
       ? 'attackGun'

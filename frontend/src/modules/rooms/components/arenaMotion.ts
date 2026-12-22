@@ -1,4 +1,5 @@
 import {
+  approachMs,
   impactMs,
   isMeleeEffect,
   windupMs,
@@ -29,10 +30,11 @@ function locate(slot: HTMLElement) {
 export function playArenaMotion(
   ring: HTMLElement,
   positions: Map<string, ArenaPosition>,
+  petTargets: Map<string, string>,
   event?: PlayingCombatAction | null,
   phase?: 'prepare' | 'impact' | null
 ) {
-  if (!positions.size && !event) return undefined
+  if (!positions.size && !petTargets.size && !event) return undefined
   const slots = new Map(
     Array.from(
       ring.querySelectorAll<HTMLElement>('[data-arena-actor]'),
@@ -91,17 +93,64 @@ export function playArenaMotion(
     }
   }
 
+  // Keep a companion near its own opponent, even when its owner fires
+  // from the back row. Measure before applying the owner's translation.
+  const advance = preparing && actor && start != null ? actor.x - start : 0
+  let distance = Math.abs(advance)
+  const moves: { node: HTMLElement; from: number; to: number }[] = []
+  const priorTarget = slots.get(petTargets.get(action?.actor_id ?? ''))
+  if (
+    action &&
+    actor?.pet &&
+    actor.pet.dataset.species !== 'drone' &&
+    targetId &&
+    opponent &&
+    opponent !== actor
+  )
+    petTargets.set(action.actor_id, targetId)
+  for (const [id, target] of petTargets) {
+    const slot = slots.get(id)
+    const foe = slots.get(target)
+    if (!slot?.pet || !foe?.height || !slot.scale) {
+      petTargets.delete(id)
+      continue
+    }
+    const dog = slot.pet.dataset.species === 'dog'
+    const pet = slot.pet.getBoundingClientRect()
+    const home = pet.left + pet.width / 2
+    const direction = Math.sign(foe.home - slot.home)
+    const offset = (x: number, owner: number) => {
+      // In close quarters keep pets on opposite sides of the fighters' feet.
+      const gap = Math.abs(x - owner)
+      const reach =
+        gap < slot.height * 0.7 ? gap + slot.height * 0.08 : slot.height * (dog ? 0.34 : 0.26)
+      return (x - direction * reach - home - owner + slot.home) / slot.scale
+    }
+    const to = offset(foe.x, slot.x)
+    let from = to
+    if (preparing && start != null) {
+      if (slot === actor) from = priorTarget ? offset(priorTarget.x, start) : 0
+      else if (foe === actor) from = offset(start, slot.x)
+    }
+    const travel = (to - from) * slot.scale + (slot === actor ? advance : 0)
+    distance = Math.max(distance, Math.abs(travel))
+    moves.push({ node: slot.pet, from, to })
+  }
+
   // Move the whole group so hits, skill targets, pets and KO labels follow their owner.
   // Keep each fighter's depth lane when teammates converge on one enemy.
   for (const slot of slots.values()) {
     if (!slot || slot.x === slot.home) continue
-    const to = `${slot.x - slot.home}px 0`
-    const advance = slot === actor && preparing && start != null && start !== slot.x
-    const from = advance ? `${start - slot.home}px 0` : to
+    const to = slot.x - slot.home
+    moves.push({ node: slot.fighter, from: slot === actor ? to - advance : to, to })
+  }
+  const run = actor && preparing ? approachMs(distance, actor.height, duration) : 0
+  if (run) event?.startRun?.(run)
+  for (const { node, from, to } of moves) {
     animations.push(
-      slot.fighter.animate([{ translate: from }, { translate: to }], {
-        duration: advance ? duration : 0,
-        easing: 'ease-out',
+      node.animate([{ translate: `${from}px 0` }, { translate: `${to}px 0` }], {
+        id: run && from !== to ? 'combat-run' : 'combat-step',
+        duration: from === to ? 0 : run || duration,
         fill: 'both',
       })
     )
@@ -110,12 +159,10 @@ export function playArenaMotion(
   const tracers = ring.querySelectorAll<HTMLElement>('.arena-tracer')
   const translate = (x: number, y = 0) => `translate(${x}px,${y}px)`
 
-  // Companions move with the formation. Add one local pounce per attack, even
-  // on a sweep. Limit travel so a ranged shot never sends a pet across the ring.
-  if (actor.pet && opponent && !preparing) {
+  // A short pounce relative to the held position, once per attack.
+  if (actor.pet && opponent && !preparing && actor.pet.dataset.species !== 'drone') {
     const cat = actor.pet.dataset.species === 'cat'
-    const reach = Math.min(Math.abs(opponent.x - actor.x), actor.height * (cat ? 0.65 : 0.49))
-    const dx = (Math.sign(opponent.x - actor.x) * reach) / actor.scale
+    const dx = (Math.sign(opponent.home - actor.home) * actor.height * 0.09) / actor.scale
     const lift = (actor.height * (cat ? 0.24 : 0.065)) / actor.scale
     animations.push(
       actor.pet.animate(
@@ -191,7 +238,7 @@ export function playArenaMotion(
             { transform: translate(left + x / 2, top + y / 2 - rise), opacity: 1, offset: 0.74 },
             { transform: translate(left + x, top + y), opacity: 1 },
           ],
-          { duration, fill: 'both' }
+          { duration, delay: run, fill: 'both' }
         )
       )
       return

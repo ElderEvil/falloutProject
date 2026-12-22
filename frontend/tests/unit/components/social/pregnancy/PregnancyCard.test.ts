@@ -88,6 +88,14 @@ describe('PregnancyCard', () => {
     expect(wrapper.text()).toContain('Deliver Baby')
   })
 
+  it('offers a capacity recheck instead of attempting a blocked delivery', async () => {
+    const wrapper = createWrapper({ pregnancy: { ...pregnancy, is_due: true }, housingShort: true })
+    expect(wrapper.text()).toContain('Recheck space')
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.emitted('recheck')).toHaveLength(1)
+    expect(wrapper.emitted('deliver')).toBeUndefined()
+  })
+
   it('hides the deliver button when not due', () => {
     const wrapper = createWrapper()
 

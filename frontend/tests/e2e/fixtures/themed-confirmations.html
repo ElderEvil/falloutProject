@@ -20,6 +20,7 @@
       import CraftingPanel from '../../../src/modules/crafting/components/CraftingPanel.vue'
       import RoomDetailModal from '../../../src/modules/rooms/components/RoomDetailModal.vue'
       import { useRoomStore } from '../../../src/modules/rooms/stores/room'
+      import { useRelationshipStore } from '../../../src/modules/social/stores/relationship'
       import RelationshipList from '../../../src/modules/social/components/relationships/RelationshipList.vue'
       import { useRoomUpgrade } from '../../../src/modules/rooms/composables/useRoomUpgrade'
       import { useAuthStore } from '../../../src/modules/auth/stores/auth'
@@ -36,6 +37,7 @@
       createApp({
         setup() {
           useAuthStore().token = 'fixture-token'
+          if (!flow) void useRelationshipStore().fetchVaultRelationships('vault-1')
           const roster = useDwellerFilterStore()
           roster.dwellers = roster.allDwellers = [
             { id: 'd1', first_name: 'Alice', last_name: 'Smith', level: 3, room_id: 'room-1' },

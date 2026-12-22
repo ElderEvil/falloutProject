@@ -15,7 +15,7 @@
         <Button
           variant="outline"
           class="border-2 border-theme-primary bg-transparent"
-          @click="loadRelationships"
+          @click="emit('retry')"
           >Retry</Button
         >
       </Card>
@@ -28,47 +28,92 @@
       :description="emptyHint"
     />
 
-    <div v-else class="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+    <template v-else>
+      <div class="mb-3 flex items-center gap-2">
+        <Input
+          v-model="search"
+          class="h-8 max-w-sm border-theme-primary/40 placeholder:text-theme-primary/60"
+          type="search"
+          aria-label="Search dwellers"
+          placeholder="Find a dweller…"
+        />
+        <Button
+          v-if="stageFilter !== 'tensions'"
+          :variant="readyOnly ? 'default' : 'outline'"
+          size="sm"
+          :aria-pressed="readyOnly"
+          @click="readyOnly = !readyOnly"
+        >
+          Ready now ({{ readyPairs.length }})
+        </Button>
+      </div>
       <div
-        v-for="entry in resolvedRelationships"
-        :key="entry.relationship.id"
-        class="relationship-entry"
+        v-if="!visiblePairs.length && (search || readyOnly)"
+        class="flex flex-wrap items-center gap-3 py-4 text-sm"
+        role="status"
       >
+        No matching pairs
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label="Clear filters"
+          @click="
+            search = '';
+            readyOnly = false
+          "
+          >Clear filters</Button
+        >
+      </div>
+      <div v-else class="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
         <RelationshipCard
+          v-for="entry in visiblePairs"
+          :key="entry.relationship.id"
           :relationship="entry.relationship"
           :dweller1="entry.dweller1"
           :dweller2="entry.dweller2"
+          :room-names="[location(entry.dweller1), location(entry.dweller2)]"
           :children="getChildren(entry.relationship)"
           :pregnancy="getPregnancy(entry.relationship)"
           :generation="getGeneration(entry.relationship)"
           @select-dweller="emit('select-dweller', $event)"
           @separate="emit('separate', $event)"
-          @initiate-romance="initiateRomance(entry.relationship.id)"
-          @make-partners="makePartners(entry.relationship.id)"
-          @marry="marry(entry.relationship.id)"
-          @break-up="breakUp(entry.relationship.id)"
-        />
-        <p
-          v-if="entry.ambient"
-          class="ambient-line mt-1 px-1 font-mono text-xs"
-          :class="toneClass(entry.ambient.tone)"
-          v-bind="{ 'data-tone': entry.ambient.tone }"
+          @initiate-romance="advance('initiateRomance', entry.relationship.id)"
+          @make-partners="advance('makePartners', entry.relationship.id)"
+          @marry="advance('marry', entry.relationship.id)"
+          @break-up="breakUp(entry)"
+          @move-together="movingId = entry.relationship.id"
         >
-          {{ entry.ambient.text }}
-        </p>
-        <p
-          v-else-if="entry.lastSeen"
-          class="ambient-last-seen mt-1 px-1 font-mono text-xs text-theme-primary/50"
-        >
-          {{ entry.lastSeen }}
-        </p>
+          <span
+            v-if="entry.ambient"
+            class="ambient-line font-mono text-xs italic"
+            :class="toneClass(entry.ambient.tone)"
+            v-bind="{ 'data-tone': entry.ambient.tone }"
+          >
+            {{ entry.ambient.text }}
+          </span>
+          <span
+            v-else-if="entry.lastSeen"
+            class="ambient-last-seen font-mono text-xs italic text-theme-primary/50"
+          >
+            {{ entry.lastSeen }}
+          </span>
+        </RelationshipCard>
       </div>
-    </div>
+    </template>
   </div>
+  <MoveTogetherDialog
+    v-if="moving"
+    :key="moving.relationship.id"
+    :vault-id="vaultId"
+    :pair="moving.relationship"
+    :first="moving.dweller1"
+    :second="moving.dweller2"
+    @close="movingId = null"
+  />
   <TerminalConfirmation
     :open="showBreakupConfirmation"
     title="End relationship?"
-    message="These dwellers will become ex-partners."
+    :message="breakupMessage"
     confirm-label="End relationship"
     destructive
     @confirm="confirmBreakup()"
@@ -77,12 +122,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 import { useConfirmDialog } from '@vueuse/core'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
 import { useRelationshipStore } from '../../stores/relationship'
 import { usePregnancyStore } from '../../stores/pregnancy'
 import {
+  affinityAfterBreakup,
   compareTensions,
   hasTension,
   isRelationshipType,
@@ -92,17 +138,22 @@ import {
 } from '../../models/relationship'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
+import MoveTogetherDialog from './MoveTogetherDialog.vue'
 import RelationshipCard from './RelationshipCard.vue'
 import { ambientLine, lastSeenLine, toneClass, type AmbientLine } from '../../models/ambient'
 import { childrenOfCouple, generationOf } from '../../models/dwellerFamily'
 import { pregnancyForCouple } from '../../models/pregnancy'
 import type { Pregnancy } from '../../models/pregnancy'
+import { Input } from '@/core/components/ui/input'
+import { relationshipMilestone } from '../../composables/useRelationshipMilestone'
 import { Button } from '@/core/components/ui/button'
 import { Card } from '@/core/components/ui/card'
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
 
 interface Props {
   vaultId: string
+  roomNames?: Map<string, string>
+  error?: string
   stageFilter?: 'forming' | 'partners' | 'tensions'
 }
 
@@ -110,6 +161,7 @@ const props = defineProps<Props>()
 const emit = defineEmits<{
   (e: 'select-dweller', dwellerId: string): void
   (e: 'separate', dwellerId: string): void
+  (e: 'retry'): void
 }>()
 
 const relationshipStore = useRelationshipStore()
@@ -118,7 +170,6 @@ const { filter: dwellerStore } = useDwellerStore()
 
 const relationships = computed(() => relationshipStore.relationships)
 const isLoading = computed(() => relationshipStore.isLoading)
-const error = ref<string | null>(null)
 const {
   isRevealed: showBreakupConfirmation,
   reveal: revealBreakup,
@@ -157,6 +208,33 @@ const resolvedRelationships = computed<ResolvedRelationship[]>(() =>
     return [{ relationship, dweller1, dweller2, ambient, lastSeen }]
   })
 )
+
+const movingId = ref<string | null>(null)
+const moving = computed(() =>
+  resolvedRelationships.value.find((entry) => entry.relationship.id === movingId.value)
+)
+const breakupMessage = ref('')
+function location(dweller: DwellerShort) {
+  return dweller.room_id
+    ? (props.roomNames?.get(dweller.room_id) ?? 'Assigned')
+    : (dweller.status ?? 'Idle')
+}
+
+const search = ref('')
+const readyOnly = ref(false)
+const matches = computed(() => {
+  const query = search.value.trim().toLowerCase()
+  if (!query) return resolvedRelationships.value
+  return resolvedRelationships.value.filter(({ dweller1, dweller2 }) =>
+    [dweller1, dweller2].some((d) =>
+      `${d.first_name} ${d.last_name ?? ''}`.toLowerCase().includes(query)
+    )
+  )
+})
+const readyPairs = computed(() =>
+  matches.value.filter(({ relationship }) => relationshipMilestone(relationship).ready)
+)
+const visiblePairs = computed(() => (readyOnly.value ? readyPairs.value : matches.value))
 
 /** Relationships filtered by stage and sorted by relationship type priority. */
 const filteredRelationships = computed(() => {
@@ -217,14 +295,14 @@ const emptyHint = computed(() => {
 })
 
 /**
- * Resolve a dweller by id from the roster, preferring the filtered list and
- * falling back to the full dweller list. Returns undefined when the dweller
+ * Resolve a dweller by id from the roster, preferring the refreshed full roster and
+ * falling back to the current page. Returns undefined when the dweller
  * has not been loaded yet.
  */
 function getDweller(dwellerId: string): DwellerShort | undefined {
   return (
-    dwellerStore.dwellers.find((d) => d.id === dwellerId) ??
-    dwellerStore.allDwellers.find((d) => d.id === dwellerId)
+    dwellerStore.allDwellers.find((d) => d.id === dwellerId) ??
+    dwellerStore.dwellers.find((d) => d.id === dwellerId)
   )
 }
 
@@ -254,45 +332,25 @@ function getGeneration(relationship: Relationship): number {
   )
 }
 
-/** Whether the relationship type counts as a committed partner link. */
-function isPartnerLinked(relationship: Relationship): boolean {
-  return isRelationshipType(relationship.relationship_type, PARTNER_LINKED_RELATIONSHIP_TYPES)
-}
-
-/** Load the vault's relationships, capturing any failure into `error`. */
-async function loadRelationships() {
-  error.value = null
-  try {
-    await relationshipStore.fetchVaultRelationships(props.vaultId)
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to load relationships'
+// Commitment changes also affect other pairs involving either dweller.
+async function advance(
+  action: 'initiateRomance' | 'makePartners' | 'marry' | 'breakUp',
+  id: string
+) {
+  const vault = props.vaultId
+  if ((await relationshipStore[action](id)) && props.vaultId === vault) {
+    await relationshipStore
+      .fetchVaultRelationships(vault, { silent: true })
+      .catch(() => emit('retry'))
   }
-}
-
-/** Promote the relationship to a romantic one. */
-async function initiateRomance(relationshipId: string) {
-  await relationshipStore.initiateRomance(relationshipId)
-}
-
-/** Promote the relationship to a committed partner link. */
-async function makePartners(relationshipId: string) {
-  await relationshipStore.makePartners(relationshipId)
-}
-
-/** Marry the committed couple. */
-async function marry(relationshipId: string) {
-  await relationshipStore.marry(relationshipId)
 }
 
 /** End the relationship after a confirmation prompt. */
-async function breakUp(relationshipId: string) {
+async function breakUp({ dweller1, dweller2, relationship }: ResolvedRelationship) {
   if (showBreakupConfirmation.value || isLoading.value) return
+  breakupMessage.value = `${dweller1.first_name} and ${dweller2.first_name} will become ex-partners. Affinity ${relationship.affinity} → ${affinityAfterBreakup(relationship.affinity)}.`
   if (!(await revealBreakup()).isCanceled) {
-    await relationshipStore.breakUp(relationshipId)
+    await advance('breakUp', relationship.id)
   }
 }
-
-onMounted(() => {
-  loadRelationships()
-})
 </script>

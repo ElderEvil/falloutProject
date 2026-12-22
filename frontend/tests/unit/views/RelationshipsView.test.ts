@@ -8,6 +8,7 @@ import { useRelationshipStore } from '@/modules/social/stores/relationship'
 import { usePregnancyStore } from '@/modules/social/stores/pregnancy'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useAuthStore } from '@/modules/auth/stores/auth'
+import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 
 // Mock Iconify
@@ -66,6 +67,7 @@ describe('RelationshipsView', () => {
 
   beforeEach(async () => {
     setActivePinia(createPinia())
+    vi.spyOn(useRoomStore(), 'fetchRooms').mockResolvedValue('loaded')
     relationshipStore = useRelationshipStore()
     pregnancyStore = usePregnancyStore()
     dwellerStore = useDwellerStore().filter
@@ -215,18 +217,41 @@ describe('RelationshipsView', () => {
     })
 
     it('shows the pregnancy count in the Pregnancies tab', async () => {
-      pregnancyStore.pregnancies = [{ id: '1' }, { id: '2' }]
+      pregnancyStore.pregnancies = [
+        { id: '1', status: 'pregnant' },
+        { id: '2', status: 'pregnant' },
+        { id: '3', status: 'delivered' },
+      ]
 
       const wrapper = await mountView()
 
       expect(wrapper.text()).toContain('Pregnancies (2)')
     })
 
+    it('accounts for reserved slots and warns when more living space is needed', async () => {
+      const vault = useVaultStore()
+      vault.loadedVaults['test-vault-id'] = {
+        id: 'test-vault-id',
+        dweller_count: 9,
+        population_max: 10,
+      } as never
+      vault.setActiveVault('test-vault-id')
+      pregnancyStore.pregnancies = [
+        { id: '1', status: 'pregnant' },
+        { id: '2', status: 'pregnant' },
+      ]
+      const wrapper = await mountView()
+      await wrapper.findAll('[role="tab"]')[3]!.trigger('mousedown')
+      await flushPromises()
+      expect(wrapper.text()).toContain('9/10 residents')
+      expect(wrapper.text()).toContain('1 more slot needed')
+    })
+
     it('shows the children count in the Children tab', async () => {
       dwellerStore.allDwellers = [
         { id: '1', age_group: 'child' },
         { id: '2', age_group: 'adult' },
-        { id: '3', age_group: 'child' },
+        { id: '3', age_group: 'teen' },
       ]
 
       const wrapper = await mountView()

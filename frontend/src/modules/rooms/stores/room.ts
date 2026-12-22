@@ -304,7 +304,7 @@ export const useRoomStore = defineStore('room', () => {
       .concat(replacements)
     const vaultId = useVaultStore().activeVaultId
     if (vaultId) await refreshDwellerAssignments(vaultId)
-    if (otherRoomId) flashMergedRoom(replacements[0]!.id)
+    if (otherRoomId) flashMergedRoom(replacements[0].id)
     audioManager.play('vaultBuild', 'sfx')
   }
 
@@ -434,6 +434,7 @@ export const useRoomStore = defineStore('room', () => {
     yMax,
     // Actions
     fetchRooms,
+    refreshDwellerAssignments,
     fetchGridConfig,
     fetchBuildableRooms,
     buildRoom,

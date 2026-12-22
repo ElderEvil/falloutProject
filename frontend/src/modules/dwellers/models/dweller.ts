@@ -114,6 +114,16 @@ export function getDwellerPortraitScale(dweller: DwellerBuild): number {
   return DWELLER_PORTRAIT_SCALE[getDwellerBodySize(dweller)]
 }
 
+// Square roster thumbnails share framing and state across lists and family cards.
+export function getRosterPortraitProps(dweller?: DwellerShort | Dweller | null) {
+  return {
+    thumbnailUrl: dweller?.thumbnail_url,
+    scale: dweller ? getDwellerPortraitScale(dweller) : 1,
+    dead: dweller?.status === 'dead',
+    fallbackIcon: 'mdi:account-circle',
+  }
+}
+
 export function formatIdentityLabel(value: string): string {
   return humanizePreserveCase(value)
 }

@@ -6,7 +6,7 @@ import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 
 /** Whether the dweller is still a child (not yet grown to adult). */
 export function isChild(dweller: DwellerShort): boolean {
-  return dweller.age_group === 'child'
+  return dweller.age_group === 'child' || dweller.age_group === 'teen'
 }
 
 /** All children currently in the vault. */

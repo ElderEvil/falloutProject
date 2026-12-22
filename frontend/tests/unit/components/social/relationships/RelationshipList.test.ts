@@ -45,7 +45,7 @@ vi.mock('@/modules/dwellers/stores/dweller', () => ({
 vi.mock('@/modules/social/components/relationships/RelationshipCard.vue', () => ({
   default: {
     name: 'RelationshipCard',
-    template: '<div class="relationship-card-stub" />',
+    template: '<div class="relationship-card-stub"><slot/></div>',
     props: ['relationship', 'dweller1', 'dweller2', 'children', 'pregnancy', 'generation'],
     emits: ['select-dweller', 'initiate-romance', 'make-partners', 'marry', 'break-up'],
   },
@@ -87,6 +87,33 @@ describe('RelationshipList', () => {
     fetchVaultRelationships.mockReset()
     fetchVaultRelationships.mockResolvedValue(undefined)
     breakUp.mockReset().mockResolvedValue(true)
+  })
+
+  it('searches either name and narrows results to available next steps', async () => {
+    allDwellers.push(dweller1, dweller2, { id: 'd3', first_name: 'Sam' })
+    relationships.push(
+      relationship({ affinity: 70 }),
+      relationship({
+        id: 'r2',
+        dweller_1_id: 'd3',
+        relationship_type: 'romantic',
+        affinity: 80,
+        can_make_partners: false,
+      }),
+      relationship({ id: 'r3', dweller_2_id: 'd3' })
+    )
+    const wrapper = mountList({ stageFilter: 'forming' })
+    const search = wrapper.get('input[type="search"]')
+    await search.setValue(' JONES ')
+    expect(cards(wrapper)).toHaveLength(2)
+    await wrapper.get('button[aria-pressed="false"]').trigger('click')
+    expect(cards(wrapper).map((card) => card.props('relationship').id)).toEqual(['r1'])
+    await search.setValue('alice smith')
+    expect(cards(wrapper)).toHaveLength(1)
+    await search.setValue('Sam')
+    expect(cards(wrapper)).toHaveLength(0)
+    await wrapper.get('button[aria-label="Clear filters"]').trigger('click')
+    expect(cards(wrapper)).toHaveLength(3)
   })
 
   it('renders a card only when both dwellers resolve', async () => {
@@ -227,6 +254,8 @@ describe('RelationshipList', () => {
     expect(nativeConfirm).not.toHaveBeenCalled()
     expect(breakUp).not.toHaveBeenCalled()
     expect(wrapper.get('[role="dialog"]').text()).toContain('End relationship?')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('Alice and Bob')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('50 → 20')
 
     await button('Cancel').trigger('click')
     await flushPromises()

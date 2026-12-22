@@ -21,7 +21,7 @@ const emit = defineEmits<{ confirm: []; cancel: [] }>()
 </script>
 
 <template>
-  <TerminalModal :open="open" :title="title" size="sm" @close="emit('cancel')">
+  <TerminalModal :open="open" :title="title" size="md" @close="emit('cancel')">
     <div class="min-h-0 overflow-y-auto overscroll-contain p-6 compact-modal:p-4">
       <DialogDescription class="text-base text-theme-primary [overflow-wrap:anywhere]">{{
         message

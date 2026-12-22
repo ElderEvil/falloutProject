@@ -7,6 +7,7 @@ interface GameBalanceResponse {
     base_production_rate?: number
     happiness_output_per_point?: number
   }
+  breeding?: { child_growth_duration_hours?: number }
   rush?: {
     happiness_delta?: number
     xp_per_worker?: number
@@ -22,6 +23,7 @@ const baseProductionRateSetting = ref<number | null>(null)
 const happinessOutputPerPointSetting = ref<number>(0)
 const rushHappinessDeltaSetting = ref<number | null>(null)
 const rushXpPerWorkerSetting = ref<number | null>(null)
+const childGrowthHours = ref<number | null>(null)
 let loadPromise: Promise<void> | null = null
 
 async function fetchGameBalance(): Promise<void> {
@@ -34,6 +36,7 @@ async function fetchGameBalance(): Promise<void> {
       const happinessDelta = settings?.rush?.happiness_delta
       const xpPerWorker = settings?.rush?.xp_per_worker
       const happinessPerPoint = settings?.resource?.happiness_output_per_point
+      childGrowthHours.value = settings.breeding?.child_growth_duration_hours ?? null
       baseProductionRateSetting.value = rate
       happinessOutputPerPointSetting.value =
         typeof happinessPerPoint === 'number' ? happinessPerPoint : 0
@@ -66,6 +69,7 @@ function loadGameBalance(): void {
 export function useGameBalance() {
   loadGameBalance()
   return {
+    childGrowthHours: computed(() => childGrowthHours.value),
     baseProductionRate: computed(() => baseProductionRateSetting.value),
     happinessOutputPerPoint: computed(() => happinessOutputPerPointSetting.value),
     rushHappinessDelta: computed(() => rushHappinessDeltaSetting.value),

@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { parseUtcMs } from '@/core/utils/time'
 import { computed } from 'vue'
 import type { Pregnancy } from '../../models/pregnancy'
-import type { DwellerShort } from '@/modules/dwellers/models/dweller'
+import { getRosterPortraitProps, type DwellerShort } from '@/modules/dwellers/models/dweller'
 import { usePregnancyStore } from '../../stores/pregnancy'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import { Badge } from '@/core/components/ui/badge'
@@ -14,10 +15,11 @@ interface Props {
   mother?: DwellerShort | null
   father?: DwellerShort | null
   isDelivering?: boolean
+  housingShort?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), { isDelivering: false })
-defineEmits<{ deliver: [] }>()
+defineEmits<{ deliver: []; recheck: [] }>()
 
 const pregnancyStore = usePregnancyStore()
 const parents = computed(() =>
@@ -33,28 +35,31 @@ const parents = computed(() =>
   }))
 )
 const progress = computed(() => Math.round(props.pregnancy.progress_percentage))
+const dueTime = computed(() => {
+  const ms = parseUtcMs(props.pregnancy.due_at)
+  return Number.isFinite(ms)
+    ? new Date(ms).toLocaleString(undefined, {
+        weekday: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : null
+})
 const timeRemaining = computed(() =>
   pregnancyStore.formatTimeRemaining(props.pregnancy.time_remaining_seconds)
 )
 </script>
 
 <template>
-  <Card
-    class="h-full min-h-64 gap-0 rounded-lg border-2 border-theme-primary/20 p-4 shadow-none ring-0"
-  >
-    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-      <div
-        v-for="parent in parents"
-        :key="parent.role"
-        class="flex min-h-20 min-w-0 items-center gap-2 rounded border border-theme-primary/20 bg-surface-sunken px-2 py-2"
-      >
+  <Card class="h-full gap-0 rounded-lg border border-theme-primary/30 p-3 shadow-none ring-0">
+    <div class="grid grid-cols-2 gap-2">
+      <div v-for="parent in parents" :key="parent.role" class="flex min-w-0 items-center gap-2">
         <span
-          class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded bg-black/30"
+          class="flex size-10 lg:size-14 shrink-0 items-center justify-center overflow-hidden rounded"
         >
           <DwellerPortrait
-            :thumbnail-url="parent.dweller?.thumbnail_url"
+            v-bind="getRosterPortraitProps(parent.dweller)"
             :alt="parent.name"
-            prefer-thumbnail
             image-class="h-full w-full object-cover"
             fallback-class="h-9 w-9 text-theme-primary/60"
           />
@@ -83,7 +88,7 @@ const timeRemaining = computed(() =>
         class="mt-2 h-2"
       />
       <p v-if="!pregnancy.is_due" class="mt-2 text-xs text-theme-primary/65">
-        {{ timeRemaining }} remaining
+        <span v-if="dueTime">Due {{ dueTime }} · </span>{{ timeRemaining }} remaining
       </p>
     </div>
 
@@ -94,8 +99,11 @@ const timeRemaining = computed(() =>
       >
         {{ pregnancy.is_due ? 'Due now' : 'Expecting' }}
       </Badge>
+      <Button v-if="pregnancy.is_due && housingShort" variant="outline" @click="$emit('recheck')"
+        >Recheck space</Button
+      >
       <Button
-        v-if="pregnancy.is_due"
+        v-else-if="pregnancy.is_due"
         variant="default"
         :disabled="isDelivering"
         class="border-2 border-theme-primary hover:shadow-glow-md"

@@ -58,6 +58,14 @@ export function producesResources(room: Room | null): boolean {
   return room?.category.toLowerCase() === 'production' && !!room.ability
 }
 
+export function isLivingQuarters(room: Room): boolean {
+  return (
+    room.category === 'capacity' &&
+    room.ability === 'charisma' &&
+    room.name.toLowerCase().includes('living')
+  )
+}
+
 export function isStorageRoom(room: Room | null): boolean {
   return room?.category.toLowerCase() === 'capacity' && room.ability === 'endurance'
 }

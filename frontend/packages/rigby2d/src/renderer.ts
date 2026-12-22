@@ -10,7 +10,7 @@ import {
   type SourceSex,
 } from './sourceMotion'
 
-export type CombatBeat = { phase: 'prepare' | 'impact'; seconds: number }
+export type CombatBeat = { phase: 'prepare' | 'impact'; seconds: number; contact?: number }
 export type Expression = 'normal' | 'smile' | 'sad' | 'angry'
 export type ClipBounds = readonly number[]
 export type ClipTransform = { scale: number; x: number; y: number }
@@ -209,11 +209,9 @@ export function animateRig(
   let previousPhase: CombatBeat['phase'] | undefined
   let time = 0
   const weaponSlot = skeleton.slots.find((s) => s.name === 'weapon')
-  const frameScale = meleeFrameScale(weaponSlot?.attachment)
+  const baseFrameScale = meleeFrameScale(weaponSlot?.attachment)
   // Keep the logical camera, joints and melee margins independent of pixel density.
-  const frame = size * frameScale
-  const pixels = frame * (rig.resolution ?? 1)
-  if (surface.width < pixels) surface.width = surface.height = pixels
+  let previousScale = 0
   const head = skeleton.slots.findIndex((s) => s.name === 'head')
   const hat = skeleton.slots.findIndex((s) => s.name === 'headwear')
   let facesReady = pages.includes('faces.webp')
@@ -240,19 +238,24 @@ export function animateRig(
     if (previous !== clip || previousPhase !== beat?.phase) time = 0
     previousPhase = beat?.phase
     let sample = time % animation.duration
+    const contact =
+      beat &&
+      (beat.contact ??
+        (isSpecialistAttack(clip)
+          ? specialistContact(sex, clip)
+          : isMeleeAttack(clip) || clip === 'kick'
+            ? meleeContact(sex, clip)
+            : undefined))
     // The opening frame of the punch is the authored fists-up stance.
     if (guard) sample = 0
-    else if (beat && (clip.startsWith('hit') || clip === 'Fight_Attack')) {
-      sample = animation.duration * Math.min(1, time / beat.seconds)
-    } else if (beat && (isMeleeAttack(clip) || clip === 'kick' || isSpecialistAttack(clip))) {
-      const contact = isSpecialistAttack(clip)
-        ? specialistContact(sex, clip)
-        : meleeContact(sex, clip)
+    else if (beat && contact != null) {
       const progress = Math.min(1, time / beat.seconds)
       sample =
         beat.phase === 'prepare'
           ? contact * progress
           : contact + (animation.duration - contact) * progress
+    } else if (beat && (clip.startsWith('hit') || clip.startsWith('Fight_Attack'))) {
+      sample = animation.duration * Math.min(1, time / beat.seconds)
     }
     pose.reset(skeleton)
     pose.apply(skeleton, animation, sample, 1)
@@ -280,14 +283,20 @@ export function animateRig(
       const point = muzzlePoint(weapon, pose.world[weaponSlot.bone])
       muzzles.set(canvas, { x: point.x / size, y: 1 - point.y / size })
     }
+    // Extended pet strikes reach past the right edge of the resting frame.
+    const frameScale = beat?.contact != null ? 2 : baseFrameScale
+    const frame = size * frameScale
+    const pixels = frame * (rig.resolution ?? 1)
+    if (surface.width < pixels) surface.width = surface.height = pixels
     gl.viewport(0, 0, pixels, pixels)
     gl.clear(gl.COLOR_BUFFER_BIT)
     renderer.begin(frame, frame, { x: size / 2, y: frame / 2, zoom: 1 })
     renderer.drawSkeleton(skeleton, pose, lookup)
     renderer.end()
     if (canvas.width !== pixels) canvas.width = canvas.height = pixels
-    if (!previous)
+    if (previousScale !== frameScale)
       canvas.style.setProperty('--frame-scale', String(frameScale * (rig.displayScale ?? 1)))
+    previousScale = frameScale
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     if (gesture || clip === 'sit') {
       drawGesture(ctx, surface, pose, skeleton, clip, time, frame)

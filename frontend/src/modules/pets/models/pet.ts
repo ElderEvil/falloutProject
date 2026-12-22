@@ -53,3 +53,41 @@ export function vaultPet(pet: Pick<Pet, 'name' | 'image_url'>) {
   const breed = normalisePetName(file.replace(/\.[^.]+$/, ''))
   return looks.get(breed) ?? looks.get(normalisePetName(pet.name))
 }
+
+// Frame at contact (30 fps) and forward reach in the rig's 460-unit viewport.
+// Keep this small so selecting a replay doesn't load the skeletal tracks.
+const strikes = {
+  dog: [
+    [18, 160],
+    [31, 165],
+    [24, 223],
+  ],
+  cat: [
+    [35, 79],
+    [38, 172],
+    [31, 226],
+  ],
+  macaw: [
+    [18, 291],
+    [17, 148],
+    [20, 171],
+  ],
+  rollerbrain: [
+    [19, 332],
+    [31, 378],
+    [23, 375],
+  ],
+  drone: [[19, 0]],
+} as const
+
+export function petStrike(species: PetLook['species'], seed: number) {
+  if (species === 'mini-deathclaw') return
+  const variants = strikes[species]
+  const index = Math.abs(seed) % variants.length
+  const [frame, x] = variants[index]
+  return {
+    clip: ['Fight_Attack', 'Fight_Attack_02', 'Fight_Attack_03'][index],
+    contact: frame / 30,
+    reach: x / 460,
+  }
+}

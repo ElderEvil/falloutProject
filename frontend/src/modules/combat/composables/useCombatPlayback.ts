@@ -12,7 +12,8 @@ const duration = (event: PlayingCombatAction) => windupMs(event) + impactMs(even
 /** Plays resolved facts locally; never advances combat or writes server state. */
 export function useCombatPlayback(
   source: () => CombatPlaybackSnapshot | null,
-  onImpact?: (event: PlayingCombatAction) => void
+  onImpact?: (event: PlayingCombatAction) => void,
+  petAttack?: (event: PlayingCombatAction) => PlayingCombatAction['petAttack']
 ) {
   const health = ref<Record<string, number>>({})
   const active = ref<PlayingCombatAction | null>(null)
@@ -35,6 +36,7 @@ export function useCombatPlayback(
       callback()
     }, ms)
     timers.add(timer)
+    return timer
   }
 
   const reset = () => {
@@ -68,7 +70,9 @@ export function useCombatPlayback(
   }
 
   const playNext = () => {
-    const event = queue.shift()
+    const next = queue.shift()
+    // Keep catch-up timing independent of cosmetic assists.
+    const event = next && rate === 1 && petAttack ? { ...next, petAttack: petAttack(next) } : next
     active.value = event ? { ...event, rate, accelerated: rate > 1 } : null
     if (!event) {
       phase.value = null
@@ -81,7 +85,7 @@ export function useCombatPlayback(
     }
     const actionDuration = duration(event) / rate
     const windup = windupMs(event) / rate
-    later(() => {
+    const applyImpact = () => {
       phase.value = 'impact'
       for (const target of event.action.targets) {
         if (target.health_after != null) {
@@ -104,7 +108,21 @@ export function useCombatPlayback(
       }
       onImpact?.(event)
       later(playNext, actionDuration - windup)
-    }, windup)
+    }
+    // The rendered formation knows the distance only after Vue lays out the turn.
+    // Let it insert one run before the windup, keeping every cue on the same clock.
+    const timer = later(applyImpact, windup)
+    const playing = active.value!
+    if (rate === 1)
+      playing.startRun = (ms) => {
+        if (ms <= 0 || !timers.delete(timer)) return
+        clearTimeout(timer)
+        playing.running = true
+        later(() => {
+          playing.running = false
+        }, ms)
+        later(applyImpact, ms + windup)
+      }
   }
 
   watch(

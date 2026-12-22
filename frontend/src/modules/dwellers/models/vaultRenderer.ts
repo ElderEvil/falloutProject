@@ -54,6 +54,7 @@ function equippedClip(clip: string, weapon: StudyWeapon) {
     return clip
   }
   const grip = firearms[weapon].grip
+  if (clip === 'run' && grip === 'melee') return equipmentClip('run', weapon)
   if (clip.startsWith('hit'))
     return grip === 'melee' ? 'hitMelee' : grip === 'rifle' ? 'hitRifle' : 'hitGun'
   if (clip.startsWith('attack')) return equipmentClip('attack', weapon, heavyClips[weapon])

@@ -1,6 +1,6 @@
 import { meleeFrameScale } from '@fallout/rigby2d/renderer'
 import { resolveAnimation } from '@fallout/rigby2d/renderer'
-import { vaultPet } from '@/modules/pets/models/pet'
+import { petStrike, vaultPet } from '@/modules/pets/models/pet'
 import { coats, PET_SPECIES, petMotion, petRig, petAttacks, petIdles } from '@fallout/rigby2d/pets'
 import pets from '../../../../../packages/rigby2d/assets/pets/pets.json'
 import { raiderAtlasPages, raiderBody, raiderRig } from '@/modules/dwellers/models/raiderRig'
@@ -1263,6 +1263,14 @@ it.each(PET_SPECIES)('round-trips every %s coat and source motion', (species) =>
   )
   expect(petIdles(species).length).toBeGreaterThan(0)
   expect(petAttacks(species).length).toBeGreaterThan(0)
+  if (species !== 'mini-deathclaw') {
+    petAttacks(species).forEach((clip, index) => {
+      const strike = petStrike(species, index)!
+      expect(strike.clip).toBe(clip)
+      expect(strike.contact).toBeGreaterThan(0)
+      expect(strike.contact * 30).toBeLessThan(petMotion({ species, coat: 0 }, clip).frames)
+    })
+  }
 })
 
 it('matches named companions by catalog artwork and breed aliases', () => {

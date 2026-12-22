@@ -42,7 +42,11 @@ provide(combatBeat, () => {
   const { action, phase } = props
   if (!action || !phase || (!attacking.value && !hit.value)) return
   const ms = phase === 'prepare' ? windupMs(action) : impactMs(action)
-  return { phase, seconds: ms / 1000 / (action.rate ?? 1) }
+  return {
+    phase,
+    contact: props.companion ? action.petAttack?.contact : undefined,
+    seconds: ms / 1000 / (action.rate ?? 1),
+  }
 })
 </script>
 
@@ -61,7 +65,7 @@ provide(combatBeat, () => {
           'combat-body--hit': hit,
           'combat-body--damaged': hit && (target?.damage ?? 0) > 0,
           'combat-body--skill': !companion && !!action?.action.skill,
-          'combat-body--stationary': !!action?.accelerated,
+          'combat-body--stationary': !!action?.accelerated || !!action?.running,
         },
       ]"
     >
@@ -100,6 +104,7 @@ provide(combatBeat, () => {
       }"
       aria-hidden="true"
     />
+    <slot name="feedback" />
     <CombatEffect
       v-if="active && !companion"
       :key="`${action?.id}:${phase}`"

@@ -89,9 +89,16 @@
             risk: { kind: 'casualties', rooms_affected: 1 },
             events: [],
           })
+          const params = new URLSearchParams(location.search)
+          const [weapon_type, weapon_subtype] = (params.get('weapon') ?? '').split('-')
           const dwellers = ref(
-            ['Alice', 'Bob'].map((first_name, index) => ({
+            [params.get('name') ?? 'Alice', 'Bob'].map((first_name, index) => ({
               id: index ? 'd2' : 'd1',
+              weapon_type: index ? 'melee' : weapon_type,
+              weapon_subtype: index ? 'blunt' : weapon_subtype,
+              weapon_family: index ? null : params.get('family'),
+              pet:
+                !index && params.has('pet') ? { name: params.get('pet'), image_url: null } : null,
               first_name,
               last_name: null,
               level: 5,
@@ -149,7 +156,13 @@
             incident.value = {
               ...incident.value,
               events: [
-                action('i1', 'd1', [{ target_id: 'threat', damage: 6 }], null, 'shot'),
+                action(
+                  'i1',
+                  'd1',
+                  [{ target_id: 'threat', damage: 6 }],
+                  null,
+                  params.get('effect') ?? 'shot'
+                ),
                 action('i2', 'd2', [{ target_id: 'threat', damage: 4 }]),
                 action('i3', 'threat', [impact('d1', 100, 90)], null, 'shot'),
               ],
@@ -180,6 +193,7 @@
                 : controller.roomState.value &&
                   h(ArenaRing, {
                     state: controller.roomState.value,
+                    fixedControls: params.has('live'),
                     skillEnabled: false,
                     pendingSkills: new Set(),
                     attackingTeam: controller.attackingTeam.value,

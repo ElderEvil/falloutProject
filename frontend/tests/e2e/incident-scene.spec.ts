@@ -107,24 +107,15 @@ for (const width of [390, 900]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto(`/tests/e2e/fixtures/incident-scene.html?type=${type}&responders=4`)
       const scene = page.getByRole('region', { name: 'Incident live status' })
-      const threat =
-        label === 'Raider'
-          ? scene.locator('canvas[data-raider]').first()
-          : scene.getByAltText(label, { exact: true })
-      const dweller = scene.locator('.incident-responder img').first()
+      const threat = scene
+        .locator(label === 'Raider' ? 'canvas[data-raider]' : 'canvas[data-creature]')
+        .first()
+      const dweller = scene.locator('.incident-responder .incident-actor').first()
       await expect(threat).toBeVisible()
-      if (label === 'Raider') {
-        await expect(threat).toHaveAttribute('data-clip', /^idle/)
-      } else {
-        await expect
-          .poll(() => threat.evaluate((element: HTMLImageElement) => element.naturalWidth))
-          .toBeGreaterThan(0)
-      }
-      await expect
-        .poll(() => dweller.evaluate((element: HTMLImageElement) => element.naturalWidth))
-        .toBeGreaterThan(0)
-      // Melee canvases include transparent space above the fighter for raised weapons.
-      const threatBox = (await (label === 'Raider' ? threat.locator('..') : threat).boundingBox())!
+      await expect(threat).toHaveAttribute('data-clip', /^idle/)
+      await expect(dweller.locator('canvas[data-body]')).toBeVisible()
+      // Measure body frames after the temporary portrait images have been replaced.
+      const threatBox = (await threat.locator('..').boundingBox())!
       const dwellerBox = (await dweller.boundingBox())!
       const ratio = threatBox.height / dwellerBox.height
       expect(ratio).toBeGreaterThan(0.85)
@@ -156,12 +147,14 @@ for (const width of [390, 900]) {
     const scene = page.getByRole('region', { name: 'Incident live status' })
     const responders = scene.locator('.incident-responder')
     await expect(responders).toHaveCount(4)
-    const row = responders.first().locator('..')
-    const metrics = await row.evaluate((element) => ({
-      clientWidth: element.clientWidth,
-      scrollWidth: element.scrollWidth,
-    }))
-    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1)
+    // Square animation canvases extend beyond the body. Check the actual layout slots.
+    const row = scene.locator('.responder-row')
+    const lane = (await row.boundingBox())!
+    for (const slot of await row.locator('.incident-responder').all()) {
+      const bounds = (await slot.boundingBox())!
+      expect(bounds.x).toBeGreaterThanOrEqual(lane.x - 1)
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(lane.x + lane.width + 1)
+    }
     await expect(responders.last()).toBeInViewport()
   })
 }
@@ -217,7 +210,10 @@ for (const width of [390, 980]) {
     const centers = boxes.map((frame) => frame.center)
     for (let i = 1; i < centers.length; i++) {
       expect(centers[i]).toBeGreaterThan(centers[i - 1])
-      expect(centers[i] - centers[i - 1]).toBeLessThan(boxes[0].height * (i === 4 ? 1 : 0.65))
+      const spacing = (centers[i] - centers[i - 1]) / boxes[0].height
+      // Leave space beside owners for pets and a clear gap between sides.
+      if (width >= 900) expect(spacing).toBeGreaterThan(i === 4 ? 1 : 0.65)
+      expect(spacing).toBeLessThan(i === 4 ? 1.4 : 0.9)
     }
   })
 }

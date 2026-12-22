@@ -393,9 +393,7 @@ test('arena dogs stand taller than cats with both pets planted on the floor', as
   }
 })
 
-test('the cat runs with a melee fighter, pounces and settles beside its owner', async ({
-  page,
-}) => {
+test('the cat holds close after a melee attack', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/arena-ring.html?mode=duel&live&pets')
   const cat = page.locator('.combat-pet').last()
   const canvas = cat.locator('canvas')
@@ -405,13 +403,43 @@ test('the cat runs with a melee fighter, pounces and settles beside its owner', 
   await setArenaBeat(page, 'impact', 'Bravo', 'punch')
   await expect(canvas).toHaveAttribute('data-clip', 'Fight_Attack')
   const peak = await cat.evaluate((el) => {
-    const effect = el.getAnimations()[0]?.effect
-    return effect instanceof KeyframeEffect ? effect.getKeyframes()[1].transform : null
+    return el
+      .getAnimations()
+      .flatMap(({ effect }) => (effect instanceof KeyframeEffect ? effect.getKeyframes() : []))
+      .find((frame) => frame.offset === 0.26)?.transform
   })
   expect(peak).toMatch(/translate\(-.+px, -/)
   await setArenaBeat(page, null)
   await expect(canvas).toHaveAttribute('data-clip', 'Fight_Stand')
-  await expect(cat).toHaveCSS('transform', 'none')
+  const opponent = (await page.locator('[data-arena-actor="Alpha"]').boundingBox())!
+  const held = (await cat.boundingBox())!
+  expect(held.x + held.width / 2 - opponent.x - opponent.width / 2).toBeLessThan(
+    opponent.height * 0.65
+  )
+  await setArenaBeat(page, 'prepare', 'Bravo', 'punch')
+  expect((await cat.boundingBox())!.x).toBeCloseTo(held.x, 0)
+})
+
+test('the dog holds close while its ranged owner stays back', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/arena-ring.html?mode=duel&live&pets')
+  const dog = page.locator('.combat-pet').first()
+  const owner = page.locator('[data-arena-actor="Alpha"]')
+  const home = (await owner.boundingBox())!
+  const front = (await page.locator('[data-arena-actor="Bravo"]').boundingBox())!
+  await setArenaBeat(page, 'prepare', 'Alpha', 'shot')
+  await setArenaBeat(page, 'impact', 'Alpha', 'shot')
+  await setArenaBeat(page, null)
+  const held = (await dog.boundingBox())!
+  expect(held.x + held.width).toBeGreaterThan(front.x)
+  expect((await owner.boundingBox())!.x).toBeCloseTo(home.x, 0)
+  await setArenaBeat(page, 'prepare', 'Bravo', 'punch')
+  await setArenaBeat(page, 'impact', 'Bravo', 'punch')
+  await setArenaBeat(page, null)
+  const left = (await dog.boundingBox())!
+  const right = (await page.locator('.combat-pet').last().boundingBox())!
+  expect(right.x + right.width / 2 - left.x - left.width / 2).toBeGreaterThan(home.height * 0.4)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(async () => (await dog.boundingBox())!.x).toBeLessThan(held.x - 10)
 })
 
 test('Aimed Shot locks onto the opposing fighter during windup only', async ({ page }) => {

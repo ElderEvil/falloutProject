@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
+import { useElementSize, usePreferredReducedMotion } from '@vueuse/core'
 import { Icon } from '@iconify/vue/offline'
+import IncidentWeaponEffect from './IncidentWeaponEffect.vue'
+import IncidentCare from './IncidentCare.vue'
 import { Progress } from '@/core/components/ui/progress'
 import DwellerNameBadge from '@/modules/dwellers/components/DwellerNameBadge.vue'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
@@ -28,13 +31,19 @@ import { useCombatPulse } from '../composables/useCombatPulse'
 import { useFallbackImage } from '../composables/useFallbackImage'
 import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlayback'
 import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
+import { petStrike, vaultPet, vaultPetHeight } from '@/modules/pets/models/pet'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import { invaderKeys } from '@/modules/dwellers/models/roomIncident'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
 import {
+  approachMs,
   combatActorClip,
   combatImpactSound,
+  isMeleeEffect,
+  type PlayingCombatAction,
+  windupMs,
+  impactMs,
   raiderCombatClip,
   roomWeapon,
 } from '@/modules/combat/models/playback'
@@ -47,9 +56,11 @@ const props = defineProps<{
   roomImageUrl?: string | null
   fallbackImageUrl?: string | null
   team?: IncidentTeamMember[]
+  careVaultId?: string
 }>()
 const emit = defineEmits<{ playbackComplete: [incidentId: string] }>()
 const { playSound } = useSound()
+const motion = usePreferredReducedMotion()
 const playback = useCombatPlayback(
   () => {
     return {
@@ -58,13 +69,48 @@ const playback = useCombatPlayback(
       events: props.incident.events,
     }
   },
-  (event) => playSound(combatImpactSound(event.action), 'sfx')
+  (event) => playSound(combatImpactSound(activeAction.value?.action ?? event.action), 'sfx'),
+  ({ id, action }) => {
+    if (motion.value === 'reduce' || props.incident.type === 'fire' || !action.targets[0]?.damage)
+      return
+    const pet = props.dwellers.find((d) => d.id === action.actor_id)?.pet
+    const look = pet && vaultPet(pet)
+    return look ? petStrike(look.species, creatureSeed(id)) : undefined
+  }
 )
 const structured = computed(() => props.incident.events.some((event) => event.action))
-const activeAction = playback.active
+// Raider events use a shared "shot" even when only a melee raider remains.
+const raiderWeapon = computed(() => {
+  const raider = raiders.value[actingRaider.value]
+  return creatureKey.value === 'raider' && raider ? RAIDER_WEAPONS[raider.look.variant] : undefined
+})
+const raiderEffects = {
+  bat: 'strike',
+  sword: 'sweep',
+  cleaver: 'sweep',
+  pipe: 'thrust',
+  shotgun: 'burst',
+  rifle: 'shot',
+} as const
+const activeAction = computed<PlayingCombatAction | null>(() => {
+  const event = playback.active.value
+  if (event?.action.actor_id !== 'threat' || event.action.effect !== 'shot' || !raiderWeapon.value)
+    return event
+  return { ...event, action: { ...event.action, effect: raiderEffects[raiderWeapon.value] } }
+})
 const combatPhase = playback.phase
 const damageNumbers = playback.damageNumbers
 const isAttacking = (id: string) => activeAction.value?.action.actor_id === id
+const lanes = ref<HTMLElement>()
+const exchange = shallowRef<{ actor: HTMLElement; target: HTMLElement }>()
+const firingWeapon = computed(() => {
+  const id = activeAction.value?.action.actor_id
+  if (id === 'threat') return raiderWeapon.value
+  const dweller = props.dwellers.find((d) => d.id === id)
+  return dweller && roomWeapon(dweller)
+})
+const threatNumbers = computed(() => damageNumbers.value.filter((n) => n.fighterId === 'threat'))
+
 const displayedHealth = (dweller: DwellerShort) =>
   playback.health.value[dweller.id] ?? dweller.health
 const displayedProgress = shallowRef(props.incident.progress)
@@ -178,7 +224,7 @@ const raiders = computed(() => {
     .slice(Math.max(0, count - remainingEnemies.value))
 })
 const actingRaider = computed(() => {
-  const event = activeAction.value
+  const event = playback.active.value
   if (event?.action.actor_id !== 'threat') return 0
   const shooters = raiders.value.filter((member) => member.ranged)
   if (event.action.effect !== 'shot' || !shooters.length) return 0
@@ -233,7 +279,154 @@ const fireFlames = ['hazard-flame--side', 'hazard-flame--main', 'hazard-flame--t
 // the extra defenders stay in the fight (and the header count), shown as a
 // compact +N chip instead of cards too small to read.
 const MAX_VISIBLE_RESPONDERS = 6
+const dogHeight = `${vaultPetHeight('dog') * 100}%`
 const visibleResponders = computed(() => responders.value.slice(0, MAX_VISIBLE_RESPONDERS))
+// Remember reach rather than pixels. Rebuild from the untransformed slots
+// when the room resizes, the front raider falls or a new turn starts.
+const { width: laneWidth, height: laneHeight } = useElementSize(lanes)
+const engaged = new Map<string, number>()
+const assisting = new Set<string>()
+const petSpacing = (id: string, width: number) =>
+  width * 0.46 + Math.max(0, [...assisting].indexOf(id)) * width * 0.55
+const formation = computed(() => visibleResponders.value.map((r) => r.id).join(','))
+const fightKey = computed(() => `${props.incident.id}:${props.incident.room_id}`)
+const finished = computed(
+  () => !playback.isPlaying.value && ['resolved', 'failed'].includes(props.incident.status)
+)
+watch(
+  [playback.active, motion, fightKey, finished, laneWidth, laneHeight, remainingEnemies, formation],
+  ([, preference, key, done], previous, cleanup) => {
+    const event = activeAction.value
+    exchange.value = undefined
+    const row = lanes.value
+    if (preference === 'reduce' || done || key !== previous[2]) {
+      engaged.clear()
+      assisting.clear()
+    }
+    if (!row || done) return
+    const opponents = row.querySelectorAll<HTMLElement>('.threat-row > .combatant-motion')
+    const front = opponents[0]
+    if (!front) return
+    const actors = new Map(
+      Array.from(
+        row.querySelectorAll<HTMLElement>('.incident-actor'),
+        (el) => [el.dataset.defender!, el] as const
+      )
+    )
+    for (const id of engaged.keys()) if (!actors.has(id)) engaged.delete(id)
+    for (const id of assisting) if (!actors.has(id)) assisting.delete(id)
+    const held: Animation[] = []
+    cleanup(() => held.forEach((animation) => animation.cancel()))
+    const center = (rect: DOMRect) => rect.left + rect.width / 2
+    const target = front.getBoundingClientRect()
+    const advances = [...engaged.keys()]
+    for (const [id, defender] of actors) {
+      const a = defender.getBoundingClientRect()
+      const gap = center(target) - center(a)
+      const reach = engaged.get(id)
+      const distance = reach
+        ? Math.max(0, gap - a.height * (reach + advances.indexOf(id) * 0.34))
+        : 0
+      if (distance)
+        held.push(
+          defender.parentElement!.animate([{ translate: `${distance}px 0` }], {
+            duration: 0,
+            fill: 'both',
+          })
+        )
+      const pet = assisting.has(id) && defender.querySelector<HTMLElement>('.combat-pet')
+      if (pet) {
+        const home = pet.getBoundingClientRect()
+        // The measured pet already includes its owner's held advance.
+        const travel = center(target) - center(home) - petSpacing(id, home.width)
+        held.push(
+          pet.animate([{ transform: `translateX(${travel}px)` }], { duration: 0, fill: 'both' })
+        )
+      }
+    }
+    if (!event) return
+    const { actor_id, targets, effect } = event.action
+    const enemy = actor_id === 'threat'
+    const id = enemy ? targets[0]?.target_id : actor_id
+    const defender = actors.get(id)
+    const opponent = opponents[actingRaider.value]
+    if (!defender || !opponent) return
+    const actor = enemy ? opponent : defender
+    exchange.value = { actor, target: enemy ? defender : opponent }
+    if (event.accelerated || preference === 'reduce') return
+    const a = defender.getBoundingClientRect()
+    const b = opponent.getBoundingClientRect()
+    if (!a.height || !b.height) return
+    const gap = center(b) - center(a)
+    const windup = windupMs(event)
+    const duration = windup + impactMs(event)
+    const contact = windup / duration
+    const reach = effect === 'punch' ? 0.44 : 0.58
+    const distance =
+      isMeleeEffect(effect) && (enemy || !engaged.has(id))
+        ? Math.max(0, gap - a.height * (reach + (enemy ? 0 : engaged.size * 0.34)))
+        : 0
+    let run = approachMs(distance, a.height, windup)
+    const pet = !enemy && defender.querySelector<HTMLElement>('.combat-pet[data-species]')
+    if (pet && gap > 0 && targets[0]?.damage > 0) {
+      const home = pet.getBoundingClientRect()
+      const drone = pet.dataset.species === 'drone'
+      const strike = event.petAttack
+      const gapToPet = center(b) - center(home) - distance
+      const travel = drone
+        ? a.height * 0.57
+        : gapToPet - (strike ? home.width * strike.reach + b.height * 0.09 : home.width / 2)
+      if (!drone) assisting.add(id)
+      const settle = drone ? 0 : gapToPet - petSpacing(id, home.width)
+      // Travel in world coordinates. The pet inherits the owner's advance.
+      run = Math.max(run, approachMs(distance + settle, a.height, windup))
+      const ready = `translateX(${settle}px)`
+      if (run && settle)
+        held.push(
+          pet.animate([{ transform: 'none' }, { transform: ready }], {
+            id: 'combat-run',
+            duration: run,
+            fill: 'both',
+            composite: 'add',
+          })
+        )
+      // The strike is local once the approach has already moved the pet.
+      const origin = run ? settle : 0
+      const hit = `translate(${travel - origin}px,${strike ? 0 : -a.height * 0.072}px)`
+      held.push(
+        pet.animate(
+          [
+            { transform: 'none' },
+            { transform: hit, offset: contact },
+            { transform: hit, offset: contact + 0.14, easing: 'ease-in-out' },
+            { transform: run ? 'none' : ready },
+          ],
+          { duration, delay: run, fill: 'both', composite: 'add' }
+        )
+      )
+    }
+    if (run) event.startRun?.(run)
+    if (!distance) return
+    if (!enemy) engaged.set(id, reach)
+    const translate = `${enemy ? -distance : distance}px 0`
+    const arrival = run || windup
+    const total = arrival + (enemy ? (run ? windup : 0) + impactMs(event) : 0)
+    held.push(
+      (enemy ? actor : defender.parentElement!).animate(
+        [
+          { translate: 'none' },
+          { translate, offset: arrival / total },
+          ...(enemy
+            ? [{ translate, offset: 1 - (impactMs(event) * 0.65) / total }, { translate: 'none' }]
+            : []),
+        ],
+        { id: run ? 'combat-run' : 'combat-step', duration: total, fill: 'both' }
+      )
+    )
+  },
+  { flush: 'post' }
+)
+
 const hiddenResponders = computed(() => responders.value.slice(MAX_VISIBLE_RESPONDERS))
 const hiddenNames = computed(() => hiddenResponders.value.map((responder) => responder.name))
 const isCompact = computed(() => visibleResponders.value.length > 3)
@@ -282,9 +475,22 @@ const actorStyle = (responder: IncidentParticipant) => ({
     </div>
 
     <div
+      ref="lanes"
       class="scene-lanes absolute inset-x-0 top-12 bottom-16 grid items-end gap-5 overflow-x-clip px-3 sm:gap-10 sm:px-6"
-      :class="{ 'lane-wide': isCompact }"
+      :class="{ 'lane-wide': isCompact, 'has-exchange': exchange }"
     >
+      <IncidentWeaponEffect
+        v-if="exchange && lanes && activeAction && combatPhase === 'impact'"
+        :key="activeAction.id"
+        :lanes="lanes"
+        :actor="exchange.actor"
+        :target="exchange.target"
+        :effect="activeAction.action.effect"
+        :weapon="firingWeapon"
+        :assist="activeAction.action.targets[0]?.damage > 0"
+        :still="activeAction.accelerated || motion === 'reduce'"
+        :incoming="activeAction.action.actor_id === 'threat'"
+      />
       <div class="relative min-w-0" :class="responderMotion">
         <span
           v-if="dwellerDamage && !structured"
@@ -309,14 +515,18 @@ const actorStyle = (responder: IncidentParticipant) => ({
             ]"
             :aria-current="isAttacking(responder.id) ? 'true' : undefined"
           >
-            <CombatDamageNumbers
-              :numbers="damageNumbers.filter((number) => number.fighterId === responder.id)"
-            />
             <DwellerNameBadge
               :name="responder.dweller?.first_name ?? responder.name"
               :full-name="responder.name"
               :health="responder.dweller ? displayedHealth(responder.dweller) : undefined"
               :max-health="responder.dweller ? healthCeiling(responder.dweller) : null"
+            />
+            <IncidentCare
+              v-if="careVaultId && responder.dweller && displayedHealth(responder.dweller) > 0"
+              :vault-id="careVaultId"
+              :room-id="incident.room_id"
+              :target="responder.dweller"
+              :ceiling="healthCeiling(responder.dweller)"
             />
             <span
               v-if="
@@ -330,6 +540,7 @@ const actorStyle = (responder: IncidentParticipant) => ({
             <div
               class="incident-actor relative flex items-end justify-center"
               :class="{ 'actor-ground-shadow': creatureKey === 'raider' }"
+              v-bind="{ 'data-defender': responder.id }"
               :style="actorStyle(responder)"
             >
               <CombatantMotion
@@ -373,12 +584,19 @@ const actorStyle = (responder: IncidentParticipant) => ({
                   />
                 </VaultActor>
               </CombatantMotion>
+              <CombatDamageNumbers
+                :numbers="damageNumbers.filter((n) => n.fighterId === responder.id)"
+              />
               <CombatPet
+                incident
                 v-if="responder.dweller?.pet"
                 :pet="responder.dweller.pet"
                 :owner-name="responder.name"
                 :owner-id="responder.id"
-                :action="activeAction"
+                :owner-down="displayedHealth(responder.dweller) <= 0"
+                :action="
+                  !isFire && motion !== 'reduce' && !activeAction?.accelerated ? activeAction : null
+                "
                 :phase="combatPhase"
                 facing="right"
               />
@@ -413,9 +631,6 @@ const actorStyle = (responder: IncidentParticipant) => ({
           aria-hidden="true"
           >-{{ Math.round(threatDamage) }}</span
         >
-        <CombatDamageNumbers
-          :numbers="damageNumbers.filter((number) => number.fighterId === 'threat')"
-        />
         <span
           v-if="containmentGain && incident.objective === 'contain'"
           :key="roundKey"
@@ -462,6 +677,9 @@ const actorStyle = (responder: IncidentParticipant) => ({
               :action="index === actingRaider ? activeAction : null"
               :phase="combatPhase"
             >
+              <template v-if="index === 0" #feedback>
+                <CombatDamageNumbers :numbers="threatNumbers" />
+              </template>
               <VaultActor
                 :model="look"
                 :weapon="RAIDER_WEAPONS[look.variant]"
@@ -500,6 +718,9 @@ const actorStyle = (responder: IncidentParticipant) => ({
             :action="activeAction"
             :phase="combatPhase"
           >
+            <template #feedback>
+              <CombatDamageNumbers :numbers="threatNumbers" />
+            </template>
             <div
               v-if="creatureRigKey || creatureImage"
               class="relative flex max-w-full origin-bottom items-end justify-center"
@@ -586,6 +807,27 @@ const actorStyle = (responder: IncidentParticipant) => ({
 .scene-lanes.lane-wide {
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
 }
+/* Reserve the leading companion's half-frame when the full squad fills the lane. */
+.responder-row:has(.incident-responder:first-child .incident-actor > .combat-pet) {
+  padding-left: calc(var(--scene-actor-height) * 0.33);
+}
+/* The assist path already accounts for owner movement and recoil. */
+.incident-actor :deep(.combat-pet .combat-body) {
+  animation: none;
+}
+.incident-actor :deep(.combat-pet) {
+  left: 0;
+  translate: -50% 0;
+  aspect-ratio: 1;
+  height: 45%;
+}
+.incident-actor :deep(.combat-pet[data-species='dog']) {
+  height: v-bind(dogHeight);
+}
+.incident-actor :deep(.combat-pet[data-species='macaw']),
+.incident-actor :deep(.combat-pet[data-species='drone']) {
+  bottom: 48%;
+}
 /* A room-style portrait frame: the height sets the body size (scaled by the
    dweller's small/medium/large body), the 2:3 ratio sets the width, and the
    cell width only clamps it. Anchoring the artwork to the bottom keeps every
@@ -612,6 +854,12 @@ const actorStyle = (responder: IncidentParticipant) => ({
   flex-basis: 2.4rem;
   max-width: 2.4rem;
 }
+@media (min-width: 768px) and (max-height: 620px) {
+  .incident-scene {
+    min-height: 14rem;
+    max-height: 58dvh;
+  }
+}
 .hazard-flame--side {
   height: 50%;
   opacity: 0.8;
@@ -629,7 +877,15 @@ const actorStyle = (responder: IncidentParticipant) => ({
     --dweller-name-size: 0.625rem;
   }
   .scene-lanes.lane-wide {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+@media (min-width: 768px) and (max-height: 620px) {
+  .incident-scene:not(.is-raid) {
+    --scene-actor-height: 5rem;
+  }
+  .incident-scene:not(.is-raid) .scene-lanes {
+    bottom: 3rem;
   }
   .incident-responder.responder-cell--3,
   .incident-responder.responder-cell--4 {
@@ -652,17 +908,20 @@ const actorStyle = (responder: IncidentParticipant) => ({
   display: flex;
   justify-content: center;
   bottom: calc(2.5rem + var(--room-height) * 0.07);
-  gap: calc(var(--scene-actor-height) * 0.38);
+  gap: clamp(1rem, 9cqw, 7rem);
   padding-inline: 0.375rem;
 }
 .is-raid .responder-row {
   padding-bottom: 0;
-  gap: 0;
+  gap: clamp(0.25rem, 2.75cqw, 2rem);
+}
+.is-raid .threat-row {
+  gap: clamp(0.25rem, 1.75cqw, 1.25rem);
 }
 .is-raid .incident-responder,
 .raider-slot {
   flex: 0 1 auto;
-  width: calc(var(--scene-actor-height) * 0.51);
+  width: calc(var(--scene-actor-height) * 0.58);
   max-width: none;
 }
 /* Incident sprites are smaller than Arena's, so the shared 4deg/4px motion
@@ -672,10 +931,59 @@ const actorStyle = (responder: IncidentParticipant) => ({
   --travel: 16px;
   --recoil: 8px;
 }
-.incident-scene :deep(.combat-body.combat-body--attack),
-.incident-scene :deep(.combat-body.combat-body--hit),
-.incident-scene :deep(.combat-body.combat-body--recoil) {
-  animation-duration: 240ms;
+.incident-responder[aria-current='true'] {
+  z-index: 11;
+}
+.incident-scene :deep(.damage-number) {
+  top: 0;
+  font-size: 0.875rem;
+  padding: 0 0.25rem;
+  border-radius: 0.25rem;
+  background: var(--color-surface-canvas);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.incident-scene :deep(.damage-number:not(:last-child)) {
+  display: none;
+}
+.has-exchange :deep(.combat-effect) {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .incident-scene :deep(.damage-number) {
+    animation: incident-number 700ms ease-out both;
+  }
+  .incident-scene :deep(.combat-body--damaged:not(.combat-body--stationary)) {
+    filter: drop-shadow(0 0 3px var(--color-danger));
+    animation: incident-impact 200ms ease-out both;
+  }
+}
+@keyframes incident-number {
+  0% {
+    transform: translate(-50%, 4px) scale(0.85);
+  }
+  15%,
+  65% {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, 0);
+    opacity: 0;
+  }
+}
+@keyframes incident-impact {
+  0%,
+  100% {
+    transform: none;
+  }
+  22% {
+    transform: translateX(calc(var(--direction) * var(--recoil) * -1))
+      rotate(calc(var(--direction) * var(--lean) * -1));
+  }
+  72% {
+    transform: rotate(calc(var(--direction) * 1deg));
+  }
 }
 .floating-effect {
   animation: float-effect 0.9s ease-out both;

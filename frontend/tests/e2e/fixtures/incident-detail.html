@@ -16,6 +16,7 @@
       import TerminalModal from '../../../src/core/components/common/TerminalModal.vue'
       import RoomIncidentDetail from '../../../src/modules/rooms/components/RoomIncidentDetail.vue'
       import { useIncidentStore } from '../../../src/modules/combat/stores/incident'
+      import { useVaultStore } from '../../../src/modules/vault/stores/vault'
       import { useAuthStore } from '../../../src/modules/auth/stores/auth'
 
       const params = new URLSearchParams(location.search)
@@ -46,11 +47,25 @@
         thumbnail_url: `/static/legendary_dweller_images/${portraits[index % names.length]}`,
       })
       const dwellers = [
-        ...Array.from({ length: count }, (_, index) => makeDweller(index, 'vault-door', 'fighting')),
+        ...Array.from({ length: count }, (_, index) =>
+          makeDweller(index, 'vault-door', 'fighting')
+        ),
         ...Array.from({ length: helperCount }, (_, index) =>
           makeDweller(count + index, 'living-quarters', 'idle')
         ),
       ]
+      if (params.has('triage')) {
+        const breeds = ['CX404', 'Trained parrot', 'Abyssinian', 'Alien Drone']
+        dwellers.slice(0, 4).forEach((d, i) => {
+          d.pet = { name: breeds[i], image_url: `/static/pet_images/FOS ${breeds[i]}.png` }
+        })
+        Object.assign(dwellers[0], { health: 22 })
+        Object.assign(dwellers[1], {
+          id: '00000000-0000-4000-8000-000000000002',
+          health: 45,
+          radiation: 55,
+        })
+      }
       const incident = {
         id: 'incident',
         room_id: 'vault-door',
@@ -77,6 +92,7 @@
         })),
       }
       const pinia = createPinia()
+      useVaultStore(pinia).activeVaultId = 'vault-1'
       useAuthStore(pinia).token = 'preview'
       const incidentStore = useIncidentStore(pinia)
       incidentStore.incidents.set(incident.id, incident)
@@ -95,19 +111,15 @@
             },
             {
               default: () =>
-                h(
-                  'div',
-                  { id: 'modal-body', class: 'flex-1 overflow-y-auto px-5 pt-5 pb-5' },
-                  [
-                    h(RoomIncidentDetail, {
-                      incident,
-                      vaultId: 'vault-1',
-                      dwellers,
-                      roomImageUrl: '/static/room_images/FOS Diner 3-3.png',
-                      fallbackImageUrl: '/static/room_images/FOS Diner 3-3.png',
-                    }),
-                  ]
-                ),
+                h('div', { id: 'modal-body', class: 'flex-1 overflow-y-auto px-5 pt-5 pb-5' }, [
+                  h(RoomIncidentDetail, {
+                    incident,
+                    vaultId: 'vault-1',
+                    dwellers,
+                    roomImageUrl: '/static/room_images/FOS Diner 3-3.png',
+                    fallbackImageUrl: '/static/room_images/FOS Diner 3-3.png',
+                  }),
+                ]),
             }
           ),
       }

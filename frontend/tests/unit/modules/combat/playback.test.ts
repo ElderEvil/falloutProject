@@ -91,6 +91,10 @@ describe('combatActorClip', () => {
     expect(combatActorClip(strike(2), 'prepare', 'alpha')).toBe('attackBat2')
     expect(combatActorClip(strike(3), 'prepare', 'alpha')).toBe('attackBat3')
     expect(combatActorClip(strike(4), 'prepare', 'alpha')).toBe('attackBat')
+    const edged = strike(3)
+    edged.action.skill_icon = 'melee-edged'
+    expect(combatActorClip(edged, 'prepare', 'alpha', false, 'cleaver')).toBe('attackCleaver3')
+    expect(combatActorClip(strike(4), 'prepare', 'alpha', false, 'hydrant')).toBe('attackHydrant2')
 
     const raider = (turn: number): PlayingCombatAction => ({
       ...action,

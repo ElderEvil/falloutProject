@@ -146,7 +146,8 @@ export function combatActorClip(
   action: PlayingCombatAction | null | undefined,
   phase: 'prepare' | 'impact' | null | undefined,
   fighterId: string,
-  pet = false
+  pet = false,
+  weapon?: StudyWeapon
 ) {
   const attacking = action?.action.actor_id === fighterId
   if (pet) return attacking ? 'Fight_Attack' : 'Idle01'
@@ -162,6 +163,7 @@ export function combatActorClip(
     )
       return 'kick'
     if (effect === 'punch' || icon === 'unarmed') return 'attack'
+    if (weapon && isMeleeWeapon(weapon)) return meleeAttackClip(meleeFamilies[weapon], strike)
     if (icon === 'melee-edged') return meleeAttackClip('Sword', strike)
     if (icon === 'melee-pointed') return meleeAttackClip('Knife', strike)
     if (icon === 'melee-blunt') return meleeAttackClip('Bat', strike)

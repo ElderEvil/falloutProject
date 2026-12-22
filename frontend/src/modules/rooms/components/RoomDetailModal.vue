@@ -309,6 +309,7 @@ onUnmounted(() => {
         <IncidentAftermath
           v-else-if="has('aftermath') && liveAftermath"
           :aftermath="liveAftermath"
+          :dwellers="vaultDwellers"
           :vault-id="vaultId"
         />
 

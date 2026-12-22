@@ -528,6 +528,21 @@ describe('Incident Store', () => {
       expect(store.getIncidentTeam('incident-1')).toEqual([])
     })
 
+    it('counts healthy residents and arriving helpers once, excluding fallen helpers', () => {
+      store.activeIncidentIds = ['incident-1']
+      store.incidents.set('incident-1', mockIncident)
+      const resident = { room_id: 'room-1', health: 50, age_group: 'adult', status: 'working' }
+      useDwellerFilterStore().dwellers = [
+        { ...resident, id: 'resident' },
+        { ...resident, id: 'dweller-1' },
+        { ...resident, id: 'fallen', health: 0, status: 'dead' },
+      ] as never
+      store.incidentTeams.set('incident-1', [teamMember, { ...teamMember, dweller_id: 'fallen' }])
+      expect(store.totalResponderCount).toBe(2)
+      store.incidentTeams.set('incident-1', [teamMember])
+      expect(store.totalResponderCount).toBe(2)
+    })
+
     it('totalResponderCount sums the designated rosters of active incidents', () => {
       store.activeIncidentIds = ['incident-1', 'incident-2']
       store.incidentTeams.set('incident-1', [
@@ -716,6 +731,7 @@ describe('Incident Store', () => {
         ...mockIncident,
         status: IncidentStatus.RESOLVED,
         events: [
+          { id: 'start', kind: 'turn', message: 'Responders attack', data: null },
           {
             id: 'final',
             kind: 'hit',
@@ -726,6 +742,7 @@ describe('Incident Store', () => {
         ],
       }
       await fetchResolved(final)
+      expect(store.aftermathForRoom('room-1')?.rounds).toBe(1)
       expect(store.aftermathForRoom('room-1')?.scene).toEqual(final)
       expect(store.aftermathForRoom('room-1')?.sceneLoading).toBe(false)
       expect(store.activeIncidents).toEqual([])

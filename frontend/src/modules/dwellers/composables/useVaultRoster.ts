@@ -10,14 +10,16 @@ function rosterIsComplete(
 }
 
 /** Room occupancy source: the active vault's roster, else the filtered page. */
-export function useVaultRoster() {
+export function getVaultRoster() {
   const filter = useDwellerFilterStore()
   const vaultStore = useVaultStore()
-  return computed(() =>
-    rosterIsComplete(filter.allDwellersLoadedVaultId, vaultStore.activeVaultId)
-      ? filter.allDwellers
-      : filter.dwellers
-  )
+  return rosterIsComplete(filter.allDwellersLoadedVaultId, vaultStore.activeVaultId)
+    ? filter.allDwellers
+    : filter.dwellers
+}
+
+export function useVaultRoster() {
+  return computed(getVaultRoster)
 }
 
 /**

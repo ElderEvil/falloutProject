@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.164.0 (2026-12-22)
+
+### Features
+
+* **dwellers:** map room work animations into vault detail cards ([#2021](https://github.com/ElderEvil/falloutProject/issues/2021)) 809d928
+* **map:** add faction sites, caravans and Cypress Swamp to the terra… ([#2020](https://github.com/ElderEvil/falloutProject/issues/2020)) 561b571
+
 ## 3.163.0 (2026-12-22)
 
 ### Features

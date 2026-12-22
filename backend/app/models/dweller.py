@@ -19,6 +19,7 @@ from app.core.enums import (
     LifecycleEnum,
     RarityEnum,
     SPECIALEnum,
+    WeaponSubtypeEnum,
     WeaponTypeEnum,
 )
 from app.models.base import BaseUUIDModel, SoftDeleteMixin, SPECIALModel, TimeStampMixin
@@ -26,6 +27,7 @@ from app.options.pet_modifiers import pet_modifiers_for
 from app.utils.dweller_assets import is_default_dweller_image, resolve_dweller_image_urls
 from app.utils.happiness import split_happiness
 from app.utils.types import UTCDateTime
+from app.utils.weapon_naming import family_key
 
 BIO_MAX_CHARS = 2_048
 
@@ -244,6 +246,16 @@ class Dweller(BaseUUIDModel, DwellerBase, TimeStampMixin, SoftDeleteMixin, table
     def weapon_type(self) -> WeaponTypeEnum | None:
         weapon = self.__dict__.get("weapon")
         return weapon.weapon_type if weapon is not None else None
+
+    @property
+    def weapon_subtype(self) -> WeaponSubtypeEnum | None:
+        weapon = self.__dict__.get("weapon")
+        return weapon.weapon_subtype if weapon is not None else None
+
+    @property
+    def weapon_family(self) -> str | None:
+        weapon = self.__dict__.get("weapon")
+        return family_key(weapon.name) if weapon is not None else None
 
     @property
     def combat_power(self) -> float:

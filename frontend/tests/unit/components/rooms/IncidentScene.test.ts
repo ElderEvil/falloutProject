@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import IncidentScene from '@/modules/rooms/components/IncidentScene.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import type { Incident } from '@/modules/combat/models/incident'
 
 // jsdom never evaluates media queries, so the reduced-motion contract is guarded
@@ -119,6 +120,11 @@ describe('Incident action playback', () => {
     await vi.advanceTimersByTimeAsync(200)
     expect(actors[1].attributes('aria-current')).toBe('true')
     await vi.advanceTimersByTimeAsync(499)
+    const raiderClips = wrapper
+      .findAllComponents(VaultActor)
+      .filter((actor) => actor.find('canvas[data-raider]').exists())
+      .map((actor) => actor.props('clip'))
+    expect(raiderClips.filter((clip) => clip?.startsWith('attack'))).toHaveLength(1)
     expect(wrapper.text()).not.toContain('Alice: 90')
     await vi.advanceTimersByTimeAsync(1)
     expect(wrapper.text()).toContain('Alice: 90 of 100 HP')
@@ -431,4 +437,53 @@ it('drives creature threats with their extracted rig and keeps the static image 
   expect(wrapper.get('img[alt="Deathclaw"]').attributes('src')).toContain(
     '/assembled/deathclaw.webp'
   )
+})
+
+it.each([
+  ['gun', 'rifle', 'sniper rifle', 'sniperRifle'],
+  ['energy', 'rifle', null, 'laserRifle'],
+  ['melee', null, null, 'bat'],
+  [null, null, null, 'none'],
+])(
+  'equips a legendary responder with %s / %s / %s',
+  (weapon_type, weapon_subtype, weapon_family, weapon) => {
+    const wrapper = mountScene({
+      dwellers: [
+        dweller({
+          rarity: 'legendary',
+          first_name: 'Piper',
+          weapon_type,
+          weapon_subtype,
+          weapon_family,
+        }),
+      ],
+    })
+    expect(wrapper.get('.incident-responder').getComponent(VaultActor).props('weapon')).toBe(weapon)
+  }
+)
+
+it('does not draw weapons for a fire', () => {
+  const wrapper = mountScene({
+    incident: hazard(),
+    dwellers: [dweller({ rarity: 'legendary', weapon_type: 'gun' })],
+  })
+  expect(wrapper.getComponent(VaultActor).props('weapon')).toBeUndefined()
+  expect(wrapper.getComponent(VaultActor).props('clip')).toBe('incidentExtinguish')
+})
+
+it('caps raiders at three and removes defeated enemies without replacing the survivors', async () => {
+  const wave = (current: number) =>
+    incident({ progress: { current, target: 6, label: 'Enemies defeated' } })
+  const wrapper = mountScene({ incident: wave(0) })
+  const variants = () =>
+    wrapper.findAll('canvas[data-raider]').map((c) => c.attributes('data-raider'))
+  const initial = variants()
+  expect(initial).toHaveLength(3)
+  expect(new Set(initial).size).toBe(3)
+  expect(wrapper.text()).toContain('6 remaining')
+  expect(wrapper.findAll('img[alt="Raider"]')).toHaveLength(3)
+  for (const current of [4, 5, 6]) {
+    await wrapper.setProps({ incident: wave(current) })
+    expect(variants()).toEqual(initial.slice(current - 3))
+  }
 })

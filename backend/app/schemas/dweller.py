@@ -20,6 +20,7 @@ from app.core.enums import (
     RarityEnum,
     RelationshipTypeEnum,
     SPECIALEnum,
+    WeaponSubtypeEnum,
     WeaponTypeEnum,
 )
 from app.models.dweller import DwellerBase
@@ -290,6 +291,8 @@ class DwellerReadLess(SQLModel):
     luck: int
 
     weapon_type: WeaponTypeEnum | None = None
+    weapon_subtype: WeaponSubtypeEnum | None = None
+    weapon_family: str | None = None
     combat_power: float | None = None
     pet: PetRead | None = Field(default=None, validation_alias="pet_loaded")
     partner_id: UUID | None = None

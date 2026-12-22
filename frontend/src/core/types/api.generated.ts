@@ -8662,6 +8662,9 @@ export interface components {
             /** Luck */
             luck: number;
             weapon_type?: components["schemas"]["WeaponTypeEnum"] | null;
+            weapon_subtype?: components["schemas"]["WeaponSubtypeEnum"] | null;
+            /** Weapon Family */
+            weapon_family?: string | null;
             /** Combat Power */
             combat_power?: number | null;
             pet?: components["schemas"]["PetRead"] | null;

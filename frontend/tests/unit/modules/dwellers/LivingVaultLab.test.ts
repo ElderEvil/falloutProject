@@ -26,7 +26,7 @@ it('mounts four floors and nineteen fallback residents without a backend', async
       'cook',
       'bubble',
       'power',
-      'look',
+      'glint',
       'speaker',
       'listener',
       'lift',

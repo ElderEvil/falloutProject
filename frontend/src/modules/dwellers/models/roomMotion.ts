@@ -89,6 +89,33 @@ export function roomClip(
   }
 }
 
+const ROOM_WORK_CLIPS: Record<string, string> = {
+  'power generator': 'workLever',
+  'nuclear reactor': 'workLever',
+  'water treatment': 'workWater',
+  'water purification': 'workWater',
+  diner: 'workButcher',
+  garden: 'workHarvest',
+  'radio studio': 'workMusic',
+  'science lab': 'workChemistry',
+  medbay: 'workComputer',
+  'outfit workshop': 'workOutfitTailoring',
+  'weapon workshop': 'workBuildingGun',
+  barbershop: 'workBarberHaircut',
+  classroom: 'workTeaching',
+  'weight room': 'workTreadmill',
+  'fitness room': 'workTreadmill',
+  'athletics room': 'workTreadmill',
+  'game room': 'workCards',
+  'storage room': 'workBoxes',
+  armory: 'workInventory',
+}
+
+/** Pick a room work clip for detail-card avatars without a room category. */
+export function roomWorkClip(roomName: string): string {
+  return ROOM_WORK_CLIPS[roomName.trim().toLowerCase()] ?? 'idle'
+}
+
 // The same numbered idle is a different action for each species. Avoid travelling
 // tricks (especially the cat's roll) inside a stationary, wall-bounded slot.
 const catIdles = ['Idle08', 'Idle03', 'Idle01', 'Idle06']

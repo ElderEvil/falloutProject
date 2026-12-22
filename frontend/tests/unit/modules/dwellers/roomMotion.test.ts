@@ -4,7 +4,7 @@ import { expect, it } from 'vitest'
 import { Pose } from '@fallout/rigby2d'
 import { ASSEMBLED, ASSEMBLED_IDS, createStudySkeleton } from '@fallout/rigby2d/dwellers'
 import { gripPoint, poseGesture } from '../../../../packages/rigby2d/src/gestures'
-import { faceFor, roomClip, workPoints } from '@/modules/dwellers/models/roomMotion'
+import { faceFor, roomClip, roomWorkClip, workPoints } from '@/modules/dwellers/models/roomMotion'
 
 it.each(['Piper', 'Butch'])(
   'keeps both extinguisher grips closed during the sweep for %s',
@@ -59,6 +59,16 @@ it.each([
   ['glint', 0, 'workInventory'],
 ])('uses a dedicated work clip for %s', (task, cycle, clip) => {
   expect(roomClip(task, 0.4, cycle, true)).toBe(clip)
+})
+
+it.each([
+  ['Diner', 'workButcher'],
+  ['Water Treatment', 'workWater'],
+  ['Barbershop', 'workBarberHaircut'],
+  ['Weapon Workshop', 'workBuildingGun'],
+  ['Mystery Room', 'idle'],
+])('maps %s detail cards to a work clip', (roomName, clip) => {
+  expect(roomWorkClip(roomName)).toBe(clip)
 })
 
 it.each(['Piper', 'Butch'])(

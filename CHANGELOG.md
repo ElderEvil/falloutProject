@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.171.0 (2026-12-22)
+
+### Features
+
+* **dwellers:** extract and wire remaining combat clips ([#2029](https://github.com/ElderEvil/falloutProject/issues/2029)) b1336c1
+
 ## 3.170.0 (2026-12-22)
 
 ### Features

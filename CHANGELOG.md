@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.172.0 (2026-12-22)
+
+### Features
+
+* **map:** soften painted biome boundaries with seeded colour blending ([#1974](https://github.com/ElderEvil/falloutProject/issues/1974)) 5615f29
+
 ## 3.171.0 (2026-12-22)
 
 ### Features

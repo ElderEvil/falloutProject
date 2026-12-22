@@ -44,9 +44,19 @@ The [asset guide](../../frontend/packages/rigby2d/assets/rigby/README.md) covers
   up to 20 fps, with the shared `VaultActor` canvas/visibility wrapper.
 - **Clips used in production:** idle, walk (including unhappy status walks), attack, weapon kicks,
   armed gun/rifle and melee attacks with combo variants, weapon-specific melee and specialist hit
-  reactions, armed melee locomotion, hit and the raider `special` beat (with `VaultActor` also able
-  to expose any named rig clip through its `clip` prop). The full extracted library contains **471
-  clips** across 18 legacy controller mappings and 13 families.
+  reactions, armed melee locomotion, hit and the raider `special` beat, plus the pregnant
+  `incidentPregnantRun` panic sprint during emergencies (with `VaultActor` also able to expose any
+  named rig clip through its `clip` prop). The full extracted library contains **471 clips** across
+  18 legacy controller mappings and 13 families.
+- **Pregnancy appearance:** `DwellerReadLess.is_pregnant` marks active mothers on roster reads;
+  female assembled rigs carry the APK maternity outfit (`pregnant.png`), keep their normal face,
+  hair, dye and custom cut, and drop headgear while pregnant. Ordinary walking stays on the normal
+  status walk; pregnant responders use the panic sprint only during incidents/raids.
+- **Equipped outfits and weapons:** `DwellerReadLess.outfit_name` (and arena fighter/roster
+  reads) mirrors the equipped outfit from saves, and production rigs map catalog outfit names to
+  the nearest assembled wardrobe key (maternity still takes precedence). Equipping or unequipping
+  gear refreshes the dweller projections so rooms update immediately. Wasteland/trivia scenes,
+  room preview slots and Arena setup now carry equipped weapons alongside outfit looks.
 
 ## Follow-up option 1 — every pet species (complete)
 
@@ -164,9 +174,9 @@ Options:
    child/teen recipes (`child-male`, `child-female`, `teen-male`, `teen-female`). Production actors
    use them with the existing 0.6/0.85 figure scales; static silhouettes remain the fallback when
    rigs are disabled or for non-human children.
-4. **Customization-aware actors:** expose the full 18 outfits, 12 headwear choices, 5 expressions
-   and color masks per actor (current production actors use original/default looks). This also
-   enables equipped outfit/weapon state from saves to match the rendered actor.
+4. **Customization-aware actors:** equipped outfit names and current weapons now flow from saves
+   into production rigs (with maternity precedence and hair/dye preservation); full player-selected
+   headwear, expressions and color masks are still lab-only.
 5. **Generic random dwellers:** the 20 generic and 27 quest presets are assembled, and ordinary
    adult human/synth dwellers now get a stable id-hashed generic preset across rooms, incidents,
    arena and exploration; named rare/quest templates keep their exact preset. Non-human races,

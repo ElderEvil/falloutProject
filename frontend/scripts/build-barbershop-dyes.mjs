@@ -67,26 +67,37 @@ try {
     const base = root + '/dweller_images/variants/adult/' + file
     rows.push({ base, source: image(base), contrast: image(base.replace('Blonde', 'Black')) })
   }
-  for (const [i, name] of names.entries()) {
+  let nextCell = 0
+  function reserve([, , width, height]) {
+    const i = nextCell++
+    return [(i % 8) * 144, Math.floor(i / 8) * 136, width, height]
+  }
+  for (const name of names) {
     const key = name === 'Butch' ? 'butch-modular' : name.toLowerCase().replaceAll('_', '-')
-    const part = options['faces.webp'][key + '-faces'][characters[key].helmet ? 'original' : 'none']
+    const parts = options['faces.webp'][key + '-faces']
+    const part = characters[key].helmet ? parts.original : parts.none
     const stem = 'FOS_Dw_' + name
-    const rect = [(i % 8) * 144, Math.floor(i / 8) * 136, part[2], part[3]]
-    records[stem] = { key, sex: characters[key].sex, rect }
+    const rect = reserve(part)
+    const bare = characters[key].helmet ? reserve(parts.none) : undefined
+    records[stem] = { key, sex: characters[key].sex, rect, bare }
     rows.push({
       name,
       source: image(legends + '/' + stem + '.png'),
       profile: profiles[name],
-      part,
-      rect,
+      layers: bare
+        ? [
+            [part, rect],
+            [parts.none, bare],
+          ]
+        : [[part, rect]],
     })
   }
   for (const [dye, palette] of Object.entries(palettes)) {
     const tint = Object.hasOwn(tints, dye)
     const maskOnly = dye === Object.keys(tints)[0]
-    const inputs = tint ? rows.filter((row) => row.part) : rows
+    const inputs = tint ? rows.filter((row) => row.layers) : rows
     const result = await page.evaluate(
-      async ({ rows, faces, palette, tint, maskOnly }) => {
+      async ({ rows, faces, palette, tint, maskOnly, nextCell }) => {
         function surface(w, h) {
           const canvas = document.createElement('canvas')
           canvas.width = w
@@ -107,7 +118,7 @@ try {
         }
         const encode = (ctx) => ctx.canvas.toDataURL('image/webp', 0.97)
         const sheet = await load(faces)
-        const atlas = surface(8 * 144, Math.ceil(rows.filter((r) => r.part).length / 8) * 136)
+        const atlas = surface(8 * 144, Math.ceil(nextCell / 8) * 136)
         const portraits = []
         for (const row of rows) {
           const { profile, name } = row
@@ -199,10 +210,12 @@ try {
             ctx.putImageData(shades ?? pixels, 0, 0)
           }
           if (original) paint(original, false)
-          if (row.part) {
-            const layer = render(sheet, row.part)
-            paint(layer, true)
-            atlas.drawImage(layer.canvas, row.rect[0], row.rect[1])
+          if (row.layers) {
+            for (const [part, rect] of row.layers) {
+              const layer = render(sheet, part)
+              paint(layer, true)
+              atlas.drawImage(layer.canvas, rect[0], rect[1])
+            }
             if (maskOnly) portraits.push([original.canvas.toDataURL()])
             else if (!tint) portraits.push([encode(original)])
           } else {
@@ -213,7 +226,7 @@ try {
         }
         return { portraits, atlas: encode(atlas) }
       },
-      { rows: inputs, faces, palette, tint, maskOnly }
+      { rows: inputs, faces, palette, tint, maskOnly, nextCell }
     )
     for (const [i, { base, name }] of inputs.entries()) {
       if (tint && !maskOnly) break

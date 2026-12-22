@@ -87,12 +87,24 @@ describe('Wasteland scenes', () => {
 
 it('uses a mapped generic dweller rig when supplied', () => {
   const wrapper = mount(WastelandScene, {
-    props: { ...props, dwellerModel: 'cleric-male' },
+    props: {
+      ...props,
+      dwellerModel: 'cleric-male',
+      dwellerOutfitName: 'Combat armor',
+      dwellerWeapon: 'laserRifle',
+    },
     global: {
       stubs: {
-        VaultActor: { props: ['model'], template: '<div data-test="actor" :data-model="model" />' },
+        VaultActor: {
+          props: ['model', 'outfit', 'weapon'],
+          template:
+            '<div data-test="actor" :data-model="model" :data-outfit="outfit" :data-weapon="weapon" />',
+        },
       },
     },
   })
-  expect(wrapper.get('[data-test="actor"]').attributes('data-model')).toBe('cleric-male')
+  const actor = wrapper.get('[data-test="actor"]')
+  expect(actor.attributes('data-model')).toBe('cleric-male')
+  expect(actor.attributes('data-outfit')).toBe('Combat armor')
+  expect(actor.attributes('data-weapon')).toBe('laserRifle')
 })

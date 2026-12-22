@@ -8,7 +8,7 @@ import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useRoute } from 'vue-router'
 import { getRoomImageUrl } from '@/core/utils/image'
 import { Progress } from '@/core/components/ui/progress'
-import type { RoomTemplate } from '../models/room'
+import { isLivingRoom, type RoomTemplate } from '../models/room'
 
 const props = defineProps<{
   room: RoomTemplate
@@ -88,7 +88,7 @@ const populationProgress = computed(() => {
 const categoryIcon = computed(() => categoryIcons[props.room.category.toLowerCase()] ?? 'mdi:cube')
 
 const onboardingAnchor = computed(() =>
-  props.room.name.trim().toLowerCase() === 'living room' ? 'build-living-room' : undefined
+  isLivingRoom(props.room) ? 'build-living-room' : undefined
 )
 </script>
 

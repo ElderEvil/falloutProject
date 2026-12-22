@@ -19,7 +19,7 @@ export async function getObjective(vaultId: string, objectiveId: string) {
 }
 
 export async function claimObjective(vaultId: string, objectiveId: string) {
-  return apiPost<Pick<Objective, 'progress' | 'total' | 'is_completed'>>(
+  return apiPost<Pick<Objective, 'progress' | 'total' | 'is_completed' | 'recruited_dweller_id'>>(
     `/api/v1/objectives/${vaultId}/${objectiveId}/claim`
   )
 }

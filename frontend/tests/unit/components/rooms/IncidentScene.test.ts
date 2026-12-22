@@ -520,6 +520,13 @@ it.each([
   }
 )
 
+it('passes the responder’s equipped outfit to their rig', () => {
+  const wrapper = mountScene({
+    dwellers: [dweller({ outfit_name: 'Lab coat' })],
+  })
+  expect(wrapper.getComponent(VaultActor).props('outfit')).toBe('Lab coat')
+})
+
 it('does not draw weapons for a fire', () => {
   const wrapper = mountScene({
     incident: hazard(),
@@ -527,6 +534,48 @@ it('does not draw weapons for a fire', () => {
   })
   expect(wrapper.getComponent(VaultActor).props('weapon')).toBeUndefined()
   expect(wrapper.getComponent(VaultActor).props('clip')).toBe('incidentExtinguish')
+})
+
+it('plays the panic sprint for a pregnant responder without holding a weapon', () => {
+  const hazardScene = mountScene({
+    incident: hazard(),
+    dwellers: [dweller({ is_pregnant: true, weapon_type: 'gun' })],
+  })
+  expect(hazardScene.getComponent(VaultActor).props('pregnant')).toBe(true)
+  expect(hazardScene.getComponent(VaultActor).props('clip')).toBe('incidentPregnantRun')
+  expect(hazardScene.getComponent(VaultActor).props('weapon')).toBeUndefined()
+
+  const raidScene = mountScene({
+    dwellers: [dweller({ is_pregnant: true, weapon_type: 'gun' })],
+  })
+  expect(raidScene.getComponent(VaultActor).props('clip')).toBe('incidentPregnantRun')
+  expect(raidScene.getComponent(VaultActor).props('weapon')).toBeUndefined()
+})
+
+it('shows a pregnant responder’s real strike and weapon when she participates', async () => {
+  const wrapper = mountScene({
+    dwellers: [dweller({ is_pregnant: true, weapon_type: 'gun' })],
+  })
+  await wrapper.setProps({
+    incident: incident({
+      events: [
+        {
+          id: 'preg-hit',
+          kind: 'hit',
+          message: 'Hit',
+          data: null,
+          action: {
+            actor_id: 'd1',
+            effect: 'shot',
+            skill: null,
+            targets: [{ target_id: 'threat', damage: 10 }],
+          },
+        },
+      ],
+    }),
+  })
+  expect(wrapper.getComponent(VaultActor).props('clip')).toBe('attack')
+  expect(wrapper.getComponent(VaultActor).props('weapon')).toBe('pistol')
 })
 
 it('caps raiders at three and removes defeated enemies without replacing the survivors', async () => {

@@ -893,7 +893,10 @@ def main() -> None:
         metadata[key] = meta
         sex = recipe["sex"].capitalize()
         hats = {"none": {**recipe, "helmet": None, "helmet_mask": None}}
-        for outfit in config.get("outfits", {}):
+        outfit_labels = dict(config.get("outfits", {}))
+        if sex == "Female":
+            outfit_labels.update(config.get("femaleOutfits", {}))
+        for outfit in outfit_labels:
             path = f"{sex}/outfits/{outfit.format(sex=sex)}.png"
             change = resolve_character({**entry, "outfit": path}, pieces, uniques)
             clothes, info = assemble_character(change, pieces, store, cache)
@@ -975,7 +978,7 @@ def main() -> None:
         "height": atlas.height,
         "expressions": config.get("expressions", {}),
         "headwear": config["headwear"] | config["outfitHeadwear"],
-        "outfits": config.get("outfits", {}),
+        "outfits": {**config.get("outfits", {}), **config.get("femaleOutfits", {})},
         "options": options,
         "bindings": bindings,
         "wardrobe": wardrobe,

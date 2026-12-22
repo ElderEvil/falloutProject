@@ -87,6 +87,22 @@ async def test_earned_objective_explains_claim_availability(async_session, user_
     assert "completed! Reward: 300 caps" in pending.message
 
 
+@pytest.mark.parametrize(
+    ("reward", "label"),
+    [
+        ("dweller:Juno Pike", "Juno Pike"),
+        ("outfit:Wasteland gear", "Wasteland gear"),
+        ("weapon:rare:Hunting rifle", "Hunting rifle"),
+    ],
+)
+async def test_objective_notification_names_the_reward(async_session, user_with_vault, send_mocks, reward, label):
+    user, vault = user_with_vault
+    notice = await NotificationService.notify_objective_completed(
+        async_session, user.id, vault.id, "First shift", reward, meta_data={"ready_to_claim": True}
+    )
+    assert f"claim {label} in Objectives" in notice.message
+
+
 async def test_incident_notification_includes_correct_type(
     async_session: AsyncSession, user_with_vault: tuple, staffed_room
 ):

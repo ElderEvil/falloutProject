@@ -160,6 +160,17 @@ test.describe('Spotlight guide — vault page', () => {
     expect(overlaps).toBe(false)
   })
 
+  test('keeps the first lesson and its next action readable without scrolling', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openVault(page)
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(page.locator('.onboarding-cutout')).toBeVisible()
+    const next = page.getByText('Next: Open the Power Generator')
+    await expect(next).toBeInViewport({ ratio: 1, timeout: 3000 })
+  })
+
   test('shows an earned staffing claim without per-objective vault metadata', async ({ page }) => {
     await openVault(page, ORIENTATION_ACKNOWLEDGED)
     await page.route('**/api/v1/objectives/vault-1/**', (route) =>
@@ -184,7 +195,9 @@ test.describe('Spotlight guide — vault page', () => {
     // The notification panel is a dialog-role overlay; the guide must give way.
     await page.getByRole('button', { name: 'Notifications' }).click()
     await expect(page.getByRole('dialog', { name: 'Notifications' })).toBeVisible()
-    await expect(card).toHaveCount(0)
+    await expect(card).toBeHidden()
+    await expect(card).toHaveAttribute('aria-hidden', 'true')
+    await expect(card).toHaveJSProperty('inert', true)
 
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog', { name: 'Notifications' })).toHaveCount(0)
@@ -462,15 +475,18 @@ test('expanded housing guidance leaves a middle-screen Build control clickable',
     })
   )
   await page.reload()
-  // Real standard-vault layout placed Build just above the viewport midpoint.
+  // Move the whole dock. Its translate makes a fixed child relative to the dock, not the viewport.
   await page.addStyleTag({
     content:
-      '[data-onboarding="build"] { position: fixed !important; top: 44vh !important; right: 3rem !important; bottom: auto !important; }',
+      '.fixed:has(.build-control) { top: 44vh !important; right: 3rem !important; left: auto !important; bottom: auto !important; translate: none !important; }',
   })
   const guide = page.getByRole('region', { name: 'Vault onboarding', exact: true })
   await expect(guide.getByRole('button', { name: 'Claim Juno Pike', exact: true })).toBeVisible()
   const build = page.locator('[data-onboarding="build"]')
+  await expect(build).toBeInViewport({ ratio: 1 })
   const target = (await build.boundingBox())!
+  expect(target.y).toBeGreaterThan(page.viewportSize()!.height * 0.4)
+  expect(target.y).toBeLessThan(page.viewportSize()!.height * 0.5)
   await expect
     .poll(async () => {
       const card = (await guide.boundingBox())!
@@ -478,7 +494,8 @@ test('expanded housing guidance leaves a middle-screen Build control clickable',
     })
     .toBe(true)
   await build.click()
-  await expect(page.getByRole('button', { name: /Cancel Building/ })).toBeVisible()
+  const menu = page.getByRole('dialog', { name: 'Room menu' })
+  await expect(menu.getByRole('button', { name: /Cancel Building/ })).toBeVisible()
 })
 
 for (const width of [1280, 390]) {

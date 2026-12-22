@@ -200,8 +200,14 @@ function regionsFor(prefix: string, parts: Record<string, Rect>, page: Region['p
   return Object.entries(parts).map(([part, rect]) => [`${prefix}-${part}`, { page, rect }] as const)
 }
 export const REGIONS: Record<string, Region> = Object.fromEntries([
-  ...Object.values(dyes).flatMap(({ key, rect }) =>
-    hairDyes.map((dye) => [`${key}-dye-${dye}`, { page: dye + '.webp', rect }])
+  ...Object.values(dyes).flatMap((entry) =>
+    hairDyes.flatMap((dye) => {
+      const key = `${entry.key}-dye-${dye}`
+      const page = dye + '.webp'
+      const regions = [[key, { page, rect: entry.rect }]]
+      if ('bare' in entry) regions.push([key + '-none', { page, rect: entry.bare }])
+      return regions
+    })
   ),
   ...['hoop', 'stud', 'drop', 'ring', 'horseshoe', 'labret', 'cuff', 'bites'].map((id, i) => [
     id,
@@ -967,12 +973,12 @@ export function createStudySkeleton(
       defaults.head[emotion] = { ...bound('head'), path: `${body}-faces-${emotion}` }
     }
   }
+  // Standard portraits share a ponytail and a swept-back cut across outfits.
+  const standard = body.endsWith('-female') || body.endsWith('-male')
+  const hairSource = standard && dye ? (female ? 'amata' : 'butch-modular') : undefined
+  const dyedHair = `${hairSource ?? body}-dye-${dye}`
   if (assembled && !look && mode === 'live') {
     const headwear = bound('head')
-    // Standard portraits share a ponytail and a swept-back cut across outfits.
-    const standard = body.endsWith('-female') || body.endsWith('-male')
-    const hairSource = standard && dye ? (female ? 'amata' : 'butch-modular') : undefined
-    const dyedHair = `${hairSource ?? body}-dye-${dye}`
     // Align the visible hair layer even when it replaces a preset helmet.
     const source = hairSource ? ASSEMBLED.characters[hairSource] : assembled
     if (!female && source.hair && !source.helmet) {
@@ -1039,13 +1045,14 @@ export function createStudySkeleton(
       (female ? fy : my) - (cuff ? 2 : 0),
       look.lip === 'bites' ? 13 : 9
     )
+    const headwear = look.outfit === 'pregnant' ? 'none' : look.headwear
     const bearded = !female && look.hair === 'bearded'
     const style = bearded ? 'mohawk' : look.hair
     const cut =
       style &&
       style !== 'none' &&
       Object.hasOwn(hairChoices(assembled.sex), style) &&
-      look.headwear === 'none'
+      headwear === 'none'
     // The default headwear sheet includes the hair silhouette, even without a hat.
     jewel(
       'earrings',
@@ -1060,8 +1067,12 @@ export function createStudySkeleton(
       if (REGIONS[features])
         slot('features', 'head', { overlay: { ...head, path: features } }, 'overlay')
     } else {
-      const path = `${body}-faces-${look.headwear}`
-      slot('headwear', 'head', { overlay: { ...head, path } }, 'overlay')
+      const hair =
+        headwear === 'none' && assembled.helmet && !hairSource ? dyedHair + '-none' : dyedHair
+      const path = dye && REGIONS[hair] ? hair : `${body}-faces-${headwear}`
+      // Live expression changes select the original headwear attachment.
+      const key = mode === 'live' ? 'original' : 'overlay'
+      slot('headwear', 'head', { [key]: { ...head, path } }, key)
     }
   }
   if (!assembled)

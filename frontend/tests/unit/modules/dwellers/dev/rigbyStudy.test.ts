@@ -1186,6 +1186,33 @@ it.each(ASSEMBLED_IDS)(
   }
 )
 
+it('builds the pregnant outfit for every female rig and keeps it off male rigs', () => {
+  expect(ASSEMBLED.outfits.pregnant).toBe('Pregnant')
+  const female = ASSEMBLED_IDS.filter((id) => ASSEMBLED.characters[id].sex === 'female')
+  for (const id of female) {
+    expect(ASSEMBLED.wardrobe[`${id}-pregnant`]).toBeDefined()
+  }
+  for (const id of ASSEMBLED_IDS.filter((entry) => ASSEMBLED.characters[entry].sex === 'male')) {
+    expect(ASSEMBLED.wardrobe[`${id}-pregnant`]).toBeUndefined()
+  }
+  const rig = createStudySkeleton('piper', false, {
+    outfit: 'pregnant',
+    expression: 'smile',
+    headwear: 'original',
+  })
+  const pose = new Pose(rig)
+  pose.reset(rig)
+  const image = (name: string) =>
+    pose.slotAttachment(
+      rig,
+      rig.slots.findIndex((slot) => slot.name === name)
+    )?.image
+  expect(image('headwear')).toBe('piper-faces-none')
+  expect(image('torso')).toBe('piper-pregnant-torso')
+  expect(image('head')).toBe('piper-faces-smile')
+  expect(REGIONS['piper-pregnant-torso']?.page).toBe('outfits-female.webp')
+})
+
 it('reconstructs the Woman idle joints sampled from the prefab at t=0', () => {
   const rig = createStudySkeleton('piper')
   const pose = new Pose(rig)
@@ -1222,6 +1249,7 @@ it.each(ASSEMBLED_IDS)(
       expect(REGIONS[`${body}-faces-${hat}`]?.page).toBe('faces.webp')
     }
     for (const outfit of Object.keys(ASSEMBLED.outfits)) {
+      if (!Object.hasOwn(ASSEMBLED.wardrobe, `${body}-${outfit}`)) continue
       const rig = createStudySkeleton(body, false, {
         outfit,
         expression: 'angry',
@@ -1242,7 +1270,9 @@ it.each(ASSEMBLED_IDS)(
           skeleton.slots.findIndex((s) => s.name === name)
         )?.image
       expect(image('head')).toBe(`${body}-faces-angry`)
-      expect(image('headwear')).toBe(`${body}-faces-military_cap`)
+      expect(image('headwear')).toBe(
+        outfit === 'pregnant' ? `${body}-faces-none` : `${body}-faces-military_cap`
+      )
       expect(image('torso')).toBe(`${body}-${outfit}-torso`)
       expect(image('backHand')).toBe(`${body}-${outfit}-backHand`)
       for (const slot of skeleton.slots) {

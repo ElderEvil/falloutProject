@@ -248,7 +248,8 @@ describe('NavBar', () => {
     expect(
       population.findAllComponents(PageHeaderMetric).map((item) => item.props('label'))
     ).toEqual(['Dwellers', 'Happiness'])
-    expect(resources.findAllComponents(ResourceBar).map((bar) => bar.props('label'))).toEqual([
+    const spotlight = resources.get('[data-onboarding="resource-power"]')
+    expect(spotlight.findAllComponents(ResourceBar).map((bar) => bar.props('label'))).toEqual([
       'Power',
       'Food',
       'Water',

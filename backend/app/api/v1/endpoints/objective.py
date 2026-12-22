@@ -15,7 +15,7 @@ from app.api.deps import (
 )
 from app.models.objective import Objective
 from app.models.vault_objective import VaultObjectiveProgressLink
-from app.schemas.objective import ObjectiveCreate, ObjectiveRead
+from app.schemas.objective import ObjectiveClaimRead, ObjectiveCreate, ObjectiveRead
 from app.schemas.responses import AssignedResponse
 from app.services.progression.objectives.assignment import ObjectiveAssignmentService
 from app.services.progression.objectives.guidance import (
@@ -65,13 +65,13 @@ async def read_objective(
     return await get_objective_template(db_session, objective_id)
 
 
-@router.post("/{vault_id}/{objective_id}/claim", response_model=VaultObjectiveProgressLink)
+@router.post("/{vault_id}/{objective_id}/claim", response_model=ObjectiveClaimRead)
 async def claim_objective_reward(
     vault_id: UUID,
     objective_id: UUID,
     db_session: DBSession,
     user: CurrentActiveUser,
-) -> VaultObjectiveProgressLink:
+) -> ObjectiveClaimRead:
     """Let a vault owner claim a reward after its objective target is met."""
     await get_user_vault_or_403(vault_id, user, db_session)
     return await settlement.claim_objective_reward(db_session, objective_id, vault_id)

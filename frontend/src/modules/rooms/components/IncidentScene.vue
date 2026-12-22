@@ -458,6 +458,24 @@ const actorStyle = (responder: IncidentParticipant) => ({
     responder.dweller ? getDwellerPortraitScale(responder.dweller) : 1
   ),
 })
+function responderClip(responder: IncidentParticipant) {
+  if (isFire.value)
+    return responder.dweller?.is_pregnant ? 'incidentPregnantRun' : 'incidentExtinguish'
+  const clip = combatActorClip(
+    activeAction.value,
+    combatPhase.value,
+    responder.id,
+    false,
+    responder.dweller ? roomWeapon(responder.dweller) : undefined
+  )
+  if (responder.dweller?.is_pregnant && clip === 'idle') return 'incidentPregnantRun'
+  return clip
+}
+function responderWeapon(responder: IncidentParticipant) {
+  if (isFire.value || !responder.dweller || !dwellerRigModel(responder.dweller)) return undefined
+  if (responderClip(responder) === 'incidentPregnantRun') return undefined
+  return roomWeapon(responder.dweller)
+}
 </script>
 
 <template>
@@ -567,22 +585,10 @@ const actorStyle = (responder: IncidentParticipant) => ({
                 <VaultActor
                   :model="dwellerRigModel(responder.dweller)"
                   :portrait-url="responder.dweller?.thumbnail_url"
-                  :weapon="
-                    !isFire && responder.dweller && dwellerRigModel(responder.dweller)
-                      ? roomWeapon(responder.dweller)
-                      : undefined
-                  "
-                  :clip="
-                    isFire
-                      ? 'incidentExtinguish'
-                      : combatActorClip(
-                          activeAction,
-                          combatPhase,
-                          responder.id,
-                          false,
-                          responder.dweller ? roomWeapon(responder.dweller) : undefined
-                        )
-                  "
+                  :pregnant="responder.dweller?.is_pregnant"
+                  :outfit="responder.dweller?.outfit_name"
+                  :weapon="responderWeapon(responder)"
+                  :clip="responderClip(responder)"
                   facing="right"
                   :label="responder.name"
                   variant="fill"

@@ -1536,6 +1536,11 @@ async def test_active_skill_targeting_and_nonlethal_finish(
     await async_session.commit()
     view = await _view(async_session, arena_room)
     assert view.team_a[0].weapon_family == ("combat shotgun" if area else "sniper rifle")
+    for entries in (view.roster, view.candidates):
+        assert (
+            next(entry for entry in entries if entry.id == str(fighter_a.id)).weapon_family
+            == view.team_a[0].weapon_family
+        )
     assert view.team_b[1].weapon_family is None
     await service.queue_skill(async_session, arena_room.id, fighter_a.id, arena_room.vault_id)
     team_a, team_b = await service.get_teams(async_session, arena_room)

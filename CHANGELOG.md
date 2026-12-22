@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.177.0 (2026-12-22)
+
+### Features
+
+* **dwellers:** add maternity outfit and equipped gear rig wiring ([#2033](https://github.com/ElderEvil/falloutProject/issues/2033)) f0a67d0
+
 ## 3.176.1 (2026-12-22)
 
 ### Bug Fixes

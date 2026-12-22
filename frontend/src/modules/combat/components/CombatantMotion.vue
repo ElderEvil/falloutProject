@@ -44,7 +44,7 @@ provide(combatBeat, () => {
   const ms = phase === 'prepare' ? windupMs(action) : impactMs(action)
   return {
     phase,
-    contact: props.companion ? action.petAttack?.contact : undefined,
+    contact: props.companion && !action.running ? action.petAttack?.contact : undefined,
     seconds: ms / 1000 / (action.rate ?? 1),
   }
 })

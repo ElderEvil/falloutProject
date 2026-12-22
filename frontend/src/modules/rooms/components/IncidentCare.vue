@@ -48,9 +48,11 @@ async function treat(supply: MedicalSupply) {
   const vault = useVaultStore()
   const medical = useDwellerMedicalStore()
   const session = auth.sessionGeneration
+  const vaultId = props.vaultId
+  const sameVault = () => session === auth.sessionGeneration && vault.activeVaultId === vaultId
   const current = () =>
-    session === auth.sessionGeneration &&
-    vault.activeVaultId === props.vaultId &&
+    sameVault() &&
+    props.vaultId === vaultId &&
     mounted &&
     eligible.value &&
     props.target.id === target.id
@@ -59,17 +61,21 @@ async function treat(supply: MedicalSupply) {
   try {
     // Stimpaks already draw directly from storage. RadAway must be carried.
     if (supply === 'radaway') {
-      const detail = await useDwellerFilterStore().fetchDwellerDetails(target.id, true)
+      const filter = useDwellerFilterStore()
+      const detail = await filter.fetchDwellerDetails(target.id, true)
       if (!current() || !detail || detail.room_id !== props.roomId || !needsRadaway(detail)) return
       if (!detail.radaway) {
-        const issued = await medical.issueMedicalSupply(props.vaultId, target.id, supply)
-        if (!issued || !current()) return
-        void invalidateVaultProjections(props.vaultId)
+        const issued = await medical.issueMedicalSupply(vaultId, target.id, supply)
+        if (!issued || !sameVault()) return
+        // The transfer can finish after the modal closes. Only consumption needs a live target.
+        const cached = filter.detailedDwellers[target.id]
+        if (cached) cached.radaway = issued.dweller_radaways
+        void invalidateVaultProjections(vaultId)
+        if (!current()) return
       }
       await medical.useRadaway(target.id)
     } else if (await medical.useStimpack(target.id)) {
-      if (session === auth.sessionGeneration && vault.activeVaultId === props.vaultId)
-        void invalidateVaultProjections(props.vaultId)
+      if (sameVault()) void invalidateVaultProjections(vaultId)
     }
   } finally {
     busy.value = null

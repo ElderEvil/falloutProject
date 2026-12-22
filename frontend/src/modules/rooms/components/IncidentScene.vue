@@ -293,8 +293,23 @@ const fightKey = computed(() => `${props.incident.id}:${props.incident.room_id}`
 const finished = computed(
   () => !playback.isPlaying.value && ['resolved', 'failed'].includes(props.incident.status)
 )
+// A resize must not restart an incoming lunge after its impact timer is set.
+// Read the new dimensions as soon as this turn ends.
+const incomingMelee = computed(() => {
+  const action = activeAction.value?.action
+  return action?.actor_id === 'threat' && isMeleeEffect(action.effect)
+})
 watch(
-  [playback.active, motion, fightKey, finished, laneWidth, laneHeight, remainingEnemies, formation],
+  [
+    playback.active,
+    motion,
+    fightKey,
+    finished,
+    () => (incomingMelee.value ? null : laneWidth.value),
+    () => (incomingMelee.value ? null : laneHeight.value),
+    remainingEnemies,
+    formation,
+  ],
   ([, preference, key, done], previous, cleanup) => {
     const event = activeAction.value
     exchange.value = undefined

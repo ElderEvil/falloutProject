@@ -74,6 +74,64 @@ describe('Incident action playback', () => {
     vi.clearAllMocks()
   })
 
+  it('keeps the incoming approach on its original clock through a resize', async () => {
+    vi.useFakeTimers()
+    let resize!: ResizeObserverCallback
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resize = callback
+        }
+        observe() {}
+        disconnect() {}
+      }
+    )
+    const wrapper = mountScene({ dwellers: [dweller()] })
+    try {
+      await nextTick()
+      const defender = wrapper.get('.incident-actor').element
+      const enemy = wrapper.get('.threat-row > .combatant-motion').element
+      const cancel = vi.fn()
+      const animate = vi.fn(() => ({ cancel }))
+      Object.assign(enemy, { animate })
+      let gap = 500
+      vi.spyOn(defender, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(0, 0, 60, 100)
+      )
+      vi.spyOn(enemy, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(gap, 0, 60, 100)
+      )
+      await wrapper.setProps({
+        incident: incident({
+          events: [
+            {
+              ...finalHit,
+              action: {
+                actor_id: 'threat',
+                effect: 'strike',
+                targets: [{ target_id: 'd1', damage: 10 }],
+              },
+            },
+          ],
+        }),
+      })
+      expect(animate).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(300)
+      gap = 250
+      resize(
+        [{ contentRect: new DOMRect(0, 0, 400, 100) } as ResizeObserverEntry],
+        {} as ResizeObserver
+      )
+      await nextTick()
+      expect(cancel).not.toHaveBeenCalled()
+      expect(animate).toHaveBeenCalledTimes(1)
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('animates responders individually and changes only the hit target HP at impact', async () => {
     vi.useFakeTimers()
     const wrapper = mountScene({

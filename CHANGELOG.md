@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.168.0 (2026-12-22)
+
+### Features
+
+* improve family management and expedition decisions ([#2026](https://github.com/ElderEvil/falloutProject/issues/2026)) 8b285a5
+
 ## 3.167.0 (2026-12-22)
 
 ### Features

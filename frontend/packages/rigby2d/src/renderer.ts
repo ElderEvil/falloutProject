@@ -188,6 +188,8 @@ export function animateRig(
     skeleton: Skeleton
     pages: AtlasPage[]
     height: number
+    displayScale?: number
+    resolution?: 1 | 2
     sex: SourceSex
     images?: Record<string, string>
     framing?: Record<string, ClipBounds>
@@ -208,6 +210,10 @@ export function animateRig(
   let time = 0
   const weaponSlot = skeleton.slots.find((s) => s.name === 'weapon')
   const frameScale = meleeFrameScale(weaponSlot?.attachment)
+  // Keep the logical camera, joints and melee margins independent of pixel density.
+  const frame = size * frameScale
+  const pixels = frame * (rig.resolution ?? 1)
+  if (surface.width < pixels) surface.width = surface.height = pixels
   const head = skeleton.slots.findIndex((s) => s.name === 'head')
   const hat = skeleton.slots.findIndex((s) => s.name === 'headwear')
   let facesReady = false
@@ -274,20 +280,18 @@ export function animateRig(
       const point = muzzlePoint(weapon, pose.world[weaponSlot.bone])
       muzzles.set(canvas, { x: point.x / size, y: 1 - point.y / size })
     }
-    const frame = size * frameScale
-    gl.viewport(0, 0, frame, frame)
+    gl.viewport(0, 0, pixels, pixels)
     gl.clear(gl.COLOR_BUFFER_BIT)
     renderer.begin(frame, frame, { x: size / 2, y: frame / 2, zoom: 1 })
     renderer.drawSkeleton(skeleton, pose, lookup)
     renderer.end()
-    if (canvas.width !== frame) {
-      canvas.width = canvas.height = frame
-      canvas.style.setProperty('--frame-scale', String(frameScale))
-    }
+    if (canvas.width !== pixels) canvas.width = canvas.height = pixels
+    if (!previous)
+      canvas.style.setProperty('--frame-scale', String(frameScale * (rig.displayScale ?? 1)))
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     if (gesture || clip === 'sit') {
       drawGesture(ctx, surface, pose, skeleton, clip, time, frame)
-    } else ctx.drawImage(surface, 0, surface.height - frame, frame, frame, 0, 0, frame, frame)
+    } else ctx.drawImage(surface, 0, surface.height - pixels, pixels, pixels, 0, 0, pixels, pixels)
     if (previous !== clip) {
       previous = canvas.dataset.clip = clip
       ready?.(true)

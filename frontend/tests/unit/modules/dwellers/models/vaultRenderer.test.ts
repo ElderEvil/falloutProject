@@ -43,3 +43,23 @@ describe('animateVaultActor creature rigs', () => {
     expect(animateRig).not.toHaveBeenCalled()
   })
 })
+
+it.each([
+  ['Sarah Lyons', true, 1.1, 2],
+  ['Piper', true, 1, 2],
+  ['Sarah Lyons', false, 1, 1],
+] as const)(
+  'frames %s in arena=%s without changing vault sprites',
+  (name, arena, scale, resolution) => {
+    animateVaultActor(
+      canvas(),
+      name,
+      () => ({ clip: 'idle', speed: 1 }),
+      undefined,
+      undefined,
+      undefined,
+      arena
+    )
+    expect(animateRig.mock.lastCall?.[1]).toMatchObject({ displayScale: scale, resolution })
+  }
+)

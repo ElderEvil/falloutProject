@@ -486,7 +486,7 @@ const actionFor = (fighter: ArenaFighter) => {
                   "
                   :facing="team.side === 'B' ? 'left' : 'right'"
                   :label="fighter.name"
-                  variant="fill"
+                  variant="arena"
                 >
                   <DwellerPortrait
                     :image-url="fighter.image_url"

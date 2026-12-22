@@ -24,15 +24,12 @@ export function useChatAudio() {
   })
   let audio: HTMLAudioElement | undefined
   let request: AbortController | undefined
-  let objectUrl: string | undefined
   let disposed = false
 
   function stopAudio() {
     request?.abort()
     audio?.pause()
     audio = undefined
-    if (objectUrl) URL.revokeObjectURL(objectUrl)
-    objectUrl = undefined
     Object.assign(state, { url: '', playing: false, position: 0, loading: false })
   }
   onScopeDispose(() => {
@@ -40,12 +37,14 @@ export function useChatAudio() {
     stopAudio()
   })
 
-  async function decode(url: string, blob: Blob) {
+  async function decode(url: string, signal: AbortSignal) {
     if (!window.OfflineAudioContext || state.clips.get(url)?.bars) return
+    const blob = await chatApi.voiceBlob(url, signal)
+    if (!blob || signal.aborted) return
     try {
       const context = new OfflineAudioContext(1, 1, 16000)
       const buffer = await context.decodeAudioData(await blob.arrayBuffer())
-      if (!disposed)
+      if (!signal.aborted)
         state.clips.set(url, {
           duration: buffer.duration,
           bars: voicePeaks(buffer.getChannelData(0)),
@@ -61,16 +60,8 @@ export function useChatAudio() {
       stopAudio()
       state.url = url
       state.loading = true
-      const controller = new AbortController()
-      request = controller
-      const blob = await chatApi.voiceBlob(url, controller.signal)
-      if (controller.signal.aborted) return
-      if (blob) {
-        objectUrl = URL.createObjectURL(blob)
-        void decode(url, blob)
-      }
-      // Media elements can play cross-origin recordings that disallow reading bytes.
-      const clip = new Audio(objectUrl ?? url)
+      // Preserve browser user activation. Waveform access must never gate native playback.
+      const clip = new Audio(url)
       audio = clip
       clip.ondurationchange = () => {
         if (audio === clip && Number.isFinite(clip.duration) && !state.clips.get(url)?.bars)
@@ -95,7 +86,12 @@ export function useChatAudio() {
     }
     state.playing = true
     try {
-      await current.play()
+      const playback = current.play()
+      if (state.loading) {
+        request = new AbortController()
+        void decode(url, request.signal)
+      }
+      await playback
       if (audio === current) state.loading = false
     } catch {
       if (audio !== current || !state.playing) return

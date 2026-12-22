@@ -222,7 +222,6 @@ const emit = defineEmits<{
           v-else
           @click="emit('destroy')"
           :disabled="busy || isInnerRoom"
-          :title="isInnerRoom ? 'Remove the outer rooms first.' : undefined"
           variant="secondary"
           size="sm"
           class="action-btn destroy-btn justify-start"
@@ -230,6 +229,9 @@ const emit = defineEmits<{
           <Icon icon="mdi:delete" class="h-4 w-4" />
           Destroy Room
         </Button>
+        <span v-if="isInnerRoom && !isVaultDoor" class="col-span-full text-xs"
+          >Remove the outer rooms first.</span
+        >
       </template>
     </div>
   </div>

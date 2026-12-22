@@ -15,6 +15,7 @@ it('falls back to native playback, pauses, seeks and ignores a superseded clip',
   const clips: HTMLAudioElement[] = []
   const play = vi.fn().mockResolvedValue(undefined)
   const pause = vi.fn()
+  vi.stubGlobal('OfflineAudioContext', vi.fn())
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('CORS')))
   vi.stubGlobal('Audio', function (url: string) {
     const clip = document.createElement('audio')
@@ -44,10 +45,16 @@ it('falls back to native playback, pauses, seeks and ignores a superseded clip',
 
 it('cancels a pending audio request when chat closes', async () => {
   const fetch = vi.fn().mockResolvedValue(new Response('clip'))
+  const play = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('Audio', function () {
+    return { play, pause: vi.fn() }
+  })
+  vi.stubGlobal('OfflineAudioContext', vi.fn())
   vi.stubGlobal('fetch', fetch)
   const scope = effectScope()
   const player = scope.run(useChatAudio)!
   const pending = player.playAudio('/clip')
+  expect(play).toHaveBeenCalledTimes(1)
   scope.stop()
   await pending
   expect(fetch.mock.calls[0][1].signal.aborted).toBe(true)

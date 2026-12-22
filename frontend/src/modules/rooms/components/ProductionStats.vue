@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue/offline'
+import { Progress } from '@/core/components/ui/progress'
 import { formatStatPoints } from '@/core/utils/format'
 
 interface ProductionInfo {
@@ -43,11 +44,12 @@ defineProps<Props>()
         >{{ productionInfo.productionPerMinute }} <span class="text-sm">/min</span></strong
       >
     </div>
-    <div class="my-2 h-1.5 overflow-hidden rounded-sm bg-theme-primary/20">
-      <svg viewBox="0 0 100 1" preserveAspectRatio="none" class="size-full" aria-hidden="true">
-        <rect :width="productionInfo.efficiency" height="1" fill="currentColor" />
-      </svg>
-    </div>
+    <Progress
+      class="my-2"
+      label="Staffing"
+      :model-value="productionInfo.efficiency"
+      :value-text="productionInfo.efficiency + '%'"
+    />
     <div class="flex justify-between gap-2">
       <span>Staffing {{ productionInfo.efficiency }}%</span>
       <span class="capitalize"

@@ -295,6 +295,9 @@ describe('DwellerChat', () => {
     })
     await wrapper.get('[aria-label="Switch to voice input"]').trigger('click')
     await wrapper.get('[aria-label="Start recording"]').trigger('click')
+    expect(
+      wrapper.get<HTMLButtonElement>('[aria-label="Switch to text input"]').element.disabled
+    ).toBe(true)
     await wrapper.get('[aria-label="Send recording"]').trigger('click')
     mockRecording.value = false
     await flushPromises()

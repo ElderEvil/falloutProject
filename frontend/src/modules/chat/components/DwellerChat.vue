@@ -135,7 +135,6 @@ const placeLinks = computed(() =>
 )
 
 const {
-  recordingState,
   recordingDuration,
   isRecording,
   startRecording,
@@ -162,6 +161,7 @@ const {
   dwellerAvatarUrl,
   canSend,
   latestActionSuggestionIndex,
+  pending,
   loadingHistory,
   isNearBottom,
   jumpToLatest,
@@ -355,9 +355,15 @@ watch(
   { immediate: true }
 )
 
-function recordVoice() {
+const startingRecording = ref(false)
+async function recordVoice() {
   player.stopAudio()
-  return startRecording()
+  startingRecording.value = true
+  try {
+    await startRecording()
+  } finally {
+    startingRecording.value = false
+  }
 }
 
 const sendAudioMessage = async () => {
@@ -443,38 +449,45 @@ onUnmounted(() => {
         <span class="identity-status truncate">{{ dwellerActivity }}</span>
       </div>
       <div class="ml-auto flex shrink-0 items-center gap-2 max-sm:gap-0">
-        <RouterLink
-          v-if="chatBudgetSummary"
-          class="chat-budget-status flex h-11 min-w-11 items-center justify-center gap-1 text-xs text-theme-primary/80 hover:underline"
-          to="/profile"
-          :aria-label="`Usage details, ${chatBudgetSummary}`"
-          :title="chatBudgetSummary"
-        >
-          <Icon icon="mdi:robot-outline" class="size-5" />
-          <span class="max-sm:sr-only">{{ chatBudgetSummary }}</span>
-        </RouterLink>
-        <Button
-          v-if="messages.length"
-          variant="ghost"
-          size="icon"
-          aria-label="Search conversation"
-          title="Search conversation"
-          :aria-expanded="search !== null"
-          @click="toggleSearch"
-        >
-          <Icon icon="mdi:magnify" class="size-5" />
-        </Button>
-        <Button
-          v-if="isSuperuser"
-          :variant="captureDebug ? 'default' : 'ghost'"
-          class="h-11 min-w-11 px-2"
-          aria-label="Chat diagnostics"
-          :aria-pressed="captureDebug"
-          title="Capture diagnostics for new text replies"
-          @click="showDebug = !showDebug"
-        >
-          <Icon icon="mdi:bug-outline" /><span class="max-sm:sr-only">Debug</span>
-        </Button>
+        <TooltipProvider :delay-duration="200">
+          <RouterLink
+            v-if="chatBudgetSummary"
+            class="chat-budget-status flex h-11 min-w-11 items-center justify-center gap-1 text-xs text-theme-primary/80 hover:underline"
+            to="/profile"
+            :aria-label="`Usage details, ${chatBudgetSummary}`"
+          >
+            <Icon icon="mdi:robot-outline" class="size-5" />
+            <span class="max-sm:sr-only">{{ chatBudgetSummary }}</span>
+          </RouterLink>
+          <Tooltip v-if="messages.length">
+            <TooltipTrigger as-child>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Search conversation"
+                :aria-expanded="search !== null"
+                @click="toggleSearch"
+              >
+                <Icon icon="mdi:magnify" class="size-5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Search conversation</TooltipContent>
+          </Tooltip>
+          <Tooltip v-if="isSuperuser">
+            <TooltipTrigger as-child>
+              <Button
+                :variant="captureDebug ? 'default' : 'ghost'"
+                class="h-11 min-w-11 px-2"
+                aria-label="Chat diagnostics"
+                :aria-pressed="captureDebug"
+                @click="showDebug = !showDebug"
+              >
+                <Icon icon="mdi:bug-outline" /><span class="max-sm:sr-only">Debug</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Capture diagnostics for new text replies</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       </div>
     </div>
 
@@ -670,7 +683,9 @@ onUnmounted(() => {
             <TooltipTrigger as-child>
               <Button
                 variant="ghost"
-                :disabled="loadingHistory"
+                :disabled="
+                  loadingHistory || pending || startingRecording || isRecording || isSendingAudio
+                "
                 class="mode-toggle-btn h-auto"
                 :aria-label="audioMode ? 'Switch to text input' : 'Switch to voice input'"
                 @click="audioMode = !audioMode"
@@ -722,7 +737,7 @@ onUnmounted(() => {
                   variant="ghost"
                   class="record-btn h-auto"
                   aria-label="Start recording"
-                  :disabled="isSendingAudio"
+                  :disabled="startingRecording || isSendingAudio"
                   @click="recordVoice"
                 >
                   <Icon icon="mdi:microphone" class="h-6 w-6" />

@@ -214,22 +214,25 @@ const messageContentSegments = (
               {{ message.type === 'user' ? username : dwellerName }}
             </span>
             <div class="flex flex-wrap items-center gap-2">
-              <Button
-                v-if="message.content"
-                variant="ghost"
-                size="icon"
-                class="size-6 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100"
-                aria-label="Copy message"
-                title="Copy message"
-                @click="copyMessage(message.content)"
-              >
-                <Icon icon="mdi:content-copy" class="size-3.5" />
-              </Button>
+              <Tooltip v-if="message.content">
+                <TooltipTrigger as-child
+                  ><Button
+                    variant="ghost"
+                    size="icon"
+                    class="size-6 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100"
+                    aria-label="Copy message"
+                    @click="copyMessage(message.content)"
+                  >
+                    <Icon icon="mdi:content-copy" class="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Copy message</TooltipContent>
+              </Tooltip>
               <time
                 v-if="message.timestamp && Number.isFinite(message.timestamp.getTime())"
                 class="text-xs tabular-nums text-theme-primary/70"
                 :datetime="message.timestamp.toISOString()"
-                :title="message.timestamp.toLocaleString()"
+                :aria-label="message.timestamp.toLocaleString()"
                 >{{ clock.format(message.timestamp) }}</time
               >
               <Tooltip v-if="message.type === 'dweller' && message.happinessImpact">

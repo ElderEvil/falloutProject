@@ -16,11 +16,17 @@ describe('ProductionStats', () => {
     const wrapper = mount(ProductionStats, {
       props: { productionInfo: productionInfo(18.799999999999997) },
     })
+    const meter = wrapper.get('[role="progressbar"]')
+    expect(meter.attributes('aria-label')).toBe('Staffing')
+    expect(meter.attributes('aria-valuenow')).toBe('100')
     expect(wrapper.text()).toMatch(/Total Stat Points 18\.8$/)
   })
 
   it('renders a whole stat total without a decimal', () => {
     const wrapper = mount(ProductionStats, { props: { productionInfo: productionInfo(18) } })
+    const meter = wrapper.get('[role="progressbar"]')
+    expect(meter.attributes('aria-label')).toBe('Staffing')
+    expect(meter.attributes('aria-valuenow')).toBe('100')
     expect(wrapper.text()).toMatch(/Total Stat Points 18$/)
   })
 })

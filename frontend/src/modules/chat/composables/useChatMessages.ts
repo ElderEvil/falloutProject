@@ -1,4 +1,13 @@
-import { ref, computed, watch, nextTick, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
+import {
+  onScopeDispose,
+  ref,
+  computed,
+  watch,
+  nextTick,
+  toValue,
+  type MaybeRefOrGetter,
+  type Ref,
+} from 'vue'
 import { onKeyStroke } from '@vueuse/core'
 import type { useChatWebSocket } from '@/core/composables/useWebSocket'
 import { handleStoreError } from '@/core/utils/errorHandler'
@@ -46,18 +55,15 @@ export function useChatMessages(options: UseChatMessagesOptions) {
   let streamingIndex: number | null = null
   let sendResolver: (() => void) | null = null
 
-  // Chat feedback sounds: a single-message append is a live receive (sends are
-  // covered by the per-keystroke typewriter); bulk appends are history loads
-  // and stay silent. The sync flush lets loadChatHistory suppress the watcher
-  // while it replaces the whole list.
   const { playSound } = useSound()
-  let suppressMessageSound = false
+  const historyController = new AbortController()
+  onScopeDispose(() => historyController.abort(), true)
   watch(
     () => messages.value.length,
     (newLen, oldLen) => {
-      if (suppressMessageSound || newLen - oldLen !== 1) return
+      if (newLen - oldLen !== 1) return
       const last = messages.value[newLen - 1]
-      if (last?.type === 'dweller') playSound('messageReceive')
+      if (last?.type === 'dweller' && !last.fromHistory) playSound('messageReceive')
     },
     { flush: 'sync' }
   )
@@ -155,46 +161,44 @@ export function useChatMessages(options: UseChatMessagesOptions) {
   }
 
   const loadChatHistory = async () => {
+    const { signal } = historyController
+    if (signal.aborted || loadingHistory.value) return
     loadingHistory.value = true
     try {
-      // The API returns oldest first. Read through the last page before following live replies.
       const limit = 100
-      const response = await chatApi.getHistory(options.dwellerId, { offset: 0, limit })
-      let more = response.length === limit
-      while (more) {
-        // Each offset depends on the previous page size.
+      let offset = 0
+      while (!signal.aborted) {
+        // The API returns oldest first. Publish each page before requesting the next.
         // eslint-disable-next-line no-await-in-loop
-        const page = await chatApi.getHistory(options.dwellerId, { offset: response.length, limit })
-        more = page.length === limit
-        if (more && page.at(-1)?.id === response.at(-1)?.id) throw new Error('Repeated chat page')
-        response.push(...page)
+        const page = await chatApi.getHistory(options.dwellerId, { offset, limit, signal })
+        if (signal.aborted || !page.length) break
+        if (offset && page.length === limit && page.at(-1)?.id === messages.value.at(-1)?.messageId)
+          throw new Error('Repeated chat page')
+        const history = page.map((msg): ChatMessageDisplay => ({
+          type: msg.from_user_id ? 'user' : 'dweller',
+          content: msg.transcription || msg.message_text,
+          fromHistory: true,
+          messageId: msg.id || undefined,
+          timestamp: new Date(parseUtcMs(msg.created_at)),
+          audioUrl: msg.audio_url || undefined,
+          audioDuration: msg.audio_duration ?? undefined,
+          happinessImpact:
+            msg.happiness_delta !== null && msg.happiness_delta !== undefined
+              ? {
+                  delta: msg.happiness_delta,
+                  reason_text: msg.happiness_reason || '',
+                }
+              : undefined,
+        }))
+        if (offset === 0) messages.value = history
+        else messages.value.push(...history)
+        if (page.length < limit) break
+        offset += page.length
       }
-
-      const history = response.map((msg): ChatMessageDisplay => ({
-        type: msg.from_user_id ? 'user' : 'dweller',
-        content: msg.transcription || msg.message_text,
-        fromHistory: true,
-        messageId: msg.id || undefined,
-        timestamp: new Date(parseUtcMs(msg.created_at)),
-        audioUrl: msg.audio_url || undefined,
-        audioDuration: msg.audio_duration ?? undefined,
-        happinessImpact:
-          msg.happiness_delta !== null && msg.happiness_delta !== undefined
-            ? {
-                delta: msg.happiness_delta,
-                reason_text: msg.happiness_reason || '',
-              }
-            : undefined,
-      }))
-
-      suppressMessageSound = true
-      messages.value = history
-      // History replaced the list; re-arm the sound watcher afterwards.
-      suppressMessageSound = false
     } catch (error) {
-      handleStoreError(error, 'Error loading chat history')
+      if (!signal.aborted) handleStoreError(error, 'Error loading chat history')
     } finally {
-      loadingHistory.value = false
+      if (!signal.aborted) loadingHistory.value = false
     }
   }
 
@@ -255,21 +259,25 @@ export function useChatMessages(options: UseChatMessagesOptions) {
       })
       isTyping.value = true
 
-      if (isWsConnected && options.chatWs) {
-        streamStarted = started
-        options.chatWs.sendMessage(messageToSend, started !== undefined)
-        await new Promise<void>((resolve) => {
-          sendResolver = resolve
-        })
-        return
-      }
-
       try {
+        if (isWsConnected && options.chatWs) {
+          streamStarted = started
+          const ws = options.chatWs
+          await new Promise<void>((resolve) => {
+            sendResolver = resolve
+            ws.sendMessage(messageToSend, started !== undefined)
+          })
+          return
+        }
+
         const response = await chatApi.sendMessage(options.dwellerId, messageToSend, {
           debug: started !== undefined,
         })
         appendDwellerResponse(response, started)
       } catch (error) {
+        sendResolver = null
+        streamStarted = undefined
+        firstTokenMs = undefined
         const reason = handleStoreError(error, 'Error sending message')
         markUserMessageFailed(reason)
       } finally {
@@ -407,6 +415,7 @@ export function useChatMessages(options: UseChatMessagesOptions) {
     dwellerAvatarUrl,
     canSend,
     latestActionSuggestionIndex,
+    pending,
     loadingHistory,
     isNearBottom,
     jumpToLatest,

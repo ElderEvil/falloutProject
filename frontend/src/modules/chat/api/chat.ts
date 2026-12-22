@@ -9,6 +9,7 @@ export type DwellerVoiceChatResponse = components['schemas']['DwellerVoiceChatRe
 export type ChatActionSuggestion = NonNullable<DwellerChatResponse['action_suggestion']>
 
 export interface ChatHistoryParams {
+  signal?: AbortSignal
   offset?: number
   limit?: number
 }
@@ -19,6 +20,7 @@ export const chatApi = {
     const url = `/api/v1/chat/history/${dwellerId}`
     return params
       ? apiGet<ChatMessageRead[]>(url, {
+          signal: params.signal,
           params: { offset: params.offset, limit: params.limit },
         })
       : apiGet<ChatMessageRead[]>(url)

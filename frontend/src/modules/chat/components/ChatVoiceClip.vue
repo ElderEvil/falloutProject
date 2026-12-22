@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip'
 import { Slider } from '@/core/components/ui/slider'
 import { formatClock } from '@/core/utils/format'
 import type { useChatAudio } from '../composables/useChatAudio'
@@ -26,21 +27,25 @@ const clock = (seconds: number) => formatClock(seconds, { showHours: false, padM
 
 <template>
   <div class="voice-player flex w-full items-center gap-3 py-1">
-    <Button
-      variant="outline"
-      size="icon"
-      class="shrink-0 rounded-full"
-      :aria-label="label"
-      :title="label"
-      :disabled="loading"
-      @click="player.playAudio(url)"
-    >
-      <Icon
-        :icon="loading ? 'mdi:loading' : playing ? 'mdi:pause' : 'mdi:play'"
-        class="size-5"
-        :class="{ 'motion-safe:animate-spin': loading }"
-      />
-    </Button>
+    <Tooltip>
+      <TooltipTrigger as-child
+        ><Button
+          variant="outline"
+          size="icon"
+          class="shrink-0 rounded-full"
+          :aria-label="label"
+          :disabled="loading"
+          @click="player.playAudio(url)"
+        >
+          <Icon
+            :icon="loading ? 'mdi:loading' : playing ? 'mdi:pause' : 'mdi:play'"
+            class="size-5"
+            :class="{ 'motion-safe:animate-spin': loading }"
+          />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{{ label }}</TooltipContent>
+    </Tooltip>
     <div class="relative min-w-0 flex-1">
       <svg
         v-if="clip?.bars"

@@ -20,6 +20,7 @@ import { isDesktopShell } from '@/core/utils/desktop'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useProfileStore } from '@/modules/profile/stores/profile'
 import { useSoundProfileSync } from '@/modules/profile/composables/useSoundProfileSync'
+import { useSound } from '@/core/composables/useSound'
 
 // Kept out of the initial payload: the changelog only ever appears when a new
 // version is detected, so its chunk must not be preloaded on every boot.
@@ -120,6 +121,15 @@ watch([() => authStore.token, dwellerVaultId], () => useVaultBoyFeedback().clear
 
 // Version detection and changelog system
 const isAuthRoute = computed(() => route.meta?.authRoute === true)
+// Auth screens (login, register, recovery, verification) share the source main-menu themes.
+const { playMusic } = useSound()
+watch(
+  isAuthRoute,
+  (auth) => {
+    if (auth) playMusic('mainMenu')
+  },
+  { immediate: true }
+)
 const { showChangelogModal, versionInfo, markVersionAsSeen, hideChangelog } = useVersionDetection({
   isAuthenticated: () => authStore.isAuthenticated,
   isAuthRoute: () => isAuthRoute.value,

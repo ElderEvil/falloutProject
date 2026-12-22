@@ -31,7 +31,12 @@ import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import { invaderKeys } from '@/modules/dwellers/models/roomIncident'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
-import { combatActorClip, raiderCombatClip, roomWeapon } from '@/modules/combat/models/playback'
+import {
+  combatActorClip,
+  combatImpactSound,
+  raiderCombatClip,
+  roomWeapon,
+} from '@/modules/combat/models/playback'
 import CombatDamageNumbers from '@/modules/combat/components/CombatDamageNumbers.vue'
 import { useSound } from '@/core/composables/useSound'
 
@@ -52,7 +57,7 @@ const playback = useCombatPlayback(
       events: props.incident.events,
     }
   },
-  () => playSound('incidentHit', 'sfx')
+  (event) => playSound(combatImpactSound(event.action), 'sfx')
 )
 const structured = computed(() => props.incident.events.some((event) => event.action))
 const activeAction = playback.active

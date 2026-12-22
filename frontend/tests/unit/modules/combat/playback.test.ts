@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   combatActorClip,
+  combatImpactSound,
   raiderCombatClip,
   type PlayingCombatAction,
 } from '@/modules/combat/models/playback'
@@ -121,5 +122,24 @@ describe('combatActorClip', () => {
     expect(raiderCombatClip(attack, 'impact', 'd1', 'pistol')).toBe('hitGun')
     expect(raiderCombatClip(attack, 'impact', 'other', 'pistol')).toBe('idle')
     expect(raiderCombatClip(null, null, 'threat', 'pistol', true)).toBe('special')
+  })
+})
+
+describe('combatImpactSound', () => {
+  it('picks a source weapon cue per effect and keeps the skill cue for skills', () => {
+    const base = action.action!
+    const sound = (patch: Record<string, unknown>) =>
+      combatImpactSound({ ...base, ...patch } as typeof base)
+    expect(sound({ effect: 'punch' })).toBe('combatPunch')
+    expect(sound({ effect: 'strike' })).toBe('incidentHit')
+    expect(sound({ effect: 'thrust' })).toBe('incidentHit')
+    expect(sound({ effect: 'shot' })).toBe('combatGun')
+    expect(sound({ effect: 'burst' })).toBe('combatBurst')
+    expect(sound({ effect: 'beam' })).toBe('combatLaser')
+    expect(sound({ effect: 'pulse' })).toBe('combatPlasma')
+    expect(sound({ effect: 'flame' })).toBe('combatFlamer')
+    expect(sound({ effect: 'blast' })).toBe('combatExplosion')
+    expect(sound({ effect: 'debris' })).toBe('combatJunkJet')
+    expect(sound({ effect: 'beam', skill: 'Beam Sweep' })).toBe('arenaSkill')
   })
 })

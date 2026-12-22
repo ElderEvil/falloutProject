@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
+import { useSound } from '@/core/composables/useSound'
+import { explorationMusicForScene } from '@/core/audio/soundManifest'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { Progress } from '@/core/components/ui/progress'
@@ -70,6 +72,7 @@ const emit = defineEmits<{
 }>()
 
 const store = useExpeditionSiteStore()
+const { playMusic } = useSound()
 const confirmingRetreat = ref(false)
 const closing = ref(false)
 const fighting = ref(false)
@@ -238,7 +241,20 @@ watch(
   { immediate: true }
 )
 
-onUnmounted(() => clearTimeout(damageFlashTimer))
+// Follow the entered site's scene track; closing returns to the exploration rotation.
+watch(
+  [() => props.show, () => room.value?.scene_id],
+  ([visible, sceneId]) => {
+    if (visible) playMusic(explorationMusicForScene(sceneId))
+    else playMusic('exploration')
+  },
+  { immediate: true }
+)
+
+onUnmounted(() => {
+  clearTimeout(damageFlashTimer)
+  if (props.show) playMusic('exploration')
+})
 
 watch(
   () => props.show,

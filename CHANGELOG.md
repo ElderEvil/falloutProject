@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.162.0 (2026-12-22)
+
+### Features
+
+* **creatures:** expand dweller motion library and add securitron ([#2018](https://github.com/ElderEvil/falloutProject/issues/2018)) 9bb0262
+
 ## 3.161.1 (2026-12-22)
 
 ### Bug Fixes

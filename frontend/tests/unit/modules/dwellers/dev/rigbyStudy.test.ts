@@ -110,8 +110,13 @@ describe('Rigby2D study integration', () => {
   })
 
   it('gives the female equipment rig softer proportions and motion', () => {
+    const rigs = new Map<'male' | 'female', ReturnType<typeof createStudySkeleton>>()
+    const rig = (body: 'male' | 'female') => {
+      if (!rigs.has(body)) rigs.set(body, createStudySkeleton(body))
+      return rigs.get(body)!
+    }
     const skinAttachment = (body: 'male' | 'female', slot: string, name: string) => {
-      const { json } = writeSkeletonJson(createStudySkeleton(body))
+      const { json } = writeSkeletonJson(rig(body))
       const skins = json.skins as Array<{
         name: string
         attachments: Record<string, Record<string, { width?: number; height?: number }>>
@@ -125,7 +130,7 @@ describe('Rigby2D study integration', () => {
     )
 
     const rest = (body: 'male' | 'female') => {
-      const skeleton = createStudySkeleton(body)
+      const skeleton = rig(body)
       const pose = new Pose(skeleton)
       pose.reset(skeleton)
       pose.updateWorld(skeleton)
@@ -139,7 +144,7 @@ describe('Rigby2D study integration', () => {
     expect(rest('female').hip).toBeGreaterThan(rest('male').hip * 1.1)
 
     const walkRange = (body: 'male' | 'female') => {
-      const skeleton = createStudySkeleton(body)
+      const skeleton = rig(body)
       const pose = new Pose(skeleton)
       const walk = skeleton.animations.find((clip) => clip.name === 'walk')!
       const foot = skeleton.bones.findIndex((bone) => bone.name === 'frontFoot')
@@ -153,7 +158,7 @@ describe('Rigby2D study integration', () => {
     }
     expect(walkRange('female')).toBeLessThan(walkRange('male') * 0.75)
 
-    const attack = createStudySkeleton('female')
+    const attack = rig('female')
     const attackPose = new Pose(attack)
     const attackClip = attack.animations.find((clip) => clip.name === 'attack')!
     const index = (name: string) => attack.bones.findIndex((bone) => bone.name === name)

@@ -8673,6 +8673,11 @@ export interface components {
             /** Apprentice Started At */
             apprentice_started_at?: string | null;
             visual_attributes?: components["schemas"]["DwellerVisualAttributes"] | null;
+            /**
+             * Is Pregnant
+             * @default false
+             */
+            is_pregnant: boolean;
             /** Strength */
             strength: number;
             /** Perception */

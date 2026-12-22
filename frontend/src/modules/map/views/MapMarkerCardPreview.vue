@@ -58,6 +58,7 @@ function dweller(
     luck: 5,
     combat_power,
     is_default_portrait: true,
+    is_pregnant: false,
     effective_max_health: 100,
   }
 }

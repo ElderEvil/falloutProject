@@ -84,8 +84,10 @@ Remaining pet polish options:
 1. **Flying behavior:** hover height, banking/facing, and takeoff/landing transitions for Macaw and
    Floating Drone in arena, incidents and wasteland scenes. The flight clips are present on their
    skeletons; production currently selects the normalized ground `Walk`/`Idle01` keys.
-2. **Pet carrier / storage UI:** use the idle/stand clips in `PetCarrierOpenModal.vue` and pet cards
-   instead of static art.
+2. **Pet carrier / storage UI (complete):** `PetFigure.vue` backs the carrier reveal
+   (`PetCarrierOpenModal.vue`, `Idle01`) and stored-pet cards (`StorageItemCard.vue`, `Stand`)
+   with the shared pet rig, keeping the catalog image and paw fallback when Living Vault is
+   off, reduced motion is set, or the pet has no rig.
 3. **Pet combat semantics:** map pet attacks to `action.actor_id` hits, keep the owner’s struck pose
    separate, and add pet-specific hit/reaction feedback if a species provides a suitable clip.
 4. **Pet inventory/animation budget:** evaluate one shared stage cost with several pets in a crowd;

@@ -4,6 +4,8 @@ import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import RewardItemCard from '@/core/components/common/RewardItemCard.vue'
+import ItemIcon from '@/core/components/common/ItemIcon.vue'
+import PetFigure from '@/modules/pets/components/PetFigure.vue'
 import { getPetStats } from '@/core/models/items'
 import type { components } from '@/core/types/api.generated'
 
@@ -48,7 +50,20 @@ const stats = computed(() => (pet.value ? getPetStats(pet.value.effect) : []))
         :image-url="pet.image_url"
         layout="column"
         class="w-full max-w-xs"
-      />
+      >
+        <template #media>
+          <PetFigure :pet="pet" clip="Idle01" class="h-40 w-full sm:h-48">
+            <template #fallback>
+              <ItemIcon
+                :item="{ image_url: pet.image_url, name: pet.name }"
+                item-type="pet"
+                img-class="size-24 object-contain drop-shadow-[0_6px_10px_var(--color-surface-canvas)] sm:size-28"
+                icon-class="size-16 opacity-80 drop-shadow-[0_0_12px_currentColor]"
+              />
+            </template>
+          </PetFigure>
+        </template>
+      </RewardItemCard>
       <div
         v-else
         class="flex h-52 w-full max-w-xs items-center justify-center rounded-lg border border-dashed border-theme-primary/30 bg-surface-sunken"

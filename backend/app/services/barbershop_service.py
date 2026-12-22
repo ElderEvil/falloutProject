@@ -15,11 +15,13 @@ from app.schemas.barbershop import BarbershopChangeRequest, BarbershopChangeResp
 from app.schemas.dweller import DwellerUpdate
 from app.services.vault_service import vault_service
 from app.utils.dweller_assets import (
+    HAIR_CUTS,
     HAIR_DYES,
     HUMAN_PORTRAIT_HAIR_COLORS,
     HUMAN_PORTRAIT_SKIN_TONES,
     is_default_dweller_image,
     portrait_skin,
+    supports_hair_cut,
 )
 from app.utils.exceptions import (
     AccessDeniedException,
@@ -80,6 +82,7 @@ class BarbershopService:
             fee=game_config.barbershop.skin_change_cost + game_config.barbershop.hair_change_cost,
             skin_fee=game_config.barbershop.skin_change_cost,
             hair_fee=game_config.barbershop.hair_change_cost,
+            dye_surcharge=game_config.barbershop.dye_surcharge,
             vault_caps=vault.bottle_caps,
             skin_tones=list(HUMAN_PORTRAIT_SKIN_TONES),
             hair_colors=[color.casefold() for color in HUMAN_PORTRAIT_HAIR_COLORS],
@@ -180,24 +183,37 @@ class BarbershopService:
         current_skin = current.get("skin_tone")
         current_hair = current.get("hair_color")
         skin_changed = portrait_skin(current_skin) != skin_tone.casefold()
-        hair_changed = not (isinstance(current_hair, str) and current_hair.casefold() == hair_color.casefold())
+        # Match the studio's display defaults without charging for an unset color.
+        displayed_hair = str(current_hair or "").strip().casefold()
+        if dweller.age_group == AgeGroupEnum.ELDER:
+            displayed_hair = "gray"
+        elif displayed_hair not in {color.casefold() for color in HUMAN_PORTRAIT_HAIR_COLORS}:
+            displayed_hair = "brown"
+        hair_changed = displayed_hair != hair_color
         custom_art = (dweller.image_url and not is_default_dweller_image(dweller.image_url)) or (
             dweller.thumbnail_url and not is_default_dweller_image(dweller.thumbnail_url)
         )
         replacement = (
-            legendary_hair_portrait(dweller.image_url, hair_color, request.hair_cut)
+            legendary_hair_portrait(dweller.image_url, hair_color, request.hair_cut, tint=bool(request.tint_hair))
             if dweller.image_url == dweller.thumbnail_url
             else None
         )
+        old_cut = current.get("hair_style") if not custom_art and current.get("hair_style") in HAIR_CUTS else "none"
+        cut = request.hair_cut or ("none" if hair_changed else old_cut)
+        if request.tint_hair and (not replacement or dweller.age_group != AgeGroupEnum.ADULT):
+            raise ValidationException(detail="This portrait does not support that hair tint.")
         if hair_color in HAIR_DYES and (dweller.age_group != AgeGroupEnum.ADULT or (custom_art and not replacement)):
             raise ValidationException(detail="This portrait does not support gradient dyes.")
-        if (
-            request.hair_cut
-            and request.hair_cut != "none"
-            and (not replacement or dweller.age_group != AgeGroupEnum.ADULT or hair_color in HAIR_DYES)
+        available_cut = bool(replacement) if custom_art else supports_hair_cut(cut, dweller.gender.value.lower())
+        if request.hair_cut in HAIR_CUTS and (
+            not available_cut or dweller.age_group != AgeGroupEnum.ADULT or hair_color in HAIR_DYES
         ):
             raise ValidationException(detail="This portrait or hair color does not support that cut.")
-        hair_changed = hair_changed or (replacement is not None and replacement != dweller.image_url)
+        hair_changed = (
+            hair_changed
+            or (not custom_art and cut != old_cut)
+            or (replacement is not None and replacement != dweller.image_url)
+        )
         if not skin_changed and not hair_changed:
             raise ContentNoChangeException(detail="The dweller already has that appearance.")
 
@@ -207,6 +223,8 @@ class BarbershopService:
         fee = (game_config.barbershop.skin_change_cost if skin_changed else 0) + (
             game_config.barbershop.hair_change_cost if hair_changed else 0
         )
+        if hair_changed and hair_color in HAIR_DYES:
+            fee += game_config.barbershop.dye_surcharge
         remaining_caps = vault.bottle_caps - fee
 
         try:
@@ -219,6 +237,8 @@ class BarbershopService:
             attributes = dict(current)
             attributes["skin_tone"] = skin_tone
             attributes["hair_color"] = hair_color
+            if not custom_art and (old_cut != cut or race == RaceOption.SYNTH):
+                attributes["hair_style"] = cut
             update = DwellerUpdate(visual_attributes=attributes)
             if replacement:
                 update.image_url = update.thumbnail_url = replacement

@@ -1,3 +1,4 @@
+import { portraitDye } from '@fallout/rigby2d/hair'
 import { Pose, type Skeleton } from '@fallout/rigby2d'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { creatureFraming, creatureHeight, creatureTextureUrl } from '@fallout/rigby2d/creatures'
@@ -80,6 +81,7 @@ describe('animateVaultActor pregnant rigs', () => {
   it.each([
     ['original', 'headwear', 'piper-faces-none'],
     ['violet', 'headwear', 'piper-dye-violet-none'],
+    ['red', 'headwear', 'piper-dye-red-none'],
     ['mohawk', 'hair', 'female-mohawk'],
   ] as const)(
     'keeps %s hair with maternity clothes during facial changes',
@@ -303,3 +305,32 @@ it.each([
     expect(animateRig.mock.lastCall?.[1]).toMatchObject({ displayScale: scale, resolution })
   }
 )
+
+it.each([
+  ['engineer-female', 'cuts', 'CutMohawk', 'raider-hair.webp', 'female-mohawk'],
+  ['king-male', 'cuts', 'CutBearded', 'raider-hair.webp', 'male-beard'],
+  ['engineer-female', 'adult', 'HairAurora', 'aurora.webp', 'amata-dye-aurora'],
+  ['king-male', 'adult', 'HairRed', 'red.webp', 'butch-modular-dye-red'],
+])('applies saved %s %s %s to the live rig', (model, folder, style, page, layer) => {
+  animateRig.mockClear()
+  const sex = model.endsWith('-female') ? 'Female' : 'Male'
+  const url = `/static/dweller_thumbnails/variants/${folder}/FOS_Dw_Default_Human_${sex}_SkinPale_${style}.webp`
+  animateVaultActor(canvas(), model, () => ({ clip: 'idle', speed: 1 }), undefined, undefined, url)
+  const [, rig] = animateRig.mock.calls[0]!
+  expect(rig.pages).toContain(page)
+  const pose = new Pose(rig.skeleton)
+  pose.reset(rig.skeleton)
+  const hat = rig.skeleton.slots.findIndex((slot) => slot.name === 'headwear')
+  if (hat >= 0) pose.attachment[hat] = 'original'
+  expect(
+    rig.skeleton.slots.map((_, index) => pose.slotAttachment(rig.skeleton, index)?.image)
+  ).toContain(layer)
+})
+
+it('ignores malformed portrait names with repeated hair segments', () => {
+  expect(
+    portraitDye(
+      '/static/dweller_thumbnails/variants/adult/FOS_Dw_Default_Human_Male_SkinPale_HairBlack_HairRed.webp'
+    )
+  ).toBeUndefined()
+})

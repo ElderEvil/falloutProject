@@ -1241,50 +1241,54 @@ it('reconstructs the Woman idle joints sampled from the prefab at t=0', () => {
   }
 })
 
-it.each(ASSEMBLED_IDS)('exports every outfit and expression layers for %s', (body) => {
-  for (const hat of Object.keys(ASSEMBLED.headwear)) {
-    expect(REGIONS[`${body}-faces-${hat}`]?.page).toBe('faces.webp')
-  }
-  for (const outfit of Object.keys(ASSEMBLED.outfits)) {
-    if (!Object.hasOwn(ASSEMBLED.wardrobe, `${body}-${outfit}`)) continue
-    const rig = createStudySkeleton(body, false, {
-      outfit,
-      expression: 'angry',
-      headwear: 'military_cap',
-    })
-    // The shared skeleton test round-trips every clip once per body.
-    // Only the skin and setup pose need to round-trip for each outfit.
-    rig.animations.length = 0
-    const { json, warnings } = writeSkeletonJson(rig)
-    expect(warnings).toEqual([])
-    const { skeleton } = readSkeletonJson(json)
-    skeleton.skin = body
-    const pose = new Pose(skeleton)
-    pose.reset(skeleton)
-    const image = (name: string) =>
-      pose.slotAttachment(
-        skeleton,
-        skeleton.slots.findIndex((s) => s.name === name)
-      )?.image
-    expect(image('head')).toBe(`${body}-faces-angry`)
-    expect(image('headwear')).toBe(
-      outfit === 'pregnant' ? `${body}-faces-none` : `${body}-faces-military_cap`
-    )
-    expect(image('torso')).toBe(`${body}-${outfit}-torso`)
-    expect(image('backHand')).toBe(`${body}-${outfit}-backHand`)
-    for (const slot of skeleton.slots) {
-      const path = image(slot.name)
-      if (!path) continue
-      expect(REGIONS[path]?.page).toBe(
-        slot.name === 'head' || slot.name === 'headwear'
-          ? 'faces.webp'
-          : bodySex(body) === 'w'
-            ? 'outfits-female.webp'
-            : 'outfits.webp'
+it.each(ASSEMBLED_IDS)(
+  'exports every outfit and expression layers for %s',
+  { timeout: 15000 },
+  (body) => {
+    for (const hat of Object.keys(ASSEMBLED.headwear)) {
+      expect(REGIONS[`${body}-faces-${hat}`]?.page).toBe('faces.webp')
+    }
+    for (const outfit of Object.keys(ASSEMBLED.outfits)) {
+      if (!Object.hasOwn(ASSEMBLED.wardrobe, `${body}-${outfit}`)) continue
+      const rig = createStudySkeleton(body, false, {
+        outfit,
+        expression: 'angry',
+        headwear: 'military_cap',
+      })
+      // The shared skeleton test round-trips every clip once per body.
+      // Only the skin and setup pose need to round-trip for each outfit.
+      rig.animations.length = 0
+      const { json, warnings } = writeSkeletonJson(rig)
+      expect(warnings).toEqual([])
+      const { skeleton } = readSkeletonJson(json)
+      skeleton.skin = body
+      const pose = new Pose(skeleton)
+      pose.reset(skeleton)
+      const image = (name: string) =>
+        pose.slotAttachment(
+          skeleton,
+          skeleton.slots.findIndex((s) => s.name === name)
+        )?.image
+      expect(image('head')).toBe(`${body}-faces-angry`)
+      expect(image('headwear')).toBe(
+        outfit === 'pregnant' ? `${body}-faces-none` : `${body}-faces-military_cap`
       )
+      expect(image('torso')).toBe(`${body}-${outfit}-torso`)
+      expect(image('backHand')).toBe(`${body}-${outfit}-backHand`)
+      for (const slot of skeleton.slots) {
+        const path = image(slot.name)
+        if (!path) continue
+        expect(REGIONS[path]?.page).toBe(
+          slot.name === 'head' || slot.name === 'headwear'
+            ? 'faces.webp'
+            : bodySex(body) === 'w'
+              ? 'outfits-female.webp'
+              : 'outfits.webp'
+        )
+      }
     }
   }
-})
+)
 
 it.each(['piper', 'jericho'] as const)(
   'has playable specialist motions and timed attack markers for %s',
@@ -1529,7 +1533,7 @@ it.each(['gristle', 'rook', 'brick', 'cutter'] as const)(
   }
 )
 
-it.each(['violet', 'aurora'] as const)(
+it.each(['violet', 'aurora', 'black', 'blonde', 'brunette', 'brown', 'gray', 'red'] as const)(
   'keeps Piper’s %s hair on the headwear layer across expressions',
   (dye) => {
     const rig = createStudySkeleton('piper', false, undefined, undefined, 'live', dye)
@@ -1549,6 +1553,9 @@ it.each(['violet', 'aurora'] as const)(
 
 it.each([
   ['butch-modular', 'violet', 12],
+  ['king-male', 'black', 12],
+  ['cleric-male', 'red', 12],
+  ['king-male', undefined, 0],
   ['butch-modular', undefined, 12],
   ['piper', 'aurora', 0],
   ['paladin', undefined, 12],

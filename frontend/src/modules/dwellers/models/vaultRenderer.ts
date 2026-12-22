@@ -1,3 +1,4 @@
+import { portraitCut, portraitDye } from '@fallout/rigby2d/hair'
 import {
   attackVariantClip,
   equipmentClip,
@@ -156,11 +157,8 @@ export function animateVaultActor(
   if (!body && !raider && !creature && typeof model === 'string') return undefined
   const robot = body === 'snip-snip'
   const sex = bodySex(raider ? raiderBody(model.variant) : (body ?? 'male'))
-  const color = portraitUrl?.match(/^\/static\/legendary_dweller_images\/(violet|aurora)\//)?.[1]
-  const dye = body && (color === 'violet' || color === 'aurora') ? color : undefined
-  const cut = portraitUrl?.match(
-    /^\/static\/legendary_dweller_images\/(mohawk|spikes|flat|bearded)\//
-  )?.[1]
+  const dye = body ? portraitDye(portraitUrl) : undefined
+  const cut = portraitCut(portraitUrl)
   const character = body && !robot ? ASSEMBLED.characters[body] : undefined
   const maternity = pregnant && character?.sex === 'female'
   const rigOutfit = maternity ? 'pregnant' : character ? rigOutfitForName(outfitName) : undefined
@@ -192,6 +190,7 @@ export function animateVaultActor(
     if (rigOutfit)
       pages.push(bodySex(body ?? 'male') === 'w' ? 'outfits-female.webp' : 'outfits.webp')
   }
+  if (dye && !look) pages.push('faces.webp')
   if (dye) pages.push(`${dye}.webp`)
   const images = creature
     ? { [creatureImageName(creature)]: creatureTextureUrl(creature) ?? '' }

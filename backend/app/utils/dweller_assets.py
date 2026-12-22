@@ -27,6 +27,7 @@ AGE_VARIANT_SUBDIRS = {
 NON_HUMAN_VARIANT_SUBDIR = f"{VARIANT_SUBDIR}/non_human"
 
 HUMAN_PORTRAIT_SKIN_TONES = ("Pale", "Tan", "Brown", "Ebony")
+HAIR_CUTS = ("spikes", "flat", "mohawk", "bearded")
 HAIR_DYES = ("violet", "aurora")
 HUMAN_PORTRAIT_HAIR_COLORS = ("Blonde", "Brunette", "Black", "Brown", "Red", "Gray", *map(str.title, HAIR_DYES))
 # Children and teens have no grey-haired set; grey falls back to the same age/skin in brown.
@@ -218,6 +219,10 @@ def _human_variant(
     return _HUMAN_VARIANTS.get(("adult", gender_value, skin_value, adult_hair))
 
 
+def supports_hair_cut(style: str | None, gender: str | None) -> bool:
+    return style in HAIR_CUTS and (style != "bearded" or gender == "male")
+
+
 def default_dweller_image_urls(
     race: Any,
     gender: Any,
@@ -226,16 +231,26 @@ def default_dweller_image_urls(
     hair_color: Any = None,
     age_group: Any = None,
     variation_seed: Any = None,
+    hair_style: str | None = None,
 ) -> tuple[str | None, str | None]:
     race_value, gender_value, state_value = _normalize(race, gender, state_of_being)
-    # Gen-3 customers use the same gradient portraits as the human Barbershop preview.
+    # Styled Gen-3 customers use the same portraits as the human Barbershop preview.
     if (
         race_value == RaceOption.SYNTH.value
         and state_value == "gen_3"
-        and (_as_str(hair_color) or "").casefold() in HAIR_DYES
+        and ((_as_str(hair_color) or "").casefold() in HAIR_DYES or hair_style in (*HAIR_CUTS, "none"))
     ):
         race_value = RaceOption.HUMAN.value
     if race_value == RaceOption.HUMAN.value:
+        if (
+            _normalize_age(age_group) == "adult"
+            and gender_value
+            and hair_style
+            and supports_hair_cut(hair_style, gender_value)
+        ):
+            skin = portrait_skin(skin_tone).title()
+            filename = f"FOS_Dw_Default_Human_{gender_value.title()}_Skin{skin}_Cut{hair_style.title()}.webp"
+            return (f"{IMAGE_DIR}/variants/cuts/{filename}", f"{THUMBNAIL_DIR}/variants/cuts/{filename}")
         variant = _human_variant(age_group, gender_value, skin_tone, hair_color)
         if variant is not None:
             subdir, filename = variant
@@ -277,6 +292,8 @@ def resolve_dweller_image_urls(dweller: object) -> tuple[str | None, str | None]
 
     race, state_of_being, skin_tone, hair_color = _attributes(dweller)
     seed = getattr(dweller, "id", None)
+    attrs = getattr(dweller, "visual_attributes", None)
+    style = attrs.get("hair_style") if isinstance(attrs, dict) else getattr(attrs, "hair_style", None)
     return default_dweller_image_urls(
         race,
         getattr(dweller, "gender", None),
@@ -285,4 +302,5 @@ def resolve_dweller_image_urls(dweller: object) -> tuple[str | None, str | None]
         hair_color,
         getattr(dweller, "age_group", None),
         seed,
+        hair_style=style,
     )

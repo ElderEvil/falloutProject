@@ -6541,6 +6541,8 @@ export interface components {
             skin_tone: string;
             /** Hair Color */
             hair_color: string;
+            /** Tint Hair */
+            tint_hair?: boolean | null;
             /** Hair Cut */
             hair_cut?: ("none" | "spikes" | "mohawk" | "flat" | "bearded") | null;
         };
@@ -6574,6 +6576,8 @@ export interface components {
             skin_fee: number;
             /** Hair Fee */
             hair_fee: number;
+            /** Dye Surcharge */
+            dye_surcharge: number;
             /** Vault Caps */
             vault_caps: number;
             /** Skin Tones */

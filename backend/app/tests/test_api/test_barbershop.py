@@ -66,9 +66,10 @@ async def test_read_barbershop_status(async_client, async_session, superuser_tok
     assert body["room_id"] == str(room.id)
     assert body["built"] is True
     assert body["staffed"] is False
-    assert body["fee"] == 350
+    assert body["fee"] == 450
     assert body["skin_fee"] == 200
-    assert body["hair_fee"] == 150
+    assert body["hair_fee"] == 250
+    assert body["dye_surcharge"] == 150
     assert body["skin_tones"] == ["Pale", "Tan", "Brown", "Ebony"]
     assert body["hair_colors"] == ["blonde", "brunette", "black", "brown", "red", "gray", "violet", "aurora"]
 
@@ -98,8 +99,8 @@ async def test_change_appearance_endpoint(async_client, async_session, superuser
     assert response.status_code == 200
     body = response.json()
     assert body["portrait_updated"] is True
-    assert body["fee"] == 350
-    assert body["remaining_caps"] == 150
+    assert body["fee"] == 450
+    assert body["remaining_caps"] == 50
     assert body["dweller"]["visual_attributes"]["skin_tone"] == "Tan"
     assert body["dweller"]["visual_attributes"]["hair_color"] == "black"
     assert "SkinTan_HairBlack" in body["dweller"]["image_url"]
@@ -154,3 +155,22 @@ async def test_put_non_appearance_fields_still_work_without_barbershop(
     )
     assert response.status_code == 200
     assert response.json()["first_name"] == "Renamed"
+
+
+async def test_static_tint_preserves_piper_hat_face_and_outfit() -> None:
+    from io import BytesIO
+    from pathlib import Path
+
+    from PIL import Image
+
+    from app.core.static_files import CachedStaticFiles
+
+    path = "legendary_dweller_images/red/FOS_Dw_Piper.png"
+    response = await CachedStaticFiles(directory="app/static").get_response(path, {"method": "GET"})
+    assert response.headers["Cross-Origin-Resource-Policy"] == "cross-origin"
+    original = Image.open(Path("app/static/legendary_dweller_images/FOS_Dw_Piper.png")).convert("RGBA")
+    tinted = Image.open(BytesIO(bytes(response.body)))
+    assert tinted.getchannel("A").tobytes() == original.getchannel("A").tobytes()
+    assert tinted.crop((0, 45, 85, 145)).tobytes() != original.crop((0, 45, 85, 145)).tobytes()
+    for box in [(0, 0, 238, 35), (110, 90, 172, 146), (0, 180, 238, 600)]:
+        assert tinted.crop(box).tobytes() == original.crop(box).tobytes()

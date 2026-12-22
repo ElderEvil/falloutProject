@@ -13,6 +13,14 @@ for (const [theme, color] of [
     let mutations = 0
     await page.route('**/api/v1/**', async (route) => {
       const url = route.request().url()
+      // Room mutations refresh the roster before the relationship prompt opens.
+      if (url.includes('/dwellers/vault/vault-1/'))
+        return route.fulfill({
+          json: [
+            { id: 'd1', first_name: 'Alice', last_name: 'Smith', level: 3 },
+            { id: 'd2', first_name: 'Bob', last_name: 'Jones', level: 2 },
+          ],
+        })
       if (url.endsWith('/relationships/vault/vault-1'))
         return route.fulfill({
           json: [
@@ -135,6 +143,7 @@ for (const [theme, color] of [
         return route.fulfill({ json: [] })
       })
       await page.goto(`/tests/e2e/fixtures/themed-confirmations.html?theme=${theme}&flow=${flow}`)
+      if (flow === 'unassign') await page.getByRole('button', { name: 'More', exact: true }).click()
       if (flow === 'vault') await page.locator('li').first().click()
       const trigger = page.getByRole('button', { name: request, exact: true })
       await trigger.click()
@@ -152,3 +161,58 @@ for (const [theme, color] of [
     })
   }
 }
+
+test('short landscape confirmations keep a touch-sized close control and distinct destructive action', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 320 })
+  await page.route('**/api/v1/**', (route) => route.fulfill({ json: [] }))
+  await page.goto('/tests/e2e/fixtures/themed-confirmations.html')
+  await page.getByRole('button', { name: 'Destroy test room' }).click()
+  const dialog = page.getByRole('dialog')
+  const close = dialog.getByRole('button', { name: 'Close', exact: true })
+  await expect(close).toHaveCSS('height', '44px')
+  const cancel = dialog.getByRole('button', { name: 'Cancel' })
+  const destroy = dialog.getByRole('button', { name: 'Destroy room' })
+  expect(await cancel.evaluate((el) => el.offsetWidth)).toBe(
+    await destroy.evaluate((el) => el.offsetWidth)
+  )
+  await expect(dialog.getByRole('heading')).not.toHaveCSS('text-shadow', 'none')
+  await expect(destroy).toHaveAttribute('data-variant', 'destructive')
+  await expect(cancel).toBeFocused()
+  expect(await dialog.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+  await page.setViewportSize({ width: 320, height: 568 })
+  const footer = dialog.locator('[data-slot="dialog-footer"]')
+  expect(await footer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
+
+test('landscape production rooms swap the controls in place without moving the scene', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 919, height: 411 })
+  await page.route('**/api/v1/**', (route) =>
+    route.fulfill({
+      json: route.request().url().includes('/game/balance')
+        ? { resource: { base_production_rate: 0.0003, tier_1_multiplier: 1 } }
+        : [],
+    })
+  )
+  await page.goto('/tests/e2e/fixtures/themed-confirmations.html?flow=power')
+  const dialog = page.getByRole('dialog')
+  const scene = dialog.getByRole('region', { name: 'Power Generator room preview' })
+  await expect(dialog.getByText('Staffing 50%')).toBeVisible()
+  const rush = dialog.getByRole('button', { name: 'Rush Production' })
+  const more = dialog.getByRole('button', { name: 'More', exact: true })
+  for (const action of [rush, more, dialog.getByRole('button', { name: /Upgrade to Tier/ })])
+    await expect(action).toBeInViewport({ ratio: 1 })
+  const bounds = await scene.boundingBox()
+  await more.click()
+  await expect(dialog.getByRole('button', { name: 'Destroy Room' })).toBeInViewport({ ratio: 1 })
+  await dialog.getByRole('button', { name: 'Back to room' }).click()
+  await dialog.getByRole('button', { name: 'Assign worker', exact: true }).first().click()
+  await expect(dialog.getByText('Select Worker')).toBeVisible()
+  await expect(rush).toHaveCount(0)
+  expect(await scene.boundingBox()).toEqual(bounds)
+  await dialog.getByRole('button', { name: 'Close picker' }).click()
+  await expect(rush).toBeVisible()
+})

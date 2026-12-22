@@ -20,15 +20,19 @@ vi.mock('@/modules/chat/composables/useAudioRecorder', () => ({
   useAudioRecorder: () => ({
     recordingState: { value: 'inactive' },
     recordingDuration: { value: 0 },
-    isRecording: { value: false },
-    startRecording: vi.fn(),
-    stopRecording: vi.fn(),
+    isRecording: mockRecording,
+    startRecording: () => {
+      mockRecording.value = true
+    },
+    stopRecording: vi.fn(async () => new Blob(['clip'])),
     cancelRecording: vi.fn(),
     formatDuration: vi.fn(
       (d: number) => `${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')}`
     ),
   }),
 }))
+
+const mockRecording = ref(false)
 
 // Mock useChatWebSocket and capture the handlers the component subscribes to.
 const mockWebSocketHandlers: Record<string, Function[]> = {}
@@ -251,6 +255,118 @@ describe('DwellerChat', () => {
     ;(apiClient.get as Mock).mockResolvedValue({ data: [] })
   })
 
+  it('limits diagnostics to admins and keeps the original reply data after later turns', async () => {
+    const wrapper = await mounted()
+    expect(wrapper.find('[aria-label="Chat diagnostics"]').exists()).toBe(false)
+    useAuthStore().$patch({ user: { is_superuser: true } })
+    await wrapper.vm.$nextTick()
+    const toggle = wrapper.get('[aria-label="Chat diagnostics"]')
+    await toggle.trigger('click')
+    await send(wrapper, 'first', {
+      dweller_message_id: 'reply-one',
+      debug: { model: 'first-model', total_tokens: 23, guardrail: { ran: true, blocked: false } },
+    })
+    await send(wrapper, 'second', {
+      dweller_message_id: 'reply-two',
+      debug: { model: 'second-model', total_tokens: 41 },
+    })
+    const panels = wrapper.findAll('details.chat-debug')
+    expect(panels).toHaveLength(2)
+    expect(panels[0].get('summary').text()).toContain('first-model')
+    expect(panels[0].text()).toContain('reply-one')
+    expect(panels[1].text()).toContain('second-model')
+    expect(panels[1].text()).not.toContain('first-model')
+    await toggle.trigger('click')
+    expect(wrapper.find('.chat-debug').exists()).toBe(false)
+    await toggle.trigger('click')
+    useAuthStore().$patch({ user: { is_superuser: false } })
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.chat-debug').exists()).toBe(false)
+  })
+
+  it('keeps the recording returned with a new transcription and leaves text replies alone', async () => {
+    const wrapper = await mounted()
+    ;(apiClient.post as Mock).mockResolvedValueOnce({
+      data: {
+        user_audio_url: '/voice.webm',
+        transcription: 'Shift report',
+        dweller_response: 'All quiet.',
+      },
+    })
+    await wrapper.get('[aria-label="Switch to voice input"]').trigger('click')
+    await wrapper.get('[aria-label="Start recording"]').trigger('click')
+    expect(
+      wrapper.get<HTMLButtonElement>('[aria-label="Switch to text input"]').element.disabled
+    ).toBe(true)
+    await wrapper.get('[aria-label="Send recording"]').trigger('click')
+    mockRecording.value = false
+    await flushPromises()
+    expect(wrapper.get('.user details').text()).toContain('Shift report')
+    expect(wrapper.find('.dweller details').exists()).toBe(false)
+    expect(wrapper.get('.dweller .message-content').text()).toBe('All quiet.')
+    expect(wrapper.find('[aria-label="Play your audio"]').exists()).toBe(true)
+  })
+
+  it('loads past the first page so the latest reply is reachable', async () => {
+    const page = Array.from({ length: 100 }, (_, id) => ({
+      id: String(id),
+      message_text: 'older',
+      created_at: '2026-01-10T12:00:00Z',
+    }))
+    ;(apiClient.get as Mock).mockImplementation(async (url, config) => {
+      if (!url.includes('/chat/history/')) return { data: [] }
+      const latest = {
+        id: 'latest',
+        message_text: 'shift over',
+        created_at: '2026-01-10T15:00:00Z',
+      }
+      return {
+        data: [...page, latest].slice(
+          config.params.offset,
+          config.params.offset + config.params.limit
+        ),
+      }
+    })
+    const wrapper = await mounted()
+    expect(wrapper.findAll('.message-content').at(-1)?.text()).toBe('shift over')
+  })
+
+  it('navigates loaded messages without filtering the thread or losing a draft', async () => {
+    ;(apiClient.get as Mock).mockResolvedValue({
+      data: [
+        {
+          id: '1',
+          message_text: 'Power outage',
+          created_at: '2026-01-10T12:00:00Z',
+          happiness_delta: -2,
+        },
+        {
+          id: '2',
+          message_text: 'On it',
+          created_at: '2026-01-10T12:01:00Z',
+          from_user_id: 'user-123',
+        },
+        { id: '3', message_text: 'Power restored', created_at: '2026-01-12T12:01:00Z' },
+      ],
+    })
+    const wrapper = await mounted()
+    expect(wrapper.findAll('.chat-date')).toHaveLength(2)
+    expect(wrapper.find('[data-reaction]').exists()).toBe(false)
+    await wrapper.get('.chat-input-field').setValue('draft')
+    await wrapper.get('[aria-label="Search conversation"]').trigger('click')
+    const input = wrapper.get('input[type="search"]')
+    await input.setValue('POWER')
+    expect(wrapper.get('[aria-current="true"]').text()).toContain('Power restored')
+    await input.trigger('keydown', { key: 'Enter', shiftKey: true })
+    expect(wrapper.get('[aria-current="true"]').text()).toContain('Power outage')
+    expect(wrapper.findAll('.message-wrapper')).toHaveLength(3)
+    await input.setValue('absent')
+    expect(wrapper.text()).toContain('No matches')
+    await input.trigger('keydown', { key: 'Escape' })
+    expect(wrapper.find('input[type="search"]').exists()).toBe(false)
+    expect(wrapper.get<HTMLInputElement>('.chat-input-field').element.value).toBe('draft')
+  })
+
   describe('Conversation starters', () => {
     it('prefills the composer from a known place without sending a message', async () => {
       mockMapLocations.value = [
@@ -325,6 +441,10 @@ describe('DwellerChat', () => {
         happiness_impact: { delta, reason_text: 'Conversation' },
       })
 
+      const portrait = wrapper.get('.dweller .message-avatar')
+      expect(portrait.attributes('data-reaction')).toBe(
+        delta > 0 ? 'happy' : delta < 0 ? 'sad' : undefined
+      )
       const badge = wrapper.get('.happiness-indicator')
       expect(badge.text()).toContain(label)
       expect(badge.get('.icon-stub').attributes('data-icon')).toBe(icon)
@@ -482,11 +602,12 @@ describe('DwellerChat', () => {
       expect((wrapper.get('.chat-send-btn').element as HTMLButtonElement).disabled).toBe(true)
     })
 
-    it('enables the send button once the composer has text', async () => {
+    it('enables sending a draft after history loads', async () => {
       const wrapper = mountChat()
 
       await wrapper.get('.chat-input-field').setValue('Hello')
-
+      expect(wrapper.get<HTMLButtonElement>('.chat-send-btn').element.disabled).toBe(true)
+      await flushPromises()
       expect((wrapper.get('.chat-send-btn').element as HTMLButtonElement).disabled).toBe(false)
     })
 
@@ -859,7 +980,7 @@ describe('DwellerChat', () => {
       await confirmAction(wrapper)
       expect(mockSendDwellerToWasteland).not.toHaveBeenCalled()
       expect(unassignSpy).not.toHaveBeenCalled()
-      expect(wrapper.get('.duration-button.active').text()).toBe('8h')
+      expect(wrapper.get('[role="dialog"] output').text()).toBe('8h')
       expect(wrapper.text()).toContain('5 / 10')
       expect(wrapper.text()).toContain('3 / 10')
       expect(wrapper.find('.action-suggestion-card').exists()).toBe(true)
@@ -888,7 +1009,7 @@ describe('DwellerChat', () => {
 
       expect(mockToast.error).toHaveBeenCalledWith('Test Dweller is too young for the wasteland')
       expect(mockSendDwellerToWasteland).not.toHaveBeenCalled()
-      expect(wrapper.find('.duration-button').exists()).toBe(false)
+      expect(wrapper.find('[aria-label="Exploration duration in hours"]').exists()).toBe(false)
       expect(wrapper.find('.action-suggestion-card').exists()).toBe(true)
     })
 

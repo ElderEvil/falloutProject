@@ -9,6 +9,7 @@ export type DwellerVoiceChatResponse = components['schemas']['DwellerVoiceChatRe
 export type ChatActionSuggestion = NonNullable<DwellerChatResponse['action_suggestion']>
 
 export interface ChatHistoryParams {
+  signal?: AbortSignal
   offset?: number
   limit?: number
 }
@@ -19,6 +20,7 @@ export const chatApi = {
     const url = `/api/v1/chat/history/${dwellerId}`
     return params
       ? apiGet<ChatMessageRead[]>(url, {
+          signal: params.signal,
           params: { offset: params.offset, limit: params.limit },
         })
       : apiGet<ChatMessageRead[]>(url)
@@ -34,6 +36,17 @@ export const chatApi = {
       { message },
       { params: { debug: options.debug ? true : undefined } }
     )
+  },
+
+  // A storage URL must never receive the API client's bearer token.
+  async voiceBlob(url: string, signal: AbortSignal): Promise<Blob | null> {
+    try {
+      const response = await fetch(url, { signal, credentials: 'omit' })
+      return response.ok ? await response.blob() : null
+    } catch {
+      // Fall back to native media playback for storage without CORS.
+      return null
+    }
   },
 
   sendVoiceMessage(

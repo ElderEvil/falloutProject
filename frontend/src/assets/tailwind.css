@@ -3,6 +3,13 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Landscape phones can exceed the tablet width breakpoint. */
+@custom-variant compact-modal {
+    @media (width < 40rem), (height <= 32rem) {
+        @slot;
+    }
+}
+
 @theme {
     /* Fixed Barbershop dye pigments, independent of terminal theme. */
     --color-dye-violet: #440769;

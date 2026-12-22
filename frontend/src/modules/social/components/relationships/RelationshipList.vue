@@ -70,6 +70,7 @@
     title="End relationship?"
     message="These dwellers will become ex-partners."
     confirm-label="End relationship"
+    destructive
     @confirm="confirmBreakup()"
     @cancel="cancelBreakup()"
   />

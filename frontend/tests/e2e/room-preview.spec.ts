@@ -136,15 +136,19 @@ test('room preview shows a silhouette when a thumbnail fails to load', async ({ 
   expect(fallbackRatio).toBeCloseTo(2 / 3, 2)
 })
 
-test('touch users see unassign controls for workers and apprentices', async ({ browser }) => {
+test('touch users see unassign controls for workers and apprentices', async ({
+  browser,
+  baseURL,
+}) => {
   const context = await browser.newContext({
+    baseURL,
     isMobile: true,
     hasTouch: true,
     viewport: { width: 390, height: 844 },
   })
   const page = await context.newPage()
   try {
-    await page.goto('http://localhost:5173/tests/e2e/fixtures/room-preview.html')
+    await page.goto('/tests/e2e/fixtures/room-preview.html')
     const worker = page.getByRole('button', { name: 'Unassign Ada Worker', exact: true })
     const apprentice = page.getByRole('button', { name: 'Unassign Ash Apprentice', exact: true })
     await expect(worker).toHaveCSS('opacity', '1')
@@ -188,6 +192,8 @@ test('desktop unassign controls appear on hover and keyboard focus', async ({ pa
 })
 
 test('small room avatars keep the pet, apprentice badge and level readable', async ({ page }) => {
+  // The 28px square avatar is the reduced-motion layout.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/tests/e2e/fixtures/room-preview.html?pet=1&grid=1')
   const avatar = page.getByRole('group', {
     name: 'Ada Worker (Lv50), apprentice in Strength, pet Dogmeat',

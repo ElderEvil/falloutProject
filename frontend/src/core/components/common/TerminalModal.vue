@@ -114,7 +114,7 @@ const contentClasses = computed(() =>
   [
     'flex',
     MAX_HEIGHT_CLASSES[props.maxHeight],
-    'w-full',
+    'w-full compact-modal:w-[calc(100%-1.5rem)] compact-modal:max-h-[calc(100dvh-1.5rem)]',
     SIZE_CLASSES[props.size],
     'flex-col gap-0 overflow-hidden rounded-lg border-2 border-theme-primary p-0 text-base',
     glowClass.value ? 'crt-screen' : '[text-shadow:none]',
@@ -124,8 +124,16 @@ const contentClasses = computed(() =>
     .join(' ')
 )
 
+const footerClasses = computed(() => [
+  props.footerClass ?? FOOTER_CLASS,
+  'compact-modal:px-4 compact-modal:py-3',
+])
+
 const titleClasses = computed(() =>
-  props.titleAsChild ? undefined : preferredGlow(props.titleClass ?? TITLE_CLASS)
+  props.titleAsChild
+    ? undefined
+    : preferredGlow(props.titleClass ?? TITLE_CLASS) +
+      ' compact-modal:text-lg compact-modal:leading-tight'
 )
 
 function openFullscreen(): void {
@@ -149,7 +157,7 @@ const handleOpenChange = (open: boolean) => {
             <Button
               variant="ghost"
               size="icon-sm"
-              class="absolute top-4 right-12 z-10"
+              class="absolute top-4 right-14 z-10 compact-modal:top-1 compact-modal:right-12 compact-modal:size-11"
               :aria-label="fullscreenLabel"
               @click="openFullscreen"
             >
@@ -160,7 +168,13 @@ const handleOpenChange = (open: boolean) => {
         </Tooltip>
       </TooltipProvider>
 
-      <DialogHeader :class="headerClass ?? HEADER_CLASS">
+      <DialogHeader
+        :class="[
+          headerClass ?? HEADER_CLASS,
+          'compact-modal:min-h-13 compact-modal:gap-2 compact-modal:px-4 compact-modal:py-2',
+          fullscreenTo ? 'pr-24 compact-modal:pr-24' : showClose && 'pr-14 compact-modal:pr-14',
+        ]"
+      >
         <Icon v-if="icon" :icon="icon" :class="iconClasses" />
         <DialogTitle :as-child="titleAsChild" :class="titleClasses">
           <slot name="title">{{ title }}</slot>
@@ -172,14 +186,14 @@ const handleOpenChange = (open: boolean) => {
 
       <div v-if="bodyClass" :class="bodyClass">
         <slot />
-        <DialogFooter v-if="showFooter && $slots.footer" :class="footerClass ?? FOOTER_CLASS">
+        <DialogFooter v-if="showFooter && $slots.footer" :class="footerClasses">
           <slot name="footer" />
         </DialogFooter>
       </div>
       <template v-else>
         <slot />
 
-        <DialogFooter v-if="showFooter && $slots.footer" :class="footerClass ?? FOOTER_CLASS">
+        <DialogFooter v-if="showFooter && $slots.footer" :class="footerClasses">
           <slot name="footer" />
         </DialogFooter>
       </template>

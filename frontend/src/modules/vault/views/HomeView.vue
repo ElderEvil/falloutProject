@@ -434,6 +434,7 @@ onMounted(async () => {
     title="Delete vault?"
     message="Delete this vault and its contents?"
     confirm-label="Delete vault"
+    destructive
     @confirm="confirmDelete()"
     @cancel="cancelDeletion()"
   />

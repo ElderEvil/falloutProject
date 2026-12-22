@@ -1,14 +1,24 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
-import { Label } from '@/core/components/ui/label'
+import { DialogDescription } from '@/core/components/ui/dialog'
 import { Button } from '@/core/components/ui/button'
 import { Slider } from '@/core/components/ui/slider'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
-import { COMPASS_LABELS, compassLabel } from '@/modules/map/utils/bearing'
+import { COMPASS_LABELS, compassLabel, formatHeading } from '@/modules/map/utils/bearing'
 
-const HEADING_STEPS = COMPASS_LABELS.map((_label, index) => index * 45)
+// Clockwise from north, around the dial's central needle.
+const DIAL_POSITIONS = [
+  'top-0 left-1/2 -translate-x-1/2',
+  'top-5 right-5',
+  'top-1/2 right-0 -translate-y-1/2',
+  'bottom-5 right-5',
+  'bottom-0 left-1/2 -translate-x-1/2',
+  'bottom-5 left-5',
+  'top-1/2 left-0 -translate-y-1/2',
+  'top-5 left-5',
+]
 
 interface Props {
   show: boolean
@@ -47,16 +57,19 @@ const selectedDuration = ref(4)
 const selectedStimpaks = ref(0)
 const selectedRadaways = ref(0)
 const selectedHeading = ref<number | null>(null)
-const dialOpen = ref(false)
 
 const DURATION_DEFAULT = 4
 const DEFAULT_STIMPAKS = 5
 const DEFAULT_RADAWAYS = 5
 const DWELLER_MAX_SUPPLIES = 15
 
-const activeDialLabel = computed(() => {
-  const degrees = selectedHeading.value ?? props.headingDegrees
-  return degrees === null || degrees === undefined ? null : compassLabel(degrees)
+const bearing = computed(() => selectedHeading.value ?? props.headingDegrees)
+const activeDialLabel = computed(() =>
+  bearing.value === null ? null : compassLabel(bearing.value)
+)
+const headingText = computed(() => {
+  if (props.isSuggestingHeading && selectedHeading.value === null) return 'Scanning…'
+  return bearing.value === null ? props.heading || 'Pick a heading' : formatHeading(bearing.value)
 })
 
 watch(
@@ -77,7 +90,6 @@ watch(
           )
         : 0
       selectedHeading.value = null
-      dialOpen.value = false
     }
   },
   { immediate: true }
@@ -91,11 +103,9 @@ const handleConfirm = () => {
   })
 }
 
-const selectDuration = (duration: number) => {
-  if (duration === selectedDuration.value) return
+// Commit once per drag so terrain suggestions don't race every intermediate hour.
+const commitDuration = (duration: number) => {
   selectedDuration.value = duration
-  // A manual compass pick wins for this opening: duration changes must not
-  // auto-reroll over it. The explicit Change button still re-rolls.
   if (props.canReroll && selectedHeading.value === null) emit('reroll', duration)
 }
 
@@ -109,160 +119,172 @@ const handleChange = () => {
   emit('reroll', selectedDuration.value)
 }
 
-const setStimpaks = (value: number[] | undefined) => {
-  selectedStimpaks.value = value?.[0] ?? 0
-}
-const setRadaways = (value: number[] | undefined) => {
-  selectedRadaways.value = value?.[0] ?? 0
-}
+const sliderClass =
+  'h-11 [&_[data-slot=slider-thumb]]:size-5 [&_[data-slot=slider-thumb]]:rounded-sm [&_[data-slot=slider-track]]:rounded-none'
 </script>
 
 <template>
   <TerminalModal
     :open="show"
-    title="Select Exploration Duration"
-    icon="mdi:clock-outline"
-    icon-class="inline h-6 w-6 text-theme-primary"
-    size="xl"
-    max-height="75"
-    header-class="flex flex-shrink-0 flex-row items-center gap-2 border-b border-theme-primary/25 bg-theme-primary/5 p-6 pb-4"
+    :title="`Wasteland · ${dwellerName}`"
+    icon="mdi:compass-outline"
+    size="3xl"
+    max-height="90"
     @close="emit('cancel')"
   >
-    <div class="flex-1 overflow-y-auto px-5 pt-5 pb-5">
-      <p class="mb-6 text-sm text-theme-primary/70">How long should {{ dwellerName }} explore?</p>
-
-      <div
-        v-if="heading || isSuggestingHeading || canReroll"
-        class="mb-6 rounded-lg border border-theme-primary/25 bg-surface-sunken p-4"
-      >
-        <h4 class="mb-2 flex items-center gap-2 text-base font-bold text-theme-primary">
-          <Icon icon="mdi:compass-outline" class="inline h-5 w-5" />
-          Travel Heading
-          <span
-            v-if="isSuggestingHeading"
-            class="text-xs font-normal text-theme-primary/50"
-            aria-live="polite"
+    <DialogDescription class="sr-only">
+      Choose a duration and heading. Supplies come from vault storage and are used automatically.
+    </DialogDescription>
+    <div
+      class="grid min-h-0 overflow-y-auto overscroll-contain p-5 text-theme-primary compact-modal:p-3 sm:grid-cols-[1fr_14rem] sm:gap-5"
+    >
+      <div class="min-w-0 self-center px-2">
+        <div class="flex items-center justify-between font-bold">
+          <span class="flex items-center gap-2"
+            ><Icon icon="mdi:clock-outline" /> Duration
+            <span class="text-xs font-normal text-theme-primary/75">1–24h</span></span
           >
-            consulting terrain…
-          </span>
-        </h4>
-        <div class="flex min-h-[1.75rem] items-center justify-between gap-3">
-          <p v-if="heading" class="text-sm text-theme-primary/80">
-            {{ heading }} — {{ dwellerName }} travels in this direction.
-          </p>
-          <p v-else class="text-sm text-theme-primary/60">
-            No direction suggested. You can try again.
-          </p>
-          <Button
-            v-if="canReroll"
-            variant="outline"
-            size="xs"
-            type="button"
-            class="font-mono text-xs font-bold"
-            @click="handleChange"
+          <output class="rounded-sm bg-theme-primary px-2 text-primary-foreground tabular-nums"
+            >{{ selectedDuration }}h</output
           >
-            Change
-          </Button>
         </div>
-        <div class="mt-3">
+        <div class="flex items-center gap-2">
           <Button
             variant="outline"
-            size="xs"
-            type="button"
-            class="heading-dial-toggle font-mono text-xs font-bold"
-            @click="dialOpen = !dialOpen"
+            class="size-11 text-xl"
+            aria-label="One hour less"
+            :disabled="selectedDuration <= 1"
+            @click="commitDuration(selectedDuration - 1)"
+            >−</Button
           >
-            <Icon icon="mdi:compass" class="inline h-4 w-4" />
-            {{ dialOpen ? 'Hide directions' : 'Pick direction' }}
-          </Button>
-          <div v-if="dialOpen" class="compass-dial mt-3 grid grid-cols-4 gap-2">
-            <Button
-              v-for="(label, index) in COMPASS_LABELS"
-              :key="label"
-              variant="outline"
-              size="xs"
-              type="button"
-              class="dial-direction font-mono text-xs font-bold"
-              :aria-pressed="activeDialLabel === label"
-              :class="
-                activeDialLabel === label
-                  ? 'border-theme-primary bg-theme-primary/25 text-theme-primary shadow-glow-md'
-                  : ''
-              "
-              @click="selectManualHeading(HEADING_STEPS[index])"
+          <div class="relative flex-1">
+            <svg
+              class="pointer-events-none absolute bottom-0 left-2.5 h-2 w-[calc(100%-1.25rem)] overflow-visible"
+              viewBox="0 0 230 8"
+              preserveAspectRatio="none"
+              aria-hidden="true"
             >
-              {{ label }}
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      <div class="mb-6 grid grid-cols-3 gap-3">
-        <button
-          v-for="duration in [1, 2, 4, 8, 12, 24]"
-          :key="duration"
-          @click="selectDuration(duration)"
-          class="duration-button cursor-pointer rounded-md border-2 border-theme-primary/30 bg-theme-primary/10 p-3 font-mono text-base font-bold text-theme-primary transition-all duration-200 hover:border-theme-primary/60 hover:bg-theme-primary/20"
-          :class="
-            selectedDuration === duration
-              ? 'active border-theme-primary bg-theme-primary/25 shadow-glow-md'
-              : ''
-          "
-        >
-          {{ duration }}h
-        </button>
-      </div>
-
-      <div class="mb-8 rounded-lg border border-theme-primary/25 bg-surface-sunken p-4">
-        <h4 class="mb-4 flex items-center gap-2 text-base font-bold text-theme-primary">
-          <Icon icon="mdi:medical-bag" class="inline h-5 w-5" />
-          Medical Supplies
-        </h4>
-        <div class="flex flex-col gap-5">
-          <div class="flex flex-col">
-            <div class="flex items-center justify-between mb-1">
-              <Label class="text-xs text-theme-primary/80">Stimpaks (Heals HP)</Label>
-              <span class="text-xs font-bold text-theme-primary"
-                >{{ selectedStimpaks }} / {{ maxStimpaks }}</span
-              >
-            </div>
+              <path
+                v-for="hour in 24"
+                :key="hour"
+                :d="`M ${(hour - 1) * 10} 0 v ${hour % 6 === 0 || hour === 1 ? 8 : 4}`"
+                stroke="currentColor"
+                opacity=".6"
+              />
+            </svg>
             <Slider
-              :model-value="[selectedStimpaks]"
-              :min="0"
-              :max="Math.max(1, Math.min(maxStimpaks, 15))"
-              aria-label="Stimpaks to carry"
-              @update:model-value="setStimpaks"
+              :model-value="[selectedDuration]"
+              :min="1"
+              :max="24"
+              :class="sliderClass"
+              aria-label="Exploration duration in hours"
+              @update:model-value="selectedDuration = $event?.[0] ?? selectedDuration"
+              @value-commit="commitDuration($event[0])"
             />
           </div>
-          <div v-if="allowRadaway" class="flex flex-col">
-            <div class="flex items-center justify-between mb-1">
-              <Label class="text-xs text-theme-primary/80">RadAway (Removes Rads)</Label>
-              <span class="text-xs font-bold text-theme-primary"
-                >{{ selectedRadaways }} / {{ maxRadaways }}</span
-              >
+          <Button
+            variant="outline"
+            class="size-11 text-xl"
+            aria-label="One hour more"
+            :disabled="selectedDuration >= 24"
+            @click="commitDuration(selectedDuration + 1)"
+            >+</Button
+          >
+        </div>
+        <div class="mt-2 border-t border-theme-primary/25 pt-2 text-sm">
+          <div class="flex items-center justify-between">
+            <span class="flex items-center gap-2"><Icon icon="mdi:medical-bag" /> Stimpaks</span>
+            <span class="font-bold tabular-nums">{{ selectedStimpaks }} / {{ maxStimpaks }}</span>
+          </div>
+          <Slider
+            :model-value="[selectedStimpaks]"
+            :min="0"
+            :max="Math.max(1, Math.min(maxStimpaks, DWELLER_MAX_SUPPLIES))"
+            :disabled="!maxStimpaks"
+            :class="sliderClass"
+            aria-label="Stimpaks to carry"
+            @update:model-value="selectedStimpaks = $event?.[0] ?? 0"
+          />
+          <template v-if="allowRadaway">
+            <div class="flex items-center justify-between">
+              <span class="flex items-center gap-2"><Icon icon="mdi:radioactive" /> RadAway</span>
+              <span class="font-bold tabular-nums">{{ selectedRadaways }} / {{ maxRadaways }}</span>
             </div>
             <Slider
               :model-value="[selectedRadaways]"
               :min="0"
-              :max="Math.max(1, Math.min(maxRadaways, 15))"
+              :max="Math.max(1, Math.min(maxRadaways, DWELLER_MAX_SUPPLIES))"
+              :disabled="!maxRadaways"
+              :class="sliderClass"
               aria-label="RadAway to carry"
-              @update:model-value="setRadaways"
+              @update:model-value="selectedRadaways = $event?.[0] ?? 0"
             />
-          </div>
-          <p v-else class="text-xs leading-relaxed text-theme-primary/80">
+          </template>
+          <p v-else class="text-xs text-theme-primary/80">
             RadAway isn't needed: this dweller is radiation immune.
           </p>
+          <p class="text-xs text-theme-primary/75">
+            Auto-use · Carry up to {{ DWELLER_MAX_SUPPLIES }}
+            {{ allowRadaway ? 'of each' : 'Stimpaks' }}
+          </p>
         </div>
-        <p class="mt-2 text-[10px] text-theme-primary/55">
-          * Selected items will be removed from vault storage and used automatically in the
-          wasteland.
-        </p>
+      </div>
+
+      <div
+        class="flex flex-col items-center justify-center rounded-lg border border-theme-primary/30 bg-surface-sunken"
+      >
+        <div class="relative size-46" role="group" aria-label="Travel heading">
+          <svg class="absolute inset-0 size-full" viewBox="-92 -92 184 184" aria-hidden="true">
+            <g stroke="currentColor" fill="none">
+              <circle r="48" opacity=".6" />
+              <circle r="36" opacity=".25" />
+              <path d="M-36 0H36 M0 -36V36 M-25 -25L25 25 M-25 25L25 -25" opacity=".3" />
+              <path
+                v-for="i in 48"
+                :key="i"
+                :transform="`rotate(${i * 7.5})`"
+                :d="i % 6 === 0 ? 'M0 -48v10' : 'M0 -48v4'"
+                :opacity="i % 6 === 0 ? 1 : 0.55"
+              />
+            </g>
+            <g v-if="bearing !== null" :transform="`rotate(${bearing})`" fill="currentColor">
+              <path d="M0 -38L8 0L0 -4L-8 0Z" />
+              <path d="M0 34L7 0H-7Z" opacity=".35" />
+            </g>
+            <circle r="6" fill="currentColor" />
+            <circle r="3" class="fill-surface-sunken" />
+          </svg>
+          <Button
+            v-for="(label, index) in COMPASS_LABELS"
+            :key="label"
+            type="button"
+            class="dial-direction absolute size-11 rounded-full font-bold"
+            :class="DIAL_POSITIONS[index]"
+            :variant="activeDialLabel === label ? 'default' : 'ghost'"
+            :aria-pressed="activeDialLabel === label"
+            @click="selectManualHeading(index * 45)"
+            >{{ label }}</Button
+          >
+        </div>
+        <div
+          class="flex w-full items-center justify-evenly border-t border-theme-primary/25 text-sm"
+        >
+          <output class="font-bold" aria-live="polite">{{ headingText }}</output>
+          <Button
+            v-if="canReroll"
+            variant="ghost"
+            class="h-11"
+            aria-label="Suggest another heading"
+            @click="handleChange"
+            ><Icon icon="mdi:refresh" />Auto</Button
+          >
+        </div>
       </div>
     </div>
-
     <template #footer>
       <TerminalModalActions
         cancel-label="Cancel"
+        :confirm-disabled="isSuggestingHeading && selectedHeading === null"
         confirm-label="Send to Wasteland"
         @cancel="emit('cancel')"
         @confirm="handleConfirm"

@@ -3,14 +3,14 @@ import { mount } from '@vue/test-utils'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 
 describe('TerminalModalActions', () => {
-  it('stacks long actions on narrow screens', () => {
+  it('lets long actions wrap and fill their row on narrow screens', () => {
     const wrapper = mount(TerminalModalActions, {
       props: { cancelLabel: 'Review Later', confirmLabel: 'Confirm & Claim' },
     })
 
-    expect(wrapper.classes()).toContain('max-sm:flex-col')
+    expect(wrapper.classes()).toContain('flex-wrap')
     expect(
-      wrapper.findAll('button').every((button) => button.classes().includes('max-sm:w-full'))
+      wrapper.findAll('button').every((button) => button.classes().includes('compact-modal:grow'))
     ).toBe(true)
   })
 

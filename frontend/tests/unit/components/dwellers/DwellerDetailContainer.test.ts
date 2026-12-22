@@ -100,6 +100,7 @@ describe('DwellerDetailContainer', () => {
         plugins: [router],
         stubs: {
           Teleport: true,
+          DialogDescription: true,
           TerminalModal: {
             props: ['open'],
             template: '<div v-if="open"><slot /><slot name="footer" /></div>',

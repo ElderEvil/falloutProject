@@ -44,9 +44,15 @@ export interface ChatMessageDisplay {
   content: string
   messageId?: string // Backend dweller_message_id for correlation with WebSocket events
   timestamp?: Date
+  fromHistory?: boolean
+  /** Local to this open conversation. History never carries model diagnostics. */
+  debug?: ChatDebug & {
+    transport: 'HTTP' | 'WebSocket'
+    elapsedMs: number
+    firstTokenMs?: number
+  }
   audioUrl?: string
-  transcription?: string
-  isPlaying?: boolean
+  audioDuration?: number
   happinessImpact?: HappinessImpact | HappinessImpactDisplay | null
   unlockedPlaces?: MapDiscovery[]
   actionSuggestion?: ActionSuggestion | null

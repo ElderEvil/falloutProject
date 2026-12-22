@@ -62,7 +62,9 @@ const confirmLabel = computed(() => (props.rushing ? 'Activating...' : 'Activate
     size="md"
     @close="emit('cancel')"
   >
-    <div class="space-y-4 p-6 text-theme-primary">
+    <div
+      class="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-6 text-theme-primary compact-modal:space-y-2 compact-modal:p-4"
+    >
       <p v-if="loading" class="text-sm text-theme-primary/70">Checking the odds...</p>
       <p v-else-if="error" class="text-sm text-danger" role="alert">{{ error }}</p>
 

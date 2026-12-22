@@ -15,6 +15,8 @@ import RoomThemeSelector from './RoomThemeSelector.vue'
 import RoomDwellerSlot from './RoomDwellerSlot.vue'
 
 interface Props {
+  compact?: boolean
+  showTheme?: boolean
   roomName: string
   imageUrl: string | null
   roomImageUrl: string | null
@@ -33,6 +35,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  showTheme: true,
   showApprenticeSlot: false,
   roomUnits: 3,
   assignEnabled: true,
@@ -115,11 +118,11 @@ onMounted(() => {
 <template>
   <section
     class="section room-preview-section room-scene"
-    :class="sceneSizeClass"
+    :class="[sceneSizeClass, { 'standard-scene': compact }]"
     :aria-label="`${roomName} room preview`"
   >
-    <div class="preview-header">
-      <h3 class="section-title">
+    <div v-if="!compact || (roomStyle && showTheme)" class="preview-header">
+      <h3 v-if="!compact" class="section-title">
         <Icon icon="mdi:image-outline" class="h-5 w-5" />
         Room Preview
       </h3>
@@ -412,6 +415,16 @@ onMounted(() => {
     width: 100%;
     height: 148px;
     aspect-ratio: auto;
+  }
+
+  .standard-scene .room-image-container,
+  .standard-scene .room-image-frame {
+    height: 220px;
+    max-height: 220px;
+  }
+
+  .standard-scene.room-scene--small .room-image-frame {
+    width: min(100%, calc(220px * var(--room-image-aspect)));
   }
 
   .room-image {

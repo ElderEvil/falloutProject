@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { createIconifyMock } from '../../helpers/mocks'
 import { mount } from '@vue/test-utils'
+import { useChatAudio } from '@/modules/chat/composables/useChatAudio'
 import ChatMessageList from '@/modules/chat/components/ChatMessageList.vue'
 import type { ChatMessageDisplay } from '@/modules/chat/models/chat'
 
@@ -20,7 +21,7 @@ const mountList = (messages: ChatMessageDisplay[], overrides: Partial<ListProps>
       dwellerAvatarUrl: null,
       userAvatarUrl: null,
       isTyping: false,
-      currentlyPlayingUrl: null,
+      player: useChatAudio(),
       latestActionSuggestionIndex: -1,
       isPerformingAction: false,
       getHappinessColor: () => '',

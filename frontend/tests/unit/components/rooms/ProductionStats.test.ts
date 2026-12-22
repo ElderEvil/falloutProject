@@ -11,19 +11,22 @@ const productionInfo = (abilitySum: number) => ({
   isFullyStaffed: true,
 })
 
-const statPointsValue = (wrapper: ReturnType<typeof mount>) => {
-  const card = wrapper.findAll('.stat-card').find((node) => node.text().includes('Total Stat Points'))
-  return card?.find('.stat-value').text()
-}
-
 describe('ProductionStats', () => {
   it('renders a summed stat total without float noise', () => {
-    const wrapper = mount(ProductionStats, { props: { productionInfo: productionInfo(18.799999999999997) } })
-    expect(statPointsValue(wrapper)).toBe('18.8')
+    const wrapper = mount(ProductionStats, {
+      props: { productionInfo: productionInfo(18.799999999999997) },
+    })
+    const meter = wrapper.get('[role="progressbar"]')
+    expect(meter.attributes('aria-label')).toBe('Staffing')
+    expect(meter.attributes('aria-valuenow')).toBe('100')
+    expect(wrapper.text()).toMatch(/Total Stat Points 18\.8$/)
   })
 
   it('renders a whole stat total without a decimal', () => {
     const wrapper = mount(ProductionStats, { props: { productionInfo: productionInfo(18) } })
-    expect(statPointsValue(wrapper)).toBe('18')
+    const meter = wrapper.get('[role="progressbar"]')
+    expect(meter.attributes('aria-label')).toBe('Staffing')
+    expect(meter.attributes('aria-valuenow')).toBe('100')
+    expect(wrapper.text()).toMatch(/Total Stat Points 18$/)
   })
 })

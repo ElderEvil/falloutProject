@@ -22,7 +22,6 @@ afterEach(() => {
 })
 
 const DEFAULT_PROPS = { show: true, dwellerName: 'TestDweller', maxStimpaks: 10, maxRadaways: 10 }
-const DURATIONS = [1, 2, 4, 8, 12, 24]
 const HEADING_PROPS = { heading: 'E / 90°', canReroll: true }
 
 const mountModal = (props: Record<string, unknown> = {}) =>
@@ -36,27 +35,29 @@ const openModal = async (props: Record<string, unknown> = {}) => {
   return wrapper
 }
 
-const pickDuration = (wrapper: VueWrapper, hours: number) =>
-  wrapper.findAll('.duration-button')[DURATIONS.indexOf(hours)]!.trigger('click')
-
-const changeButton = (wrapper: VueWrapper) =>
-  wrapper.findAllComponents(Button).find((button) => button.text() === 'Change')
-
-const dialDirections = async (wrapper: VueWrapper) => {
-  await wrapper.find('.heading-dial-toggle').trigger('click')
-  return wrapper.findAll('.dial-direction')
+const pickDuration = async (wrapper: VueWrapper, hours: number) => {
+  const slider = wrapper.getComponent(Slider)
+  slider.vm.$emit('update:modelValue', [hours])
+  slider.vm.$emit('valueCommit', [hours])
+  await nextTick()
 }
 
+const changeButton = (wrapper: VueWrapper) =>
+  wrapper.findAllComponents(Button).find((button) => button.text() === 'Auto')
+
+const dialDirections = (wrapper: VueWrapper) => wrapper.findAll('.dial-direction')
+
 const pickDirection = async (wrapper: VueWrapper, label: string) => {
-  const directions = await dialDirections(wrapper)
-  await directions.find((direction) => direction.text() === label)!.trigger('click')
+  await dialDirections(wrapper)
+    .find((direction) => direction.text() === label)!
+    .trigger('click')
 }
 
 describe('ExplorationDurationModal', () => {
   it('does not pack RadAway when the explorer cannot use it', async () => {
     const wrapper = mountModal({ dwellerName: 'Synth', allowRadaway: false })
 
-    expect(wrapper.text()).not.toContain('RadAway (Removes Rads)')
+    expect(wrapper.find('[aria-label="RadAway to carry"]').exists()).toBe(false)
     expect(wrapper.text()).toContain("RadAway isn't needed: this dweller is radiation immune.")
     await wrapper.find('.modal-button.confirm').trigger('click')
     expect(wrapper.emitted('confirm')?.[0]).toEqual([{ duration: 4, stimpaks: 5, radaways: 0 }])
@@ -70,22 +71,41 @@ describe('ExplorationDurationModal', () => {
       expect(wrapper.text()).toBe('')
     })
 
-    it('renders the modal and its six duration options when show is true', () => {
+    it('renders an hourly slider when show is true', () => {
       const wrapper = mountModal({ dwellerName: 'Amata' })
 
       expect(wrapper.findComponent(Dialog).props('open')).toBe(true)
-      expect(wrapper.text()).toContain('Select Exploration Duration')
+      expect(wrapper.text()).toContain('Wasteland · Amata')
       expect(wrapper.text()).toContain('Amata')
       expect(wrapper.text()).toContain('Send to Wasteland')
       expect(wrapper.text()).not.toContain("RadAway isn't needed")
-      const buttons = wrapper.findAll('.duration-button')
-      expect(buttons).toHaveLength(6)
-      expect(buttons[0].text()).toBe('1h')
-      expect(buttons[5].text()).toBe('24h')
+      expect(wrapper.getComponent(Slider).props()).toMatchObject({
+        min: 1,
+        max: 24,
+        modelValue: [4],
+      })
     })
 
-    it('uses theme-primary accents for both medical supply sliders', () => {
-      expect(mountModal().findAllComponents(Slider)).toHaveLength(2)
+    it('disables empty supply sliders and packs nothing from empty stock', async () => {
+      const wrapper = mountModal({ maxStimpaks: 0, maxRadaways: 0 })
+      const supplies = wrapper.findAllComponents(Slider).slice(1)
+      expect(supplies).toHaveLength(2)
+      expect(supplies.every((slider) => slider.props('disabled'))).toBe(true)
+      await wrapper.get('.modal-button.confirm').trigger('click')
+      expect(wrapper.emitted('confirm')?.[0]).toEqual([{ duration: 4, stimpaks: 0, radaways: 0 }])
+    })
+
+    it('updates the readout while dragging and requests only the committed duration', async () => {
+      const wrapper = mountModal(HEADING_PROPS)
+      const slider = wrapper.getComponent(Slider)
+      for (const hour of [5, 6, 7]) slider.vm.$emit('update:modelValue', [hour])
+      await nextTick()
+      expect(wrapper.get('output').text()).toBe('7h')
+      expect(wrapper.emitted('reroll')).toBeUndefined()
+      slider.vm.$emit('valueCommit', [7])
+      expect(wrapper.emitted('reroll')).toEqual([[7]])
+      await wrapper.get('.modal-button.confirm').trigger('click')
+      expect(wrapper.emitted('confirm')?.[0]).toEqual([{ duration: 7, stimpaks: 5, radaways: 5 }])
     })
 
     it('uses shared terminal actions for cancellation and departure', () => {
@@ -118,7 +138,7 @@ describe('ExplorationDurationModal', () => {
       await wrapper.setProps({ show: true })
       await nextTick()
 
-      expect(wrapper.find('.duration-button.active').text()).toBe('4h')
+      expect(wrapper.get('output').text()).toBe('4h')
     })
   })
 
@@ -160,15 +180,15 @@ describe('ExplorationDurationModal', () => {
   })
 
   describe('heading reroll control', () => {
-    it('keeps the Change control available when the suggestion failed', () => {
+    it('keeps the Auto control available when the suggestion failed', () => {
       const wrapper = mountModal({ heading: null, isSuggestingHeading: false, canReroll: true })
 
-      expect(wrapper.text()).toContain('Travel Heading')
-      expect(wrapper.text()).toContain('No direction suggested')
+      expect(wrapper.find('[aria-label="Travel heading"]').exists()).toBe(true)
+      expect(wrapper.text()).toContain('Pick a heading')
       expect(changeButton(wrapper)).toBeDefined()
     })
 
-    it('emits reroll with the selected duration when Change is clicked', async () => {
+    it('emits reroll with the selected duration when Auto is clicked', async () => {
       const wrapper = mountModal(HEADING_PROPS)
 
       await pickDuration(wrapper, 8)
@@ -195,19 +215,10 @@ describe('ExplorationDurationModal', () => {
   })
 
   describe('compass dial', () => {
-    it('is collapsed by default behind a Pick direction toggle', () => {
-      const wrapper = mountModal(HEADING_PROPS)
-
-      expect(wrapper.find('.heading-dial-toggle').exists()).toBe(true)
-      expect(wrapper.find('.heading-dial-toggle').text()).toContain('Pick direction')
-      expect(wrapper.find('.compass-dial').exists()).toBe(false)
-    })
-
-    it('expands into eight compass directions', async () => {
-      const wrapper = mountModal(HEADING_PROPS)
-
-      const directions = await dialDirections(wrapper)
-
+    it('shows the eight compass directions even before a suggestion arrives', () => {
+      const wrapper = mountModal({ isSuggestingHeading: true })
+      expect(wrapper.text()).toContain('Scanning…')
+      const directions = dialDirections(wrapper)
       expect(directions).toHaveLength(8)
       expect(directions.map((direction) => direction.text())).toEqual([
         'N',
@@ -221,6 +232,18 @@ describe('ExplorationDurationModal', () => {
       ])
     })
 
+    it('lets a manual pick override a pending suggestion without waiting for it', async () => {
+      const wrapper = mountModal({ canReroll: true, isSuggestingHeading: true })
+      const send = wrapper.get('.modal-button.confirm')
+      expect(send.attributes('disabled')).toBeDefined()
+      await pickDirection(wrapper, 'N')
+      await wrapper.setProps({ headingDegrees: 225, isSuggestingHeading: false })
+      expect(wrapper.text()).toContain('N / 0°')
+      expect(send.attributes('disabled')).toBeUndefined()
+      await changeButton(wrapper)?.trigger('click')
+      expect(wrapper.text()).toContain('SW / 225°')
+    })
+
     it('emits selectHeading with the mapped degrees when a direction is picked', async () => {
       const wrapper = mountModal(HEADING_PROPS)
 
@@ -232,7 +255,7 @@ describe('ExplorationDurationModal', () => {
     it('highlights the currently active direction on the dial', async () => {
       const wrapper = mountModal({ ...HEADING_PROPS, headingDegrees: 225 })
 
-      const directions = await dialDirections(wrapper)
+      const directions = dialDirections(wrapper)
 
       expect(
         directions.find((direction) => direction.text() === 'SW')?.attributes('aria-pressed')
@@ -253,7 +276,7 @@ describe('ExplorationDurationModal', () => {
       expect(wrapper.emitted('reroll')).toBeUndefined()
     })
 
-    it('Change clears the manual pick and re-rerolls', async () => {
+    it('Auto clears the manual pick and re-rerolls', async () => {
       const wrapper = mountModal(HEADING_PROPS)
 
       await pickDirection(wrapper, 'SE')
@@ -267,7 +290,7 @@ describe('ExplorationDurationModal', () => {
     it('seeds the dial highlight from headingDegrees when opened with a suggestion already set', async () => {
       const wrapper = mountModal({ ...HEADING_PROPS, heading: 'S / 180°', headingDegrees: 180 })
 
-      const directions = await dialDirections(wrapper)
+      const directions = dialDirections(wrapper)
 
       expect(
         directions.find((direction) => direction.text() === 'S')?.attributes('aria-pressed')
@@ -295,7 +318,7 @@ describe('ExplorationDurationModal', () => {
       async (props, duration, supplies) => {
         const wrapper = await openModal(props)
 
-        const active = wrapper.find('.duration-button.active')
+        const active = wrapper.get('output')
         expect(active.exists()).toBe(true)
         expect(active.text()).toBe(duration)
         for (const supply of supplies) expect(wrapper.text()).toContain(supply)

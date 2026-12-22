@@ -493,7 +493,7 @@ test('Beam Sweep crosses each enemy in the action once, including left-facing fi
 
 for (const [query, weapon, idle, attack, hit, effect] of [
   ['weapon=sniper+rifle', 'sniperRifle', 'idleRifle', 'attackRifle', 'hitRifle', 'shot'],
-  ['weapon=pool+cue&grip=melee-blunt', 'pipe', 'idlePipe', 'attackPipe', 'hitMelee', 'thrust'],
+  ['weapon=pool+cue&grip=melee-blunt', 'pipe', 'idlePipe', 'attackPipe', 'hitPipe', 'thrust'],
   ['grip=gun-pistol', 'pistol', 'idleGun', 'attackGun', 'hitGun', 'shot'],
   ['grip=unarmed', null, 'guard', 'attack', 'hit', 'punch'],
 ] as const) {

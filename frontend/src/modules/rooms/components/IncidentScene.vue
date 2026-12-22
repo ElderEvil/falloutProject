@@ -560,7 +560,13 @@ const actorStyle = (responder: IncidentParticipant) => ({
                   :clip="
                     isFire
                       ? 'incidentExtinguish'
-                      : combatActorClip(activeAction, combatPhase, responder.id)
+                      : combatActorClip(
+                          activeAction,
+                          combatPhase,
+                          responder.id,
+                          false,
+                          responder.dweller ? roomWeapon(responder.dweller) : undefined
+                        )
                   "
                   facing="right"
                   :label="responder.name"

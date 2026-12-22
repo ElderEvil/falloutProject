@@ -42,10 +42,11 @@ The [asset guide](../../frontend/packages/rigby2d/assets/rigby/README.md) covers
   fallback, and hidden actors stop rendering.
 - **Launch method:** one lazy-loaded renderer module and one shared offscreen WebGL stage, drawn at
   up to 20 fps, with the shared `VaultActor` canvas/visibility wrapper.
-- **Clips used in production:** idle, walk, attack, armed gun/rifle attacks, hit and the raider
-  `special` beat (with `VaultActor` also able to expose any named rig clip through its `clip` prop).
-  The full extracted library contains **471 clips** across 18 legacy controller mappings and 13
-  families.
+- **Clips used in production:** idle, walk, attack, armed gun/rifle and melee attacks with combo
+  variants, weapon-specific melee and specialist hit reactions, armed melee locomotion, hit and the
+  raider `special` beat (with `VaultActor` also able to expose any named rig clip through its `clip`
+  prop). The full extracted library contains **471 clips** across 18 legacy controller mappings and
+  13 families.
 
 ## Follow-up option 1 — every pet species (complete)
 
@@ -202,9 +203,9 @@ Options:
    current generic `work` loop; keep the CSS activity accents as overlays.
 2. **Weapon-aware combat:** `studyWeapons.ts` defines 12 firearms (pistol, revolver, scoped
    revolver, laser pistol, alien blaster; hunting/assault/sniper/shotgun/combat shotgun/lever-action/
-   laser rifle) plus 4 melee weapons (bat, cleaver, sword, pipe). Raider variants now use their
-   equipped weapons and weapon-aware clips; extend the same mapping to player dwellers and
-   dedicated melee attack clips.
+   laser rifle) plus 7 melee weapons (bat, cleaver, sword, pipe, pickaxe, fire hydrant bat, kitchen
+   knife). Raider and dweller combat now map equipped weapons to dedicated melee/specialist attacks,
+   combo variants, reactions and armed locomotion.
 3. **Locomotion states:** use `walk_happy`, `walk_unhappy`, `walk_concussed`, `walk_crippled`,
    `walk_poisoned`, `run_evict`, `walk_evict` based on dweller health/happiness/status; use
    `pregnant_incident_run` and incident reactions in room scenes.

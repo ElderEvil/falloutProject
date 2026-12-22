@@ -5,6 +5,7 @@ import { REGIONS, ATLAS_IMAGES, atlasPage } from './rigbyStudy'
 import {
   isMeleeAttack,
   meleeContact,
+  swingStart,
   isSpecialistAttack,
   specialistContact,
   type SourceSex,
@@ -169,8 +170,10 @@ export function resolveAnimation<T extends { name: string }>(animations: T[], cl
       : undefined) ??
     (clip === 'special' ? animations.find((a) => a.name === 'attack') : undefined) ??
     (clip.startsWith('hit') ? animations.find((a) => a.name === 'hit') : undefined) ??
-    (clip === 'walk'
-      ? animations.find((a) => ['run', 'Run', 'Walk'].includes(a.name))
+    (clip.startsWith('work') ? animations.find((a) => a.name === 'work') : undefined) ??
+    (clip.startsWith('walk')
+      ? (animations.find((a) => a.name === 'walk') ??
+        animations.find((a) => ['run', 'Run', 'Walk'].includes(a.name)))
       : undefined) ??
     animations.find((a) => a.name === 'idle')
   )
@@ -250,9 +253,10 @@ export function animateRig(
     if (guard) sample = 0
     else if (beat && contact != null) {
       const progress = Math.min(1, time / beat.seconds)
+      const start = swingStart(clip)
       sample =
         beat.phase === 'prepare'
-          ? contact * progress
+          ? start + (contact - start) * progress
           : contact + (animation.duration - contact) * progress
     } else if (beat && (clip.startsWith('hit') || clip.startsWith('Fight_Attack'))) {
       sample = animation.duration * Math.min(1, time / beat.seconds)

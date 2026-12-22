@@ -89,7 +89,7 @@ const activate = () => {
           <VaultActor
             :model="dwellerRigModel(dweller)"
             :portrait-url="dweller.thumbnail_url"
-            clip="idle"
+            :clip="clip"
             facing="right"
             :label="name"
             variant="fill"

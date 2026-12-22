@@ -80,7 +80,7 @@ function action(i: number) {
         :style="{ '--shift': Math.min(i, down) }"
         :class="[getCreatureModelSizeClass(creature), action(i).clip, { down: i < down }]"
       >
-        <div v-if="invader.raider" class="invader-art invader-art--raider">
+        <div v-if="invader.raider" class="invader-art invader-art--raider h-full">
           <VaultActor
             :model="invader.raider"
             :weapon="RAIDER_WEAPONS[invader.raider.variant]"
@@ -99,7 +99,8 @@ function action(i: number) {
         />
         <div
           v-else-if="invader.creature"
-          class="invader-art invader-art--creature"
+          v-bind="{ 'data-creature': creature }"
+          class="invader-art invader-art--creature h-full"
           :style="{ aspectRatio: invader.aspect }"
         >
           <VaultActor :model="invader.creature" v-bind="action(i)" facing="left" variant="fill">
@@ -183,7 +184,6 @@ function action(i: number) {
   position: absolute;
   left: 50%;
   translate: -50% 0;
-  height: 100%;
   max-width: 65cqw;
   transform-origin: bottom;
 }
@@ -195,7 +195,6 @@ function action(i: number) {
 }
 .invader-art[data-creature] {
   bottom: 0;
-  height: auto;
   max-height: 100%;
   max-width: 125%;
   width: auto;
@@ -240,6 +239,7 @@ svg.invader-art[data-creature] {
   object-position: center bottom;
 }
 .invader-art--creature {
+  /* A size container cannot derive its height from the rig canvas. */
   container-type: size;
 }
 .invader-art--creature :deep(canvas) {

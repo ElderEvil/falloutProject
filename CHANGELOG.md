@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.170.0 (2026-12-22)
+
+### Features
+
+* **dwellers:** wire room work and status locomotion clips ([#2027](https://github.com/ElderEvil/falloutProject/issues/2027)) 890f5b7
+
 ## 3.169.0 (2026-12-22)
 
 ### Features

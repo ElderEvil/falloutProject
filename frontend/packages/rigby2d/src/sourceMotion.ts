@@ -27,6 +27,21 @@ export const reactions = [
   'hitGun',
   'hitRifle',
   'hitMelee',
+  'hitCleaver',
+  'hitBat',
+  'hitPipe',
+  'hitPickaxe',
+  'hitKnife',
+  'hitHydrant',
+  'hitFatMan',
+  'hitFlamer',
+  'hitGatlin',
+  'hitMinigun',
+  'hitMissile',
+  'hitInstitutePistol',
+  'hitInstituteRifle',
+  'hitJunkJet',
+  'hitPlasmaThrower',
   'cower',
   'dead',
   'dead2',
@@ -216,6 +231,34 @@ export const STATE_FOR_CLIP = {
   workTeaching: 'WorkingTeaching',
   workTreadmill: 'WorkingTreadmill',
   workWater: 'WorkingWater',
+  idlePickaxe: 'FightPickAxeIdle',
+  walkPickaxe: 'FightPickAxeWalk',
+  runPickaxe: 'FightPickAxeRun',
+  idleKnife: 'FightKitchenKnifeIdle',
+  walkKnife: 'FightKitchenKnifeWalk',
+  runKnife: 'FightKitchenKnifeRun',
+  idleHydrant: 'FightFireHydrantBatIdle',
+  walkHydrant: 'FightFireHydrantBatWalk',
+  runHydrant: 'FightFireHydrantBatRun',
+  hitCleaver: 'FightButcherReaction',
+  hitBat: 'FightBaseballReaction',
+  hitPipe: 'FightPoolCueReaction',
+  hitPickaxe: 'FightPickAxeReaction',
+  hitKnife: 'FightKitchenKnifeReaction',
+  hitHydrant: 'FightFireHydrantBatReaction',
+  hitFatMan: 'FatmanHit',
+  hitFlamer: 'FlamerHit',
+  hitGatlin: 'GatlinHit',
+  hitMinigun: 'MinigunHit',
+  hitMissile: 'MissileHit',
+  hitInstitutePistol: 'FightInstitutePistolReaction',
+  hitInstituteRifle: 'FightInstituteRifleReaction',
+  hitJunkJet: 'FightJunkJetReaction',
+  hitPlasmaThrower: 'FightPlasmaThrowerReaction',
+  attackCleaver3: 'FightButcher3',
+  attackBat3: 'FightBaseball3',
+  attackPipe3: 'FightPoolCue3',
+  attackPickaxe3: 'FightPickAxe3',
 } as const
 
 export type SourceClip = keyof typeof STATE_FOR_CLIP
@@ -234,6 +277,30 @@ export const isMeleeAttack = (clip: string): clip is MeleeAttack =>
   !isSpecialistClip(clip) &&
   !['attack', 'attackGun', 'attackRifle'].includes(clip)
 export const meleeAttacks = sourceClips.filter(isMeleeAttack)
+
+/** Pick the authored reaction clip for the weapon family held by the target. */
+export function meleeReactionClip(family: string): SourceClip {
+  const candidate = `hit${family}`
+  return Object.hasOwn(STATE_FOR_CLIP, candidate) ? (candidate as SourceClip) : 'hitMelee'
+}
+
+/** Rotate through the extracted attack variants for a melee weapon family. */
+export function meleeAttackClip(family: string, strike = 1): SourceClip {
+  const variants = [1, 2, 3]
+    .map((index) => (index === 1 ? `attack${family}` : `attack${family}${index}`))
+    .filter((clip): clip is SourceClip => Object.hasOwn(STATE_FOR_CLIP, clip))
+  if (!variants.length) return 'attack'
+  const turn = Math.max(1, Math.floor(strike)) - 1
+  return variants[turn % variants.length]
+}
+
+/** Preserve a combo variant when an equipped weapon remaps the base attack. */
+export function attackVariantClip(base: SourceClip, strike = 1): SourceClip {
+  const turn = Math.max(1, Math.floor(strike))
+  if (turn <= 1) return base
+  const candidate = `${base}${turn}`
+  return Object.hasOwn(STATE_FOR_CLIP, candidate) ? (candidate as SourceClip) : base
+}
 
 export function sourceRows(sex: SourceSex, clip: SourceClip) {
   return banks[sex][clip]
@@ -267,12 +334,18 @@ export function sourceEvents(sex: SourceSex, clip: SourceClip) {
   return controllerState(sex, clip)?.events ?? []
 }
 
+// Both second swings start with a backward roll. In combat, play only the
+// planted swing so the attacker stays in reach when the hit lands.
+export const swingStart = (clip: string) =>
+  clip === 'attackCleaver2' || clip === 'attackKnife2' ? 47 / 30 : 0
+
 export function meleeContact(sex: SourceSex, clip: MeleeAttack | 'kick') {
   // Controller events can fire during windup (or be absent on the female
   // pool cue). Sample the forward wrist pose on the 30 fps source timeline.
   if (clip === 'kick') return (sex === 'w' ? 14 : 11.4) / 30
   if (clip === 'attackBat') return 17.75 / 30
   if (clip === 'attackCleaver') return 18.7 / 30
+  if (swingStart(clip)) return 59 / 30
   if (clip === 'attackSword' && sex === 'w') return 19 / 30
   if (clip === 'attackPipe') return 12 / 30
   return (

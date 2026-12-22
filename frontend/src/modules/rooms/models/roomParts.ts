@@ -66,7 +66,7 @@ export function isLivingQuarters(room: Room): boolean {
   )
 }
 
-export function isStorageRoom(room: Room | null): boolean {
+export function isStorageRoom(room: Pick<Room, 'category' | 'ability'> | null): boolean {
   return room?.category.toLowerCase() === 'capacity' && room.ability === 'endurance'
 }
 

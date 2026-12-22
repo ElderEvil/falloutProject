@@ -323,6 +323,9 @@ describe('Rigby2D study integration', () => {
         ['bat', 'FightBaseball'],
         ['cleaver', 'FightButcher'],
         ['pipe', 'FightPoolCue'],
+        ['pickaxe', 'FightPickAxe'],
+        ['hydrant', 'FightFireHydrantBat'],
+        ['knife', 'FightKitchenKnife'],
       ] as const) {
         const attack = equipmentClip('attack', weapon)
         expect(controllerState(sex, attack)?.state).toBe(state)
@@ -668,8 +671,45 @@ it('unwraps arm angles across 180 degrees in the work loop', () => {
   }
 })
 
+it('keeps weapon reactions, combo variants and armed locomotion in live rigs', () => {
+  const rig = createStudySkeleton('piper', false, undefined, undefined, 'live')
+  const names = rig.animations.map((animation) => animation.name)
+  expect(names).toEqual(
+    expect.arrayContaining([
+      'attackCleaver3',
+      'attackBat3',
+      'attackPipe3',
+      'attackPickaxe3',
+      'hitCleaver',
+      'hitBat',
+      'hitPipe',
+      'hitPickaxe',
+      'hitKnife',
+      'hitHydrant',
+      'hitFatMan',
+      'hitFlamer',
+      'hitGatlin',
+      'hitMinigun',
+      'hitMissile',
+      'hitInstitutePistol',
+      'hitInstituteRifle',
+      'hitJunkJet',
+      'hitPlasmaThrower',
+      'idlePickaxe',
+      'walkPickaxe',
+      'runPickaxe',
+      'walkKnife',
+      'runHydrant',
+    ])
+  )
+})
+
 it('falls back to an available attack or idle on limited rigs', () => {
   const robot = createStudySkeleton('snip-snip')
+  for (const walk of ['walkHappy', 'walkPoisoned', 'walkCrippled']) {
+    expect(resolveAnimation(robot.animations, walk)?.name).toBe('walk')
+  }
+  expect(resolveAnimation(robot.animations, 'workChemistry')?.name).toBe('work')
   expect(resolveAnimation(robot.animations, 'attackBat')?.name).toBe('attack')
   expect(resolveAnimation(robot.animations, 'kick')?.name).toBe('attack')
   expect(resolveAnimation(robot.animations, 'hitMelee')?.name).toBe('hit')
@@ -712,7 +752,14 @@ it.each(['piper', 'jericho'] as const)('points melee weapons forward at impact f
   const rig = createStudySkeleton(body)
   const pose = new Pose(rig)
   const weapon = rig.bones.findIndex((bone) => bone.name === 'weapon')
-  for (const clip of ['attackBat', 'attackCleaver', 'attackPipe', 'attackSword'] as const) {
+  for (const clip of [
+    'attackBat',
+    'attackCleaver',
+    'attackPipe',
+    'attackSword',
+    'attackCleaver2',
+    'attackKnife2',
+  ] as const) {
     const animation = rig.animations.find((entry) => entry.name === clip)!
     pose.reset(rig)
     pose.apply(rig, animation, meleeContact(bodySex(body), clip), 1)
@@ -727,7 +774,9 @@ it('keeps exported rifles level and both fists on the stock through each clip', 
     const { skeleton } = readSkeletonJson(writeSkeletonJson(createStudySkeleton(body)).json)
     const pose = new Pose(skeleton)
     const bone = (name: string) => pose.world[skeleton.bones.findIndex((b) => b.name === name)]!
-    for (const animation of skeleton.animations.filter((a) => a.name.endsWith('Rifle'))) {
+    for (const animation of skeleton.animations.filter(
+      (a) => a.name.endsWith('Rifle') && !a.name.startsWith('hit')
+    )) {
       for (let frame = 0; frame < animation.duration * 30; frame++) {
         pose.reset(skeleton)
         pose.apply(skeleton, animation, frame / 30, 1)

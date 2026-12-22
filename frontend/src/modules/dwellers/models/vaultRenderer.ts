@@ -1,5 +1,10 @@
-import { equipmentClip, type SpecialistFamily } from '@fallout/rigby2d/motion'
-import { firearms, type StudyWeapon } from '@fallout/rigby2d/weapons'
+import {
+  attackVariantClip,
+  equipmentClip,
+  meleeReactionClip,
+  type SpecialistFamily,
+} from '@fallout/rigby2d/motion'
+import { firearms, isMeleeWeapon, meleeFamilies, type StudyWeapon } from '@fallout/rigby2d/weapons'
 import {
   ASSEMBLED,
   ASSEMBLED_IDS,
@@ -45,7 +50,14 @@ const heavyClips: Partial<Record<StudyWeapon, SpecialistFamily>> = {
   junkJet: 'JunkJet',
 }
 
-// Reactions follow the grip of the person struck, independent of the incoming shot.
+const specialistReactions: Partial<Record<StudyWeapon, SpecialistFamily>> = {
+  ...heavyClips,
+  laserPistol: 'InstitutePistol',
+  alienBlaster: 'InstitutePistol',
+  laserRifle: 'InstituteRifle',
+}
+
+// Reactions follow the weapon held by the person struck, independent of the incoming shot.
 function equippedClip(clip: string, weapon: StudyWeapon) {
   if (weapon === 'none') {
     if (clip === 'idle') return 'guard'
@@ -54,16 +66,23 @@ function equippedClip(clip: string, weapon: StudyWeapon) {
     return clip
   }
   const grip = firearms[weapon].grip
-  if (clip === 'run' && grip === 'melee') return equipmentClip('run', weapon)
-  if (clip.startsWith('hit'))
-    return grip === 'melee' ? 'hitMelee' : grip === 'rifle' ? 'hitRifle' : 'hitGun'
-  if (clip.startsWith('attack')) return equipmentClip('attack', weapon, heavyClips[weapon])
-  if (clip !== 'idle') return clip
-  return grip === 'melee'
-    ? equipmentClip('idle', weapon)
-    : grip === 'rifle'
-      ? 'idleRifle'
-      : 'idleGun'
+  if (clip.startsWith('hit')) {
+    if (grip === 'melee' && isMeleeWeapon(weapon)) return meleeReactionClip(meleeFamilies[weapon])
+    const specialist = specialistReactions[weapon]
+    if (specialist) return `hit${specialist}`
+    return grip === 'rifle' ? 'hitRifle' : 'hitGun'
+  }
+  if (clip.startsWith('attack')) {
+    const base = equipmentClip('attack', weapon, heavyClips[weapon])
+    const variant = /(\d)$/.exec(clip)?.[1]
+    return variant ? attackVariantClip(base, Number(variant)) : base
+  }
+  if (clip === 'idle' || clip === 'walk' || clip === 'run') {
+    if (grip === 'melee') return equipmentClip(clip, weapon)
+    if (clip !== 'idle') return clip
+    return grip === 'rifle' ? 'idleRifle' : 'idleGun'
+  }
+  return clip
 }
 
 export function animateVaultActor(

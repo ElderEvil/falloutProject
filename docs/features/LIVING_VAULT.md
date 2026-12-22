@@ -30,9 +30,12 @@ sets facing and travel. `roomMotion.ts` selects clips from the CSS animation pha
 its walk intervals (10–30% and 70–90%) aligned with the wander, stride and facing keyframes.
 The middle 40% is for stationary activity. A tight slot can skip walking entirely.
 
-- Power workers alternate controls and maintenance. Lab workers operate a panel.
-- Diner cooks flip food in a pan, gardeners water a planter, radio hosts use a microphone,
-  and water workers turn a wrench. The lab includes a classroom for checking the reading pose.
+- Power workers alternate controls and maintenance. Science Lab workers perform chemistry
+  tasks, and Medbay workers use a computer. Storage workers carry boxes.
+- Dwellers prepare food in diners, harvest crops in gardens and operate water equipment
+  in treatment rooms. Room previews use the same work clips as the grid.
+- Room walks and transfers show severe radiation first, then health below 50%, then
+  high happiness. Pets keep their own gait while following the dweller.
 - Pairs in living quarters face each other, trade speaking turns, then sit or doze.
   Existing relationship data adds laughter, glances, awkward pauses or arguments.
 - Expressions follow activity first, then happiness during idle, walking and conversation.
@@ -42,7 +45,7 @@ The middle 40% is for stationary activity. A tight slot can skip walking entirel
   Dogs and cats share the arena frame proportions for movement and combat.
   Walls, pets and adjacent workers limit travel, so a worker may face a distant machine
   and use a local panel instead of reaching it.
-- Training uses the room's SPECIAL ability to select curls, shadowboxing, reading,
+- Training uses the room's SPECIAL ability to select lifting, shadowboxing, teaching,
   running, dancing or conversation.
 - Fire interrupts work with a two-handed extinguisher and a crouching pet. Intruders still trigger
   combat. Victory and defeat briefly override the normal routine.

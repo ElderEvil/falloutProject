@@ -86,6 +86,25 @@ describe('combat playback', () => {
     expect(playback.isPlaying.value).toBe(false)
   })
 
+  it('numbers each actor strike for combo variants and resets on a new fight', async () => {
+    start()
+    snapshot.value = {
+      ...snapshot.value,
+      events: [hit('1'), hit('2', 'a', 'b', 100, 95), hit('3', 'b', 'a', 100, 95)],
+    }
+    expect(playback.active.value?.strike).toBe(1)
+    await vi.advanceTimersByTimeAsync(350)
+    expect(playback.active.value?.action.actor_id).toBe('a')
+    expect(playback.active.value?.strike).toBe(2)
+    await vi.advanceTimersByTimeAsync(350)
+    expect(playback.active.value?.action.actor_id).toBe('b')
+    expect(playback.active.value?.strike).toBe(1)
+    playback.reset()
+    snapshot.value = { ...snapshot.value, events: [hit('4')] }
+    snapshot.value = { ...snapshot.value, events: [hit('4'), hit('5')] }
+    expect(playback.active.value?.strike).toBe(1)
+  })
+
   it('plays an area skill once before the same actor ordinary attack', async () => {
     start()
     const skill = hit('skill')

@@ -82,14 +82,24 @@ function createStage() {
     if (entry) textures.add(entry.tex.texture)
     return pageLookup
   }
+  // A failed download must be retryable while the shared stage stays alive.
+  function remember<K>(
+    cache: Map<K, Promise<TextureLookup>>,
+    key: K,
+    pending: Promise<TextureLookup>
+  ) {
+    cache.set(key, pending)
+    void pending.catch(() => cache.delete(key))
+  }
   function lookup(page: AtlasPage) {
-    if (!pages.has(page)) pages.set(page, load(page))
+    if (!pages.has(page)) remember(pages, page, load(page))
     return pages.get(page)!
   }
   function lookups(keys: AtlasPage[]) {
     const id = [...keys].sort().join('|')
     if (!combined.has(id)) {
-      combined.set(
+      remember(
+        combined,
         id,
         Promise.all(keys.map((key) => lookup(key))).then((loaded) => (name: string) => {
           for (const current of loaded) {
@@ -108,7 +118,8 @@ function createStage() {
       .map(([name, url]) => `${name}=${url}`)
       .join('|')
     if (!loose.has(id)) {
-      loose.set(
+      remember(
+        loose,
         id,
         Promise.all(
           Object.entries(images).map(async ([name, url]) => {

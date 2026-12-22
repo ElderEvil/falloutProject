@@ -400,6 +400,7 @@ it.each([
   ['sports-fan-male', 'Wavy Hair', 'Full Beard', 'butch-modular-dye-red', 'features-jericho'],
   ['wrestler-male', 'Mohawk', 'Moustache', 'male-mohawk', 'features-quest-nvb-slave-01'],
   ['engineer-female', 'Curly Hair', 'Full Beard', 'betty-dye-red', undefined],
+  ['engineer-female', 'Buzz Cut', 'None', 'maximus-dye-red', undefined],
   ['soldier-female', 'Long Hair', 'None', 'bittercup-dye-red', undefined],
 ])(
   'maps %s %s and %s without preset accessories',

@@ -64,6 +64,7 @@ const styles = {
     curly: 'james',
   },
   female: {
+    'buzz cut': 'maximus',
     short: 'madison-li',
     long: 'bittercup',
     ponytail: 'amata',

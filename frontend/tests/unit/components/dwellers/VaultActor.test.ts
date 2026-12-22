@@ -74,6 +74,29 @@ async function settle() {
 }
 
 describe('VaultActor', () => {
+  it('reuses the live wander timeline until CSS cancels it', async () => {
+    const wrapper = mountActor({ provideMotion: true })
+    await settle()
+    const canvas = wrapper.get('canvas').element
+    const wander = { animationName: 'dweller-wander-test', playState: 'running' }
+    const lookup = vi.fn(() => [wander])
+    Object.defineProperty(canvas.parentElement!, 'getAnimations', {
+      value: lookup,
+      configurable: true,
+    })
+    const state = animateVaultActor.mock.lastCall![2]
+    state()
+    canvas.dataset.clip = 'idle'
+    wander.playState = 'paused'
+    expect(state().speed).toBe(0)
+    expect(lookup).toHaveBeenCalledTimes(1)
+    wander.playState = 'idle'
+    lookup.mockReturnValue([])
+    state()
+    expect(lookup).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
   it('keeps the static fallback and does not load a rig when Living Vault is off', async () => {
     localStorage.setItem('visual-effects:living-vault-choice', 'false')
     const wrapper = mountActor()

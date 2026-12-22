@@ -85,6 +85,7 @@ watch(
     const pet = typeof model !== 'string' && !isRaiderLook(model) ? model : undefined
     const creature = typeof model === 'string' && isCreatureRigKey(model) ? model : undefined
     const pace = () => (motion?.paused.value ? 0 : (motion?.speed.value ?? 1))
+    let timeline: Animation | undefined
     function state() {
       const speed = props.speed ?? pace()
       if (props.clip) {
@@ -93,14 +94,18 @@ watch(
       }
       if (!speed && target?.dataset.clip) return { speed, clip: target.dataset.clip }
       if (props.fighting) return { speed, clip: pet ? 'Fight_Attack' : 'attack' }
-      // Read the real CSS timeline, including stagger, pause and speed changes.
-      const animations = owner.getAnimations()
-      const wander =
-        animations.find(
+      // getAnimations() forces style resolution. Keep the live CSS timeline through
+      // hover pauses and speed changes, rediscovering it if CSS cancels the wander.
+      let wander = timeline
+      if (!wander || wander.playState === 'idle') {
+        const animations = owner.getAnimations()
+        timeline = animations.find(
           (animation) =>
             'animationName' in animation &&
             String(animation.animationName).includes('dweller-wander')
-        ) ?? animations[0]
+        )
+        wander = timeline ?? animations[0]
+      }
       if (wander?.playState === 'paused' && target?.dataset.clip) {
         return { speed: 0, clip: target.dataset.clip }
       }

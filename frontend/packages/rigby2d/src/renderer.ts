@@ -41,17 +41,19 @@ function createStage() {
   const textures = new Set<WebGLTexture>()
   const ticks = new Set<Tick>()
   let frame = 0
-  // Fill the existing 2x2 surface before sampling it from any 2D canvas.
+  // One busy grid cohort typically has 12–14 actors. Grow only for ambient batches.
+  const columns = 4
   const copies: Array<() => void> = []
   function flushCopies() {
     for (const copy of copies) copy()
     copies.length = 0
   }
   const viewport = (pixels: number, batch: boolean) => {
-    if (!batch || copies.length === 4) flushCopies()
-    if (surface.width < pixels) surface.width = surface.height = pixels
-    const x = (copies.length % 2) * size
-    const y = Math.floor(copies.length / 2) * size
+    if (!batch || copies.length === columns * columns) flushCopies()
+    const extent = batch ? pixels * columns : pixels
+    if (surface.width < extent) surface.width = surface.height = extent
+    const x = (copies.length % columns) * pixels
+    const y = Math.floor(copies.length / columns) * pixels
     gl.viewport(x, y, pixels, pixels)
     if (!copies.length) gl.clear(gl.COLOR_BUFFER_BIT)
     return { x, y: surface.height - y - pixels }
@@ -324,8 +326,9 @@ export function animateRig(
     // Extended pet strikes reach past the right edge of the resting frame.
     const frameScale = beat?.contact != null ? 2 : baseFrameScale
     const frame = size * frameScale
-    const pixels = frame * (rig.resolution ?? 1)
-    const batch = ambient && pixels === size && !gesture && clip !== 'sit'
+    const batch = ambient && frame === size && rig.resolution !== 2 && !gesture && clip !== 'sit'
+    // Grid adults display at about 68 CSS pixels. Keep full detail on high-DPI screens.
+    const pixels = batch && window.devicePixelRatio <= 1 ? 128 : frame * (rig.resolution ?? 1)
     const { x, y } = shared.viewport(pixels, batch)
     renderer.begin(frame, frame, { x: size / 2, y: frame / 2, zoom: 1 })
     renderer.drawSkeleton(skeleton, pose, lookup)

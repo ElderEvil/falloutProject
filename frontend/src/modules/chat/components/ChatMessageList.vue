@@ -68,7 +68,7 @@ function startsDay(index: number) {
 function reaction(message: ChatMessageDisplay) {
   const delta = message.happinessImpact?.delta
   if (!message.fromHistory && message.type === 'dweller' && delta)
-    return delta > 0 ? 'chat-happy' : 'chat-sad'
+    return delta > 0 ? 'happy' : 'sad'
 }
 
 const clock = new Intl.DateTimeFormat(undefined, {
@@ -189,7 +189,7 @@ const messageContentSegments = (
         :aria-current="activeMatch === index ? 'true' : undefined"
         :class="message.type"
       >
-        <div class="message-avatar" :class="reaction(message)">
+        <div class="message-avatar" v-bind="{ 'data-reaction': reaction(message) }">
           <DwellerPortrait
             v-if="message.type === 'dweller'"
             :thumbnail-url="dwellerAvatarUrl"

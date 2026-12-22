@@ -348,7 +348,7 @@ describe('DwellerChat', () => {
     })
     const wrapper = await mounted()
     expect(wrapper.findAll('.chat-date')).toHaveLength(2)
-    expect(wrapper.find('.chat-happy,.chat-sad').exists()).toBe(false)
+    expect(wrapper.find('[data-reaction]').exists()).toBe(false)
     await wrapper.get('.chat-input-field').setValue('draft')
     await wrapper.get('[aria-label="Search conversation"]').trigger('click')
     const input = wrapper.get('input[type="search"]')
@@ -439,8 +439,9 @@ describe('DwellerChat', () => {
       })
 
       const portrait = wrapper.get('.dweller .message-avatar')
-      expect(portrait.classes('chat-happy')).toBe(delta > 0)
-      expect(portrait.classes('chat-sad')).toBe(delta < 0)
+      expect(portrait.attributes('data-reaction')).toBe(
+        delta > 0 ? 'happy' : delta < 0 ? 'sad' : undefined
+      )
       const badge = wrapper.get('.happiness-indicator')
       expect(badge.text()).toContain(label)
       expect(badge.get('.icon-stub').attributes('data-icon')).toBe(icon)

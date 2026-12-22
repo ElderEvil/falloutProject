@@ -669,11 +669,11 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .message-avatar.chat-happy {
+  .message-avatar[data-reaction="happy"] {
     animation: chat-lift 550ms ease-out;
   }
 
-  .message-avatar.chat-sad {
+  .message-avatar[data-reaction="sad"] {
     animation: chat-dip 700ms ease-in-out;
   }
 }

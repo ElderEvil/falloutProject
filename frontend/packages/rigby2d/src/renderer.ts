@@ -166,10 +166,10 @@ export function clipTransform(
 export function resolveAnimation<T extends { name: string }>(animations: T[], clip: string) {
   return (
     animations.find((a) => a.name === clip) ??
-    (clip.startsWith('attack') || clip.startsWith('kick')
-      ? (animations.find((a) => a.name === 'kick') ?? animations.find((a) => a.name === 'attack'))
+    (clip.startsWith('kick') ? animations.find((a) => a.name === 'kick') : undefined) ??
+    (clip.startsWith('attack') || clip.startsWith('kick') || clip === 'special'
+      ? animations.find((a) => a.name === 'attack')
       : undefined) ??
-    (clip === 'special' ? animations.find((a) => a.name === 'attack') : undefined) ??
     (clip.startsWith('hit') ? animations.find((a) => a.name === 'hit') : undefined) ??
     (clip.startsWith('work') ? animations.find((a) => a.name === 'work') : undefined) ??
     (clip.startsWith('walk')

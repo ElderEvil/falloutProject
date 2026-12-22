@@ -263,6 +263,19 @@ it('lets dwellers wander their room only when the living vault is on', () => {
   expect(first).not.toBe(second)
 })
 
+it('assigns storage work to a capacity room with Endurance', () => {
+  localStorage.setItem('visual-effects:living-vault-choice', 'true')
+  setFilteredDwellers([{ ...alice, status: 'working' }])
+  const wrapper = mount(
+    defineComponent({
+      components: { RoomDwellers, TooltipProvider },
+      template: `<TooltipProvider><RoomDwellers room-id="r1" :room="{name:'Storage room',category:'capacity',ability:'endurance'}" /></TooltipProvider>`,
+    })
+  )
+  localStorage.removeItem('visual-effects:living-vault-choice')
+  expect(wrapper.get('[data-activity]').attributes('data-activity')).toBe('glint')
+})
+
 it('passes room and status props to the rig for work and condition clips', () => {
   localStorage.setItem('visual-effects:living-vault-choice', 'true')
   setFilteredDwellers([

@@ -71,6 +71,8 @@ it.each([
   ['Diner', 'workButcher'],
   ['Water Treatment', 'workWater'],
   ['Barbershop', 'workBarberHaircut'],
+  ['Weight room', 'workBoxes'],
+  ['Armory', 'attack'],
   ['Weapon Workshop', 'workBuildingGun'],
   ['Mystery Room', 'idle'],
 ])('maps %s detail cards to a work clip', (roomName, clip) => {
@@ -111,10 +113,22 @@ it.each([
   ['Diner', 'cook', 'workButcher'],
   ['Storage Room', 'glint', 'workBoxes'],
   ['Classroom', 'read', 'workTeaching'],
+  ['Weight room', 'lift', 'workBoxes'],
+  ['Armory', 'box', 'attack'],
+  ['Storage', 'glint', 'workBoxes'],
   ['Mystery Room', 'bubble', 'workComputer'],
 ])('uses the %s room work clip for grid actors', (roomName, task, clip) => {
   expect(roomClip(task, 0.4, 0, true, undefined, undefined, roomName)).toBe(clip)
 })
+
+it.each(['Power generator', 'Nuclear reactor'])(
+  'alternates controls and maintenance in %s',
+  (name) => {
+    expect(
+      [0, 1].map((cycle) => roomClip('power', 0.4, cycle, true, undefined, undefined, name))
+    ).toEqual(['workLever', 'work'])
+  }
+)
 
 it('keeps social, rest and idle stops ahead of room work clips', () => {
   expect(roomClip('speaker', 0.4, 0, true, 'bonding', undefined, 'Barbershop')).toBe('talk')

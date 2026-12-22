@@ -101,19 +101,13 @@ watch(
       const cycle = timing?.currentIteration ?? 0
       const rawStride = owner.style.getPropertyValue('--wander-stride')
       const stride = rawStride ? Number(rawStride) : 1
-      const motionState = {
-        health: props.health,
-        maxHealth: props.maxHealth,
-        radiation: props.radiation,
-        happiness: props.happiness,
-      }
       const action = roomClip(
         owner.dataset.activity ?? '',
         phase,
         cycle,
         wander?.playState === 'running' && stride > 0,
         owner.dataset.ambient,
-        motionState,
+        props,
         props.roomName
       )
       const walking = action.startsWith('walk')
@@ -139,18 +133,7 @@ watch(
           model,
           () =>
             withExpression({
-              clip:
-                props.clip ??
-                (pet
-                  ? 'Walk'
-                  : creature
-                    ? 'run'
-                    : locomotionClip({
-                        health: props.health,
-                        maxHealth: props.maxHealth,
-                        radiation: props.radiation,
-                        happiness: props.happiness,
-                      })),
+              clip: props.clip ?? (pet ? 'Walk' : creature ? 'run' : locomotionClip(props)),
               speed: (props.speed ?? pace()) * (options?.stride ?? 1),
             }),
           undefined,

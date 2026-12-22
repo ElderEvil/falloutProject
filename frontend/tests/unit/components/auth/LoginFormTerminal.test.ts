@@ -8,6 +8,8 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 
 // Mock Iconify
 vi.mock('@iconify/vue/offline', () => createIconifyMock())
+const { playMusic } = vi.hoisted(() => ({ playMusic: vi.fn() }))
+vi.mock('@/core/composables/useSound', () => ({ useSound: () => ({ playMusic }) }))
 
 describe('LoginFormTerminal', () => {
   let router: Router
@@ -174,5 +176,22 @@ describe('LoginFormTerminal', () => {
       expect(text).toContain('NEW OVERSEER REGISTRATION')
       expect(text).toContain('INITIATE PROTOCOL')
     })
+  })
+})
+
+describe('LoginFormTerminal music', () => {
+  beforeEach(() => {
+    playMusic.mockClear()
+    setActivePinia(createPinia())
+  })
+
+  it('plays the source main-menu themes on mount', () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { template: '<div>Home</div>' } }],
+    })
+    const wrapper = mount(LoginFormTerminal, { global: { plugins: [router] } })
+    expect(playMusic).toHaveBeenCalledWith('mainMenu')
+    wrapper.unmount()
   })
 })

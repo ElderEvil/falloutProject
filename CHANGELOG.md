@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.173.0 (2026-12-22)
+
+### Features
+
+* **vault:** preview experimental starts and review vault rules before creation ([#2031](https://github.com/ElderEvil/falloutProject/issues/2031)) c1fcab3
+
 ## 3.172.0 (2026-12-22)
 
 ### Features

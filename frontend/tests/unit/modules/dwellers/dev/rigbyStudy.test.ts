@@ -17,6 +17,7 @@ import {
   bodySex,
   createStudySkeleton,
   isAssembledBody,
+  outfitMaskRegion,
   stride,
 } from '@fallout/rigby2d/dwellers'
 import {
@@ -1684,4 +1685,43 @@ it('packs hair for both head shapes and keeps legendary facial features separate
   const bearded = createStudySkeleton('maximus', false, { ...look, hair: 'bearded' })
   const index = bearded.slots.findIndex((s) => s.name === 'features')
   expect(new Pose(bearded).slotAttachment(bearded, index)?.image).toBe('male-beard')
+})
+
+it('ships all remaining APK piece classes: tools, helmet masks and outfit coloring masks', () => {
+  expect(Object.keys(ASSEMBLED.tools)).toHaveLength(90)
+  expect(new Set(Object.values(ASSEMBLED.tools).map((tool) => tool.path)).size).toBe(88)
+  for (const [key, tool] of Object.entries(ASSEMBLED.tools)) {
+    expect(tool.label).toBeTruthy()
+    expect(tool.path).toMatch(/^Tools\//)
+    expect(REGIONS[`tool-${key}`]).toMatchObject({ page: 'tools.webp', rect: tool.rect })
+  }
+  expect(Object.keys(ASSEMBLED.outfitMasks)).toHaveLength(39)
+  const masks = new Set(Object.values(ASSEMBLED.outfitMasks).map((entry) => entry.mask))
+  expect(masks.size).toBe(36)
+  for (const mask of masks) {
+    expect(REGIONS[outfitMaskRegion(mask)]?.page).toBe('outfit-masks.webp')
+  }
+  expect(ASSEMBLED.characters.piper.helmetMask).toBe('Female/helmets/piper_hat-mask.png')
+  expect(ASSEMBLED.characters['sarah-lyons'].outfitMask).toBe('Female/outfits/power_armor_mask.png')
+})
+
+it('attaches a selected tool prop to the front hand and round-trips it', () => {
+  const rig = createStudySkeleton('piper', false, {
+    expression: 'smile',
+    outfit: 'original',
+    headwear: 'none',
+    hair: 'none',
+    tool: 'pick_axe',
+  })
+  const pose = new Pose(rig)
+  pose.reset(rig)
+  const slot = rig.slots.findIndex((entry) => entry.name === 'tool')
+  expect(slot).toBeGreaterThan(-1)
+  expect(rig.bones[rig.slots[slot]!.bone]?.name).toBe('frontHand')
+  expect(pose.slotAttachment(rig, slot)?.image).toBe('tool-pick_axe')
+  expect(REGIONS['tool-pick_axe']?.page).toBe('tools.webp')
+  const { json, warnings } = writeSkeletonJson(rig)
+  expect(warnings).toEqual([])
+  const { skeleton } = readSkeletonJson(JSON.parse(JSON.stringify(json)))
+  expect(skeleton.slots.some((entry) => entry.name === 'tool')).toBe(true)
 })

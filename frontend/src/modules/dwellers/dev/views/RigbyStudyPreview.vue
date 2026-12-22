@@ -108,6 +108,11 @@ const assembledMeta = computed(() =>
   isAssembledBody(character.value) ? ASSEMBLED.characters[character.value] : undefined
 )
 const weapon = ref<StudyWeapon>('none')
+const tool = ref('none')
+const toolChoices = {
+  none: 'None',
+  ...Object.fromEntries(Object.entries(ASSEMBLED.tools).map(([key, item]) => [key, item.label])),
+}
 const specialist = ref<SpecialistFamily | ''>('')
 const clip = ref<StudyClip>(
   robot.value || ['butch-modular', 'amata', 'lucy-maclean'].includes(character.value)
@@ -168,7 +173,9 @@ function originalLook(): StudyLook {
 const appearance = ref(originalLook())
 const originalStride = ref(false)
 const look = computed(() =>
-  assembledMeta.value ? { ...appearance.value, originalStride: originalStride.value } : undefined
+  assembledMeta.value
+    ? { ...appearance.value, originalStride: originalStride.value, tool: tool.value }
+    : undefined
 )
 const outfitChoices = computed(() => {
   const available: Record<string, string> = {}
@@ -213,6 +220,8 @@ for (const { key, choices } of controls.value) {
   const choice = params.get(key)
   if (choice && Object.hasOwn(choices, choice)) setAppearance(key, choice)
 }
+const requestedTool = params.get('tool')
+if (requestedTool && Object.hasOwn(toolChoices, requestedTool)) tool.value = requestedTool
 const coveredInk = computed(
   () =>
     appearance.value.tattoo !== 'none' &&
@@ -221,6 +230,7 @@ const coveredInk = computed(
 watch(character, () => {
   tools.value = { left: true, saw: true }
   appearance.value = originalLook()
+  tool.value = 'none'
   if (robot.value) {
     weapon.value = 'none'
     specialist.value = ''
@@ -321,7 +331,7 @@ function exportRig() {
     ? 'Rig exported. Export Atlas and place pets.webp beside it.'
     : robot.value
       ? 'Rig exported. Export Atlas and place cast.webp beside it.'
-      : 'Rig exported. Export Atlas and place characters.webp, both outfit WebPs, faces.webp, raider-hair.webp, adornments.svg and weapons.png beside it.'
+      : 'Rig exported. Export Atlas and place characters.webp, both outfit WebPs, faces.webp, raider-hair.webp, adornments.svg, weapons.png, tools.webp and outfit-masks.webp beside it.'
 }
 function reloadRig() {
   reload.value++
@@ -754,12 +764,38 @@ function reloadRig() {
                 ></Select
               >
             </div>
+            <div class="flex flex-col gap-2">
+              <label
+                id="tool-label"
+                for="tool-select"
+                class="text-xs uppercase tracking-wider text-theme-primary/60"
+                >Tool prop</label
+              >
+              <Select
+                :model-value="tool"
+                @update:model-value="
+                  (v) => {
+                    if (typeof v === 'string' && Object.hasOwn(toolChoices, v)) tool = v
+                  }
+                "
+                ><SelectTrigger class="w-full" id="tool-select" aria-label="Tool prop"
+                  ><SelectValue /></SelectTrigger
+                ><SelectContent
+                  ><SelectGroup
+                    ><SelectItem v-for="(label, key) in toolChoices" :key="key" :value="key">{{
+                      label
+                    }}</SelectItem></SelectGroup
+                  ></SelectContent
+                ></Select
+              >
+            </div>
             <Button
               variant="outline"
               size="sm"
               @click="
                 appearance = originalLook();
-                weapon = 'none'
+                weapon = 'none';
+                tool = 'none'
               "
               >Restore original look</Button
             >

@@ -1,3 +1,4 @@
+import { hairDyes } from '../../packages/rigby2d/src/hair'
 import { test, expect, type Page } from '@playwright/test'
 
 async function chooseMotion(page: Page, label: string, option: string) {
@@ -548,4 +549,36 @@ test('legendary body art follows the paused pose, outfit coverage and reset', as
   for (const name of ['Earrings', 'Septum', 'Lip piercing', 'Body tattoos']) {
     await expect(page.getByRole('combobox', { name, exact: true })).toHaveText('None')
   }
+})
+
+test('every dye preserves the helmet mask on Piper’s hair', async ({ page }) => {
+  await page.goto('/dev')
+  const mismatches = await page.evaluate(
+    async (colors) => {
+      const root = '/packages/rigby2d/assets/rigby/'
+      const manifest = await (await fetch(root + 'characters.json')).json()
+      const dyes = await (await fetch(root + 'dyes.json')).json()
+      async function alpha(name: string, [x, y, w, h]: number[]) {
+        const image = new Image()
+        image.src = root + name + '.webp'
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = w
+        canvas.height = h
+        const ctx = canvas.getContext('2d')!
+        ctx.drawImage(image, -x, -y)
+        return ctx.getImageData(0, 0, w, h).data.filter((_, i) => i % 4 === 3)
+      }
+      const original = await alpha('faces', manifest.options['faces.webp']['piper-faces'].original)
+      const stale = []
+      for (const color of colors) {
+        const dyed = await alpha(color, dyes.FOS_Dw_Piper.rect)
+        if (dyed.length !== original.length || dyed.some((a, i) => a !== original[i]))
+          stale.push(color)
+      }
+      return stale
+    },
+    [...hairDyes]
+  )
+  expect(mismatches).toEqual([])
 })

@@ -180,6 +180,8 @@ when a rotated boot crosses the floor, preserving the ankle's horizontal positio
 Toggle **Original APK stride** to compare the extracted tracks at the current playback phase.
 The selected motion is included in the exported JSON.
 
+After rebuilding faces, run `node scripts/build-barbershop-dyes.mjs` from `frontend/` to refresh the dyed layers.
+
 The lab opens on Piper. The builder packs expression and hair/headwear layers separately,
 deduplicates identical textures and uses the same head mesh for both layers. Open helmets
 resolve their `DwellerHelmetMask` alpha to clip hair cleanly, while opaque helmets can hide an

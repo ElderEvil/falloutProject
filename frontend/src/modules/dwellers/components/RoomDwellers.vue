@@ -26,6 +26,7 @@ import {
 import VaultDoor from './VaultDoor.vue'
 import DwellerPortrait from './DwellerPortrait.vue'
 import VaultActor from './VaultActor.vue'
+import { dwellerRigModel } from '../models/dwellerRig'
 import { roomWeapon } from '@/modules/combat/models/playback'
 import { vaultPetHeight, vaultPet } from '@/modules/pets/models/pet'
 import { getStaticImageUrl } from '@/core/utils/image'
@@ -549,15 +550,9 @@ const handleDragEnd = () => {
         >
           <div class="dweller-figure">
             <slot name="figure" :dweller="dweller" :fighting="fighting" :living="livingVault">
-              <template
-                v-if="
-                  livingVault &&
-                  dweller.rarity === 'legendary' &&
-                  ['adult', 'elder'].includes(dweller.age_group)
-                "
-              >
+              <template v-if="livingVault && dwellerRigModel(dweller)">
                 <VaultActor
-                  :model="getDwellerDisplayName(dweller).trim().toLowerCase()"
+                  :model="dwellerRigModel(dweller)"
                   :portrait-url="dweller.thumbnail_url"
                   :happiness="dweller.happiness"
                   :fighting="fighting"

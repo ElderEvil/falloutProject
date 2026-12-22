@@ -4,7 +4,7 @@ This is the follow-up catalog after wiring the existing Rigby2D animation pipeli
 production game views. It inventories the locally supplied Fallout Shelter 2.8.0 extraction so the
 next animation batches can be chosen without re-discovering the APK.
 
-Current branch wiring covers the 52 assembled humanoids plus Snip Snip, all six pet species
+Current branch wiring covers the 108 assembled humanoids plus Snip Snip, all six pet species
 (47 breeds/coats), the six raider variants, and seven production surfaces: Living Vault rooms and
 transfers, incidents, Arena ring, arena preview, wasteland exploration, trivia encounters, and
 room dweller slots. `CombatPet` drives companions in all of those views.
@@ -18,8 +18,7 @@ The [asset guide](../../frontend/packages/rigby2d/assets/rigby/README.md) covers
 
 ## Current coverage
 
-- **Actors wired:** 52 assembled humanoids from 49 `UniqueDwellerData` presets plus two explicit
-  recipes, Snip Snip, and every APK pet species: cats (22 bones / 19 clips / 19 breeds), dogs
+- **Actors wired:** 108 assembled humanoids from all 105 `UniqueDwellerData` presets (58 legendary, 20 generic and 27 quest; one legendary preset is shared by two humanoids) plus two explicit recipes, Snip Snip, and every APK pet species: cats (22 bones / 19 clips / 19 breeds), dogs
   (20 bones / 38 clips including 19 floppy-ear variants / 22 breeds), macaws (16 bones / 22 clips /
   3 breeds), mini deathclaws (21 bones / 9 clips / 1 breed), rollerbrains (7 bones / 12 clips /
   1 breed) and alien drones (9 bones / 8 clips / 1 breed). `vaultPet()` maps all 47 `PetPiece`
@@ -121,15 +120,15 @@ Remaining raider polish:
 ## Follow-up option 3 — more dwellers and presets
 
 The APK has **105 `UniqueDwellerData` presets**: 58 legendary (`L_*`), 27 quest (`Q_*`) and 20
-generic/template presets. The current character builder uses 49 legendary presets for the 52
-humanoids (two characters share a preset and two are explicit recipes) plus Snip Snip.
+generic/template presets. The character builder uses all 105 presets for 108 humanoids (one
+legendary preset is shared and two characters are explicit recipes) plus Snip Snip.
 
-### Unused legendary presets (9)
+### Legendary presets (9, complete)
 
 `L_Cait`, `L_GhoulKing`, `L_HankNewVegas`, `L_LiamBinet`, `L_LucyNewVegas`, `L_OrionMoreno`,
-`L_OverseerClaff`, `L_TheGhoulNewVegas`, `L_Zeke`.
+`L_OverseerClaff`, `L_TheGhoulNewVegas`, `L_Zeke` are assembled in the modular roster and motion lab.
 
-### Unused quest presets (27)
+### Quest presets (27, complete)
 
 `Q_ENC_AngryOldWoman`, `Q_ENC_BlueGuy`, `Q_ENC_Bounty Hunter`, `Q_ENC_CrazyOldMan`,
 `Q_ENC_DwellerRetireeWoman`, `Q_ENC_ExperimentLady`, `Q_ENC_ExperimentMan`, `Q_ENC_GhoulScavenger`,
@@ -137,20 +136,21 @@ humanoids (two characters share a preset and two are explicit recipes) plus Snip
 `Q_INS_CourseX2Square`, `Q_INS_CovenantLeader`, `Q_INS_ElderMaxson`, `Q_INS_GenericRailroad`,
 `Q_INS_Paranoiac`, `Q_INS_VictoriaWatts`, `Q_INS_Wyatt`, `Q_MrManager`, `Q_NCR_LadyRanger`,
 `Q_NCR_LadyRanger2`, `Q_NCR_ManRanger`, `Q_NCR_ManRanger2`, `Q_NVB_Slave01`, `Q_NVB_Slave02`,
-`Q_NVB_Slave03`.
+`Q_NVB_Slave03` are assembled in the modular roster and motion lab. The Bounty Hunter recipe uses
+the male treasure-hunter outfit, Wyatt uses a male hair piece (the source preset points at a female
+hair), and the Retiree Woman preset has no outfit reference so it uses the standard costume path.
 
-### Unused generic presets (20)
+### Generic presets (20, complete)
 
 `ClericMale`, `ComedianMale`, `EmpressFemale`, `EngineerFemale`, `GreaserMale`, `KingMale`,
 `KnightMale`, `LibrarianFemale`, `MovieFanFemale`, `NinjaMale`, `PrinceMale`, `ProfessorMale`,
 `ScifiFanMale`, `SlasherMale`, `SoldierFemale`, `SportsFanMale`, `SurgeonFemale`, `SurvivorMale`,
-`TheMayorMale`, `WrestlerMale`.
+`TheMayorMale`, `WrestlerMale` are assembled in the modular roster and motion lab.
 
 Options:
 
-1. **Complete preset roster:** add recipes for the nine unused legendary presets first (they are
-   named characters with known outfits/weapons), then the 20 generic presets for random dweller
-   variety, then the 27 quest presets for encounter/NPC scenes. Each recipe resolves through the
+1. **Complete preset roster:** all 105 APK presets (legendary, generic and quest) are assembled.
+   Remaining work is mapping random/quest dwellers to their presets in production. Each recipe resolves through the
    same `build_dweller_assets.py` pipeline; the local extraction catalog already resolves every
    preset’s outfit, hair, body, face mask, hands, skin/hair color, SPECIAL and card weights.
 2. **Complete piece coverage:** the local piece catalog has **767 unique pieces from 831 records**
@@ -165,9 +165,10 @@ Options:
 4. **Customization-aware actors:** expose the full 18 outfits, 12 headwear choices, 5 expressions
    and color masks per actor (current production actors use original/default looks). This also
    enables equipped outfit/weapon state from saves to match the rendered actor.
-5. **Generic random dwellers:** once the 20 generic presets are assembled, select from them for
-   non-legendary dwellers instead of portrait-only fallbacks; add stable per-dweller model mapping
-   so a save’s appearance is deterministic.
+5. **Generic random dwellers:** the 20 generic and 27 quest presets are assembled, and ordinary
+   adult human/synth dwellers now get a stable id-hashed generic preset across rooms, incidents,
+   arena and exploration; named rare/quest templates keep their exact preset. Non-human races,
+   children and teens stay on the portrait fallback.
 6. **Snip Snip and large headgear:** the robot rig already exists; expose both tool toggles as props
    in combat/wasteland and check the two `DwellerLargeHeadgear` pieces for unique hats.
 7. **Per-character aliases:** the production vault has three display-name aliases (`Colonel
@@ -246,8 +247,8 @@ Priority order for extending wiring beyond the current seven surfaces:
 2. **Batch B (complete):** six raider variants, equipped reference weapons, `Raider_Special`
    entrance/alternate-pose beat, combat wiring across incident, living-vault raid, arena and trivia,
    visual QA fixes for facing/sizing/fallback sprites, and reduced-motion/WebGL fallback tests.
-3. **Batch C:** 9 unused legendary presets then 20 generic presets; expose full preset roster in the
-   dev lab and verify each assembled sprite, bindings, fallbacks and name aliases.
+3. **Batch C:** all 105 presets (complete) are in the dev lab; wiring production random/quest
+   dwellers to generic and quest presets remains.
 4. **Batch D:** complete piece classes (tools/helmet masks/coloring masks), customization overlays,
    child/teen rigs and weapon-aware combat.
 5. **Batch E:** deeper clip mappings (work/locomotion/incident/death), creature rigs and optional

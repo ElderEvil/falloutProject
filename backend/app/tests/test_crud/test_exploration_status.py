@@ -27,9 +27,11 @@ async def _user_vault(async_session: AsyncSession, **vault_overrides):
 
 
 async def _dweller(async_session: AsyncSession, vault):
-    return await crud.dweller.create(
-        async_session, obj_in=DwellerCreate(**create_fake_adult_dweller(), vault_id=str(vault.id))
-    )
+    # Keep every SPECIAL below the training cap so a randomly assigned training
+    # room ability cannot make move_to_room reject the assignment.
+    stats = dict.fromkeys(("strength", "perception", "endurance", "charisma", "intelligence", "agility", "luck"), 5)
+    payload = create_fake_adult_dweller() | stats
+    return await crud.dweller.create(async_session, obj_in=DwellerCreate(**payload, vault_id=str(vault.id)))
 
 
 async def _room(async_session: AsyncSession, vault, category):

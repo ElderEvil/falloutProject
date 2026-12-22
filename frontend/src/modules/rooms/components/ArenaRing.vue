@@ -31,6 +31,7 @@ import CombatDamageNumbers from '@/modules/combat/components/CombatDamageNumbers
 import CombatantMeters from './CombatantMeters.vue'
 import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
+import { arenaRigModel } from '@/modules/dwellers/models/dwellerRig'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import {
   arenaWeapon,
@@ -474,7 +475,7 @@ const actionFor = (fighter: ArenaFighter) => {
                 </template>
                 <VaultActor
                   v-else
-                  :model="fighter.name"
+                  :model="arenaRigModel(fighter)"
                   :portrait-url="fighter.thumbnail_url ?? fighter.image_url"
                   :weapon="
                     fixedControls && state.fight_started && !state.match_done

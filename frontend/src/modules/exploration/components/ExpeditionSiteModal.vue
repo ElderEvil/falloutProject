@@ -50,6 +50,7 @@ interface Props {
   show: boolean
   explorationId: string
   dwellerName?: string
+  dwellerModel?: string
   dwellerImageUrl?: string | null
   dwellerThumbnailUrl?: string | null
   explorationActive?: boolean
@@ -59,6 +60,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   dwellerName: '',
+  dwellerModel: undefined,
   dwellerImageUrl: null,
   dwellerThumbnailUrl: null,
   explorationActive: true,
@@ -600,6 +602,7 @@ const terminalBanner = computed(() => {
         v-else-if="isTriviaEncounter"
         :room="room"
         :dweller-name="dwellerName"
+        :dweller-model="dwellerModel"
         :dweller-image-url="dwellerImageUrl"
         :dweller-thumbnail-url="dwellerThumbnailUrl"
         :busy="store.isLoading"
@@ -636,6 +639,7 @@ const terminalBanner = computed(() => {
             :heading="room.site_name"
             :description="hasArenaCombat ? undefined : room.flavor"
             :dweller-name="dwellerName"
+            :dweller-model="dwellerModel"
             :image-url="dwellerImageUrl"
             :thumbnail-url="dwellerThumbnailUrl"
             :pet="room.combat_state?.fighters[0]?.pet"

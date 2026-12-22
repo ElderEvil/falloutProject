@@ -6,6 +6,7 @@ import { Button } from '@/core/components/ui/button'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { getDwellerDisplayName } from '@/modules/dwellers/models/dweller'
+import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
 import { usePolling } from '@/core/composables/usePolling'
 import { useSidePanel } from '@/core/composables/useSidePanel'
 import { useSound } from '@/core/composables/useSound'
@@ -85,6 +86,7 @@ const detailedDweller = computed(() => {
 })
 
 const dwellerName = computed(() => getDwellerDisplayName(dweller.value) || 'Dweller')
+const dwellerModel = computed(() => dwellerRigModel(dweller.value))
 
 const dwellerImageUrl = computed(() => {
   const currentDweller = dweller.value
@@ -463,6 +465,7 @@ watch(isReady, (ready) => {
             :pauses-travel="isInProgressExploration"
             :exploration-id="explorationId"
             :dweller-name="dwellerName"
+            :dweller-model="dwellerModel"
             :dweller-image-url="dwellerImageUrl"
             :dweller-thumbnail-url="dwellerThumbnailUrl"
             :exploration-active="isInProgressExploration"

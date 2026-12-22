@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vite-plus/test'
+import { ASSEMBLED, isAssembledBody } from '@fallout/rigby2d/dwellers'
+import {
+  GENERIC_RIG_MODELS,
+  arenaRigModel,
+  dwellerRigModel,
+  genericRigModel,
+  isGenericRigModel,
+} from '@/modules/dwellers/models/dwellerRig'
+import type { DwellerShort } from '@/modules/dwellers/models/dweller'
+
+const dweller = (overrides: Partial<DwellerShort> = {}): DwellerShort =>
+  ({
+    id: '11111111-1111-4111-8111-111111111111',
+    first_name: 'Ada',
+    last_name: 'Lovelace',
+    age_group: 'adult',
+    gender: 'male',
+    rarity: 'common',
+    visual_attributes: { race: 'human' },
+    ...overrides,
+  }) as DwellerShort
+
+describe('generic dweller rigs', () => {
+  it('keeps all twenty extracted presets wired to the assembled atlas', () => {
+    expect(GENERIC_RIG_MODELS).toHaveLength(20)
+    expect(new Set(GENERIC_RIG_MODELS).size).toBe(20)
+    for (const id of GENERIC_RIG_MODELS) {
+      expect(isGenericRigModel(id)).toBe(true)
+      expect(isAssembledBody(id)).toBe(true)
+      expect(ASSEMBLED.characters[id].preset).not.toMatch(/^L_|^Q_/)
+    }
+  })
+
+  it('picks a stable, sex-matched generic preset for a dweller id', () => {
+    const id = '22222222-2222-4222-8222-222222222222'
+    const male = genericRigModel(id, 'male')
+    const female = genericRigModel(id, 'female')
+    expect(male).toBe(genericRigModel(id, 'male'))
+    expect(ASSEMBLED.characters[male].sex).toBe('male')
+    expect(ASSEMBLED.characters[female].sex).toBe('female')
+    expect(male).not.toMatch(/^quest-/)
+    expect(female).not.toMatch(/^quest-/)
+  })
+
+  it('keeps legendary dwellers on their named rig and aliases', () => {
+    expect(
+      dwellerRigModel(dweller({ rarity: 'legendary', first_name: 'Piper', last_name: null }))
+    ).toBe('piper')
+    expect(
+      dwellerRigModel(dweller({ rarity: 'legendary', first_name: 'Colonel', last_name: 'Autumn' }))
+    ).toBe('colonel autumn')
+  })
+
+  it('maps ordinary adult humanoids and human-passing synths to generic rigs', () => {
+    expect(dwellerRigModel(dweller())).toBe(genericRigModel(dweller().id, 'male'))
+    expect(dwellerRigModel(dweller({ age_group: 'elder', gender: 'female' }))).toBe(
+      genericRigModel(dweller().id, 'female')
+    )
+    expect(
+      dwellerRigModel(dweller({ visual_attributes: { race: 'synth', state_of_being: 'gen_3' } }))
+    ).toBe(genericRigModel(dweller().id, 'male'))
+  })
+
+  it('leaves children, non-human races and missing dwellers on the portrait fallback', () => {
+    expect(dwellerRigModel(null)).toBeUndefined()
+    expect(dwellerRigModel(dweller({ age_group: 'child' }))).toBeUndefined()
+    expect(dwellerRigModel(dweller({ age_group: 'teen' }))).toBeUndefined()
+    expect(dwellerRigModel(dweller({ visual_attributes: { race: 'ghoul' } }))).toBeUndefined()
+    expect(
+      dwellerRigModel(dweller({ visual_attributes: { race: 'super_mutant' } }))
+    ).toBeUndefined()
+    expect(
+      dwellerRigModel(dweller({ visual_attributes: { race: 'synth', state_of_being: 'gen_1' } }))
+    ).toBeUndefined()
+  })
+})
+
+describe('named and arena rig models', () => {
+  it('keeps rare template names on their matching modular presets', () => {
+    expect(
+      dwellerRigModel(
+        dweller({ rarity: 'rare', first_name: 'Frank', last_name: 'Blitzer', gender: 'male' })
+      )
+    ).toBe('Frank Blitzer')
+    expect(
+      dwellerRigModel(
+        dweller({ rarity: 'rare', first_name: 'Victoria', last_name: 'Watts', gender: 'female' })
+      )
+    ).toBe('Victoria Watts')
+    expect(arenaRigModel({ id: 'x', name: 'Piper', gender: 'female' })).toBe('Piper')
+    expect(arenaRigModel({ id: 'x', name: 'Frank Blitzer', gender: 'male' })).toBe('Frank Blitzer')
+  })
+
+  it('maps unnamed arena fighters to sex-matched generic rigs and skips non-humans', () => {
+    const id = '33333333-3333-4333-8333-333333333333'
+    expect(arenaRigModel({ id, name: 'Alice', gender: 'female' })).toBe(
+      genericRigModel(id, 'female')
+    )
+    expect(arenaRigModel({ id, name: 'Bob', gender: 'male' })).toBe(genericRigModel(id, 'male'))
+    expect(arenaRigModel({ id, name: 'Ghoul', race: 'ghoul' })).toBeUndefined()
+    expect(arenaRigModel({ id, name: 'Kid', age_group: 'child' })).toBeUndefined()
+    expect(arenaRigModel(null)).toBeUndefined()
+  })
+})

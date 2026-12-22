@@ -14,6 +14,7 @@ import type { SiteRoomView } from '../api/expeditionSite'
 interface Props {
   room: SiteRoomView
   dwellerName?: string
+  dwellerModel?: string
   dwellerImageUrl?: string | null
   dwellerThumbnailUrl?: string | null
   busy?: boolean
@@ -21,6 +22,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   dwellerName: 'Dweller',
+  dwellerModel: undefined,
   dwellerImageUrl: null,
   dwellerThumbnailUrl: null,
   busy: false,
@@ -142,7 +144,7 @@ const answer = (id: string) => {
         :aria-label="`${dwellerName} facing the raider`"
       >
         <VaultActor
-          :model="dwellerName"
+          :model="dwellerModel ?? dwellerName"
           :portrait-url="dwellerThumbnailUrl"
           clip="idle"
           facing="right"

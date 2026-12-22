@@ -212,7 +212,7 @@ test('selects every rig from one character list', async ({ page }) => {
   await expect(page.getByRole('combobox', { name: 'Character' })).toContainText('Piper')
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeVisible()
   await page.getByRole('combobox', { name: 'Character' }).click()
-  await expect(page.getByRole('option')).toHaveCount(53)
+  await expect(page.getByRole('option')).toHaveCount(109)
   await expect(page.getByRole('option', { name: /· card/ })).toHaveCount(0)
   await expect(page.getByText(/^(Equipment|Portraits|Male|Female|Legendary cards)$/)).toHaveCount(0)
   await page.getByRole('option', { name: 'Amata', exact: true }).click()

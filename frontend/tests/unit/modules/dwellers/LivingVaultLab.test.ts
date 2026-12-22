@@ -44,7 +44,7 @@ it('mounts four floors and nineteen fallback residents without a backend', async
   wrapper.unmount()
 })
 
-it('keeps the thumbnails until the legendary residents and pets can render', async () => {
+it('keeps fallback thumbnails for residents without a rig while generic and named residents render', async () => {
   const thumbnail_url = '/static/dweller_thumbnails/base/resident.webp'
   templates.mockResolvedValueOnce([
     { image_url: '/large.webp' },
@@ -57,8 +57,10 @@ it('keeps the thumbnails until the legendary residents and pets can render', asy
   for (const figure of figures) expect(figure.attributes('src')).toContain('/dweller_thumbnails/')
   expect(wrapper.get('[data-dweller-id="lab-1"] img').attributes('src')).toContain('/child/')
   expect(wrapper.get('[data-dweller-id="lab-7"] img').attributes('src')).toContain('Behemoth')
-  expect(wrapper.get('[data-dweller-id="lab-3"]').find('canvas[data-body]').exists()).toBe(false)
-  expect(wrapper.findAll('canvas[data-body]')).toHaveLength(11)
+  expect(wrapper.get('[data-dweller-id="lab-3"]').find('canvas[data-body]').exists()).toBe(true)
+  expect(wrapper.get('[data-dweller-id="lab-11"]').find('canvas[data-body]').exists()).toBe(true)
+  expect(wrapper.get('[data-dweller-id="lab-1"]').find('canvas[data-body]').exists()).toBe(false)
+  expect(wrapper.findAll('canvas[data-body]')).toHaveLength(13)
   expect(
     wrapper.get('[data-body="piper"]').element.parentElement?.querySelector('[data-pet="dog"]')
   ).toBeTruthy()

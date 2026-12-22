@@ -31,7 +31,9 @@ function resolveBody(model: string): AssembledBody | 'snip-snip' | undefined {
   const key = model.trim().toLowerCase()
   if (key === 'snip snip') return 'snip-snip'
   const name = aliases.get(key) ?? key
-  return ASSEMBLED_IDS.find((id) => ASSEMBLED.characters[id].name.toLowerCase() === name)
+  return ASSEMBLED_IDS.find(
+    (id) => id.toLowerCase() === name || ASSEMBLED.characters[id].name.toLowerCase() === name
+  )
 }
 
 const heavyClips: Partial<Record<StudyWeapon, SpecialistFamily>> = {

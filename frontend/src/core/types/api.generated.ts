@@ -6244,6 +6244,8 @@ export interface components {
             age_group?: string | null;
             /** Race */
             race?: string | null;
+            /** Gender */
+            gender?: string | null;
             pet?: components["schemas"]["CombatPet"] | null;
         };
         /**
@@ -6377,6 +6379,8 @@ export interface components {
             age_group?: string | null;
             /** Race */
             race?: string | null;
+            /** Gender */
+            gender?: string | null;
             active_skill?: components["schemas"]["ArenaActiveSkill"] | null;
             pet?: components["schemas"]["CombatPet"] | null;
             /** Room Id */

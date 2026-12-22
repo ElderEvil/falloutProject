@@ -12,6 +12,7 @@ import { getStaticImageUrl } from '@/core/utils/image'
 import DwellerNameBadge from '@/modules/dwellers/components/DwellerNameBadge.vue'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 
 const props = withDefaults(
@@ -84,15 +85,9 @@ const activate = () => {
         :aria-label="buttonLabel"
         @click="activate"
       >
-        <template
-          v-if="
-            dweller &&
-            dweller.rarity === 'legendary' &&
-            ['adult', 'elder'].includes(dweller.age_group)
-          "
-        >
+        <template v-if="dweller && dwellerRigModel(dweller)">
           <VaultActor
-            :model="name"
+            :model="dwellerRigModel(dweller)"
             :portrait-url="dweller.thumbnail_url"
             clip="idle"
             facing="right"

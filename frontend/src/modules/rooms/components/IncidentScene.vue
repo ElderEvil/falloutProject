@@ -31,6 +31,7 @@ import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import { invaderKeys } from '@/modules/dwellers/models/roomIncident'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
 import {
   combatActorClip,
   combatImpactSound,
@@ -338,10 +339,10 @@ const actorStyle = (responder: IncidentParticipant) => ({
                 :phase="combatPhase"
               >
                 <VaultActor
-                  :model="responder.dweller?.rarity === 'legendary' ? responder.name : undefined"
+                  :model="dwellerRigModel(responder.dweller)"
                   :portrait-url="responder.dweller?.thumbnail_url"
                   :weapon="
-                    !isFire && responder.dweller?.rarity === 'legendary'
+                    !isFire && responder.dweller && dwellerRigModel(responder.dweller)
                       ? roomWeapon(responder.dweller)
                       : undefined
                   "

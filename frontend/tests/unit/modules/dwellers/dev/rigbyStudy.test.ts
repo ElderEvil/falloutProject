@@ -110,8 +110,13 @@ describe('Rigby2D study integration', () => {
   })
 
   it('gives the female equipment rig softer proportions and motion', () => {
+    const rigs = new Map<'male' | 'female', ReturnType<typeof createStudySkeleton>>()
+    const rig = (body: 'male' | 'female') => {
+      if (!rigs.has(body)) rigs.set(body, createStudySkeleton(body))
+      return rigs.get(body)!
+    }
     const skinAttachment = (body: 'male' | 'female', slot: string, name: string) => {
-      const { json } = writeSkeletonJson(createStudySkeleton(body))
+      const { json } = writeSkeletonJson(rig(body))
       const skins = json.skins as Array<{
         name: string
         attachments: Record<string, Record<string, { width?: number; height?: number }>>
@@ -125,7 +130,7 @@ describe('Rigby2D study integration', () => {
     )
 
     const rest = (body: 'male' | 'female') => {
-      const skeleton = createStudySkeleton(body)
+      const skeleton = rig(body)
       const pose = new Pose(skeleton)
       pose.reset(skeleton)
       pose.updateWorld(skeleton)
@@ -139,7 +144,7 @@ describe('Rigby2D study integration', () => {
     expect(rest('female').hip).toBeGreaterThan(rest('male').hip * 1.1)
 
     const walkRange = (body: 'male' | 'female') => {
-      const skeleton = createStudySkeleton(body)
+      const skeleton = rig(body)
       const pose = new Pose(skeleton)
       const walk = skeleton.animations.find((clip) => clip.name === 'walk')!
       const foot = skeleton.bones.findIndex((bone) => bone.name === 'frontFoot')
@@ -153,7 +158,7 @@ describe('Rigby2D study integration', () => {
     }
     expect(walkRange('female')).toBeLessThan(walkRange('male') * 0.75)
 
-    const attack = createStudySkeleton('female')
+    const attack = rig('female')
     const attackPose = new Pose(attack)
     const attackClip = attack.animations.find((clip) => clip.name === 'attack')!
     const index = (name: string) => attack.bones.findIndex((bone) => bone.name === name)
@@ -747,11 +752,10 @@ it('keeps exported rifles level and both fists on the stock through each clip', 
 })
 
 it('publishes every assembled modular character part inside the shared atlas', () => {
-  expect(ASSEMBLED_IDS.map((id) => ASSEMBLED.characters[id].name).sort()).toEqual(
-    cast
-      .filter((a) => a.profile !== 'r')
-      .map((a) => a.name)
-      .sort()
+  const assembled = ASSEMBLED_IDS.map((id) => ASSEMBLED.characters[id].name)
+  // The legacy cast sheet keeps its original 52 portraits; newer presets are modular only.
+  expect(assembled).toEqual(
+    expect.arrayContaining(cast.filter((a) => a.profile !== 'r').map((a) => a.name))
   )
   for (const id of ASSEMBLED_IDS) {
     const rects = new Set<string>()
@@ -787,6 +791,102 @@ it('publishes every assembled modular character part inside the shared atlas', (
   expect(ASSEMBLED.characters.stephanie.faceMask).toBe('Female/faceMasks/eyepatch_Stephanie.png')
   expect(ASSEMBLED.characters.desdemona.extras).toBe(2)
   expect(ASSEMBLED.characters.red.outfit).toBe('Female/outfits/handyman.png')
+})
+
+it('includes the nine extracted legendary presets outside the legacy cast sheet', () => {
+  const names = [
+    'Cait',
+    'Ghoul King',
+    'Hank (New Vegas)',
+    'Liam Binet',
+    'Lucy (New Vegas)',
+    'Orion Moreno',
+    'Overseer Claff',
+    'The Ghoul (New Vegas)',
+    'Zeke',
+  ]
+  expect(ASSEMBLED_IDS).toHaveLength(108)
+  for (const name of names) {
+    const id = ASSEMBLED_IDS.find((entry) => ASSEMBLED.characters[entry].name === name)
+    if (!id) throw new Error(`Missing assembled character ${name}`)
+    const character = ASSEMBLED.characters[id]
+    expect(character.preset).toMatch(/^L_/)
+    expect(character.parts.torso).toBeDefined()
+    expect(character.parts.head).toBeDefined()
+  }
+})
+
+it('includes the twenty extracted generic presets', () => {
+  const names = [
+    'Rex Chessman',
+    'Heywood Yalaff',
+    'Laurel Divinitus',
+    'Tina Wrenchley',
+    'Max Throttle',
+    'Carlos the Great',
+    'Galahad Swingsalot',
+    'Martha Dewey',
+    'Brandy Valentino',
+    'Akira Katana',
+    'Tenderloin Fauntleroy',
+    'Ameritus Jones',
+    'Prospero Leonard',
+    'Oscar Blood',
+    'Vera Majors',
+    'Frank Blitzer',
+    'Danielle Hart',
+    'Rock Hardscrabble',
+    'Shamus Rumple',
+    'Andre Grande',
+  ]
+  for (const name of names) {
+    const id = ASSEMBLED_IDS.find((entry) => ASSEMBLED.characters[entry].name === name)
+    if (!id) throw new Error(`Missing assembled generic ${name}`)
+    const character = ASSEMBLED.characters[id]
+    expect(character.preset).not.toMatch(/^L_/)
+    expect(character.parts.torso).toBeDefined()
+    expect(character.parts.head).toBeDefined()
+  }
+})
+
+it('includes the twenty-seven extracted quest presets', () => {
+  const names = [
+    'Angry Old Woman',
+    'Blue Guy',
+    'Bounty Hunter',
+    'Crazy Old Man',
+    'Dweller Retiree Woman',
+    'Experiment Lady',
+    'Experiment Man',
+    'Ghoul Scavenger',
+    'Grumpy Old Man',
+    'Dr. Jackall and Mr. Grind',
+    'Melancholic Old Woman',
+    'Ghoul Salesperson',
+    'X2 Square',
+    'Covenant Leader',
+    'Elder Maxson',
+    'Olive Rosenfeld',
+    'Paranoiac',
+    'Victoria Watts',
+    'Wyatt',
+    'Mr. Manager',
+    'NCR Lady Ranger',
+    'NCR Lady Ranger 2',
+    'NCR Man Ranger',
+    'NCR Man Ranger 2',
+    'Slavey McSlavesalot',
+    'NVB Slave 02',
+    'NVB Slave 03',
+  ]
+  for (const name of names) {
+    const id = ASSEMBLED_IDS.find((entry) => ASSEMBLED.characters[entry].name === name)
+    if (!id) throw new Error(`Missing assembled quest preset ${name}`)
+    const character = ASSEMBLED.characters[id]
+    expect(character.preset).toMatch(/^Q_/)
+    expect(character.parts.torso).toBeDefined()
+    expect(character.parts.head).toBeDefined()
+  }
 })
 
 it.each(ASSEMBLED_IDS)('wires %s to the shared equipment skeleton and source clips', (id) => {

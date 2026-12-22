@@ -817,7 +817,8 @@ export function createStudySkeleton(
         ? 'back' + partName[0].toUpperCase() + partName.slice(1)
         : partName
       const mesh = bound(piece, bone)
-      skins[body][name] = { part: mesh }
+      const skin = skins[body]
+      if (skin) Object.defineProperty(skin, name, { value: { part: mesh }, enumerable: true })
       if (
         areas &&
         (piece === 'upperArm' || piece === 'forearm' || piece === 'torso') &&

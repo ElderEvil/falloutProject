@@ -25,6 +25,7 @@ export interface DwellerTickSnapshot {
   status: string
   room_id: string | null
   is_dead: boolean
+  is_pregnant: boolean
   effective_max_health: number
 }
 

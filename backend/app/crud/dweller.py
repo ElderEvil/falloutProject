@@ -661,6 +661,14 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         not unique, so a join could fan out rows.
         """
         pet_name = select(Pet.name).where(Pet.dweller_id == Dweller.id).limit(1).scalar_subquery().label("pet_name")
+        is_pregnant = (
+            exists()
+            .where(
+                Pregnancy.mother_id == Dweller.id,
+                Pregnancy.status == PregnancyStatusEnum.PREGNANT,
+            )
+            .label("is_pregnant")
+        )
         query = select(
             Dweller.id,
             Dweller.health,
@@ -672,6 +680,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
             Dweller.status,
             Dweller.room_id,
             Dweller.is_dead,
+            is_pregnant,
             pet_name,
         ).where(Dweller.vault_id == vault_id, ~Dweller.is_deleted)
         result = await db_session.execute(query)

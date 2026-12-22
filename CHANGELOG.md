@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.163.0 (2026-12-22)
+
+### Features
+
+* **rooms:** arm legendary defenders and show up to three raiders ([#2019](https://github.com/ElderEvil/falloutProject/issues/2019)) 5dd5456
+
 ## 3.162.0 (2026-12-22)
 
 ### Features

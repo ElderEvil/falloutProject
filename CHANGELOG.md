@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.177.2 (2026-12-22)
+
+### Bug Fixes
+
+* reduce Living Vault memory use and pause covered rooms ([#2037](https://github.com/ElderEvil/falloutProject/issues/2037)) af4ab9d
+
 ## 3.177.1 (2026-12-22)
 
 ### Bug Fixes

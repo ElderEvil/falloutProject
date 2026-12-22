@@ -34,13 +34,31 @@ it.each(['Piper', 'Butch'])(
   }
 )
 
-it.each(['cook', 'repair', 'water', 'broadcast'])('uses %s only during the work stop', (task) => {
+it.each([
+  ['cook', 'workButcher'],
+  ['repair', 'workFactoryHammer'],
+  ['water', 'workWater'],
+  ['broadcast', 'workMusic'],
+])('uses %s only during the work stop', (task, clip) => {
   expect([0.2, 0.4, 0.8, 0.95].map((phase) => roomClip(task, phase, 0, true))).toEqual([
     'walk',
-    task,
+    clip,
     'walk',
     'idle',
   ])
+})
+
+it.each([
+  ['power', 0, 'workLever'],
+  ['power', 1, 'work'],
+  ['bubble', 0, 'workComputer'],
+  ['exercise', 0, 'workTreadmill'],
+  ['play', 0, 'workCards'],
+  ['lift', 0, 'workBoxes'],
+  ['read', 0, 'workSitWriting'],
+  ['glint', 0, 'workInventory'],
+])('uses a dedicated work clip for %s', (task, cycle, clip) => {
+  expect(roomClip(task, 0.4, cycle, true)).toBe(clip)
 })
 
 it.each(['Piper', 'Butch'])(
@@ -97,7 +115,7 @@ it.each([
   expect(roomClip('listener', 0.4, 0, true, kind)).toBe(second)
   expect(roomClip('speaker', 0.6, 0, true, kind)).toBe(second)
   expect(roomClip('speaker', 0.8, 0, true, kind)).toBe('walk')
-  expect(roomClip('power', 0.4, 0, true, kind)).toBe('operate')
+  expect(roomClip('power', 0.4, 0, true, kind)).toBe('workLever')
 })
 
 it.each(['pistol', 'laserPistol', 'minigun', 'rifle', 'shotgun'] as const)(

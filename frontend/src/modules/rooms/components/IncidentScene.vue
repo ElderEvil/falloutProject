@@ -328,7 +328,11 @@ const actorStyle = (responder: IncidentParticipant) => ({
               >
                 <VaultActor
                   :model="responder.dweller?.rarity === 'legendary' ? responder.name : undefined"
-                  :clip="combatActorClip(activeAction, combatPhase, responder.id)"
+                  :clip="
+                    incident.type === 'fire'
+                      ? 'incidentExtinguish'
+                      : combatActorClip(activeAction, combatPhase, responder.id)
+                  "
                   facing="right"
                   :label="responder.name"
                   variant="fill"

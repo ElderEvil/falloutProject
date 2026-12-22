@@ -8,6 +8,7 @@ import mrHandyTexture from '../assets/creatures/mr-handy.webp'
 import protectronTexture from '../assets/creatures/protectron.webp'
 import radroachTexture from '../assets/creatures/radroach.webp'
 import radscorpionTexture from '../assets/creatures/radscorpion.webp'
+import securitronTexture from '../assets/creatures/securitron.webp'
 
 type CreatureMotion = {
   source: string
@@ -43,6 +44,7 @@ const textures: Record<string, string> = {
   protectron: protectronTexture,
   'mr-handy': mrHandyTexture,
   eyebot: eyebotTexture,
+  securitron: securitronTexture,
 }
 export const CREATURE_KEYS = Object.keys(data)
 export type CreatureKey = string

@@ -147,6 +147,21 @@ SPECIES: dict[str, dict[str, Any]] = {
             "death": "Eyebot_Death",
         },
     },
+    "securitron": {
+        "file": "sharedassets254.assets",
+        "renderer": 831,
+        "controller": ("sharedassets254.assets", 504),
+        "facing": -1,
+        "clips": {
+            "idle": "Idle",
+            "run": "Run",
+            "attack": "Attack",
+            "attack2": "Attack_2",
+            "hit": "Rt_Reaction",
+            "death": "Death",
+            "special": "Working",
+        },
+    },
 }
 
 

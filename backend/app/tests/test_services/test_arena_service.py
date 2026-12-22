@@ -277,6 +277,8 @@ def test_arena_catalog_offers_wildlife_and_training_robots():
     assert (creatures["training-eyebot"]["power"], creatures["training-eyebot"]["max_hp"]) == (30, 20)
     assert (creatures["training-mr-handy"]["power"], creatures["training-mr-handy"]["max_hp"]) == (20, 30)
     assert (creatures["training-protectron"]["power"], creatures["training-protectron"]["max_hp"]) == (10, 60)
+    assert (creatures["training-securitron"]["power"], creatures["training-securitron"]["max_hp"]) == (25, 90)
+    assert creatures["training-securitron"]["is_robot"] is True
     assert "Raider gang" in {enemy["name"] for enemy in load_enemies()}
     keys = ["bloatfly", "radstag", "night-stalker", "mirelurk", "yao-guai"]
     assert set(keys).issubset(creatures)

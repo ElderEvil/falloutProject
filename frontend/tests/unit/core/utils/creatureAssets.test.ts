@@ -22,6 +22,7 @@ describe('getCreatureImagePath', () => {
     ['training-eyebot', 'eyebot'],
     ['training-protectron', 'protectron'],
     ['training-mr-handy', 'mr-handy'],
+    ['training-securitron', 'securitron'],
     ['yao-guai', 'yao-guai'],
     ['mirelurk', 'mirelurk'],
     ['bloatfly', 'bloatfly'],
@@ -45,6 +46,7 @@ describe('getCreatureImagePath', () => {
     expect(getCreatureRigKey('mole-rat-pack')).toBe('mole-rat')
     expect(getCreatureRigKey('giant-radscorpion')).toBe('radscorpion')
     expect(getCreatureRigKey('training-eyebot')).toBe('eyebot')
+    expect(getCreatureRigKey('training-securitron')).toBe('securitron')
     expect(getCreatureRigKey('glowing-ghoul')).toBeUndefined()
     expect(getCreatureRigKey('bloatfly')).toBeUndefined()
   })

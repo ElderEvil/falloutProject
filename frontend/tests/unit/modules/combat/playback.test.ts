@@ -3,6 +3,7 @@ import {
   combatActorClip,
   combatImpactSound,
   raiderCombatClip,
+  roomWeapon,
   type PlayingCombatAction,
 } from '@/modules/combat/models/playback'
 
@@ -64,8 +65,41 @@ describe('combatActorClip', () => {
   ] as const)('reacts to %s / %s on impact for either rig', (effect, skill_icon, expected) => {
     const event = { ...action, action: { ...action.action, effect, skill_icon } }
     expect(combatActorClip(event, 'impact', 'bravo')).toBe(expected)
-    expect(raiderCombatClip(event, 'impact', 'bravo', 'bat')).toBe(expected)
+    expect(raiderCombatClip(event, 'impact', 'bravo', null)).toBe(expected)
     expect(raiderCombatClip(event, 'impact', 'other', 'bat')).toBe('idleBat')
+  })
+
+  it.each([
+    ['bat', 'hitBat'],
+    ['cleaver', 'hitCleaver'],
+    ['pipe', 'hitPipe'],
+    ['sword', 'hitMelee'],
+  ] as const)('uses the raider %s reaction when struck', (weapon, expected) => {
+    for (const effect of ['shot', 'strike', 'flame'] as const) {
+      const event = { ...action, action: { ...action.action, effect } }
+      expect(raiderCombatClip(event, 'impact', 'bravo', weapon)).toBe(expected)
+    }
+  })
+
+  it('cycles melee combo variants per actor strike count', () => {
+    const strike = (turn: number): PlayingCombatAction => ({
+      ...action,
+      strike: turn,
+      action: { ...action.action, effect: 'strike', skill_icon: 'melee-blunt' },
+    })
+    expect(combatActorClip(strike(1), 'prepare', 'alpha')).toBe('attackBat')
+    expect(combatActorClip(strike(2), 'prepare', 'alpha')).toBe('attackBat2')
+    expect(combatActorClip(strike(3), 'prepare', 'alpha')).toBe('attackBat3')
+    expect(combatActorClip(strike(4), 'prepare', 'alpha')).toBe('attackBat')
+
+    const raider = (turn: number): PlayingCombatAction => ({
+      ...action,
+      strike: turn,
+      action: { ...action.action, actor_id: 'threat' },
+    })
+    expect(raiderCombatClip(raider(3), 'prepare', 'threat', 'cleaver')).toBe('attackCleaver3')
+    expect(raiderCombatClip(raider(2), 'prepare', 'threat', 'sword')).toBe('attackSword2')
+    expect(raiderCombatClip(raider(3), 'prepare', 'threat', 'sword')).toBe('attackSword')
   })
 
   it('cowers only for a targeted windup and never treats a KO as a death', () => {
@@ -122,6 +156,23 @@ describe('combatActorClip', () => {
     expect(raiderCombatClip(attack, 'impact', 'd1', 'pistol')).toBe('hitGun')
     expect(raiderCombatClip(attack, 'impact', 'other', 'pistol')).toBe('idle')
     expect(raiderCombatClip(null, null, 'threat', 'pistol', true)).toBe('special')
+  })
+})
+
+describe('roomWeapon', () => {
+  it.each([
+    ['pickaxe', 'blunt', 'pickaxe'],
+    ['kitchen knife', 'pointed', 'knife'],
+    ['fire hydrant bat', 'blunt', 'hydrant'],
+    ['butcher knife', 'edged', 'cleaver'],
+  ] as const)('maps %s to its dedicated %s rig and clips', (family, subtype, expected) => {
+    expect(
+      roomWeapon({
+        weapon_type: 'melee',
+        weapon_subtype: subtype,
+        weapon_family: family,
+      } as Parameters<typeof roomWeapon>[0])
+    ).toBe(expected)
   })
 })
 

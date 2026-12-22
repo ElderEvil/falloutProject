@@ -1,5 +1,6 @@
 import type { CombatBeat } from '@fallout/rigby2d/renderer'
 import type { InjectionKey } from 'vue'
+import { meleeAttackClip, meleeReactionClip } from '@fallout/rigby2d/motion'
 import { isMeleeWeapon, meleeFamilies, type StudyWeapon } from '@fallout/rigby2d/weapons'
 import type { RAIDER_WEAPONS } from '@/core/utils/creatureAssets'
 import type { SoundKey } from '@/core/audio/soundManifest'
@@ -26,6 +27,8 @@ export interface PlayingCombatAction extends CombatPlaybackEvent {
   action: CombatAction
   accelerated?: boolean
   rate?: number
+  /** Per-actor strike count used to cycle combo variants. */
+  strike?: number
 }
 
 export type { CombatBeat }
@@ -72,8 +75,10 @@ const familyWeapons = new Map<string, StudyWeapon>([
   ['combat shotgun', 'combatShotgun'],
   ['lever-action rifle', 'leverAction'],
   ['butcher knife', 'cleaver'],
-  ['kitchen knife', 'cleaver'],
+  ['kitchen knife', 'knife'],
   ['pool cue', 'pipe'],
+  ['pickaxe', 'pickaxe'],
+  ['fire hydrant bat', 'hydrant'],
   ['power fist', 'none'],
   ['gatling laser', 'gatlingLaser'],
   ['ultracite gatling laser', 'gatlingLaser'],
@@ -118,13 +123,15 @@ export function arenaWeapon(fighter: components['schemas']['ArenaFighter']) {
 function targetClip(
   event: PlayingCombatAction | null | undefined,
   phase: CombatBeat['phase'] | null | undefined,
-  fighterId: string
+  fighterId: string,
+  weapon?: (typeof RAIDER_WEAPONS)[keyof typeof RAIDER_WEAPONS] | 'pistol' | 'melee' | null
 ) {
   const action = event?.action
   if (!action || !phase || !action.targets.some((target) => target.target_id === fighterId))
     return undefined
   const { effect, skill_icon: icon } = action
   if (phase === 'prepare') return effect === 'blast' || effect === 'flame' ? 'cower' : undefined
+  if (weapon && isMeleeWeapon(weapon)) return meleeReactionClip(meleeFamilies[weapon])
   if (effect === 'punch' || icon === 'unarmed') return 'hit'
   if (icon?.startsWith('melee-')) return 'hitMelee'
   if (icon === 'gun-pistol' || icon === 'energy-pistol') return 'hitGun'
@@ -145,6 +152,7 @@ export function combatActorClip(
   if (pet) return attacking ? 'Fight_Attack' : 'Idle01'
   if (attacking && action) {
     const { skill_icon: icon, effect } = action.action
+    const strike = action.strike ?? 1
     // Incident rounds address their shared opponent as "threat".
     if (
       effect === 'punch' &&
@@ -154,9 +162,9 @@ export function combatActorClip(
     )
       return 'kick'
     if (effect === 'punch' || icon === 'unarmed') return 'attack'
-    if (icon === 'melee-edged') return 'attackSword'
-    if (icon === 'melee-pointed') return 'attackKnife'
-    if (icon === 'melee-blunt') return 'attackBat'
+    if (icon === 'melee-edged') return meleeAttackClip('Sword', strike)
+    if (icon === 'melee-pointed') return meleeAttackClip('Knife', strike)
+    if (icon === 'melee-blunt') return meleeAttackClip('Bat', strike)
     if (effect === 'debris') return 'attackJunkJet'
     if (icon === 'heavy-automatic') return effect === 'beam' ? 'attackGatlin' : 'attackMinigun'
     if (icon === 'heavy-flamer' || effect === 'flame') return 'attackFlamer'
@@ -164,9 +172,9 @@ export function combatActorClip(
     if (icon === 'energy-pistol' || (!icon && effect === 'pulse')) return 'attackInstitutePistol'
     if (icon === 'energy-rifle' || (!icon && effect === 'beam')) return 'attackInstituteRifle'
     if (!icon && effect === 'burst') return 'attackRifle'
-    if (!icon && effect === 'sweep') return 'attackSword'
-    if (!icon && effect === 'thrust') return 'attackPipe'
-    if (!icon && effect === 'strike') return 'attackBat'
+    if (!icon && effect === 'sweep') return meleeAttackClip('Sword', strike)
+    if (!icon && effect === 'thrust') return meleeAttackClip('Pipe', strike)
+    if (!icon && effect === 'strike') return meleeAttackClip('Bat', strike)
     return 'attack'
   }
   return targetClip(action, phase, fighterId) ?? 'idle'
@@ -184,12 +192,12 @@ export function raiderCombatClip(
   const attacking = action?.action.actor_id === fighterId
   const family = weapon && isMeleeWeapon(weapon) ? meleeFamilies[weapon] : null
   if (attacking) {
-    if (family) return `attack${family}`
+    if (family) return meleeAttackClip(family, action?.strike ?? 1)
     return weapon === 'pistol'
       ? 'attackGun'
       : weapon === 'rifle' || weapon === 'shotgun'
         ? 'attackRifle'
         : 'attack'
   }
-  return targetClip(action, phase, fighterId) ?? (family ? `idle${family}` : 'idle')
+  return targetClip(action, phase, fighterId, weapon) ?? (family ? `idle${family}` : 'idle')
 }

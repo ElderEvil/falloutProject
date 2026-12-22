@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.176.0 (2026-12-22)
+
+### Features
+
+* **rooms:** preview production artwork and animated equipment across all tiers ([#1849](https://github.com/ElderEvil/falloutProject/issues/1849)) 4514636
+
 ## 3.175.0 (2026-12-22)
 
 ### Features

@@ -281,17 +281,14 @@ const families = Object.values(meleeFamilies)
 const meleeGrip = (clip: SourceClip) =>
   isMeleeAttack(clip) || families.some((family) => clip.endsWith(family))
 
-// The lab exports every variant. Live actors only need the primary swings
-// and armed idle poses, alongside their original motion bank.
+// The lab exports every variant. Live actors keep their source motion bank,
+// weapon-aware locomotion, combo swings and the reaction clips they select.
 const liveClips = sourceClips.filter((clip) => {
+  if (clip.startsWith('hit')) return true
   if (isSpecialistClip(clip))
     return isSpecialistAttack(clip) && !['attackBigGun', 'attackPlasmaThrower'].includes(clip)
   if (!meleeGrip(clip)) return !clip.startsWith('dead')
-  return (
-    clip.startsWith('idle') ||
-    clip === 'attackKnife' ||
-    (isMeleeAttack(clip) && families.some((family) => clip.endsWith(family)))
-  )
+  return /^(idle|walk|run)/.test(clip) || isMeleeAttack(clip)
 })
 
 /**

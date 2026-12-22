@@ -5,6 +5,7 @@ import { REGIONS, ATLAS_IMAGES, atlasPage } from './rigbyStudy'
 import {
   isMeleeAttack,
   meleeContact,
+  swingStart,
   isSpecialistAttack,
   specialistContact,
   type SourceSex,
@@ -251,9 +252,10 @@ export function animateRig(
         ? specialistContact(sex, clip)
         : meleeContact(sex, clip)
       const progress = Math.min(1, time / beat.seconds)
+      const start = swingStart(clip)
       sample =
         beat.phase === 'prepare'
-          ? contact * progress
+          ? start + (contact - start) * progress
           : contact + (animation.duration - contact) * progress
     }
     pose.reset(skeleton)

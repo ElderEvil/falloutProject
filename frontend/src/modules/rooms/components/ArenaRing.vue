@@ -483,7 +483,14 @@ const actionFor = (fighter: ArenaFighter) => {
                       : undefined
                   "
                   :clip="
-                    outcome(team.side) ?? combatActorClip(activeAction, combatPhase, fighter.id)
+                    outcome(team.side) ??
+                    combatActorClip(
+                      activeAction,
+                      combatPhase,
+                      fighter.id,
+                      false,
+                      arenaWeapon(fighter)
+                    )
                   "
                   :facing="team.side === 'B' ? 'left' : 'right'"
                   :label="fighter.name"

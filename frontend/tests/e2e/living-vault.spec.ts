@@ -323,7 +323,7 @@ test('the dev lab plays the resident and pet clips and preserves incident outcom
       expect(await recoil.jsonValue()).toBeLessThan(-50)
       const raiders = page.locator('.invader canvas[data-raider]')
       await expect(raiders.first()).toHaveAttribute('data-clip', /^attack/)
-      await expect(body).toHaveAttribute('data-clip', 'hitGun')
+      await expect(body).toHaveAttribute('data-clip', 'hitInstitutePistol')
       await expect(dog).toHaveAttribute('data-clip', 'Fight_Stand')
       const centre = (el: Element) => {
         const box = el.getBoundingClientRect()

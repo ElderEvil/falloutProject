@@ -21,6 +21,7 @@ export function useCombatPlayback(
   const visibility = useDocumentVisibility()
   const queue: PlayingCombatAction[] = []
   const timers = new Set<ReturnType<typeof setTimeout>>()
+  const strikes = new Map<string, number>()
   const unconfirmedHealth = new Map<string, { before: Set<number>; after: number }>()
   let latest: CombatPlaybackSnapshot | null = null
   let lastEventId: string | undefined
@@ -42,6 +43,7 @@ export function useCombatPlayback(
     timers.clear()
     unconfirmedHealth.clear()
     queue.length = 0
+    strikes.clear()
     active.value = null
     phase.value = null
     damageNumbers.value = []
@@ -69,7 +71,11 @@ export function useCombatPlayback(
 
   const playNext = () => {
     const event = queue.shift()
-    active.value = event ? { ...event, rate, accelerated: rate > 1 } : null
+    if (event) {
+      const strike = (strikes.get(event.action.actor_id) ?? 0) + 1
+      strikes.set(event.action.actor_id, strike)
+      active.value = { ...event, rate, accelerated: rate > 1, strike }
+    } else active.value = null
     if (!event) {
       phase.value = null
       reconcileHealth()

@@ -63,6 +63,50 @@ it.each([
   expect(animateRig.mock.lastCall?.[1].skeleton.skin).toBe(id)
 })
 
+describe('animateVaultActor weapon clips', () => {
+  beforeEach(() => {
+    animateRig.mockClear()
+  })
+
+  const equipped = (clip: string, weapon: Parameters<typeof animateVaultActor>[4]): string => {
+    animateVaultActor(canvas(), 'cleric-male', () => ({ clip, speed: 1 }), undefined, weapon)
+    const state = animateRig.mock.lastCall?.[2] as () => { clip: string }
+    return state().clip
+  }
+
+  it.each([
+    ['hit', 'bat', 'hitBat'],
+    ['hitMelee', 'cleaver', 'hitCleaver'],
+    ['hitRifle', 'pipe', 'hitPipe'],
+    ['hit', 'pickaxe', 'hitPickaxe'],
+    ['hit', 'hydrant', 'hitHydrant'],
+    ['hit', 'knife', 'hitKnife'],
+    ['hitMelee', 'sword', 'hitMelee'],
+    ['hit', 'minigun', 'hitMinigun'],
+    ['hit', 'gatlingLaser', 'hitGatlin'],
+    ['hit', 'missile', 'hitMissile'],
+    ['hit', 'fatMan', 'hitFatMan'],
+    ['hit', 'flamer', 'hitFlamer'],
+    ['hit', 'junkJet', 'hitJunkJet'],
+    ['hitGun', 'laserPistol', 'hitInstitutePistol'],
+    ['hitGun', 'alienBlaster', 'hitInstitutePistol'],
+    ['hitRifle', 'laserRifle', 'hitInstituteRifle'],
+  ] as const)('maps %s with %s to %s', (clip, weapon, expected) => {
+    expect(equipped(clip, weapon)).toBe(expected)
+  })
+
+  it('keeps melee locomotion and attack variant suffixes on equipped weapons', () => {
+    expect(equipped('idle', 'pickaxe')).toBe('idlePickaxe')
+    expect(equipped('walk', 'hydrant')).toBe('walkHydrant')
+    expect(equipped('run', 'knife')).toBe('runKnife')
+    expect(equipped('attackBat', 'pickaxe')).toBe('attackPickaxe')
+    expect(equipped('attackBat2', 'pickaxe')).toBe('attackPickaxe2')
+    expect(equipped('attackBat3', 'pickaxe')).toBe('attackPickaxe3')
+    expect(equipped('attackSword2', 'cleaver')).toBe('attackCleaver2')
+    expect(equipped('attackSword3', 'cleaver')).toBe('attackCleaver3')
+  })
+})
+
 it.each([
   ['Sarah Lyons', true, 1.1, 2],
   ['Piper', true, 1, 2],

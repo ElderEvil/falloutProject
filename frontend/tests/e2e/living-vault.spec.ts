@@ -541,11 +541,11 @@ test('room routines share the walk clock and yield to fire response', async ({ p
   await expect(actor('norm')).toHaveAttribute('data-clip', 'workTeaching')
   await expect(actor('chet')).toHaveAttribute('data-clip', 'attack')
   await expect(actor('amata')).toHaveAttribute('data-clip', 'talk')
-  await expect(actor('james')).toHaveAttribute('data-clip', 'idle')
+  await expect(actor('james')).toHaveAttribute('data-clip', 'idleRifle')
   const dog = page.locator('canvas[data-pet="dog"]')
   await expect(dog).toHaveAttribute('data-clip', 'Idle04')
   await seek(0.6)
-  await expect(actor('amata')).toHaveAttribute('data-clip', 'idle')
+  await expect(actor('amata')).toHaveAttribute('data-clip', 'idleGun')
   await expect(actor('james')).toHaveAttribute('data-clip', 'talk')
   const panel = page
     .locator('section[data-units]')

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isOverlayBlocking } from '@/core/composables/useBlockingOverlay'
 import { notifyErrorOnce } from '@/core/utils/errorHandler'
 
 import {
@@ -470,7 +471,11 @@ const closeDetailModal = () => {
 
       <div
         class="room-grid"
-        :class="{ 'critical-power': isPowerOutage, 'touch-assign-active': !!selectedDweller }"
+        :class="{
+          'room-grid--covered': isOverlayBlocking,
+          'critical-power': isPowerOutage,
+          'touch-assign-active': !!selectedDweller,
+        }"
         :style="{
           gridTemplateColumns: `repeat(${floorUnits}, minmax(0, 1fr))`,
           gridTemplateRows: `repeat(${buildRowCount}, 104px) repeat(${lockedRowCount}, 60px)`,

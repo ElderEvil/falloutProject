@@ -17,6 +17,7 @@ const props = defineProps<{
   health?: number
   maxHealth?: number
   radiation?: number
+  pregnant?: boolean
   roomName?: string
   portraitUrl?: string | null
   weapon?: StudyWeapon
@@ -58,6 +59,7 @@ watch(
     () => reducedMotion.value === 'reduce',
     enabled,
     () => props.portraitUrl,
+    () => props.pregnant,
   ],
   async ([target, shown, weapon, key, reduced, active, portraitUrl], previous, cleanup) => {
     const model = props.model
@@ -138,7 +140,9 @@ watch(
             }),
           undefined,
           undefined,
-          portraitUrl
+          portraitUrl,
+          props.variant === 'arena',
+          props.pregnant
         )
       )
       stop = animateVaultActor(
@@ -150,7 +154,8 @@ watch(
         },
         weapon,
         portraitUrl,
-        props.variant === 'arena'
+        props.variant === 'arena',
+        props.pregnant
       )
       if (!stop) ready.value = false
     } catch (error) {

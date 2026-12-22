@@ -44,9 +44,14 @@ The [asset guide](../../frontend/packages/rigby2d/assets/rigby/README.md) covers
   up to 20 fps, with the shared `VaultActor` canvas/visibility wrapper.
 - **Clips used in production:** idle, walk (including unhappy status walks), attack, weapon kicks,
   armed gun/rifle and melee attacks with combo variants, weapon-specific melee and specialist hit
-  reactions, armed melee locomotion, hit and the raider `special` beat (with `VaultActor` also able
-  to expose any named rig clip through its `clip` prop). The full extracted library contains **471
-  clips** across 18 legacy controller mappings and 13 families.
+  reactions, armed melee locomotion, hit and the raider `special` beat, plus the pregnant
+  `incidentPregnantRun` panic sprint during emergencies (with `VaultActor` also able to expose any
+  named rig clip through its `clip` prop). The full extracted library contains **471 clips** across
+  18 legacy controller mappings and 13 families.
+- **Pregnancy appearance:** `DwellerReadLess.is_pregnant` marks active mothers on roster reads;
+  female assembled rigs carry the APK maternity outfit (`pregnant.png`), keep their normal face,
+  hair, dye and custom cut, and drop headgear while pregnant. Ordinary walking stays on the normal
+  status walk; pregnant responders use the panic sprint only during incidents/raids.
 
 ## Follow-up option 1 — every pet species (complete)
 

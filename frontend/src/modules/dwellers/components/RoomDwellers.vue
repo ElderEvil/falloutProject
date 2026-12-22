@@ -176,15 +176,25 @@ function defenderRank(index: number) {
   return side.value === 'left' ? index : roomDwellers.value.length - 1 - index
 }
 function defenderAction(index: number) {
-  if (firefighting.value) return { clip: 'extinguish' }
+  const dweller = roomDwellers.value[index]
+  if (firefighting.value) {
+    return dweller?.is_pregnant ? { clip: 'incidentPregnantRun' } : { clip: 'extinguish' }
+  }
   if (!intrusion.value) return { clip: outcome.value ?? undefined }
-  return exchangeAction(
+  const action = exchangeAction(
     step.value,
     defenderRank(index),
     false,
     roomDwellers.value.length,
     remaining.value
   )
+  if (dweller?.is_pregnant && action.clip === 'idle') return { clip: 'incidentPregnantRun' }
+  return action
+}
+function defenderWeapon(index: number) {
+  const dweller = roomDwellers.value[index]
+  if (!dweller || !intrusion.value) return undefined
+  return defenderAction(index).clip === 'incidentPregnantRun' ? undefined : roomWeapon(dweller)
 }
 function petClip(index: number) {
   if (firefighting.value || (!fighting.value && outcome.value === 'defeat')) return 'Stand_Sad'
@@ -559,10 +569,11 @@ const handleDragEnd = () => {
                   :health="dweller.health"
                   :max-health="dweller.max_health"
                   :radiation="dweller.radiation"
+                  :pregnant="dweller.is_pregnant"
                   :room-name="room?.name"
                   :fighting="fighting"
                   v-bind="defenderAction(index)"
-                  :weapon="intrusion ? roomWeapon(dweller) : undefined"
+                  :weapon="defenderWeapon(index)"
                 >
                   <DwellerPortrait
                     :thumbnail-url="dweller.thumbnail_url"

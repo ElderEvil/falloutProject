@@ -1198,7 +1198,7 @@ it('builds the pregnant outfit for every female rig and keeps it off male rigs',
   const rig = createStudySkeleton('piper', false, {
     outfit: 'pregnant',
     expression: 'smile',
-    headwear: 'none',
+    headwear: 'original',
   })
   const pose = new Pose(rig)
   pose.reset(rig)
@@ -1207,6 +1207,7 @@ it('builds the pregnant outfit for every female rig and keeps it off male rigs',
       rig,
       rig.slots.findIndex((slot) => slot.name === name)
     )?.image
+  expect(image('headwear')).toBe('piper-faces-none')
   expect(image('torso')).toBe('piper-pregnant-torso')
   expect(image('head')).toBe('piper-faces-smile')
   expect(REGIONS['piper-pregnant-torso']?.page).toBe('outfits-female.webp')
@@ -1266,7 +1267,9 @@ it.each(ASSEMBLED_IDS)('exports every outfit and expression layers for %s', (bod
         skeleton.slots.findIndex((s) => s.name === name)
       )?.image
     expect(image('head')).toBe(`${body}-faces-angry`)
-    expect(image('headwear')).toBe(`${body}-faces-military_cap`)
+    expect(image('headwear')).toBe(
+      outfit === 'pregnant' ? `${body}-faces-none` : `${body}-faces-military_cap`
+    )
     expect(image('torso')).toBe(`${body}-${outfit}-torso`)
     expect(image('backHand')).toBe(`${body}-${outfit}-backHand`)
     for (const slot of skeleton.slots) {

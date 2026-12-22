@@ -288,6 +288,7 @@ it('passes room and status props to the rig for work and condition clips', () =>
       max_health: 100,
       radiation: 10,
       happiness: 90,
+      is_pregnant: true,
     },
   ])
   const wrapper = mount(
@@ -306,6 +307,7 @@ it('passes room and status props to the rig for work and condition clips', () =>
   expect(actor.props('maxHealth')).toBe(100)
   expect(actor.props('radiation')).toBe(10)
   expect(actor.props('happiness')).toBe(90)
+  expect(actor.props('pregnant')).toBe(true)
 })
 
 it('wraps the portrait and pet in one facing wrapper and paces room strides', () => {
@@ -448,6 +450,14 @@ it('drops work to face an incident in the room, and only while it is being fough
     incident: { ...raid, type: 'fire', room_id: 'r2', rooms_affected: ['r1'] },
   })
   expect(nearby.get('.room-dwellers').attributes('data-scene')).toBeUndefined()
+})
+
+it('panics without a weapon during a raid when a pregnant resident cannot fight', () => {
+  setFilteredDwellers([{ ...alice, is_pregnant: true, weapon_type: 'gun' }])
+  const room = mountRoom({ incident: raid, roomX: 0, shaftX: 6 })
+  const actor = room.get('.dweller-avatar').getComponent(VaultActor)
+  expect(actor.props('clip')).toBe('incidentPregnantRun')
+  expect(actor.props('weapon')).toBeUndefined()
 })
 
 it('cancels a shot when the front raider falls before contact', async () => {

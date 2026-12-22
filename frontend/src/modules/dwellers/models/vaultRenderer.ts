@@ -108,7 +108,8 @@ export function animateVaultActor(
   ready?: (visible: boolean) => void,
   weapon?: StudyWeapon,
   portraitUrl?: string | null,
-  arena = false
+  arena = false,
+  pregnant = false
 ) {
   const raider = isRaiderLook(model)
   const creature = typeof model === 'string' && isCreatureKey(model) ? model : undefined
@@ -121,13 +122,16 @@ export function animateVaultActor(
   const cut = portraitUrl?.match(
     /^\/static\/legendary_dweller_images\/(mohawk|spikes|flat|bearded)\//
   )?.[1]
+  const character = body && !robot ? ASSEMBLED.characters[body] : undefined
+  const maternity = pregnant && character?.sex === 'female'
+  const armored = character?.outfit?.endsWith('/power_armor.png')
   const look =
-    body && !robot && cut
+    character && (cut || maternity)
       ? {
-          hair: cut,
+          hair: cut ?? 'none',
           headwear: 'none',
-          outfit: 'original',
-          expression: ASSEMBLED.characters[body].expression,
+          outfit: maternity ? 'pregnant' : 'original',
+          expression: character.expression,
         }
       : undefined
   const skeleton = creature
@@ -142,7 +146,11 @@ export function animateVaultActor(
     : raider
       ? raiderAtlasPages(model)
       : [robot ? 'cast.webp' : body ? 'characters.webp' : 'pets.webp']
-  if (look) pages.push('faces.webp', 'raider-hair.webp')
+  if (look) {
+    pages.push('faces.webp')
+    if (cut) pages.push('raider-hair.webp')
+    if (maternity) pages.push('outfits-female.webp')
+  }
   if (dye) pages.push(`${dye}.webp`)
   const images = creature
     ? { [creatureImageName(creature)]: creatureTextureUrl(creature) ?? '' }
@@ -157,8 +165,7 @@ export function animateVaultActor(
     canvas.dataset.weapon = equipped
   } else delete canvas.dataset.weapon
   // The enclosed power helmet sits lower than the hair on the standard rig.
-  const armored = body && !robot && ASSEMBLED.characters[body].outfit?.endsWith('/power_armor.png')
-  const displayScale = arena && armored ? 1.1 : 1
+  const displayScale = arena && armored && !look ? 1.1 : 1
   return animateRig(
     canvas,
     { skeleton, pages, height, sex, images, framing, displayScale, resolution: arena ? 2 : 1 },

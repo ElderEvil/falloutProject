@@ -6,7 +6,9 @@ import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import { Badge } from '@/core/components/ui/badge'
 import { Button } from '@/core/components/ui/button'
 import { Progress } from '@/core/components/ui/progress'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { raidResultLabel, type Raid, type RaidJournalEntry } from '../models/envoy'
+import { raidRigModel } from '../models/raidActors'
 
 /**
  * Watches one settled raid. The server resolves the whole fight in a single
@@ -39,6 +41,7 @@ interface Fighter {
   key: string
   name: string
   side: string
+  model: string | undefined
 }
 
 /** Names are already in the journal, so the roster is stable before playback starts. */
@@ -49,10 +52,20 @@ const fighters = computed<Fighter[]>(() => {
     const targetSide = entry.side === 'challenger' ? 'defender' : 'challenger'
     const targetKey = entry.target_id ?? entry.target
     if (targetKey && entry.target && !map.has(targetKey))
-      map.set(targetKey, { key: targetKey, name: entry.target, side: targetSide })
+      map.set(targetKey, {
+        key: targetKey,
+        name: entry.target,
+        side: targetSide,
+        model: raidRigModel({ id: entry.target_id, name: entry.target }),
+      })
     const actorKey = entry.actor_id ?? entry.actor
     if (actorKey && entry.actor && !map.has(actorKey))
-      map.set(actorKey, { key: actorKey, name: entry.actor, side: entry.side ?? 'challenger' })
+      map.set(actorKey, {
+        key: actorKey,
+        name: entry.actor,
+        side: entry.side ?? 'challenger',
+        model: raidRigModel({ id: entry.actor_id, name: entry.actor }),
+      })
   }
   return [...map.values()]
 })
@@ -73,17 +86,6 @@ const heaviest = computed(() =>
   Math.max(1, ...fighters.value.map((fighter) => damageShown.value[fighter.key] ?? 0))
 )
 
-function lineup(side: string) {
-  return fighters.value
-    .filter((fighter) => fighter.side === side)
-    .map((fighter) => ({ ...fighter, taken: damageShown.value[fighter.key] ?? 0 }))
-}
-
-const sides = computed(() => [
-  { key: 'yours', title: yourTitle.value, fog: false, roster: lineup(yourSide.value) },
-  { key: 'theirs', title: opponentTitle.value, fog: true, roster: lineup(opponentSide.value) },
-])
-
 const visibleLog = computed(() => entries.value.slice(0, revealed.value))
 const result = computed(() => {
   if (!props.raid || !finished.value) return null
@@ -92,6 +94,51 @@ const result = computed(() => {
     detail: raidResultLabel(props.raid, props.lethal),
   }
 })
+
+/** The last revealed hit is the current beat: its actor strikes, its target reacts. */
+const activeStrike = computed(() => {
+  const last = visibleLog.value[visibleLog.value.length - 1]
+  if (!last || last.kind !== 'hit') return null
+  return {
+    actor: last.actor_id ?? last.actor,
+    target: last.target_id ?? last.target,
+  }
+})
+
+function clipFor(fighter: Fighter, sideKey: string) {
+  if (result.value) {
+    const won = (sideKey === 'yours') === result.value.won
+    return won ? 'victory' : 'defeat'
+  }
+  if (activeStrike.value?.actor === fighter.key) return 'attack'
+  if (activeStrike.value?.target === fighter.key) return 'hit'
+  return 'idle'
+}
+
+function lineup(sideKey: string, playerSide: string) {
+  return fighters.value
+    .filter((fighter) => fighter.side === playerSide)
+    .map((fighter) => ({
+      ...fighter,
+      taken: damageShown.value[fighter.key] ?? 0,
+      clip: clipFor(fighter, sideKey),
+    }))
+}
+
+const sides = computed(() => [
+  {
+    key: 'yours',
+    title: yourTitle.value,
+    fog: false,
+    roster: lineup('yours', yourSide.value),
+  },
+  {
+    key: 'theirs',
+    title: opponentTitle.value,
+    fog: true,
+    roster: lineup('theirs', opponentSide.value),
+  },
+])
 
 function step(): void {
   if (finished.value) {
@@ -158,6 +205,35 @@ watch(
             />
             <Icon icon="mdi:door-closed-lock" class="mr-1.5 h-3.5 w-3.5" />
             INTERIOR UNKNOWN
+          </div>
+
+          <div
+            v-if="side.roster.length"
+            v-bind="{ 'data-raid-stage': '' }"
+            class="relative mt-2 flex h-28 items-end justify-around gap-2 overflow-hidden rounded border border-theme-primary/20 bg-surface px-2 pb-1"
+          >
+            <div
+              v-for="fighter in side.roster"
+              :key="fighter.key"
+              class="flex h-full min-w-0 max-w-24 flex-1 flex-col items-center justify-end"
+            >
+              <div
+                v-bind="{ 'data-raid-fighter': fighter.key, 'data-raid-clip': fighter.clip }"
+                class="relative h-24 w-full"
+              >
+                <VaultActor
+                  :model="fighter.model"
+                  :clip="fighter.clip"
+                  :facing="side.key === 'yours' ? 'right' : 'left'"
+                  :label="fighter.name"
+                  variant="fill"
+                >
+                  <div class="flex size-full items-center justify-center" aria-hidden="true">
+                    <Icon icon="lucide:user-round" class="size-10 text-theme-primary/50" />
+                  </div>
+                </VaultActor>
+              </div>
+            </div>
           </div>
 
           <ul v-if="side.roster.length" class="mt-2 flex flex-col gap-2">

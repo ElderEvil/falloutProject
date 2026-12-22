@@ -34,6 +34,14 @@ const DEV_PAGES: DevPage[] = [
     component: () => import('@/core/views/AnimationGalleryView.vue'),
   },
   {
+    path: 'generator',
+    name: 'generator-preview',
+    title: 'Production rooms',
+    description: 'Compare room artwork, production effects and Rush across tiers and sizes.',
+    group: 'Art and motion',
+    component: () => import('@/modules/rooms/views/ProductionRoomPreview.vue'),
+  },
+  {
     path: 'dweller-studio',
     name: 'dweller-studio',
     title: 'Dweller studio',

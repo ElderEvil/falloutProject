@@ -36,6 +36,17 @@ export const chatApi = {
     )
   },
 
+  // A storage URL must never receive the API client's bearer token.
+  async voiceBlob(url: string, signal: AbortSignal): Promise<Blob | null> {
+    try {
+      const response = await fetch(url, { signal, credentials: 'omit' })
+      return response.ok ? await response.blob() : null
+    } catch {
+      // Fall back to native media playback for storage without CORS.
+      return null
+    }
+  },
+
   sendVoiceMessage(
     dwellerId: string,
     audioFile: Blob,

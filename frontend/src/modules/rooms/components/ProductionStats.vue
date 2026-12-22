@@ -22,6 +22,7 @@ interface RadioStats {
 }
 
 interface Props {
+  ability?: string
   productionInfo?: ProductionInfo
   radioStats?: RadioStats
   radioMode?: string
@@ -31,7 +32,31 @@ defineProps<Props>()
 </script>
 
 <template>
-  <div class="section">
+  <section
+    v-if="productionInfo"
+    aria-label="Production Statistics"
+    class="rounded-md border border-theme-primary/30 bg-surface-sunken p-3 text-sm text-theme-primary tabular-nums"
+  >
+    <div class="flex items-center justify-between gap-2">
+      <span class="font-bold uppercase">{{ productionInfo.resourceType }}</span>
+      <strong class="text-xl"
+        >{{ productionInfo.productionPerMinute }} <span class="text-sm">/min</span></strong
+      >
+    </div>
+    <div class="my-2 h-1.5 overflow-hidden rounded-sm bg-theme-primary/20">
+      <svg viewBox="0 0 100 1" preserveAspectRatio="none" class="size-full" aria-hidden="true">
+        <rect :width="productionInfo.efficiency" height="1" fill="currentColor" />
+      </svg>
+    </div>
+    <div class="flex justify-between gap-2">
+      <span>Staffing {{ productionInfo.efficiency }}%</span>
+      <span class="capitalize"
+        >{{ ability?.toLowerCase() || 'Total Stat Points' }}
+        {{ formatStatPoints(productionInfo.abilitySum) }}</span
+      >
+    </div>
+  </section>
+  <div v-else class="section">
     <h3 class="section-title">
       <Icon icon="mdi:chart-line" class="h-5 w-5" />
       {{ radioStats ? 'Radio Statistics' : 'Production Statistics' }}
@@ -70,36 +95,6 @@ defineProps<Props>()
             </div>
           </div>
         </template>
-      </template>
-      <template v-else-if="productionInfo">
-        <div class="stat-card">
-          <div class="stat-label">Resource Type</div>
-          <div class="stat-value">
-            {{ productionInfo.resourceType }}
-          </div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Production Rate</div>
-          <div class="stat-value">{{ productionInfo.productionPerMinute }} /min</div>
-          <div class="stat-subvalue">{{ productionInfo.productionPerSecond }} /sec</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Efficiency</div>
-          <div
-            class="stat-value"
-            :class="{
-              'text-success': productionInfo.isFullyStaffed,
-            }"
-          >
-            {{ productionInfo.efficiency }}%
-          </div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Total Stat Points</div>
-          <div class="stat-value">
-            {{ formatStatPoints(productionInfo.abilitySum) }}
-          </div>
-        </div>
       </template>
     </div>
   </div>

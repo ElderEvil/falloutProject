@@ -10,11 +10,13 @@
     <script type="module">
       import '../../../src/assets/tailwind.css'
       import { createApp, h, onMounted, ref } from 'vue'
+      import { loadOfflineIcons } from '../../../src/core/icons/offline'
       import { createPinia } from 'pinia'
       import RoomDwellers from '../../../src/modules/dwellers/components/RoomDwellers.vue'
       import { useDwellerFilterStore } from '../../../src/modules/dwellers/stores/dwellerFilter'
       import { TooltipProvider } from '../../../src/core/components/ui/tooltip'
       import RoomPreviewSection from '../../../src/modules/rooms/components/RoomPreviewSection.vue'
+      await loadOfflineIcons()
       const params = new URLSearchParams(location.search)
       // `?room=<url>` exercises the loaded-image frame; `?empty=1` renders only
       // empty slots; `?reopen=1` remounts the preview to exercise the cached

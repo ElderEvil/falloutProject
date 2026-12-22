@@ -9,6 +9,7 @@
     <div id="app"></div>
     <script type="module">
       import '../../../src/assets/tailwind.css'
+      import '../../../src/assets/main.css'
       import { createApp, h, ref } from 'vue'
       import { createPinia } from 'pinia'
       import { createMemoryHistory, createRouter } from 'vue-router'
@@ -55,6 +56,16 @@
             coordinate_x: 0,
             coordinate_y: 0,
           })
+          if (flow === 'power') {
+            Object.assign(room.value, {
+              name: 'Power Generator',
+              category: 'production',
+              ability: 'strength',
+              output: 50,
+              t2_upgrade_cost: 500,
+            })
+            roster.allDwellersLoadedVaultId = 'vault-1'
+          }
           useRoomStore().rooms = [room.value]
           const destruction = useRoomDestroy()
           const actions = useRoomUpgrade(
@@ -73,7 +84,7 @@
                     ? h(HomeView)
                     : flow === 'craft'
                       ? h(CraftingPanel, { vaultId: 'vault-1', itemType: 'weapon' })
-                      : flow === 'unassign'
+                      : flow === 'unassign' || flow === 'power'
                         ? h(RoomDetailModal, {
                             room: room.value,
                             modelValue: true,
@@ -94,6 +105,7 @@
                               message:
                                 'Dwellers will be unassigned. You will receive a partial refund.',
                               confirmLabel: 'Destroy room',
+                              destructive: true,
                               onConfirm: () => destruction.confirmDestroy(),
                               onCancel: () => destruction.cancelDestroy(),
                             }),

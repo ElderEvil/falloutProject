@@ -36,7 +36,7 @@ const hint = computed(() => {
 </script>
 
 <template>
-  <label class="theme-picker" :title="hint ?? undefined">
+  <label class="theme-picker flex-wrap" :title="hint ?? undefined">
     <span class="theme-picker-label">
       <Icon icon="mdi:palette-outline" class="h-4 w-4" />
       Theme

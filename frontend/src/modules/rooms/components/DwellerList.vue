@@ -84,11 +84,11 @@ const currentRoomName = (dweller: (typeof dwellerStore.dwellers)[number]): strin
 
 <template>
   <div v-if="assignmentMode" class="dweller-picker">
-    <div class="picker-header">
+    <div class="picker-header sticky top-0 z-10 bg-surface-sunken">
       <span class="picker-title">{{ pickerTitle }}</span>
       <button
         type="button"
-        class="picker-close"
+        class="picker-close size-11 items-center justify-center text-xl"
         aria-label="Close picker"
         @click="assignmentMode = null"
       >
@@ -211,6 +211,13 @@ const currentRoomName = (dweller: (typeof dwellerStore.dwellers)[number]): strin
 @container (max-width: 470px) {
   .dweller-picker :deep(.dweller-meta-badges),
   .dweller-picker :deep(.dweller-column-divider) {
+    display: none;
+  }
+}
+
+@container (max-width: 340px) {
+  .dweller-picker :deep(.picker-current),
+  .dweller-picker :deep(.picker-divider) {
     display: none;
   }
 }

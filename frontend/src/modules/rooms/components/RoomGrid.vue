@@ -583,6 +583,7 @@ const closeDetailModal = () => {
     :title="destroyTitle"
     message="Dwellers will be unassigned. You will receive a partial refund."
     confirm-label="Destroy room"
+    destructive
     @confirm="confirmDestroy()"
     @cancel="cancelDestroy()"
   />

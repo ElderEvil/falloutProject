@@ -71,7 +71,7 @@ onMounted(async () => {
           history-first
           :breadcrumbs="breadcrumbs"
         />
-        <div class="chat-container">
+        <div class="chat-page-body">
           <DwellerChat
             :dweller-id="dwellerId"
             :dweller-name="dweller.first_name"
@@ -116,7 +116,7 @@ onMounted(async () => {
   flex-direction: column;
 }
 
-.chat-container {
+.chat-page-body {
   flex: 1;
   min-height: 0;
   display: flex;

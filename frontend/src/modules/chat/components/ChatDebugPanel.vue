@@ -1,70 +1,103 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@iconify/vue/offline'
-import type { ChatDebug } from '../models/chat'
+import { Button } from '@/core/components/ui/button'
+import { useToast } from '@/core/composables/useToast'
+import type { ChatMessageDisplay } from '../models/chat'
 
-interface Props {
-  debug: ChatDebug | null
+const { debug, messageId } = defineProps<{
+  debug: NonNullable<ChatMessageDisplay['debug']>
+  messageId?: string
+}>()
+
+const guardrail = computed(() => {
+  const check = debug.guardrail
+  if (!check) return 'Unavailable'
+  if (!check.ran) return 'Not run'
+  return check.blocked ? 'Blocked' : 'Allowed'
+})
+
+const toast = useToast()
+
+async function copyDiagnostics() {
+  try {
+    await navigator.clipboard.writeText(JSON.stringify({ messageId, ...debug }, null, 2))
+    toast.success('Reply diagnostics copied')
+  } catch {
+    toast.error('Could not copy diagnostics. Select the details to copy them manually.')
+  }
 }
 
-const { debug } = defineProps<Props>()
-
-const hasGuardrail = computed(() => Boolean(debug?.guardrail?.ran))
-const guardrailLabel = computed(() => {
-  if (!debug?.guardrail?.ran) return 'not run'
-  return debug.guardrail.blocked ? `blocked (${debug.guardrail.reason ?? 'reason n/a'})` : 'allow'
-})
-const tokenTotal = computed(() => debug?.total_tokens ?? 0)
+function reveal(event: Event) {
+  const panel = event.currentTarget as HTMLDetailsElement
+  if (panel.open) panel.scrollIntoView?.({ block: 'nearest' })
+}
 </script>
 
 <template>
-  <div
-    class="rounded-md border border-theme-primary/40 bg-terminal-background/80 p-3 font-mono text-xs"
+  <details
+    class="chat-debug mt-2 border-t border-theme-primary/25 text-xs leading-relaxed sm:text-[13px] [overflow-wrap:anywhere]"
+    @toggle="reveal"
   >
-    <div class="mb-2 flex items-center gap-1.5 text-theme-primary/70 uppercase tracking-[0.05em]">
-      <Icon icon="mdi:bug-outline" class="h-3.5 w-3.5" />
-      <span>Chat debug</span>
+    <summary
+      class="cursor-pointer pt-2 pb-1 font-bold text-theme-primary/85 hover:text-theme-primary"
+    >
+      <span v-if="debug.model" class="max-sm:hidden">{{ debug.model }} · </span>
+      {{
+        debug.total_tokens == null
+          ? 'Reply details'
+          : debug.total_tokens.toLocaleString() + ' tokens'
+      }}
+      · {{ debug.elapsedMs.toLocaleString() }} ms
+      <span v-if="debug.guardrail?.blocked" class="text-danger"> · Blocked</span>
+    </summary>
+    <div class="rounded bg-surface-sunken p-2">
+      <dl
+        class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 select-text [&_dt]:text-theme-primary/70"
+      >
+        <dt>Model</dt>
+        <dd>
+          {{ debug.model ?? 'Unavailable'
+          }}<span v-if="debug.provider"> · {{ debug.provider }}</span>
+        </dd>
+        <dt>Tokens</dt>
+        <dd>{{ debug.prompt_tokens ?? '—' }} in / {{ debug.completion_tokens ?? '—' }} out</dd>
+        <dt>Transport</dt>
+        <dd>
+          {{ debug.transport
+          }}<span v-if="debug.firstTokenMs != null">
+            · First token {{ debug.firstTokenMs }} ms</span
+          >
+        </dd>
+        <dt>Guardrail</dt>
+        <dd :class="{ 'text-danger': debug.guardrail?.blocked }">
+          {{ guardrail }}<span v-if="debug.guardrail?.reason"> · {{ debug.guardrail.reason }}</span>
+        </dd>
+        <template v-for="(decision, i) in debug.jev_decisions" :key="i">
+          <dt class="col-span-2 border-t border-theme-primary/20 pt-1">
+            Jev · {{ decision.name }}
+          </dt>
+          <dd
+            v-for="(field, name) in decision.fields"
+            :key="name"
+            class="col-span-2 flex flex-wrap justify-between gap-x-2"
+          >
+            <span>{{ name }}</span
+            ><span
+              >{{ field.answer ? 'Yes' : 'No' }} · {{ Math.round(field.confidence * 100) }}%
+              confidence</span
+            >
+          </dd>
+        </template>
+        <template v-if="messageId"
+          ><dt>Message ID</dt>
+          <dd class="select-all">{{ messageId }}</dd></template
+        >
+      </dl>
+      <div class="mt-1 flex justify-end">
+        <Button variant="ghost" size="sm" class="h-7 text-xs" @click="copyDiagnostics"
+          >Copy diagnostics</Button
+        >
+      </div>
     </div>
-
-    <div v-if="!debug" class="text-theme-primary/50">Send a message to capture a turn.</div>
-
-    <div v-else class="flex flex-col gap-1.5">
-      <div class="flex flex-wrap gap-x-4 gap-y-1">
-        <span class="text-theme-primary/60"
-          >model <span class="text-theme-primary">{{ debug.model ?? 'n/a' }}</span></span
-        >
-        <span class="text-theme-primary/60"
-          >provider <span class="text-theme-primary">{{ debug.provider ?? 'n/a' }}</span></span
-        >
-        <span class="text-theme-primary/60"
-          >tokens <span class="text-theme-primary">{{ tokenTotal }}</span>
-          <span class="text-theme-primary/40"
-            >({{ debug.prompt_tokens ?? 0 }} in / {{ debug.completion_tokens ?? 0 }} out)</span
-          ></span
-        >
-      </div>
-
-      <div class="text-theme-primary/60">
-        guardrail
-        <span :class="debug.guardrail?.blocked ? 'text-danger' : 'text-success'">{{
-          guardrailLabel
-        }}</span>
-      </div>
-
-      <div v-if="debug.jev_decisions?.length" class="text-theme-primary/60">
-        jev
-        <span
-          v-for="decision in debug.jev_decisions"
-          :key="decision.name"
-          class="mr-2 text-theme-primary"
-        >
-          {{ decision.name }}:{{
-            Object.entries(decision.fields ?? {})
-              .map(([f, v]) => `${f}=${v.answer ? 'yes' : 'no'}(${v.confidence.toFixed(2)})`)
-              .join(' ')
-          }}
-        </span>
-      </div>
-    </div>
-  </div>
+  </details>
 </template>

@@ -6,6 +6,7 @@ const props = withDefaults(
   defineProps<{
     cancelLabel: string
     confirmLabel: string
+    destructive?: boolean
     confirmIcon?: string
     alignment?: 'end' | 'between'
     confirmDisabled?: boolean
@@ -29,11 +30,11 @@ const emit = defineEmits<{
 
 <template>
   <div
-    class="flex w-full max-sm:flex-col gap-3"
+    class="flex w-full flex-wrap gap-3"
     :class="props.alignment === 'between' ? 'justify-between' : 'justify-end'"
   >
     <Button
-      class="modal-button cancel shrink-0 whitespace-nowrap max-sm:w-full"
+      class="modal-button cancel h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere] compact-modal:grow compact-modal:basis-36"
       variant="secondary"
       size="lg"
       :disabled="cancelDisabled"
@@ -44,13 +45,13 @@ const emit = defineEmits<{
       {{ cancelLabel }}
     </Button>
     <Button
-      class="modal-button confirm shrink-0 whitespace-nowrap max-sm:w-full"
-      variant="default"
+      class="modal-button confirm h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere] compact-modal:grow compact-modal:basis-36"
+      :variant="destructive ? 'destructive' : 'default'"
       size="lg"
       :disabled="confirmDisabled"
       @click="emit('confirm')"
     >
-      <Icon :icon="confirmIcon" class="h-5 w-5" />
+      <Icon :icon="destructive ? 'mdi:alert-circle-outline' : confirmIcon" class="h-5 w-5" />
       {{ confirmLabel }}
     </Button>
   </div>

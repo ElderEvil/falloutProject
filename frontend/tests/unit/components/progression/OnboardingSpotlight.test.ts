@@ -17,7 +17,11 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn() }))
 vi.mock('@/core/composables/useToast', () => ({ useToast: () => toast }))
 
 const stores = vi.hoisted(() => ({
-  vault: { loadedVaults: {} as Record<string, unknown>, refreshVault: () => Promise.resolve() },
+  vault: {
+    currentSessionGeneration: () => 0,
+    loadedVaults: {} as Record<string, unknown>,
+    refreshVault: () => Promise.resolve(),
+  },
   dweller: {
     filter: {
       allDwellers: [] as unknown[],

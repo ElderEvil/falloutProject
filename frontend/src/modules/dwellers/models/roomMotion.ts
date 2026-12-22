@@ -68,7 +68,7 @@ export function locomotionClip(state?: DwellerMotionState): LocomotionClip {
 const workDefaults: Record<string, string> = {
   bubble: 'workComputer',
   box: 'attack',
-  lift: 'workBoxes',
+  lift: 'lift',
   exercise: 'workTreadmill',
   play: 'workCards',
   cook: 'workButcher',
@@ -131,15 +131,16 @@ const ROOM_WORK_CLIPS: Record<string, string> = {
   'science lab': 'workChemistry',
   medbay: 'workComputer',
   'outfit workshop': 'workOutfitTailoring',
-  'weapon workshop': 'workBuildingGun',
+  // BuildingGun travels between stations and reaches behind the fixed room slot.
+  'weapon workshop': 'workInventory',
   barbershop: 'workBarberHaircut',
   classroom: 'workTeaching',
-  'weight room': 'workBoxes',
+  'weight room': 'lift',
   'fitness room': 'workTreadmill',
   'athletics room': 'workTreadmill',
   'game room': 'workCards',
-  storage: 'workBoxes',
-  'storage room': 'workBoxes',
+  storage: 'workInventory',
+  'storage room': 'workInventory',
   armory: 'attack',
 }
 

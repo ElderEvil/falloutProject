@@ -568,6 +568,7 @@ const handleDragEnd = () => {
                 <VaultActor
                   :model="dwellerRigModel(dweller)"
                   :portrait-url="dweller.thumbnail_url"
+                  :appearance="dweller.visual_attributes"
                   :happiness="dweller.happiness"
                   :health="dweller.health"
                   :max-health="dweller.max_health"

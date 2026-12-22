@@ -157,11 +157,13 @@ export function drawGesture(
   skeleton: Skeleton,
   clip: string,
   time: number,
-  size: number
+  size: number,
+  pad: number
 ) {
   if (clip === 'sit' || clip === 'doze') {
     ctx.save()
     ctx.scale(ctx.canvas.width / size, ctx.canvas.height / size)
+    ctx.translate((size - 160) / 2, size - 160 - pad)
     ctx.fillStyle = '#302c26'
     ctx.fillRect(67, 112, 5, 44)
     ctx.fillRect(94, 112, 5, 44)

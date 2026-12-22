@@ -533,7 +533,7 @@ test('room routines share the walk clock and yield to fire response', async ({ p
   await seek(0.4)
   await expect(actor('betty')).toHaveAttribute('data-expression', 'normal')
   await expect(actor('betty')).toHaveAttribute('data-clip', 'workLever')
-  await expect(actor('maximus')).toHaveAttribute('data-clip', 'workBoxes')
+  await expect(actor('maximus')).toHaveAttribute('data-clip', 'lift')
   await expect(actor('ma june')).toHaveAttribute('data-clip', 'workButcher')
   await expect(actor('moira brown')).toHaveAttribute('data-clip', 'workHarvest')
   await expect(actor('three dog')).toHaveAttribute('data-clip', 'workMusic')

@@ -97,6 +97,8 @@ export const adornments = [
 
 export type StudyLook = Partial<Record<(typeof adornments)[number]['key'], string>> & {
   hair?: string
+  hairSource?: AssembledBody
+  facialHair?: string | null
   expression: string
   headwear: string
   outfit: string
@@ -1006,13 +1008,14 @@ export function createStudySkeleton(
   }
   // Standard portraits share a ponytail and a swept-back cut across outfits.
   const standard = body.endsWith('-female') || body.endsWith('-male')
-  const hairSource = standard && dye ? (female ? 'amata' : 'butch-modular') : undefined
+  const hairSource =
+    standard && dye ? (look?.hairSource ?? (female ? 'amata' : 'butch-modular')) : undefined
   const dyedHair = `${hairSource ?? body}-dye-${dye}`
-  if (assembled && !look && mode === 'live') {
+  function alignedHair() {
     const headwear = bound('head')
     // Align the visible hair layer even when it replaces a preset helmet.
     const source = hairSource ? ASSEMBLED.characters[hairSource] : assembled
-    if (!female && source.hair && !source.helmet) {
+    if (!female && source?.hair && !source.helmet) {
       const { vertices } = headwear
       // Male head quads run bottom left, top left, top right, bottom right.
       // Split at the brow so glasses and facial hair stay on the face.
@@ -1028,12 +1031,15 @@ export function createStudySkeleton(
       vertices[3] += 12
       vertices[5] += 12
     }
+    return headwear
+  }
+  if (assembled && !look && mode === 'live') {
     slot(
       'headwear',
       'head',
       {
         original: {
-          ...headwear,
+          ...alignedHair(),
           path:
             dye && REGIONS[dyedHair]
               ? dyedHair
@@ -1094,16 +1100,22 @@ export function createStudySkeleton(
     )
     if (cut) {
       slot('hair', 'head', { cut: { ...head, path: assembled.sex + '-' + style } }, 'cut')
-      const features = bearded ? 'male-beard' : 'features-' + body
-      if (REGIONS[features])
-        slot('features', 'head', { overlay: { ...head, path: features } }, 'overlay')
-    } else {
+    } else if (style !== 'bald' || headwear !== 'none') {
       const hair =
         headwear === 'none' && assembled.helmet && !hairSource ? dyedHair + '-none' : dyedHair
       const path = dye && REGIONS[hair] ? hair : `${body}-faces-${headwear}`
       // Live expression changes select the original headwear attachment.
       const key = mode === 'live' ? 'original' : 'overlay'
-      slot('headwear', 'head', { [key]: { ...head, path } }, key)
+      const overlay = mode === 'live' && hairSource && headwear === 'none' ? alignedHair() : head
+      slot('headwear', 'head', { [key]: { ...overlay, path } }, key)
+    }
+    const features = bearded
+      ? 'male-beard'
+      : look.facialHair === undefined && cut
+        ? 'features-' + body
+        : look.facialHair
+    if (features && REGIONS[features]) {
+      slot('features', 'head', { overlay: { ...head, path: features } }, 'overlay')
     }
   }
   if (!assembled)

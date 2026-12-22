@@ -26,7 +26,6 @@ const emit = defineEmits<{
   refresh: []
   tape: [signal: EnvoySignal]
   hail: [signal: RadioContact & { code?: string }]
-  respond: [signal: EnvoySignal, accept: boolean]
   propose: [signal: EnvoySignal, kind: TreatyKind]
   declare: [signal: EnvoySignal]
   raid: [signal: EnvoySignal]
@@ -126,7 +125,6 @@ function outgoingRaid(): Raid | null {
             :busy="busy"
             @tape="emit('tape', signal)"
             @hail="emit('hail', signal)"
-            @respond="(accept) => emit('respond', signal, accept)"
             @propose="(kind) => emit('propose', signal, kind)"
             @declare="emit('declare', signal)"
             @raid="emit('raid', signal)"

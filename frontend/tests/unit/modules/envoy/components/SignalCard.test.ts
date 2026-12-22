@@ -46,8 +46,10 @@ describe('SignalCard', () => {
 
     expect(wrapper.text()).toContain('VAULT 12')
     expect(wrapper.text()).toContain('OVERSEER')
-    expect(wrapper.text()).toContain('1.5 U')
-    expect(wrapper.text()).toContain('ACCEPTED')
+    expect(wrapper.text()).toContain('NO LINE')
+    // An unmet pair has no standing to show, and distance never decides whether a hail is legal.
+    expect(wrapper.text()).not.toContain('STANDING')
+    expect(wrapper.text()).not.toContain('1.5')
 
     await button(wrapper, 'TRANSMIT').trigger('click')
 
@@ -65,16 +67,22 @@ describe('SignalCard', () => {
     expect(wrapper.find('button').text()).not.toContain('TRANSMIT')
   })
 
-  it('answers an incoming hail with ACCEPT or REFUSE', async () => {
+  it('points an incoming hail at the inbox instead of answering it twice', () => {
     const wrapper = mount(SignalCard, {
       props: { signal: signal({ incoming_hail: true, status: 'UNMET' }) },
     })
 
-    await button(wrapper, 'ACCEPT').trigger('click')
-    await button(wrapper, 'REFUSE').trigger('click')
+    expect(wrapper.text()).toContain('Hailed you. Answer it above.')
+    expect(wrapper.findAll('button')).toHaveLength(0)
+  })
 
-    expect(wrapper.emitted('respond')).toEqual([[true], [false]])
-    expect(wrapper.find('button').text()).not.toContain('TRANSMIT')
+  it('reads the rung in plain words and shows standing once a line exists', () => {
+    const wrapper = mount(SignalCard, { props: { signal: signal({ status: 'ACCORD' }) } })
+
+    expect(wrapper.text()).toContain('TRADE PACT')
+    expect(wrapper.text()).not.toContain('ACCORD')
+    expect(wrapper.text()).toContain('+42')
+    expect(wrapper.text()).toContain('ACCEPTED')
   })
 
   it('explains a locked line instead of offering an action', () => {
@@ -170,12 +178,11 @@ describe('SignalCard ladder actions', () => {
     expect(hasButton(wrapper, 'DECLARE WAR')).toBe(false)
   })
 
-  it('answers an incoming hail before proposing a rung', () => {
+  it('holds the ladder back while a hail waits for an answer', () => {
     const wrapper = mount(SignalCard, {
       props: { signal: signal({ status: 'CONTACT', incoming_hail: true }) },
     })
 
-    expect(hasButton(wrapper, 'ACCEPT')).toBe(true)
     expect(
       wrapper.findAll('button').some((candidate) => candidate.text().includes('PROPOSE'))
     ).toBe(false)

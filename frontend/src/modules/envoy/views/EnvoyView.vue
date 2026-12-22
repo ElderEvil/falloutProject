@@ -75,48 +75,6 @@ const flagsStalled = ref(false)
 
 const featureOff = computed(() => featureFlags.loaded && !featureFlags.vaultDiplomacy)
 
-/** Counters jump to the section that owns the number. */
-function openTab(tab: string): void {
-  activeTab.value = tab
-}
-
-/**
- * What the terminal is for, at a glance. Each counter opens its section.
- */
-const counters = computed(() => [
-  {
-    key: 'inbox',
-    label: 'INBOX',
-    value: envoyStore.pendingIncomingCount,
-    tab: 'inbox',
-    hint: 'unanswered filings',
-  },
-  {
-    key: 'raids',
-    label: 'IN FIELD',
-    value: envoyStore.raids.filter((raid) => raid.status === 'TRAVELLING').length,
-    tab: 'raids',
-    hint: 'raids still travelling',
-  },
-  {
-    key: 'war',
-    label: 'WAR',
-    value: envoyStore.signals.filter((signal) => signal.status === 'WAR').length,
-    tab: 'signals',
-    hint: 'vaults at war',
-  },
-  {
-    key: 'pacts',
-    label: 'PACTS',
-    value: envoyStore.signals.filter(
-      (signal) => signal.status === 'ACCORD' || signal.status === 'COMPACT'
-    ).length,
-    tab: 'signals',
-    hint: 'treaties standing',
-  },
-])
-
-/** The offered rung's price comes from config, except a truce, which quotes the war drain it stops. */
 /** The standing the pair will hold once this offer is signed: acceptance pays, and the cap holds. */
 const quotedStanding = computed(() =>
   Math.min(100, (treatyTarget.value?.signal.standing ?? 0) + ACCEPT_STANDING)
@@ -211,11 +169,6 @@ function openHail(signal: RadioContact & { code?: string }): void {
 function openResponse(filing: EnvoyFiling, accept: boolean): void {
   envoyStore.clearActionError()
   responseTarget.value = { filing, accept }
-}
-
-function respondFromRoster(signal: EnvoySignal, accept: boolean): void {
-  const filing = envoyStore.pendingFilingFrom(signal.vault_id)
-  if (filing) openResponse(filing, accept)
 }
 
 function closeTreaty(open: boolean): void {
@@ -358,34 +311,6 @@ watch(vaultId, async () => {
         icon="mdi:radio-tower"
         subtitle="Find players, exchange hails and send holotapes"
       >
-        <template #actions>
-          <div
-            class="flex items-center gap-1.5"
-            :class="envoyStore.refreshing ? 'opacity-60' : ''"
-            role="group"
-            aria-label="Terminal counters"
-          >
-            <Button
-              v-for="counter in counters"
-              :key="counter.key"
-              variant="outline"
-              size="sm"
-              :aria-label="`${counter.value} ${counter.hint}, open ${counter.tab}`"
-              class="h-auto min-w-12 flex-col gap-0.5 px-2 py-1 leading-none"
-              @click="openTab(counter.tab)"
-            >
-              <span class="text-[10px] font-bold tracking-[0.12em] text-theme-primary/60">
-                {{ counter.label }}
-              </span>
-              <span
-                class="text-sm font-bold tabular-nums"
-                :class="counter.value ? 'text-theme-primary' : 'text-theme-primary/40'"
-              >
-                {{ counter.value }}
-              </span>
-            </Button>
-          </div>
-        </template>
       </PageHeader>
 
       <TerminalEmptyState
@@ -435,6 +360,13 @@ watch(vaultId, async () => {
             <TabsList aria-label="Radio relay sections" class="min-w-full w-max">
               <TabsTrigger value="signals" class="min-h-11 px-3 text-xs sm:px-5 sm:text-sm">
                 SIGNALS
+                <Badge
+                  v-if="envoyStore.pendingIncomingCount"
+                  :aria-label="`${envoyStore.pendingIncomingCount} waiting for your answer`"
+                  class="tabular-nums"
+                >
+                  {{ envoyStore.pendingIncomingCount }}
+                </Badge>
               </TabsTrigger>
               <TabsTrigger value="holotapes" class="min-h-11 px-3 text-xs sm:px-5 sm:text-sm">
                 HOLOTAPES
@@ -449,19 +381,6 @@ watch(vaultId, async () => {
                   {{ envoyStore.raids.length }}
                 </Badge>
               </TabsTrigger>
-              <TabsTrigger value="inbox" class="min-h-11 px-3 text-xs sm:px-5 sm:text-sm">
-                INBOX
-                <Badge
-                  v-if="envoyStore.pendingIncomingCount"
-                  variant="outline"
-                  class="border-theme-primary/40 tabular-nums text-theme-primary"
-                >
-                  {{ envoyStore.pendingIncomingCount }}
-                </Badge>
-              </TabsTrigger>
-              <TabsTrigger value="log" class="min-h-11 px-3 text-xs sm:px-5 sm:text-sm">
-                LOG
-              </TabsTrigger>
             </TabsList>
           </div>
 
@@ -469,7 +388,7 @@ watch(vaultId, async () => {
             <HolotapeDeck
               v-if="activeTab === 'holotapes' && envoyStore.stateVaultId === vaultId"
               :initial-target="tapeTarget"
-              @find="openTab('signals')"
+              @find="activeTab = 'signals'"
               :key="`${vaultId}-${auth.sessionGeneration}`"
               :vault-id="vaultId"
               :signals="envoyStore.sortedSignals"
@@ -477,7 +396,18 @@ watch(vaultId, async () => {
           </TabsContent>
 
           <!-- Keep the current invitation and search while the player checks other tabs. -->
-          <TabsContent value="signals" force-mount v-show="activeTab === 'signals'" class="pt-4">
+          <TabsContent
+            value="signals"
+            force-mount
+            v-show="activeTab === 'signals'"
+            class="flex flex-col gap-6 pt-4"
+          >
+            <FilingInbox
+              :filings="envoyStore.pendingIncoming"
+              :vault-label="envoyStore.vaultLabel"
+              :busy="envoyStore.acting"
+              @respond="openResponse"
+            />
             <SignalList
               :signals="envoyStore.sortedSignals"
               :raids="envoyStore.raids"
@@ -493,10 +423,15 @@ watch(vaultId, async () => {
               @refresh="envoyStore.refresh()"
               @tape="addressTape"
               @hail="openHail"
-              @respond="respondFromRoster"
               @propose="openTreaty"
               @declare="openWar"
               @raid="openRaid"
+            />
+            <EnvoyLog
+              v-if="envoyStore.filings.length"
+              :filings="envoyStore.filings"
+              :vault-label="envoyStore.vaultLabel"
+              :counterparty-of="envoyStore.counterpartyOf"
             />
           </TabsContent>
 
@@ -507,27 +442,6 @@ watch(vaultId, async () => {
               :raids="envoyStore.raids"
               :loading="envoyStore.loading"
               @watch="watchingRaid = $event"
-            />
-          </TabsContent>
-
-          <TabsContent value="inbox" class="pt-4">
-            <FilingInbox
-              :filings="envoyStore.pendingIncoming"
-              :vault-label="envoyStore.vaultLabel"
-              :loading="envoyStore.loading"
-              :refreshing="envoyStore.refreshing"
-              :busy="envoyStore.acting"
-              @respond="openResponse"
-            />
-          </TabsContent>
-
-          <TabsContent value="log" class="pt-4">
-            <EnvoyLog
-              :filings="envoyStore.filings"
-              :vault-label="envoyStore.vaultLabel"
-              :counterparty-of="envoyStore.counterpartyOf"
-              :loading="envoyStore.loading"
-              :refreshing="envoyStore.refreshing"
             />
           </TabsContent>
         </Tabs>

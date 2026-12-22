@@ -78,6 +78,10 @@ def _portrait_sets() -> dict[str, dict[str, str]]:
         variants = {dye: f"{dye}/{Path(filename).stem}.webp" for dye in HAIR_DYES}
         variants["original"] = filename
         if all((_IMAGE_DIR / path).is_file() for path in variants.values()):
+            for cut in ("spikes", "mohawk", "flat", "bearded"):
+                path = f"{cut}/{Path(filename).stem}.webp"
+                if (_IMAGE_DIR / path).is_file():
+                    variants[cut] = path
             urls = {key: f"/static/legendary_dweller_images/{path}" for key, path in variants.items()}
             sets.update(dict.fromkeys(urls.values(), urls))
     return sets
@@ -86,7 +90,13 @@ def _portrait_sets() -> dict[str, dict[str, str]]:
 _PORTRAIT_SETS = _portrait_sets()
 
 
-def legendary_dye_portrait(url: str | None, color: str) -> str | None:
+def legendary_hair_portrait(url: str | None, color: str, cut: str | None) -> str | None:
     """Only switch between known variants of the same curated portrait."""
     variants = _PORTRAIT_SETS.get(url or "")
-    return variants.get(color, variants["original"]) if variants else None
+    if not variants:
+        return None
+    if cut and cut != "none":
+        return variants.get(cut)
+    if cut is None and color not in HAIR_DYES and url not in (variants["original"], *(variants[d] for d in HAIR_DYES)):
+        return url
+    return variants.get(color, variants["original"])

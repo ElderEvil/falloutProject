@@ -1,5 +1,9 @@
 {
   "expressions": {"smile": "Smile", "normal": "Neutral", "angry": "Angry", "sad": "Sad", "kiss": "Kiss"},
+  "raiderHair": {
+    "female": {"mohawk": "01", "spikes": "22", "flat": "24"},
+    "male": {"mohawk": "12", "spikes": "14", "flat": "08"}
+  },
   "headwear": {"military_cap": "Military cap", "cowboy_hat": "Cowboy hat", "VaultSecurityOutfit_{sex}_helmet": "Security helmet"},
   "outfitHeadwear": {
     "combat_armor": "Combat helmet",

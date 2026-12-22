@@ -29,7 +29,7 @@ from app.utils.exceptions import (
     ValidationException,
     ensure_found,
 )
-from app.utils.legendary_dweller_assets import legendary_dye_portrait
+from app.utils.legendary_dweller_assets import legendary_hair_portrait
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -181,22 +181,29 @@ class BarbershopService:
         current_hair = current.get("hair_color")
         skin_changed = portrait_skin(current_skin) != skin_tone.casefold()
         hair_changed = not (isinstance(current_hair, str) and current_hair.casefold() == hair_color.casefold())
+        custom_art = (dweller.image_url and not is_default_dweller_image(dweller.image_url)) or (
+            dweller.thumbnail_url and not is_default_dweller_image(dweller.thumbnail_url)
+        )
+        replacement = (
+            legendary_hair_portrait(dweller.image_url, hair_color, request.hair_cut)
+            if dweller.image_url == dweller.thumbnail_url
+            else None
+        )
+        if hair_color in HAIR_DYES and (dweller.age_group != AgeGroupEnum.ADULT or (custom_art and not replacement)):
+            raise ValidationException(detail="This portrait does not support gradient dyes.")
+        if (
+            request.hair_cut
+            and request.hair_cut != "none"
+            and (not replacement or dweller.age_group != AgeGroupEnum.ADULT or hair_color in HAIR_DYES)
+        ):
+            raise ValidationException(detail="This portrait or hair color does not support that cut.")
+        hair_changed = hair_changed or (replacement is not None and replacement != dweller.image_url)
         if not skin_changed and not hair_changed:
             raise ContentNoChangeException(detail="The dweller already has that appearance.")
 
         if not await self._is_staffed(db_session, room):
             raise BarbershopRequiredException(detail="Assign at least one dweller to this Barbershop first.")
 
-        custom_art = (dweller.image_url and not is_default_dweller_image(dweller.image_url)) or (
-            dweller.thumbnail_url and not is_default_dweller_image(dweller.thumbnail_url)
-        )
-        replacement = (
-            legendary_dye_portrait(dweller.image_url, hair_color)
-            if dweller.image_url == dweller.thumbnail_url
-            else None
-        )
-        if hair_color in HAIR_DYES and (dweller.age_group != AgeGroupEnum.ADULT or (custom_art and not replacement)):
-            raise ValidationException(detail="This portrait does not support gradient dyes.")
         fee = (game_config.barbershop.skin_change_cost if skin_changed else 0) + (
             game_config.barbershop.hair_change_cost if hair_changed else 0
         )

@@ -37,3 +37,8 @@ describe('applyLegendaryArtPreference', () => {
     expect(applyLegendaryArtPreference(undefined, true)).toBeUndefined()
   })
 })
+
+it('preserves a saved barbershop cut when classic portraits are enabled', () => {
+  const url = '/static/legendary_dweller_images/spikes/FOS_Dw_Bittercup.webp'
+  expect(applyLegendaryArtPreference(url, true)).toBe(url)
+})

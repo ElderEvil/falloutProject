@@ -500,6 +500,35 @@ describe('BarbershopPanel', () => {
     expect(portraitSrc(wrapper)).toContain(expected)
   })
 
+  it('previews, saves and restores the female cut for one hair fee', async () => {
+    const base = '/static/legendary_dweller_images/'
+    const original = base + 'FOS_Dw_Bittercup.png'
+    const styled = base + 'spikes/FOS_Dw_Bittercup.webp'
+    const client = dweller({ is_default_portrait: false, thumbnail_url: original })
+    vi.mocked(barbershopApi.changeAppearance).mockResolvedValue(
+      changeResponse({ ...client, thumbnail_url: styled })
+    )
+    const wrapper = mountPanel([client])
+    await flushPromises()
+    const cut = wrapper.get('[aria-label="Spiked ponytail"]')
+    expect(cut.text()).toBe('Spiked ponytail')
+    expect(wrapper.find('[aria-label="Mohawk + beard"]').exists()).toBe(false)
+    await cut.trigger('click')
+    expect(feeText(wrapper)).toBe('150 caps')
+    expect(portraitSrc(wrapper)).toContain(styled)
+    await wrapper.get('[data-testid="barbershop-save"]').trigger('click')
+    await flushPromises()
+    expect(barbershopApi.changeAppearance).toHaveBeenCalledWith('room-1', ADULT_ID, {
+      skin_tone: 'Pale',
+      hair_color: 'Blonde',
+      hair_cut: 'spikes',
+    })
+    expect(saveButton(wrapper).disabled).toBe(true)
+    await wrapper.get('[aria-label="Original hair"]').trigger('click')
+    expect(portraitSrc(wrapper)).toContain(original)
+    expect(feeText(wrapper)).toBe('150 caps')
+  })
+
   it('preserves custom art and reports it after a real change', async () => {
     const custom = dweller({
       is_default_portrait: false,

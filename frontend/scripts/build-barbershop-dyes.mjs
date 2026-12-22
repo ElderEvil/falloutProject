@@ -70,7 +70,7 @@ try {
     const part = options['faces.webp'][key + '-faces'][characters[key].helmet ? 'original' : 'none']
     const stem = 'FOS_Dw_' + name
     const rect = [(i % 8) * 144, Math.floor(i / 8) * 136, part[2], part[3]]
-    records[stem] = { key, rect }
+    records[stem] = { key, sex: characters[key].sex, rect }
     rows.push({
       name,
       source: image(legends + '/' + stem + '.png'),

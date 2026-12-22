@@ -1,3 +1,6 @@
+import { hairChoices } from './hair'
+import raiderHairUrl from '../assets/rigby/raider-hair.webp'
+import adornmentsUrl from '../assets/rigby/adornments.svg?url'
 import petsUrl from '../assets/pets/pets.webp'
 import { petRegions } from './petRig'
 import { firearms, meleeFamilies } from './studyWeapons'
@@ -50,7 +53,40 @@ type AssembledCharacter = {
   >
   parts: Record<string, Rect>
 }
-export type StudyLook = {
+// Lower-lip centers in the female and male expression sheets, in source pixels.
+const lipCenters: Record<string, [number, number, number, number]> = {
+  smile: [46, 110, 38, 93],
+  normal: [45, 107, 37, 89],
+  sad: [45, 106, 38, 88],
+  angry: [45, 106, 35, 90],
+  kiss: [44, 111, 35, 93],
+}
+
+export const adornments = [
+  {
+    key: 'earrings',
+    label: 'Earrings',
+    choices: { none: 'None', hoop: 'Brass hoop', stud: 'Steel stud', drop: 'Garnet drop' },
+  },
+  {
+    key: 'septum',
+    label: 'Septum',
+    choices: { none: 'None', ring: 'Steel ring', horseshoe: 'Brass horseshoe' },
+  },
+  {
+    key: 'lip',
+    label: 'Lip piercing',
+    choices: { none: 'None', labret: 'Labret stud', cuff: 'Silver cuff', bites: 'Twin studs' },
+  },
+  {
+    key: 'tattoo',
+    label: 'Body tattoos',
+    choices: { none: 'None', atom: 'Split atom', rose: 'Wasteland rose', bolt: 'High voltage' },
+  },
+] as const
+
+export type StudyLook = Partial<Record<(typeof adornments)[number]['key'], string>> & {
+  hair?: string
   expression: string
   headwear: string
   outfit: string
@@ -95,6 +131,8 @@ export const CLIP_SECONDS: Record<'idle' | 'walk' | 'attack', number> = {
   attack: sourceDuration('w', 'attack'),
 }
 export const ATLAS_IMAGES = {
+  'adornments.svg': adornmentsUrl,
+  'raider-hair.webp': raiderHairUrl,
   'pets.webp': petsUrl,
   'cast.webp': castUrl,
   'weapons.png': weaponsUrl,
@@ -152,6 +190,16 @@ function regionsFor(prefix: string, parts: Record<string, Rect>, page: Region['p
 export const REGIONS: Record<string, Region> = Object.fromEntries([
   ...Object.values(dyes).flatMap(({ key, rect }) =>
     ['violet', 'aurora'].map((dye) => [`${key}-dye-${dye}`, { page: dye + '.webp', rect }])
+  ),
+  ...['hoop', 'stud', 'drop', 'ring', 'horseshoe', 'labret', 'cuff', 'bites'].map((id, i) => [
+    id,
+    { page: 'adornments.svg', rect: [128 * i, 0, 128, 128] },
+  ]),
+  ...['atom', 'rose', 'bolt'].flatMap((id, row) =>
+    ['upperArm', 'forearm', 'chest', 'midriff'].map((part, col) => [
+      id + '-' + part,
+      { page: 'adornments.svg', rect: [col * 264, 144 + 320 * row, 264, col < 2 ? 128 : 320] },
+    ])
   ),
   ...petRegions,
   ...castRegions,
@@ -597,6 +645,25 @@ export function bakeActiveSkinAttachments(skeleton: Skeleton) {
   }
 }
 
+// Only expose ink where the clothing sheet leaves bare skin.
+export function tattooAreas(body: string, outfit: string) {
+  const original = outfit === 'original'
+  const sleeveless =
+    outfit === 'combat_armor' ||
+    (outfit === 'gambler' && isAssembledBody(body) && ASSEMBLED.characters[body].sex === 'female')
+  return {
+    upperArm:
+      sleeveless ||
+      outfit === 'raider' ||
+      (original &&
+        ['bittercup', 'conrad-kellogg', 'dr.-henry', 'maximus', 'moldaver', 'three-dog'].includes(
+          body
+        )),
+    forearm: sleeveless || (original && ['dr.-henry', 'maximus'].includes(body)),
+    torso: outfit === 'raider',
+  }
+}
+
 /** A single three-quarter setup shared by every clip. */
 export function createStudySkeleton(
   body: StudyBody,
@@ -731,6 +798,8 @@ export function createStudySkeleton(
     triangles.push(0, 1, 2, 0, 2, 3)
     return { type: 'mesh', path, width, height, vertices, triangles, uvs: uv }
   }
+  const ink = look?.tattoo && look.tattoo !== 'none' ? look.tattoo : undefined
+  const areas = ink && look ? tattooAreas(body, look.outfit) : undefined
   function part(
     name: string,
     bone: string,
@@ -747,7 +816,17 @@ export function createStudySkeleton(
       const piece = name.startsWith('back')
         ? 'back' + partName[0].toUpperCase() + partName.slice(1)
         : partName
-      skins[body][name] = { part: bound(piece, bone) }
+      const mesh = bound(piece, bone)
+      skins[body][name] = { part: mesh }
+      if (
+        areas &&
+        (piece === 'upperArm' || piece === 'forearm' || piece === 'torso') &&
+        areas[piece]
+      ) {
+        const area = piece === 'torso' ? (female ? 'midriff' : 'chest') : piece
+        const path = ink + '-' + area
+        if (REGIONS[path]) slot(name + 'Ink', bone, { ink: { ...mesh, path } }, 'ink')
+      }
       return
     }
     for (const outfit of Object.keys(skins)) {
@@ -867,6 +946,11 @@ export function createStudySkeleton(
     },
     'head'
   )
+  if (assembled && mode === 'live') {
+    for (const emotion of ['normal', 'smile', 'sad', 'angry']) {
+      defaults.head[emotion] = { ...bound('head'), path: `${body}-faces-${emotion}` }
+    }
+  }
   if (assembled && !look && mode === 'live') {
     const headwear = bound('head')
     if (!female && assembled.hair && !assembled.helmet) {
@@ -886,10 +970,6 @@ export function createStudySkeleton(
       vertices[5] += 12
     }
     const dyedHair = `${body}-dye-${dye}`
-    // The expression sheet separates the face from the character's headwear.
-    for (const emotion of ['normal', 'smile', 'sad', 'angry']) {
-      defaults.head[emotion] = { ...bound('head'), path: `${body}-faces-${emotion}` }
-    }
     slot(
       'headwear',
       'head',
@@ -906,8 +986,62 @@ export function createStudySkeleton(
     )
   }
   if (assembled && look) {
-    const path = `${body}-faces-${look.headwear}`
-    slot('headwear', 'head', { overlay: { ...bound('head'), path } }, 'overlay')
+    // Mirror the face sheet's pixel coordinates into the head's bind space.
+    const head = bound('head')
+    const { vertices, width, height } = head
+    const headX = (x: number) => vertices[2] + ((vertices[4] - vertices[2]) * x) / width
+    const headY = (y: number) => vertices[3] + ((vertices[1] - vertices[3]) * y) / height
+    const jewel = (name: string, path: string | undefined, x: number, y: number, size: number) => {
+      if (!path || REGIONS[path]?.page !== 'adornments.svg') return
+      slot(
+        name,
+        'head',
+        {
+          metal: {
+            path,
+            width: size,
+            height: size,
+            x: headX(x),
+            y: headY(y),
+          },
+        },
+        'metal'
+      )
+    }
+    const [fx, fy, mx, my] = lipCenters[look.expression] ?? lipCenters.normal
+    const cuff = look.lip === 'cuff'
+    jewel('septum', look.septum, female ? 40 : 34, female ? 93 : 79, 9)
+    jewel(
+      'lip',
+      look.lip,
+      (female ? fx : mx) + (cuff ? 5 : 0),
+      (female ? fy : my) - (cuff ? 2 : 0),
+      look.lip === 'bites' ? 13 : 9
+    )
+    const bearded = !female && look.hair === 'bearded'
+    const style = bearded ? 'mohawk' : look.hair
+    const cut =
+      style &&
+      style !== 'none' &&
+      Object.hasOwn(hairChoices(assembled.sex), style) &&
+      look.headwear === 'none'
+    // The default headwear sheet includes the hair silhouette, even without a hat.
+    jewel(
+      'earrings',
+      look.earrings,
+      female ? (cut ? 88 : 81) : 82,
+      (female ? 96 : 81) + (look.earrings === 'stud' ? -2 : 4),
+      16
+    )
+    if (cut) {
+      slot('hair', 'head', { cut: { ...head, path: assembled.sex + '-' + style } }, 'cut')
+      const features = bearded ? 'male-beard' : 'features-' + body
+      if (REGIONS[features])
+        slot('features', 'head', { overlay: { ...head, path: features } }, 'overlay')
+    } else {
+      const path = `${body}-faces-${look.headwear}`
+      slot('headwear', 'head', { overlay: { ...head, path } }, 'overlay')
+    }
   }
   if (!assembled)
     slot(
@@ -939,7 +1073,8 @@ export function createStudySkeleton(
   // Draw the rolled cuffs over the wrists.
   if (assembled) {
     for (const side of ['back', 'front']) {
-      const cuff = slots.splice(slotIndex(`${side}Forearm`), 1)
+      const forearm = slotIndex(`${side}Forearm`)
+      const cuff = slots.splice(forearm, slots[forearm + 1]?.name === `${side}ForearmInk` ? 2 : 1)
       slots.splice(slotIndex(`${side}Hand`) + 1, 0, ...cuff)
     }
   }

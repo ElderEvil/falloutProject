@@ -276,10 +276,14 @@ async def test_adult_dye(async_session: AsyncSession, dweller: Dweller, shop: Ro
     assert result.dweller.image_url.endswith(f"_Hair{color}.webp")
 
 
-async def test_dye_rollback(async_session: AsyncSession, dweller: Dweller, shop: Room, funded: Vault) -> None:
+@pytest.mark.parametrize("cut", [False, True])
+async def test_hair_rollback(
+    async_session: AsyncSession, dweller: Dweller, shop: Room, funded: Vault, cut: bool
+) -> None:
     from sqlalchemy import event
 
-    await _set_human(async_session, dweller)
+    url = "/static/legendary_dweller_images/FOS_Dw_Bittercup.png" if cut else None
+    await _set_human(async_session, dweller, image_url=url, thumbnail_url=url)
     original = dweller.image_url
 
     def fail_on_dweller(session, *_args):
@@ -287,10 +291,13 @@ async def test_dye_rollback(async_session: AsyncSession, dweller: Dweller, shop:
             assert funded.bottle_caps == 350
             raise RuntimeError("portrait flush failed")
 
+    request = BarbershopChangeRequest(
+        skin_tone="Pale", hair_color="blonde" if cut else "violet", hair_cut="spikes" if cut else None
+    )
     event.listen(async_session.sync_session, "before_flush", fail_on_dweller)
     try:
         with pytest.raises(RuntimeError, match="portrait flush"):
-            await _change(async_session, shop, dweller, "Pale", "violet")
+            await barbershop_service.change_appearance(async_session, room=shop, dweller_id=dweller.id, request=request)
     finally:
         event.remove(async_session.sync_session, "before_flush", fail_on_dweller)
     await async_session.refresh(funded)
@@ -299,3 +306,32 @@ async def test_dye_rollback(async_session: AsyncSession, dweller: Dweller, shop:
     assert dweller.image_url == original
     assert dweller.visual_attributes is not None
     assert dweller.visual_attributes["hair_color"] == "blonde"
+
+
+async def test_legendary_cut_preview_price_save_and_restore(
+    async_session: AsyncSession, dweller: Dweller, shop: Room, funded: Vault
+) -> None:
+    original = "/static/legendary_dweller_images/FOS_Dw_Bittercup.png"
+    await _set_human(async_session, dweller, image_url=original, thumbnail_url=original)
+
+    async def change(request: BarbershopChangeRequest):
+        return await barbershop_service.change_appearance(
+            async_session, room=shop, dweller_id=dweller.id, request=request
+        )
+
+    request = BarbershopChangeRequest(skin_tone="Pale", hair_color="blonde", hair_cut="spikes")
+    with pytest.raises(ValidationException, match="cut"):
+        await change(request.model_copy(update={"hair_cut": "bearded"}))
+    result = await change(request)
+    assert result.fee == 150
+    assert result.remaining_caps == 350
+    assert result.portrait_updated
+    await async_session.refresh(dweller)
+    assert (
+        dweller.image_url == dweller.thumbnail_url == original.replace("FOS_", "spikes/FOS_").replace(".png", ".webp")
+    )
+    with pytest.raises(ContentNoChangeException):
+        await change(request)
+    restored = await change(request.model_copy(update={"hair_cut": "none"}))
+    assert restored.dweller.image_url == original
+    assert restored.remaining_caps == 200

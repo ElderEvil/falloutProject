@@ -879,6 +879,7 @@ def main() -> None:
     bindings = []
     outfits = {"Male": {}, "Female": {}}
     faces = {}
+    raider_hair = {}
     for entry in config["characters"]:
         recipe = resolve_character(entry, pieces, uniques)
         parts, meta = assemble_character(recipe, pieces, store, cache)
@@ -931,6 +932,23 @@ def main() -> None:
             heads[hat] = image.crop(box)
         faces[f"{key}-faces"] = heads
 
+        # Pack hair separately so changing cuts keeps glasses, scars and beards.
+        group = recipe["sex"]
+        if group not in raider_hair:
+            dye = [0.95, 0.11, 0.49] if sex == "Female" else [0.62, 0.08, 0.33]
+            styles = {}
+            for style, number in config["raiderHair"][group].items():
+                piece = resolve_piece(pieces, f"{sex}/hairs/hair_{number}.png")
+                styles[style] = tint(piece_image(piece, store), dye).crop(box)
+            if sex == "Male":
+                beard = resolve_piece(pieces, "Male/faceMasks/f_hair_11.png")
+                styles["beard"] = tint(piece_image(beard, store), dye).crop(box)
+            raider_hair[group] = styles
+        if recipe["facemask"]:
+            raider_hair.setdefault("features", {})[key] = piece_image(
+                recipe["facemask"], store
+            ).crop(box)
+
     atlas, rects = pack_atlas(part_images)
     args.out.mkdir(parents=True, exist_ok=True)
     atlas_path = args.out / "characters.webp"
@@ -938,6 +956,7 @@ def main() -> None:
     options = {}
     for page, images in (
         ("faces.webp", faces),
+        ("raider-hair.webp", raider_hair),
         ("outfits.webp", outfits["Male"]),
         ("outfits-female.webp", outfits["Female"]),
     ):

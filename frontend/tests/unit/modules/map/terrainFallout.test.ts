@@ -7,6 +7,9 @@ import {
 } from '@/modules/map/terrain/assets/fallout'
 
 const EXPECTED_MIN_SIZE: Record<FalloutDetailKind, { x: number; y: number; z: number }> = {
+  atomShrine: { x: 2.5, y: 3.4, z: 2.5 },
+  smelterFort: { x: 2.5, y: 3, z: 1.6 },
+  overpassFort: { x: 2.5, y: 3, z: 1.6 },
   ashPile: { x: 0.6, y: 0.18, z: 0.5 },
   toxicPool: { x: 0.8, y: 0.18, z: 0.6 },
 }

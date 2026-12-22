@@ -3,6 +3,8 @@ import { reactive } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import RealisticTerrainPreview from '@/modules/map/dev/RealisticTerrainPreview.vue'
 
+const inspectSwamp = vi.fn()
+const focusOn = vi.fn()
 const routeQuery = reactive<Record<string, string | undefined>>({})
 const { mockRouterReplace } = vi.hoisted(() => ({ mockRouterReplace: vi.fn() }))
 
@@ -20,7 +22,9 @@ vi.mock('@/modules/map/dev/TerrainScene', () => ({
     setRaidVisible(): void {}
     setLayerVisibility(): void {}
     setFocusOn(): void {}
-    focusOn(): void {}
+    inspectSwamp = inspectSwamp
+    focusOn = focusOn
+    showTerritories(): void {}
     resetView(): void {}
     dispose(): void {}
   },
@@ -38,6 +42,48 @@ describe('RealisticTerrainPreview travel playtests', () => {
         }
       }
     )
+  })
+
+  it('opens Cypress Swamp from the fully charted Tidewater Camp', async () => {
+    routeQuery.scenario = 'unveiled'
+    routeQuery.place = 'tidewater'
+    const wrapper = mount(RealisticTerrainPreview, {
+      global: { stubs: { Icon: true, DevScenarioBar: true } },
+    })
+    const inspect = () =>
+      wrapper.findAll('button').find((button) => button.text() === 'Inspect Cypress Swamp')
+    await inspect()!.trigger('click')
+    expect(inspectSwamp).toHaveBeenCalledOnce()
+    routeQuery.place = 'home'
+    await flushPromises()
+    expect(inspect()).toBeUndefined()
+  })
+
+  it('surveys only discovered territories and aims at the clicked site before navigation settles', async () => {
+    routeQuery.scenario = 'early'
+    const wrapper = mount(RealisticTerrainPreview, {
+      global: { stubs: { Icon: true, DevScenarioBar: true } },
+    })
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Territories'))!
+      .trigger('click')
+    const reports = wrapper.get('[aria-label="Territory reports"]')
+    expect(reports.findAll('button')).toHaveLength(0)
+    routeQuery.scenario = 'unveiled'
+    await flushPromises()
+    const entries = reports.findAll('button')
+    expect(entries).toHaveLength(7)
+    mockRouterReplace.mockResolvedValueOnce(undefined)
+    await entries[0].trigger('click')
+    expect(focusOn).toHaveBeenCalledWith(22, 75.13, 63)
+    routeQuery.place = 'glass-crater'
+    await flushPromises()
+    expect(wrapper.get('.note-sheet').text()).toContain('Inspect Atom shrine')
+    expect(wrapper.get('.note-sheet').text()).toContain('Ashen Beacon')
+    routeQuery.scenario = 'early'
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Children of Atom')
   })
 
   it('resets an incompatible site filter when launching a playtest', async () => {

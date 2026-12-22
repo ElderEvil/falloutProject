@@ -10,6 +10,8 @@ import { DETAIL_FOOTPRINTS } from '@/modules/map/terrain/assets'
 import {
   buildDetailRouteFootprintData,
   countryRoadProfile,
+  riverProfile,
+  buildWaterGeometry,
   buildRiverFootprintCorridors,
   buildRouteFootprintCorridors,
   collectDetailScatterData,
@@ -17,7 +19,13 @@ import {
   type RouteFootprintCorridor,
   type RouteFootprintZone,
 } from '@/modules/map/dev/TerrainScene'
-import { contaminationAt, terrainAtlas } from '@/modules/map/dev/terrainFixture'
+import {
+  contaminationAt,
+  waterBytes,
+  terrainAtlas,
+  surveyedTerritories,
+  ruinTerritories,
+} from '@/modules/map/dev/terrainFixture'
 
 const EXPECTED_MIN_SIZE: Record<StoryDetailKind, { x: number; y: number; z: number }> = {
   diner: { x: 2.0, y: 1.1, z: 1.1 },
@@ -178,6 +186,25 @@ describe('M9a deterministic scatter placement', () => {
       const [item] = items[kind]
       expect(Math.hypot(item.x - place.x, item.y - place.y)).toBeLessThanOrEqual(3.2)
     }
+    const reports = surveyedTerritories(terrainAtlas.places)
+    expect(reports).toHaveLength(7)
+    expect(surveyedTerritories([])).toEqual([])
+    for (const { place, kind } of reports) {
+      expect(surveyedTerritories([place]).map((t) => t.kind)).toEqual([kind])
+      expect(items[kind]).toHaveLength(1)
+      const [location] = items[kind]
+      const limit = ruinTerritories.some((t) => t.kind === kind) ? 3.2 : 6
+      expect(Math.hypot(location.x - place.x, location.y - place.y)).toBeLessThanOrEqual(limit)
+    }
+    expect(items.militiaPost).toHaveLength(2)
+    expect(items.cypress.length).toBeGreaterThan(12)
+    expect(items.reeds.length).toBeGreaterThan(40)
+    expect(items.lilies.length).toBeGreaterThan(5)
+    for (const pad of items.lilies) {
+      const ix = Math.floor((pad.x * terrainAtlas.width) / 100)
+      const iy = Math.floor((pad.y * terrainAtlas.height) / 100)
+      expect(waterBytes[iy * terrainAtlas.width + ix]).toBeGreaterThan(0)
+    }
     expect(items.mast?.length).toBe(4)
     expect(items.vaultdoor?.length).toBe(3)
     expect(items.vaultHatch?.length).toBe(3)
@@ -243,6 +270,8 @@ describe('M9a deterministic scatter placement', () => {
       'farmPlot',
       'salvageYard',
       'freightDepot',
+      'militiaPost',
+      ...reports.map(({ kind }) => kind),
       'ashPile',
       'toxicPool',
     ] as const
@@ -279,7 +308,7 @@ describe('M9a deterministic scatter placement', () => {
       expect(nearestRiver).toBeLessThan(3)
     }
 
-    const naturalKinds = ['tree', 'bush', 'rock', 'deadTree'] as const
+    const naturalKinds = ['tree', 'bush', 'rock', 'deadTree', 'cypress', 'reeds', 'lilies'] as const
     for (const kind of placedKinds) {
       const footprint = DETAIL_FOOTPRINTS[kind]!
       for (const placed of items[kind] ?? []) {
@@ -335,4 +364,42 @@ it('keeps winding country roads inside their clearance and aligned at crossings'
   expect(Math.max(...scales)).toBeLessThan(0.85)
   expect(Math.max(...scales) - Math.min(...scales)).toBeGreaterThan(0.1)
   offsets.forEach((y, i) => expect(Math.abs(y) + 0.29 * scales[i]).toBeLessThan(0.47))
+})
+
+it('rounds channel bends within the existing corridor and advances both banks downstream', () => {
+  const { points, flow, scales } = riverProfile([
+    [0, 0],
+    [1, 0],
+    [1, 1],
+  ])
+  expect(points[0]).toEqual([0, 0])
+  expect(points[2]).toEqual([1, 1])
+  const offset = Math.hypot(points[1][0] - 1, points[1][1])
+  expect(offset).toBeGreaterThan(0)
+  expect(offset).toBeLessThanOrEqual(0.080001)
+  expect(scales.every((width) => width > 0 && width <= 1)).toBe(true)
+  expect(flow.slice(0, 4)).toEqual([-1, 0, 1, 0])
+  expect(flow[5]).toBeCloseTo(flow[7])
+  expect(flow[9]).toBeGreaterThan(flow[5])
+})
+
+it('keeps every wet cell inside one grid square, including the eastern coast', () => {
+  const geometry = buildWaterGeometry()
+  const index = geometry.getIndex()!
+  const vertices = geometry.getAttribute('position')
+  expect(index.count).toBe(waterBytes.filter(Boolean).length * 6)
+  let maxSpan = 0
+  for (let i = 0; i < index.count; i += 6) {
+    const start = index.getX(i)
+    const end = index.getX(i + 5)
+    maxSpan = Math.max(
+      maxSpan,
+      Math.abs(vertices.getX(end) - vertices.getX(start)),
+      Math.abs(vertices.getZ(end) - vertices.getZ(start))
+    )
+  }
+  expect(maxSpan).toBeLessThanOrEqual(
+    100 / (Math.min(terrainAtlas.width, terrainAtlas.height) - 1) + 1e-5
+  )
+  geometry.dispose()
 })

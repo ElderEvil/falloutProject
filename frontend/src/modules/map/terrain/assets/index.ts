@@ -8,6 +8,12 @@ import { STORY_DETAIL_KINDS, STORY_GEOMETRY_BUILDERS } from './story'
 export const DETAIL_KINDS = [
   ...PRIMITIVE_DETAIL_KINDS,
   ...sites.landmarkKinds,
+  'citadel',
+  'enclave',
+  'railroad',
+  'goodneighbor',
+  'militiaPost',
+
   ...STORY_DETAIL_KINDS,
   ...SETTLEMENT_DETAIL_KINDS,
   ...FALLOUT_DETAIL_KINDS,
@@ -68,6 +74,11 @@ function defineAsset(
   }
 }
 
+// Reuse existing structures until the painted Blender kit loads.
+function factionSite(kind: DetailKind, fallback: DetailAssetDefinition['builder']) {
+  return defineAsset(kind, 'fallout', fallback, { halfWidth: 1.48, halfDepth: 1.05 })
+}
+
 const primitives = PRIMITIVE_GEOMETRY_BUILDERS
 const story = STORY_GEOMETRY_BUILDERS
 const settlement = SETTLEMENT_GEOMETRY_BUILDERS
@@ -78,6 +89,17 @@ const fallout = FALLOUT_GEOMETRY_BUILDERS
  * surface profile for every instanced detail kind in the terrain atlas.
  */
 export const DETAIL_ASSETS: Record<DetailKind, DetailAssetDefinition> = {
+  citadel: factionSite('citadel', primitives.bunker),
+  enclave: factionSite('enclave', primitives.mast),
+  railroad: factionSite('railroad', primitives.house),
+  goodneighbor: factionSite('goodneighbor', story.suburbBlock),
+  militiaPost: defineAsset('militiaPost', 'settlement', primitives.tower, {
+    halfWidth: 0.69,
+    halfDepth: 0.56,
+  }),
+  cypress: defineAsset('cypress', 'vegetation', primitives.cypress),
+  reeds: defineAsset('reeds', 'vegetation', primitives.reeds, undefined, { castShadow: false }),
+  lilies: defineAsset('lilies', 'vegetation', primitives.lilies, undefined, { castShadow: false }),
   arctic: defineAsset('arctic', 'story', sites.arctic, { halfWidth: 1.45, halfDepth: 0.94 }),
   subway: defineAsset('subway', 'story', sites.subway, { halfWidth: 1.45, halfDepth: 0.94 }),
   pier: defineAsset('pier', 'story', sites.pier, { halfWidth: 1.45, halfDepth: 0.94 }),
@@ -187,6 +209,14 @@ export const DETAIL_ASSETS: Record<DetailKind, DetailAssetDefinition> = {
     { halfWidth: 1.38, halfDepth: 1.44 },
     { roughness: 0.76, metalness: 0.08 }
   ),
+  campfire: defineAsset('campfire', 'settlement', settlement.campfire, {
+    halfWidth: 0.43,
+    halfDepth: 0.43,
+  }),
+  windTurbine: defineAsset('windTurbine', 'settlement', settlement.windTurbine, {
+    halfWidth: 0.81,
+    halfDepth: 0.9,
+  }),
   scrapWall: defineAsset('scrapWall', 'settlement', settlement.scrapWall, {
     halfWidth: 0.52,
     halfDepth: 0.2,
@@ -219,6 +249,21 @@ export const DETAIL_ASSETS: Record<DetailKind, DetailAssetDefinition> = {
     },
     { roughness: 0.78, metalness: 0.1 }
   ),
+  atomShrine: defineAsset(
+    'atomShrine',
+    'fallout',
+    fallout.atomShrine,
+    { halfWidth: 1.38, halfDepth: 1.38 },
+    { emissive: 0x706219, emissiveIntensity: 0.37 }
+  ),
+  smelterFort: defineAsset('smelterFort', 'fallout', fallout.smelterFort, {
+    halfWidth: 1.5,
+    halfDepth: 0.92,
+  }),
+  overpassFort: defineAsset('overpassFort', 'fallout', fallout.overpassFort, {
+    halfWidth: 1.5,
+    halfDepth: 0.92,
+  }),
   ashPile: defineAsset('ashPile', 'fallout', fallout.ashPile, { halfWidth: 0.48, halfDepth: 0.4 }),
   toxicPool: defineAsset(
     'toxicPool',
@@ -253,6 +298,9 @@ export const palette = {
   diner: 'Diner',
   serviceStation: 'Service station',
   watertower: 'Water tower',
+  windTurbine: 'Wind turbine',
+  campfire: 'Campfire',
+  chimney: 'Chimney',
   warehouse: 'Warehouse',
   shack: 'Shack',
   mast: 'Radio mast',

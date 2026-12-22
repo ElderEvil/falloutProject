@@ -191,6 +191,103 @@ export const HAZARD_ZONES: readonly HazardZone[] = terrainAtlas.places.flatMap(
   }
 )
 
+// Survey reports describe the sample atlas. Only the blast zone affects radiation exposure.
+export const ruinTerritories = [
+  {
+    id: 'glass-crater',
+    kind: 'atomShrine',
+    inspect: 'Inspect Atom shrine',
+    title: 'The Glowing Sea',
+    faction: 'Children of Atom',
+    icon: 'mdi:atom',
+    color: 0xd4fa54,
+    radius: HAZARD_ZONES.find((zone) => zone.kind === 'blast')?.radius,
+    report:
+      'The Geiger counter starts ticking miles before the crater. Pilgrims follow strings of yellow lamps through the green dust to a shrine built around an unexploded bomb.',
+  },
+  {
+    id: 'rust-ruin-02',
+    kind: 'smelterFort',
+    inspect: 'Inspect stronghold',
+    title: 'Smelter Wreck',
+    faction: 'Super mutants · Rust Valley',
+    icon: 'mdi:factory',
+    color: 0xff6536,
+    radius: 9,
+    report:
+      'The mutants here hammer furnace doors into armor. Look for red pennants between the stacks. Their patrols follow the slag road west toward the foundry.',
+  },
+  {
+    id: 'stackyards-ruin-01',
+    kind: 'overpassFort',
+    inspect: 'Inspect stronghold',
+    title: 'Collapsed Overpass',
+    faction: 'Super mutants · Stackyards',
+    icon: 'mdi:skull',
+    color: 0x62c9ff,
+    radius: 11,
+    report:
+      'A second tribe has stacked wrecked cars across the old interchange. Blue cloth marks the lookout platforms. Spotters bang on the guardrails when a caravan comes into view.',
+  },
+] as const
+
+export const territories = [
+  ...ruinTerritories,
+  {
+    id: 'sawmill',
+    kind: 'citadel',
+    title: 'Citadel Redoubt',
+    faction: 'Brotherhood of Steel',
+    icon: 'mdi:shield',
+    color: 0xb1c5de,
+    radius: 7,
+    report:
+      'Red banners hang from a ring of reinforced concrete. A winged sword marks the blast doors to the archive under the old sawmill.',
+  },
+  {
+    id: 'relay',
+    kind: 'enclave',
+    title: 'Black Ridge Station',
+    faction: 'Enclave · Abandoned',
+    icon: 'mdi:radio-tower',
+    color: 0xa69b8a,
+    radius: 3,
+    report:
+      'Boards seal the blast door. A faded E surrounded by stars survives under the rust. The receiver points into the trees. Nothing comes through on the emergency band.',
+  },
+  {
+    id: 'divide-ruin-01',
+    kind: 'railroad',
+    title: 'Old North Safehouse',
+    faction: 'The Railroad',
+    icon: 'mdi:church',
+    color: 0xe8d9b1,
+    radius: 3,
+    report:
+      'A chalk lantern marks the door below the church steeple. The crypt hides a switchboard, a supply locker and a second way out.',
+  },
+  {
+    id: 'bazaar',
+    kind: 'goodneighbor',
+    title: 'Goodneighbor',
+    faction: 'Ghouls · Independent',
+    icon: 'mdi:city',
+    color: 0xff82b4,
+    radius: 5,
+    report:
+      'The red glow of the Third Rail spills across a narrow street behind the bazaar. A patched brick wall shelters this haven for ghouls and other outcasts.',
+  },
+] as const
+
+export function surveyedTerritories(known: readonly TerrainPlace[]) {
+  return territories.flatMap((entry) => {
+    const place = known.find((site) => site.id === entry.id)
+    return place && entry.radius
+      ? [{ inspect: 'Inspect in 3D', ...entry, place, radius: entry.radius }]
+      : []
+  })
+}
+
 /** Geographic hazard exposure (0..1) sampled by visuals and route danger alike. */
 export function environmentalHazardAt(x: number, y: number): number {
   let hazard = 0

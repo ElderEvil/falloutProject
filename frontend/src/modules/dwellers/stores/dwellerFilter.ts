@@ -208,12 +208,25 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
 
   function mergeTickFields(
     list: DwellerShort[],
-    delta: Map<string, DwellerTickSnapshot>
+    delta: Map<string, DwellerTickSnapshot>,
+    reconcile = false
   ): DwellerShort[] {
-    return list.map((d) => {
-      const next = delta.get(d.id)
-      return next ? ({ ...d, ...next } as DwellerShort) : d
-    })
+    // Preserve row and list identity for unchanged snapshots so the room grid
+    // and roster don't both invalidate on every server tick.
+    let changed = false
+    const rows: DwellerShort[] = []
+    for (const row of list) {
+      const next = delta.get(row.id)
+      if (!next && reconcile) {
+        changed = true
+        continue
+      }
+      if (next && Object.entries(next).some(([key, value]) => Reflect.get(row, key) !== value)) {
+        rows.push({ ...row, ...next } as DwellerShort)
+        changed = true
+      } else rows.push(row)
+    }
+    return changed ? rows : list
   }
 
   function patchDwellerDetails(delta: Map<string, DwellerTickSnapshot>): void {
@@ -261,7 +274,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
         status: row.status,
         room_id: roomId,
         room: resolvedRoom ?? (detail.room?.id === roomId ? detail.room : null),
-      } as Dweller
+      }
     }
   }
 
@@ -408,7 +421,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
     if (!dweller) return null
 
     // Backend now provides status directly
-    return (dweller.status as DwellerStatus) || 'idle'
+    return dweller.status || 'idle'
   }
 
   /**
@@ -417,7 +430,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
   const dwellersWithStatus = computed((): DwellerWithStatus[] => {
     return dwellers.value.map((dweller) => ({
       ...dweller,
-      status: (dweller.status as DwellerStatus) || 'idle',
+      status: dweller.status || 'idle',
     }))
   })
 
@@ -429,7 +442,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
       .filter((dweller) => dweller.status === status)
       .map((dweller) => ({
         ...dweller,
-        status: (dweller.status as DwellerStatus) || 'idle',
+        status: dweller.status || 'idle',
       }))
   }
 
@@ -753,26 +766,6 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
     tableColumns.value = [...DEFAULT_TABLE_COLUMNS]
   }
 
-  function patchDwellerLists(
-    delta: Map<string, DwellerTickSnapshot>,
-    mode: 'reconcile' | 'page' | 'all'
-  ): void {
-    const patch = (d: DwellerShort): DwellerShort => {
-      const next = delta.get(d.id)
-      return next ? ({ ...d, ...next } as DwellerShort) : d
-    }
-
-    if (mode === 'reconcile') {
-      allDwellers.value = allDwellers.value.filter((d) => delta.has(d.id)).map(patch)
-      dwellers.value = dwellers.value.filter((d) => delta.has(d.id)).map(patch)
-    } else if (mode === 'all') {
-      allDwellers.value = allDwellers.value.map(patch)
-      dwellers.value = dwellers.value.map(patch)
-    } else {
-      dwellers.value = dwellers.value.map(patch)
-    }
-  }
-
   function applyDwellerTick(vaultId: string, snapshot: DwellerTickSnapshot[]): void {
     const vaultStore = useVaultStore()
     if (vaultStore.activeVaultId && vaultStore.activeVaultId !== vaultId) return
@@ -807,8 +800,9 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
         return membershipFields.some((field) => d[field] !== next[field])
       })
 
-    patchDwellerLists(delta, rosterLoaded ? 'reconcile' : 'page')
+    dwellers.value = mergeTickFields(dwellers.value, delta, rosterLoaded)
     if (rosterLoaded) {
+      allDwellers.value = mergeTickFields(allDwellers.value, delta, true)
       for (const id of previousIds) {
         if (!delta.has(id)) delete detailedDwellers.value[id]
       }

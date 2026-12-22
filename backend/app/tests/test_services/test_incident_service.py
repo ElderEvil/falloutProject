@@ -32,7 +32,6 @@ from app.schemas.incident import IncidentRoundResult
 from app.schemas.quest import QuestCreate
 from app.schemas.room import RoomCreate
 from app.schemas.user import UserCreate
-from app.schemas.vault import VaultCreateWithUserID
 from app.services.combat import incident_math, incident_spawning
 from app.services.combat.incident_service import incident_service
 from app.services.dweller_service import dweller_service
@@ -580,6 +579,42 @@ async def test_generate_loot(async_session):
     assert 250 <= loot_high["caps"] <= 525
 
 
+@pytest.mark.parametrize("kind", [IncidentType.FIRE, IncidentType.RAIDER_ATTACK])
+async def test_squad_failure_preserves_both_postings_and_roster(async_session, room_with_dwellers, dweller_data, kind):
+    from sqlalchemy import event
+
+    room = room_with_dwellers["room"]
+    pair = [await _dweller(async_session, room.vault_id, dweller_data) for _ in range(2)]
+    incident = await _incident(async_session, room, kind, 3)
+    incident_id, vault_id = incident.id, room.vault_id
+    origins = {d.id: (d.room_id, d.status) for d in pair}
+    await async_session.commit()
+    moves = 0
+
+    def fail_second_move(_conn, _cursor, statement, _params, _ctx, _many):
+        nonlocal moves
+        if statement.lower().startswith("update dweller set") and "room_id" in statement.lower():
+            moves += 1
+            if moves == 2:
+                raise SQLAlchemyError("second move failed")
+
+    engine = async_session.get_bind()
+    event.listen(engine, "before_cursor_execute", fail_second_move)
+    try:
+        with pytest.raises(SQLAlchemyError, match="second move failed"):
+            await incident_service.assign_responders(async_session, incident, list(origins))
+    finally:
+        event.remove(engine, "before_cursor_execute", fail_second_move)
+    await async_session.rollback()
+    async_session.expire_all()
+    assert not await crud.team_crud.get_incident_team(async_session, incident_id, vault_id)
+    for member_id, posting in origins.items():
+        member = await crud.dweller.get(async_session, member_id)
+        assert (member.room_id, member.status) == posting
+    journal = await async_session.exec(select(IncidentEvent).where(IncidentEvent.incident_id == incident_id))
+    assert not any(entry.kind == "responders_assigned" for entry in journal)
+
+
 @pytest.mark.asyncio
 async def test_assign_responders_moves_persists_and_appends_the_roster(async_session, room_with_dwellers, dweller_data):
     room = room_with_dwellers["room"]
@@ -725,8 +760,8 @@ async def test_assign_responders_rejections_write_no_team(async_session, room_wi
         await incident_service.assign_responders(async_session, incident, [])
     # A dweller from another vault is rejected.
     other_user = await crud.user.create(async_session, obj_in=UserCreate(**create_fake_user()))
-    other_vault = await crud.vault.create(
-        async_session, obj_in=VaultCreateWithUserID(**create_fake_vault(), user_id=other_user.id)
+    other_vault = await crud.vault.create_with_user_id(
+        db_session=async_session, obj_in=create_fake_vault(), user_id=other_user.id
     )
     foreign = await _dweller(async_session, other_vault.id, dweller_data)
     with pytest.raises(ValidationException, match="do not belong"):
@@ -1116,8 +1151,8 @@ async def test_fast_tick_visits_only_vaults_with_an_online_unpaused_player(async
     vaults = {"online": vault}
     for label in ("offline", "paused", "never_ticked"):
         owner = await crud.user.create(async_session, obj_in=UserCreate(**create_fake_user()))
-        vaults[label] = await crud.vault.create(
-            async_session, obj_in=VaultCreateWithUserID(**create_fake_vault(), user_id=owner.id)
+        vaults[label] = await crud.vault.create_with_user_id(
+            db_session=async_session, obj_in=create_fake_vault(), user_id=owner.id
         )
     now = utcnow()
     async_session.add_all(

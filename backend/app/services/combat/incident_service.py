@@ -348,8 +348,19 @@ class IncidentService:
         if len(existing_member_ids | set(eligible_ids)) > MAX_INCIDENT_RESPONDERS:
             raise ValidationException("An incident team holds at most 6 responders")
 
+        try:
+            await self._stage_responders(db_session, incident, eligible, skipped)
+            await db_session.commit()
+        except Exception:
+            await db_session.rollback()
+            raise
+        return eligible_ids
+
+    async def _stage_responders(
+        self, db_session: AsyncSession, incident: Incident, eligible: list[Dweller], skipped: list[Dweller]
+    ) -> None:
         origins = {dweller.id: dweller.room_id for dweller in eligible}
-        members = await team_crud.add_incident_team_members(db_session, incident.id, incident.vault_id, eligible_ids)
+        members = await team_crud.add_incident_team_members(db_session, incident.id, incident.vault_id, list(origins))
         for member in members:
             member.origin_room_id = origins[member.dweller_id]
             db_session.add(member)
@@ -357,16 +368,14 @@ class IncidentService:
         from app.services.dweller_service import dweller_service
 
         for dweller in eligible:
-            await dweller_service.update_dweller(db_session, dweller.id, {"room_id": incident.room_id})
+            await dweller_service.update_dweller(db_session, dweller.id, {"room_id": incident.room_id}, commit=False)
         self._record_event(
             db_session,
             incident,
             "responders_assigned",
-            f"{len(eligible_ids)} responder(s) assigned.",
+            f"{len(eligible)} responder(s) assigned.",
             data={"skipped": [dweller.first_name for dweller in skipped]} if skipped else None,
         )
-        await db_session.commit()
-        return eligible_ids
 
     async def get_incident_team_read(
         self, db_session: AsyncSession, incident_id: UUID, vault_id: UUID

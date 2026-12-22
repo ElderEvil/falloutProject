@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.175.0 (2026-12-22)
+
+### Features
+
+* **combat:** improve incident response and melee movement in rooms and Arena ([#2028](https://github.com/ElderEvil/falloutProject/issues/2028)) 2c81172
+
 ## 3.174.0 (2026-12-22)
 
 ### Features

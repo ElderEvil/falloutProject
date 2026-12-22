@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.178.2 (2026-12-22)
+
+### Bug Fixes
+
+* reduce animation and rendering costs in busy vaults 9f8ecae
+* reduce animation and rendering costs in busy vaults ([#2040](https://github.com/ElderEvil/falloutProject/issues/2040)) 6378fd6
+
 ## 3.178.1 (2026-12-22)
 
 ### Bug Fixes

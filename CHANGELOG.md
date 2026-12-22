@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.169.0 (2026-12-22)
+
+### Features
+
+* **dwellers:** assemble all APK presets and wire dweller rig mapping ([#2025](https://github.com/ElderEvil/falloutProject/issues/2025)) 192a4c2
+
 ## 3.168.0 (2026-12-22)
 
 ### Features

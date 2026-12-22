@@ -51,6 +51,8 @@ import {
 import { cast } from '@fallout/rigby2d/cast'
 import {
   controllerState,
+  flavorClips,
+  isSourceClip,
   meleeAttacks,
   specialistFamilies,
   type SpecialistFamily,
@@ -114,12 +116,22 @@ const toolChoices = {
   ...Object.fromEntries(Object.entries(ASSEMBLED.tools).map(([key, item]) => [key, item.label])),
 }
 const specialist = ref<SpecialistFamily | ''>('')
-const clip = ref<StudyClip>(
-  robot.value || ['butch-modular', 'amata', 'lucy-maclean'].includes(character.value)
-    ? 'walk'
-    : 'idle'
-)
-const motionOptions: StudyClip[] = ['attack', 'kick', ...weaponKicks, ...meleeAttacks, ...reactions]
+const requestedClip = params.get('clip') ?? ''
+const initialClip: StudyClip =
+  requestedClip && isSourceClip(requestedClip) && requestedClip !== 'special'
+    ? requestedClip
+    : robot.value || ['butch-modular', 'amata', 'lucy-maclean'].includes(character.value)
+      ? 'walk'
+      : 'idle'
+const clip = ref<StudyClip>(initialClip)
+const motionOptions: StudyClip[] = [
+  'attack',
+  'kick',
+  ...weaponKicks,
+  ...meleeAttacks,
+  ...reactions,
+  ...flavorClips,
+]
 const selectMotion = (value: unknown) => {
   const motion = motionOptions.find((option) => option === value)
   if (motion) clip.value = motion
@@ -128,6 +140,7 @@ const attackSelected = computed(
   () => clip.value.startsWith('attack') || clip.value.startsWith('kick')
 )
 const reactionSelected = computed(() => reactions.some((reaction) => reaction === clip.value))
+const flavorSelected = computed(() => flavorClips.some((option) => option === clip.value))
 const petClip = computed(() => {
   if (!pet.value) return undefined
   const key =
@@ -412,6 +425,7 @@ function reloadRig() {
           :bones="bones"
           :mirrored="mirrored"
           :reload="reload"
+          :flavor="flavorSelected"
           @ready="onReady"
           @metrics="metrics = $event"
         />
@@ -500,6 +514,26 @@ function reloadRig() {
                 <SelectContent>
                   <SelectItem v-for="reaction in reactions" :key="reaction" :value="reaction">
                     {{ controllerState(sourceSex, reaction)?.state }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div v-if="!pet && !robot" class="flex items-center gap-2 text-sm">
+              Flavor motion
+              <Select
+                :model-value="flavorSelected ? clip : undefined"
+                @update:model-value="selectMotion"
+              >
+                <SelectTrigger aria-label="Flavor motion">
+                  <SelectValue placeholder="Mysterious / Nuka" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="motionName in flavorClips"
+                    :key="motionName"
+                    :value="motionName"
+                  >
+                    {{ motionName }}
                   </SelectItem>
                 </SelectContent>
               </Select>

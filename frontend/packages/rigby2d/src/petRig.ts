@@ -69,6 +69,10 @@ export function petMotion(look: PetLook, key: string): Motion {
   return (floppy && clips[`${base}_floppy`]) || clips[base]
 }
 
+export function petClipSeconds(look: PetLook, key: string): number {
+  return petMotion(look, key).frames / 30
+}
+
 export function petRig(look: PetLook) {
   const { species, coat } = look
   const { bones, mesh } = pets[species]

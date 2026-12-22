@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
+import { AUTH_USER } from './support/data'
 
 const runDuration = (scene: Locator) =>
   scene.evaluate((el) =>
@@ -11,6 +12,8 @@ const runDuration = (scene: Locator) =>
   )
 
 test.beforeEach(async ({ page }) => {
+  // Reloading a variant restores the fixture token and triggers a session lookup.
+  await page.route('**/api/v1/users/me', (route) => route.fulfill({ json: AUTH_USER }))
   await page.clock.install()
   await page.clock.pauseAt(new Date())
   await page.goto('/tests/e2e/fixtures/combat-playback.html', { waitUntil: 'domcontentloaded' })

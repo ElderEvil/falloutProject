@@ -4,6 +4,9 @@ import { createExploration } from '../../helpers/explorationFixtures'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import ExplorerSummaryCard from '@/modules/exploration/components/ExplorerSummaryCard.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
+import { makeDweller } from '../../helpers/dwellerFixtures'
 
 vi.mock('vue-router', () => createRouterMock({ params: { id: 'vault-1' } }))
 
@@ -60,5 +63,22 @@ describe('ExplorerSummaryCard', () => {
     expect(wrapper.findComponent('.dweller-name-link').props('to')).toBe(
       '/vault/vault-1/dwellers/dweller-1'
     )
+  })
+
+  it('animates the explorer figure when the detailed dweller is rigged', () => {
+    const resident = makeDweller({
+      id: 'dweller-1',
+      first_name: 'Lucy',
+      last_name: 'MacLean',
+      thumbnail_url: '/static/dweller_thumbnails/base/lucy.webp',
+      visual_attributes: { race: 'human' },
+    })
+    const wrapper = mountCard({ dweller: resident })
+    const actor = wrapper.findComponent(VaultActor)
+
+    expect(actor.props('model')).toBe(dwellerRigModel(resident))
+    expect(actor.props('clip')).toBe('idle')
+    expect(actor.props('label')).toBe('Lucy MacLean')
+    expect(wrapper.find('.dweller-portrait-frame').exists()).toBe(true)
   })
 })

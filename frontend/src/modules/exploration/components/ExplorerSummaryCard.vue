@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { RouterLink, useRoute } from 'vue-router'
-import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
+import DwellerFigure from '@/modules/dwellers/components/DwellerFigure.vue'
 import DwellerIdentitySignal from '@/modules/dwellers/components/DwellerIdentitySignal.vue'
 import DwellerAgeBadge from '@/modules/dwellers/components/DwellerAgeBadge.vue'
 import DwellerGenderBadge from '@/modules/dwellers/components/DwellerGenderBadge.vue'
@@ -59,10 +59,14 @@ const healthPercentage = computed(
           :to="`/vault/${route.params.id}/dwellers/${exploration.dweller_id}`"
           :aria-label="`Open ${dwellerName}'s dweller page`"
         >
-          <DwellerPortrait
+          <DwellerFigure
+            :resident="dweller"
             :image-url="dwellerImageUrl"
             :thumbnail-url="dwellerThumbnailUrl"
             prefer-thumbnail
+            clip="idle"
+            class="size-full"
+            :label="dwellerName"
             :alt="`${dwellerName} portrait`"
             image-class="dweller-portrait h-full w-full rounded-md object-cover"
             fallback-class="h-[45px] w-[45px] text-theme-primary drop-shadow-[0_0_8px_var(--color-theme-glow)]"

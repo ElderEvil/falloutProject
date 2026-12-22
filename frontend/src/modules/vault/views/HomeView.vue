@@ -17,6 +17,7 @@ import { formatRelativeTime, parseUtcMs } from '@/core/utils/time'
 import { useOnboardingState } from '@/core/composables/useOnboardingState'
 import { useProfileStore } from '@/modules/profile/stores/profile'
 import { isSetupComplete } from '@/modules/profile/models/setup'
+import { useSound } from '@/core/composables/useSound'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 
 const TerminalConfirmation = defineAsyncComponent(
@@ -29,6 +30,7 @@ const FirstRunSetupModal = defineAsyncComponent(
   () => import('@/modules/profile/components/FirstRunSetupModal.vue')
 )
 
+const { playSound } = useSound()
 const authStore = useAuthStore()
 const profileStore = useProfileStore()
 const vaultStore = useVaultStore()
@@ -94,6 +96,7 @@ const createVault = async ({ number, boosted, vaultMode, scenario }: VaultNumber
     const boostedStart = boosted && vaultMode !== 'survival'
     const createdId = await vaultStore.createVault(number, boostedStart, vaultMode, scenario)
     if (!createdId) return
+    playSound('vaultBuild', 'sfx')
 
     const expeditionTest = vaultStore.scenarioOptions.some(
       (option) => option.key === scenario && option.expedition
@@ -151,7 +154,12 @@ onMounted(async () => {
   <div class="relative min-h-screen bg-terminal-background font-mono text-theme-primary">
     <PageContentRail width="narrow" class="flex flex-col items-center justify-center">
       <div class="flex w-full flex-col items-center" :class="{ flicker: isFlickering }">
-        <PageHeader v-if="!isCompactLayout" title="Welcome to Fallout Project" centered />
+        <PageHeader
+          v-if="!isCompactLayout"
+          title="Welcome to Fallout Project"
+          centered
+          :class="{ 'sr-only': isCreationVisible }"
+        />
 
         <Alert
           v-if="loadingVaults"
@@ -186,7 +194,7 @@ onMounted(async () => {
           :creating="creatingVault"
           :scenarios="vaultStore.scenarioOptions"
           :reserved-numbers="vaultStore.reservedNumbers"
-          class="order-3 mt-6"
+          class="order-3 mt-6 [@media(max-height:760px)]:mt-0"
           @create="createVault"
         />
 

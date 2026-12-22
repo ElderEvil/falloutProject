@@ -24,6 +24,12 @@ const mockAccessibleApi = (page: Page) =>
  * scan an incomplete page.
  */
 async function expectNoViolations(page: Page, label: string) {
+  await page.evaluate(async () => {
+    const transitions = document
+      .getAnimations()
+      .filter((animation) => animation.effect?.getComputedTiming().iterations === 1)
+    await Promise.allSettled(transitions.map((animation) => animation.finished))
+  })
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
   const summary = violations
     .map((violation) => {
@@ -60,5 +66,16 @@ test.describe('accessibility — entry routes', () => {
     await expect(page.getByText('Welcome, Overseer')).toHaveCount(0)
 
     await expectNoViolations(page, '/')
+    await page.locator('#vault-number').fill('101')
+    const next = page.getByRole('button', { name: 'Continue' })
+    await next.click()
+    await page.locator('#boosted-start').click()
+    await expectNoViolations(page, 'Boosted setup')
+    await next.click()
+    await expectNoViolations(page, 'Boosted review')
+    await page.getByRole('button', { name: 'Back' }).click()
+    await page.getByText('Survival', { exact: true }).click()
+    await next.click()
+    await expectNoViolations(page, 'Survival review')
   })
 })

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.177.1 (2026-12-22)
+
+### Bug Fixes
+
+* keep barbershop haircuts and colors consistent across portraits and live rigs ([#2034](https://github.com/ElderEvil/falloutProject/issues/2034)) 0a9f309
+
 ## 3.177.0 (2026-12-22)
 
 ### Features

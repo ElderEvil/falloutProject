@@ -67,7 +67,11 @@ const mockApi = (page: Page) =>
       { path: '/api/v1/users/me/profile/ai-usage', reply: json(AI_USAGE) },
       { path: '/api/v1/users/me', reply: json(AUTH_USER) },
       { path: '/api/v1/auth/oauth/providers', reply: json({ google: false, github: false }) },
+      { path: '/api/v1/auth/oauth/accounts', reply: json({ providers: [], has_password: true }) },
+      { path: '/api/v1/system/features', reply: json({}) },
       { path: '/api/v1/vaults/my', reply: json([VAULT]) },
+      { path: '/api/v1/vaults/scenarios', reply: json([]) },
+      { path: '/api/v1/vaults/reserved-numbers', reply: json([]) },
       { path: '/api/v1/notifications/unread-count', reply: json({ count: 0 }) },
       { path: '/api/v1/notifications/', reply: json([]) },
       { prefix: '/api/v1/stream/', reply: sse() },
@@ -78,9 +82,9 @@ const mockApi = (page: Page) =>
 // Regression guard for #747: one canonical overlay, full opacity, canonical
 // gradient — a re-added per-view overlay or an `opacity-*` on this element fails here.
 async function expectCanonicalChrome(page: Page, superuser = false) {
-  // Iconify renders an empty <svg class="iconify"> until its icon body is fetched,
-  // so without this wait a fresh page can be captured icon-less (CI vs local drift).
-  await expect(page.locator('svg.iconify path').first()).toBeVisible({ timeout: 20000 })
+  // Offline Iconify emits role="img" without the old iconify class. Wait for its glyph,
+  // not the decorative vault schematic.
+  await expect(page.locator('svg[role="img"] path').first()).toBeVisible({ timeout: 20000 })
   if (superuser) {
     const launcher = page.getByRole('button', { name: /open the admin terminal/i })
     await expect(launcher).toBeVisible()
@@ -138,6 +142,7 @@ test.describe('CRT baselines — entry routes', () => {
 
     await expectCanonicalChrome(page)
     await expect(page).toHaveScreenshot('reset-password.png', {
+      mask: [page.locator('.system-messages p').first()],
       animations: 'disabled',
       timeout: 20000,
     })
@@ -217,7 +222,7 @@ test('CSS flicker obeys its preference and reduced motion, including teleported 
   }
 })
 
-test('legacy auth views obey the disabled flicker preference', async ({ page }) => {
+test('auth recovery views obey the disabled flicker preference', async ({ page }) => {
   await mockApi(page)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   for (const path of [
@@ -226,7 +231,7 @@ test('legacy auth views obey the disabled flicker preference', async ({ page }) 
     '/verify-email',
   ]) {
     await page.goto(path)
-    const panel = page.locator('#app .crt-container, #app .terminal-window').first()
+    const panel = page.locator('#app [data-slot="card"]').first()
     await expect(panel).toBeVisible()
     await expect(panel).toHaveCSS('animation-name', 'none')
   }

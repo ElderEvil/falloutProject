@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.173.0 (2026-12-22)
+
+### Features
+
+* **vault:** preview experimental starts and review vault rules before creation ([#2031](https://github.com/ElderEvil/falloutProject/issues/2031)) c1fcab3
+
+## 3.172.0 (2026-12-22)
+
+### Features
+
+* **map:** soften painted biome boundaries with seeded colour blending ([#1974](https://github.com/ElderEvil/falloutProject/issues/1974)) 5615f29
+
+## 3.171.0 (2026-12-22)
+
+### Features
+
+* **dwellers:** extract and wire remaining combat clips ([#2029](https://github.com/ElderEvil/falloutProject/issues/2029)) b1336c1
+
 ## 3.170.0 (2026-12-22)
 
 ### Features

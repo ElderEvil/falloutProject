@@ -284,7 +284,7 @@ const meleeGrip = (clip: SourceClip) =>
 // The lab exports every variant. Live actors keep their source motion bank,
 // weapon-aware locomotion, combo swings and the reaction clips they select.
 const liveClips = sourceClips.filter((clip) => {
-  if (clip.startsWith('hit')) return true
+  if (clip.startsWith('hit') || clip.startsWith('kick')) return true
   if (isSpecialistClip(clip))
     return isSpecialistAttack(clip) && !['attackBigGun', 'attackPlasmaThrower'].includes(clip)
   if (!meleeGrip(clip)) return !clip.startsWith('dead')
@@ -439,7 +439,7 @@ function softenFemaleRows(rows: number[][], clip: SourceClip): number[][] {
 function setHandPose(clip: SourceClip, animation: AnimationJson) {
   if (
     ['idle', 'walk', 'run', 'dance', 'sit', 'work', 'talk', 'kiss', 'hang'].includes(clip) ||
-    /^(work|challenge|levelUp|nuka|incident|deathWasteland|walkHappy|walkCrippled|walkConcussed|walkPoisoned|walkEvict|runEvict|idleEvict|hang)/.test(
+    /^(work|challenge|levelUp|nuka|incident|deathWasteland|walkHappy|walkUnhappy|walkCrippled|walkConcussed|walkPoisoned|walkEvict|runEvict|idleEvict|hang)/.test(
       clip
     )
   )

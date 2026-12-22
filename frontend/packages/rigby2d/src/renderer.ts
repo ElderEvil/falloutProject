@@ -3,6 +3,7 @@ import { drawGesture, gestures, poseGesture } from './gestures'
 import { Pose, WebGLRenderer, parseAtlas, type Skeleton, type TextureLookup } from '../runtime'
 import { REGIONS, ATLAS_IMAGES, atlasPage } from './rigbyStudy'
 import {
+  isKickClip,
   isMeleeAttack,
   meleeContact,
   swingStart,
@@ -165,10 +166,10 @@ export function clipTransform(
 export function resolveAnimation<T extends { name: string }>(animations: T[], clip: string) {
   return (
     animations.find((a) => a.name === clip) ??
-    (clip.startsWith('attack') || clip === 'kick'
+    (clip.startsWith('kick') ? animations.find((a) => a.name === 'kick') : undefined) ??
+    (clip.startsWith('attack') || clip.startsWith('kick') || clip === 'special'
       ? animations.find((a) => a.name === 'attack')
       : undefined) ??
-    (clip === 'special' ? animations.find((a) => a.name === 'attack') : undefined) ??
     (clip.startsWith('hit') ? animations.find((a) => a.name === 'hit') : undefined) ??
     (clip.startsWith('work') ? animations.find((a) => a.name === 'work') : undefined) ??
     (clip.startsWith('walk')
@@ -246,7 +247,7 @@ export function animateRig(
       (beat.contact ??
         (isSpecialistAttack(clip)
           ? specialistContact(sex, clip)
-          : isMeleeAttack(clip) || clip === 'kick'
+          : isMeleeAttack(clip) || isKickClip(clip)
             ? meleeContact(sex, clip)
             : undefined))
     // The opening frame of the punch is the authored fists-up stance.

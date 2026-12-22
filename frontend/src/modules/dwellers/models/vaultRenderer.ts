@@ -57,6 +57,18 @@ const specialistReactions: Partial<Record<StudyWeapon, SpecialistFamily>> = {
   laserRifle: 'InstituteRifle',
 }
 
+const specialistKicks: Partial<Record<StudyWeapon, string>> = {
+  minigun: 'kickMinigun',
+  gatlingLaser: 'kickGatlin',
+  missile: 'kickMissile',
+  fatMan: 'kickFatMan',
+  flamer: 'kickFlamer',
+  junkJet: 'kickJunkJet',
+  laserPistol: 'kickInstitutePistol',
+  alienBlaster: 'kickInstitutePistol',
+  laserRifle: 'kickInstituteRifle',
+}
+
 // Reactions follow the weapon held by the person struck, independent of the incoming shot.
 function equippedClip(clip: string, weapon: StudyWeapon) {
   if (weapon === 'none') {
@@ -76,6 +88,10 @@ function equippedClip(clip: string, weapon: StudyWeapon) {
     const base = equipmentClip('attack', weapon, heavyClips[weapon])
     const variant = /(\d)$/.exec(clip)?.[1]
     return variant ? attackVariantClip(base, Number(variant)) : base
+  }
+  if (clip === 'kick') {
+    if (specialistKicks[weapon]) return specialistKicks[weapon]
+    return grip === 'rifle' ? 'kickRifle' : 'kick'
   }
   if (clip === 'idle' || clip === 'walk' || clip === 'run') {
     if (grip === 'melee') return equipmentClip(clip, weapon)

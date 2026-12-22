@@ -22,6 +22,7 @@ import {
 import {
   controllerState,
   equipmentClip,
+  isKickClip,
   sourceDuration,
   meleeContact,
   isMeleeAttack,
@@ -30,6 +31,7 @@ import {
   specialistFamilies,
   isSpecialistAttack,
   specialistContact,
+  weaponKicks,
 } from '@fallout/rigby2d/motion'
 
 function positionsFinite(values: number[]) {
@@ -700,9 +702,42 @@ it('keeps weapon reactions, combo variants and armed locomotion in live rigs', (
       'runPickaxe',
       'walkKnife',
       'runHydrant',
+      'idleFist',
+      'idleNoWeapon',
+      'kickBigGun',
+      'kickFatMan',
+      'kickFlamer',
+      'kickGatlin',
+      'kickMinigun',
+      'kickMissile',
+      'kickRifle',
+      'kickInstitutePistol',
+      'kickInstituteRifle',
+      'kickJunkJet',
+      'kickPlasmaThrower',
+      'workGeneral',
+      'workChecking02',
+      'workThings',
+      'walkUnhappy',
     ])
   )
 })
+
+it.each(['piper', 'jericho'] as const)(
+  'keeps weapon kick clips timed inside their source duration for %s',
+  (body) => {
+    const sex = bodySex(body)
+    for (const clip of weaponKicks) {
+      expect(isKickClip(clip)).toBe(true)
+      expect(controllerState(sex, clip)).toBeDefined()
+      const contact = meleeContact(sex, clip)
+      expect(contact).toBeGreaterThan(0)
+      expect(contact).toBeLessThan(sourceDuration(sex, clip))
+    }
+    expect(weaponKicks).toHaveLength(11)
+    expect(isKickClip('kick')).toBe(true)
+  }
+)
 
 it('falls back to an available attack or idle on limited rigs', () => {
   const robot = createStudySkeleton('snip-snip')
@@ -854,7 +889,7 @@ it('includes the nine extracted legendary presets outside the legacy cast sheet'
     'The Ghoul (New Vegas)',
     'Zeke',
   ]
-  expect(ASSEMBLED_IDS).toHaveLength(108)
+  expect(ASSEMBLED_IDS).toHaveLength(112)
   for (const name of names) {
     const id = ASSEMBLED_IDS.find((entry) => ASSEMBLED.characters[entry].name === name)
     if (!id) throw new Error(`Missing assembled character ${name}`)
@@ -935,6 +970,30 @@ it('includes the twenty-seven extracted quest presets', () => {
     expect(character.preset).toMatch(/^Q_/)
     expect(character.parts.torso).toBeDefined()
     expect(character.parts.head).toBeDefined()
+  }
+})
+
+it('includes child and teen recipes built from the APK child costume and faces', () => {
+  for (const [id, sex] of [
+    ['child-male', 'male'],
+    ['child-female', 'female'],
+    ['teen-male', 'male'],
+    ['teen-female', 'female'],
+  ] as const) {
+    const character = ASSEMBLED.characters[id]
+    expect(isAssembledBody(id)).toBe(true)
+    expect(character.sex).toBe(sex)
+    expect(character.outfit).toBe(`${sex === 'male' ? 'Male' : 'Female'}/outfits/child_costume.png`)
+    expect(character.preset).toBeNull()
+    expect(character.parts.head).toBeDefined()
+    expect(character.parts.torso).toBeDefined()
+    for (const expression of ['smile', 'normal', 'angry', 'sad', 'kiss']) {
+      expect(REGIONS[`${id}-faces-${expression}`]?.page).toBe('faces.webp')
+    }
+    const rig = createStudySkeleton(id, false, undefined, undefined, 'live')
+    expect(rig.animations.map((animation) => animation.name)).toEqual(
+      expect.arrayContaining(['idle', 'walk', 'attack', 'incidentChildRun'])
+    )
   }
 })
 

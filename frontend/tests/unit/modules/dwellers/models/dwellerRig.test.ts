@@ -62,10 +62,15 @@ describe('generic dweller rigs', () => {
     ).toBe(genericRigModel(dweller().id, 'male'))
   })
 
-  it('leaves children, non-human races and missing dwellers on the portrait fallback', () => {
+  it('maps human children and teens to child/teen rigs and leaves non-humans on the fallback', () => {
     expect(dwellerRigModel(null)).toBeUndefined()
-    expect(dwellerRigModel(dweller({ age_group: 'child' }))).toBeUndefined()
-    expect(dwellerRigModel(dweller({ age_group: 'teen' }))).toBeUndefined()
+    expect(dwellerRigModel(dweller({ age_group: 'child', gender: 'male' }))).toBe('child-male')
+    expect(dwellerRigModel(dweller({ age_group: 'child', gender: 'female' }))).toBe('child-female')
+    expect(dwellerRigModel(dweller({ age_group: 'teen', gender: 'male' }))).toBe('teen-male')
+    expect(dwellerRigModel(dweller({ age_group: 'teen', gender: 'female' }))).toBe('teen-female')
+    expect(
+      dwellerRigModel(dweller({ age_group: 'child', visual_attributes: { race: 'ghoul' } }))
+    ).toBeUndefined()
     expect(dwellerRigModel(dweller({ visual_attributes: { race: 'ghoul' } }))).toBeUndefined()
     expect(
       dwellerRigModel(dweller({ visual_attributes: { race: 'super_mutant' } }))
@@ -99,7 +104,10 @@ describe('named and arena rig models', () => {
     )
     expect(arenaRigModel({ id, name: 'Bob', gender: 'male' })).toBe(genericRigModel(id, 'male'))
     expect(arenaRigModel({ id, name: 'Ghoul', race: 'ghoul' })).toBeUndefined()
-    expect(arenaRigModel({ id, name: 'Kid', age_group: 'child' })).toBeUndefined()
+    expect(arenaRigModel({ id, name: 'Kid', age_group: 'child', gender: 'female' })).toBe(
+      'child-female'
+    )
+    expect(arenaRigModel({ id, name: 'Teen', age_group: 'teen', gender: 'male' })).toBe('teen-male')
     expect(arenaRigModel(null)).toBeUndefined()
   })
 })

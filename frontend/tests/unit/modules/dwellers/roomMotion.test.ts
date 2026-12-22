@@ -96,6 +96,12 @@ it.each(['Piper', 'Butch'])(
 it.each([
   ['healthy, medium mood', { health: 80, maxHealth: 100, radiation: 0, happiness: 60 }, 'walk'],
   ['high happiness', { health: 80, maxHealth: 100, radiation: 0, happiness: 90 }, 'walkHappy'],
+  ['low happiness', { health: 80, maxHealth: 100, radiation: 0, happiness: 30 }, 'walkUnhappy'],
+  [
+    'critical happiness',
+    { health: 80, maxHealth: 100, radiation: 0, happiness: 10 },
+    'walkUnhappy',
+  ],
   ['low health', { health: 40, maxHealth: 100, radiation: 0, happiness: 90 }, 'walkCrippled'],
   [
     'severe radiation',
@@ -150,6 +156,7 @@ it('uses mood between tasks and lets incidents and results override it', () => {
   expect(faceFor('walkHappy', 50)).toBe('smile')
   expect(faceFor('walkCrippled', 95)).toBe('sad')
   expect(faceFor('walkPoisoned', 95)).toBe('sad')
+  expect(faceFor('walkUnhappy', 95)).toBe('sad')
 })
 
 it('projects tier-specific controls through a centred cover crop and drops hidden controls', () => {

@@ -259,6 +259,23 @@ export const STATE_FOR_CLIP = {
   attackBat3: 'FightBaseball3',
   attackPipe3: 'FightPoolCue3',
   attackPickaxe3: 'FightPickAxe3',
+  idleFist: 'FightIdleFist',
+  idleNoWeapon: 'FightIdleNoWeapon',
+  kickBigGun: 'FightKickBigGun',
+  kickFatMan: 'FightKickFatMan',
+  kickFlamer: 'FightKickFlamer',
+  kickGatlin: 'FightKickGatlin',
+  kickMinigun: 'FightKickMinigun',
+  kickMissile: 'FightKickMissile',
+  kickRifle: 'FightKickRifle',
+  kickInstitutePistol: 'FightInstitutePistolKick',
+  kickInstituteRifle: 'FightInstituteRifleKick',
+  kickJunkJet: 'FightJunkJetKick',
+  kickPlasmaThrower: 'FightPlasmaThrowerKick',
+  workGeneral: 'Working',
+  workChecking02: 'WorkingChecking02',
+  workThings: 'WorkingThings',
+  walkUnhappy: 'WalkingUnhappy',
 } as const
 
 export type SourceClip = keyof typeof STATE_FOR_CLIP
@@ -277,6 +294,14 @@ export const isMeleeAttack = (clip: string): clip is MeleeAttack =>
   !isSpecialistClip(clip) &&
   !['attack', 'attackGun', 'attackRifle'].includes(clip)
 export const meleeAttacks = sourceClips.filter(isMeleeAttack)
+
+export type KickClip = Extract<SourceClip, `kick${string}`>
+export type WeaponKickClip = Exclude<KickClip, 'kick'>
+export const isKickClip = (clip: string): clip is KickClip =>
+  Object.hasOwn(STATE_FOR_CLIP, clip) && clip.startsWith('kick')
+export const weaponKicks = sourceClips.filter(
+  (clip): clip is WeaponKickClip => clip.startsWith('kick') && clip !== 'kick'
+)
 
 /** Pick the authored reaction clip for the weapon family held by the target. */
 export function meleeReactionClip(family: string): SourceClip {
@@ -339,10 +364,16 @@ export function sourceEvents(sex: SourceSex, clip: SourceClip) {
 export const swingStart = (clip: string) =>
   clip === 'attackCleaver2' || clip === 'attackKnife2' ? 47 / 30 : 0
 
-export function meleeContact(sex: SourceSex, clip: MeleeAttack | 'kick') {
+export function meleeContact(sex: SourceSex, clip: MeleeAttack | KickClip) {
   // Controller events can fire during windup (or be absent on the female
   // pool cue). Sample the forward wrist pose on the 30 fps source timeline.
   if (clip === 'kick') return (sex === 'w' ? 14 : 11.4) / 30
+  if (clip.startsWith('kick')) {
+    return (
+      sourceEvents(sex, clip).find((event) => event.function === 'OnMeleeAnimationEvent')?.time ??
+      sourceDuration(sex, clip) / 2
+    )
+  }
   if (clip === 'attackBat') return 17.75 / 30
   if (clip === 'attackCleaver') return 18.7 / 30
   if (swingStart(clip)) return 59 / 30

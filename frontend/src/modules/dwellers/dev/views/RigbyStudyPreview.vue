@@ -55,6 +55,7 @@ import {
   specialistFamilies,
   type SpecialistFamily,
   reactions,
+  weaponKicks,
   equipmentClip,
   sourceDuration,
   type SourceEvent,
@@ -113,12 +114,14 @@ const clip = ref<StudyClip>(
     ? 'walk'
     : 'idle'
 )
-const motionOptions: StudyClip[] = ['attack', 'kick', ...meleeAttacks, ...reactions]
+const motionOptions: StudyClip[] = ['attack', 'kick', ...weaponKicks, ...meleeAttacks, ...reactions]
 const selectMotion = (value: unknown) => {
   const motion = motionOptions.find((option) => option === value)
   if (motion) clip.value = motion
 }
-const attackSelected = computed(() => clip.value.startsWith('attack') || clip.value === 'kick')
+const attackSelected = computed(
+  () => clip.value.startsWith('attack') || clip.value.startsWith('kick')
+)
 const reactionSelected = computed(() => reactions.some((reaction) => reaction === clip.value))
 const petClip = computed(() => {
   if (!pet.value) return undefined
@@ -464,7 +467,7 @@ function reloadRig() {
                   <SelectItem value="attack">Match equipment</SelectItem>
                   <SelectItem value="kick">Kick</SelectItem>
                   <SelectItem
-                    v-for="motionName in meleeAttacks"
+                    v-for="motionName in [...weaponKicks, ...meleeAttacks]"
                     :key="motionName"
                     :value="motionName"
                   >

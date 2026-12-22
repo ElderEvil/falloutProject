@@ -12,9 +12,8 @@ import type { Exploration } from '@/modules/exploration/stores/exploration'
 import { getStatusConfig } from '@/modules/dwellers/models/dweller'
 import type { DetailedDweller, Dweller, DwellerShort } from '@/modules/dwellers/models/dweller'
 import {
-  getProgressPercentage,
-  getTimeRemaining,
-  isReadyToComplete,
+  useExplorationProgress,
+  explorerVitals,
 } from '@/modules/exploration/composables/useExplorationProgress'
 
 interface Props {
@@ -25,27 +24,12 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+const vitals = computed(() => explorerVitals(props.exploration, props.dweller))
 
-const progress = computed(() => getProgressPercentage(props.exploration))
-const isReady = computed(() => isReadyToComplete(props.exploration))
-const isReturning = computed(() => props.exploration.status === 'returning')
-// Persistent chip: an active run that is not yet ready is always EXPLORING.
-const isExploring = computed(() => props.exploration.status === 'active' && !isReady.value)
-
-// Low HP (<=30%) or heavy radiation (>=50% of max) based on live dweller vitals.
-const isAtRisk = computed(() => {
-  const d = props.dweller
-  if (!d || !d.max_health) return false
-  return d.health / d.max_health <= 0.3 || d.radiation / d.max_health >= 0.5
-})
-
-const riskTitle = computed(() =>
-  props.dweller
-    ? `Health ${props.dweller.health}/${props.dweller.max_health}, radiation ${props.dweller.radiation}`
-    : ''
+const { progress, isReady, isReturning, timeRemaining } = useExplorationProgress(
+  () => props.exploration
 )
-
-const timeRemaining = computed(() => getTimeRemaining(props.exploration))
+const isExploring = computed(() => props.exploration.status === 'active' && !isReady.value)
 
 // Reuse the dweller status visuals for the persistent EXPLORING chip.
 const exploringConfig = getStatusConfig('exploring')
@@ -70,33 +54,6 @@ interface StatusChip {
 // One data-driven source for the status chips, in display order.
 const chips = computed<StatusChip[]>(() => {
   const list: StatusChip[] = []
-  if (isExploring.value) {
-    list.push({
-      key: 'exploring',
-      icon: exploringConfig.icon,
-      label: 'EXPLORING',
-      tooltip: `Exploring — ${Math.round(progress.value)}%`,
-      classes: statusBadgeClass,
-    })
-  }
-  if (isReturning.value) {
-    list.push({
-      key: 'returning',
-      icon: 'mdi:home-import-outline',
-      label: 'RETURNING',
-      tooltip: timeRemaining.value,
-      classes: statusBadgeClass,
-    })
-  }
-  if (isReady.value) {
-    list.push({
-      key: 'ready',
-      icon: 'mdi:checkbox-marked-circle-outline',
-      label: 'READY',
-      tooltip: 'Expedition finished — ready to collect',
-      classes: statusBadgeClass,
-    })
-  }
   const toll = props.exploration.pending_toll
   if (toll) {
     list.push({
@@ -107,13 +64,46 @@ const chips = computed<StatusChip[]>(() => {
       classes: 'border-warning/50 bg-warning/10 text-warning',
       ariaLabel: 'Stopped at a tollbooth',
     })
+  } else if (props.exploration.paused_at) {
+    list.push({
+      key: 'paused',
+      icon: 'mdi:radio-tower',
+      label: 'PAUSED',
+      tooltip: 'Travel paused at an expedition site',
+      classes: 'border-warning/50 bg-warning/10 text-warning',
+    })
+  } else if (isExploring.value) {
+    list.push({
+      key: 'exploring',
+      icon: exploringConfig.icon,
+      label: 'EXPLORING',
+      tooltip: `Exploring — ${Math.round(progress.value)}%`,
+      classes: statusBadgeClass,
+    })
+  } else if (isReturning.value) {
+    list.push({
+      key: 'returning',
+      icon: 'mdi:home-import-outline',
+      label: 'RETURNING',
+      tooltip: timeRemaining.value,
+      classes: statusBadgeClass,
+    })
+  } else if (isReady.value) {
+    list.push({
+      key: 'ready',
+      icon: 'mdi:checkbox-marked-circle-outline',
+      label: 'READY',
+      tooltip: 'Expedition finished — complete it to start the return trip',
+      classes: statusBadgeClass,
+    })
   }
-  if (isAtRisk.value) {
+  if (vitals.value?.atRisk) {
+    const { health, maxHealth, radiation } = vitals.value
     list.push({
       key: 'at-risk',
       icon: 'mdi:heart-pulse',
       label: 'AT RISK',
-      tooltip: riskTitle.value,
+      tooltip: `Health ${health}/${maxHealth}, radiation ${radiation}`,
       classes: 'border-warning/50 bg-warning/10 text-warning',
       ariaLabel: 'Dweller at risk',
     })

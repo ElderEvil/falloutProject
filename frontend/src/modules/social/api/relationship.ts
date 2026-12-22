@@ -44,6 +44,8 @@ function toRelationship(row: RelationshipRead | VaultRelationshipRead): Relation
     tension_tier: row.tension_tier,
     tension_next_at: row.tension_next_at,
     shares_room: row.shares_room,
+    in_living_quarters: row.in_living_quarters,
+    social_blocker: row.social_blocker,
     // A kind the catalog does not know arrives from a newer backend; drop it here.
     ambient_kind: isAmbientKind(row.ambient_kind) ? row.ambient_kind : null,
     // Same guard for the memory: a newer backend may name an unknown past kind.
@@ -64,6 +66,9 @@ export const relationshipApi = {
 
   create: async (data: RelationshipCreate): Promise<Relationship> =>
     toRelationship(await apiPost<RelationshipRead>('/api/v1/relationships/', data)),
+
+  moveTogether: (relationshipId: string, roomId: string) =>
+    apiPut<void>(`/api/v1/relationships/${relationshipId}/quarters/${roomId}`),
 
   initiateRomance: async (relationshipId: string): Promise<Relationship> =>
     toRelationship(

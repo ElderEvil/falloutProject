@@ -26,11 +26,13 @@
       description="Assign partners to Living Quarters to start families."
     />
 
-    <div v-else class="grid grid-cols-1 gap-4 2xl:grid-cols-2">
+    <div v-else class="grid grid-cols-1 gap-3 md:grid-cols-2">
       <PregnancyCard
         v-for="pregnancy in sortedPregnancies"
         :key="pregnancy.id"
         :pregnancy="pregnancy"
+        :housing-short="housingShort"
+        @recheck="emit('recheck')"
         :mother="getDweller(pregnancy.mother_id)"
         :father="getDweller(pregnancy.father_id)"
         :isDelivering="deliveringId === pregnancy.id"
@@ -55,11 +57,13 @@ import PregnancyCard from './PregnancyCard.vue'
 interface Props {
   vaultId: string
   autoRefresh?: boolean
+  housingShort?: boolean
   refreshInterval?: number // seconds
 }
 
 const { autoRefresh = true, refreshInterval = 30, vaultId } = defineProps<Props>()
 
+const emit = defineEmits<{ delivered: []; recheck: [] }>()
 const pregnancyStore = usePregnancyStore()
 const { filter: dwellerStore } = useDwellerStore()
 const authStore = useAuthStore()
@@ -108,7 +112,7 @@ async function deliverBaby(pregnancyId: string) {
   try {
     const result = await pregnancyStore.deliverBaby(pregnancyId)
     if (result) {
-      // Refresh dwellers to show new baby
+      emit('delivered')
       await dwellerStore.fetchDwellersByVault(vaultId)
     }
   } finally {

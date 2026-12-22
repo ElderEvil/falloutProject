@@ -50,6 +50,8 @@ class VaultRelationshipRead(RelationshipRead):
     tension_tier: Literal["friction", "rivalry", "feud"] | None = None
     tension_next_at: int | None = None
     shares_room: bool = False
+    in_living_quarters: bool = False
+    social_blocker: str | None = None
     ambient_kind: AmbientKind | None = None
     ambient_last_kind: AmbientKind | None = None
     ambient_last_at: datetime | None = None

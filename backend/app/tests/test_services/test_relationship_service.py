@@ -58,6 +58,8 @@ def _stub_dweller(
         visual_attributes["state_of_being"] = state
     return SimpleNamespace(
         id=uuid4(),
+        first_name="Alex",
+        is_dead=False,
         room_id=room_id,
         level=level,
         happiness=happiness,
@@ -88,7 +90,7 @@ async def _seed(session: AsyncSession, first, second, kind=None, affinity=None) 
 
 
 async def test_vault_relationship_progress_uses_living_quarters_and_charisma(monkeypatch):
-    """Only a co-located pair changes affinity, using the signed race/Charisma pace."""
+    """Living Quarters use chemistry, apart pairs decay, and other shared rooms hold."""
     room_id = uuid4()
     first = _stub_dweller(room_id=room_id, charisma=10, gender=GenderEnum.FEMALE)
     second = _stub_dweller(room_id=room_id, charisma=10)
@@ -107,7 +109,13 @@ async def test_vault_relationship_progress_uses_living_quarters_and_charisma(mon
     )
     progress = await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4())
     expected = affinity_change(first, second)
-    assert [item.bond_change_per_tick for item in progress] == [expected, 1, 0, 0, 0]
+    assert [item.bond_change_per_tick for item in progress] == [
+        expected,
+        1,
+        -CONFIG.apart_affinity_decay_per_tick,
+        0,
+        0,
+    ]
     assert progress[0].bond_change_per_tick == expected
     assert progress[0].same_race is True
     assert progress[0].average_charisma == 10
@@ -115,6 +123,7 @@ async def test_vault_relationship_progress_uses_living_quarters_and_charisma(mon
     assert all(item.bond_tick_seconds == game_config.game_loop.tick_interval for item in progress)
     assert all(item.conception_potential == "possible" for item in progress)
     assert [item.shares_room for item in progress] == [True, True, False, True, True]
+    assert [item.in_living_quarters for item in progress] == [True, True, False, False, True]
     assert all(item.tension_tier is None for item in progress)
     assert all(item.tension_next_at is None for item in progress)
 
@@ -206,6 +215,7 @@ async def test_vault_relationship_progress_blocks_partner_when_committed(monkeyp
     progress = await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4())
     by_id = {item.id: item for item in progress}
     assert by_id[blocked_romance.id].can_make_partners is False
+    assert by_id[blocked_romance.id].social_blocker == "Alex already has a partner"
     assert by_id[free_romance.id].can_make_partners is True
 
 
@@ -873,3 +883,51 @@ async def test_break_up_failure_preserves_partner_links_and_relationship(
     assert dweller_2.partner_id == first_id
     assert partner_rel.relationship_type == PARTNER
     assert partner_rel.affinity == affinity
+
+
+@pytest.mark.parametrize("occupied", [False, True])
+async def test_move_together_commits_both_or_neither(async_session, vault, dweller, dweller_2, dweller_3, occupied):
+    from app.core.enums import RoomTypeEnum, SPECIALEnum
+    from app.core.event_bus import GameEvent, event_bus
+    from app.schemas.room import RoomCreate
+    from app.tests.factory.rooms import create_fake_room
+    from app.utils.exceptions import ResourceConflictException
+
+    data = create_fake_room()
+    data.update(
+        name="Living Quarters",
+        category=RoomTypeEnum.CAPACITY,
+        ability=SPECIALEnum.CHARISMA,
+        size=3,
+        size_min=3,
+        size_max=9,
+    )
+    room = await crud.room.create(async_session, RoomCreate(**data, vault_id=vault.id))
+    if occupied:
+        dweller_3.room_id = room.id
+        await async_session.commit()
+    pair = await _seed(async_session, dweller, dweller_2, FRIEND, 45)
+    room_id = room.id
+    ids = (dweller.id, dweller_2.id)
+    before = [(d.room_id, d.status) for d in (dweller, dweller_2)]
+    delivered = []
+
+    async def record(_event, _vault_id, data):
+        delivered.append(data["dweller_id"])
+
+    event_bus.subscribe(GameEvent.DWELLER_ASSIGNED, record)
+    try:
+        if occupied:
+            with pytest.raises(ResourceConflictException, match="capacity"):
+                await RelationshipService.move_together(async_session, pair, room_id)
+        else:
+            await RelationshipService.move_together(async_session, pair, room_id)
+    finally:
+        event_bus.unsubscribe(GameEvent.DWELLER_ASSIGNED, record)
+    assert set(delivered) == (set() if occupied else set(map(str, ids)))
+    async_session.expire_all()
+    members = [await crud.dweller.get(async_session, member_id) for member_id in ids]
+    if occupied:
+        assert [(d.room_id, d.status) for d in members] == before
+    else:
+        assert all(d.room_id == room_id for d in members)

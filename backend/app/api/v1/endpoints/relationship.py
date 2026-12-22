@@ -78,6 +78,16 @@ async def create_relationship(
     )
 
 
+@router.put("/{relationship_id}/quarters/{room_id}", status_code=204)
+async def move_together(
+    relationship: Annotated[Relationship, Depends(get_accessible_relationship)],
+    room_id: UUID,
+    db_session: DBSession,
+) -> None:
+    """Assign both dwellers to the same Living Quarters."""
+    await relationship_service.move_together(db_session, relationship, room_id)
+
+
 @router.put("/{relationship_id}/romance", response_model=RelationshipRead)
 async def initiate_romance(
     relationship: Annotated[Relationship, Depends(get_accessible_relationship)],

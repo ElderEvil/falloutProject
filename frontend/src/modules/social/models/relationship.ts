@@ -90,6 +90,8 @@ export interface Relationship {
   tension_tier?: TensionTier | null
   tension_next_at?: number | null
   shares_room?: boolean
+  in_living_quarters?: boolean
+  social_blocker?: string | null
   /** What the tick names the pair doing in its shared room; null when apart or idle. */
   ambient_kind?: components['schemas']['VaultRelationshipRead']['ambient_kind']
   /** What the pair was last seen doing, and when; null when they have never interacted. */
@@ -125,4 +127,8 @@ export interface CompatibilityScore {
 export interface RelationshipCreate {
   dweller_1_id: string
   dweller_2_id: string
+}
+
+export function affinityAfterBreakup(affinity: number) {
+  return Math.max(0, affinity - 30)
 }

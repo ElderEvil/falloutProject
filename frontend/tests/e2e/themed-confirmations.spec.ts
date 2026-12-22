@@ -48,6 +48,7 @@ for (const [theme, color] of [
       ['Split room', 'Split Living Room?', 'Split room'],
       ['Break Up', 'End relationship?', 'End relationship'],
     ]) {
+      if (request === 'Break Up') await page.getByText('Bond details', { exact: true }).click()
       const before = mutations
       await page.getByRole('button', { name: request, exact: true }).click()
       await expect(dialog).toHaveAccessibleName(title)

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { DwellerShort } from '@/modules/dwellers/models/dweller'
+import { getRosterPortraitProps, type DwellerShort } from '@/modules/dwellers/models/dweller'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 
 interface Props {
@@ -24,9 +24,8 @@ const fullName = computed(() =>
     @click="emit('select', dweller.id)"
   >
     <DwellerPortrait
-      :thumbnail-url="dweller.thumbnail_url"
+      v-bind="getRosterPortraitProps(dweller)"
       :alt="fullName"
-      prefer-thumbnail
       image-class="h-6 w-6 shrink-0 rounded-full object-cover"
       fallback-class="h-6 w-6 shrink-0 text-theme-primary/60"
     />

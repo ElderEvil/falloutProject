@@ -48,6 +48,7 @@ for (const [theme, color] of [
     await page.getByRole('button', { name: 'Split room', exact: true }).click()
     await dialog.getByRole('button', { name: 'Split room', exact: true }).click()
     await expect.poll(() => mutations).toBe(1)
+    await page.getByText('Bond details', { exact: true }).click()
     await page.getByRole('button', { name: 'Break Up', exact: true }).click()
     await expect(dialog).toHaveAccessibleName('End relationship?')
     await expect(dialog.getByRole('heading')).toHaveCSS('color', color)
@@ -55,6 +56,25 @@ for (const [theme, color] of [
     await expect(dialog).toBeHidden()
     expect(mutations).toBe(1)
     await page.getByRole('button', { name: 'Break Up', exact: true }).click()
+    const end = dialog.getByRole('button', { name: 'End relationship', exact: true })
+    for (const width of [919, 390, 320]) {
+      await page.setViewportSize({ width, height: width === 919 ? 411 : 800 })
+      await expect(end).toBeInViewport()
+      expect(await end.evaluate((el) => el.offsetWidth)).toBe(
+        await dialog.getByRole('button', { name: 'Cancel' }).evaluate((el) => el.offsetWidth)
+      )
+      expect(
+        await end.evaluate((button) => {
+          const range = document.createRange()
+          const label = Array.from(button.childNodes).find(
+            (node) => node.textContent?.trim() === 'End relationship'
+          )
+          if (!label) return false
+          range.selectNodeContents(label)
+          return range.getClientRects().length === 1 && button.scrollWidth <= button.clientWidth
+        })
+      ).toBe(true)
+    }
     await page.screenshot({ path: test.info().outputPath(`${theme}-confirmation.png`) })
     await dialog.getByRole('button', { name: 'End relationship', exact: true }).click()
     await expect.poll(() => mutations).toBe(2)

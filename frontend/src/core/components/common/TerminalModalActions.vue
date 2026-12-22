@@ -8,7 +8,7 @@ const props = withDefaults(
     confirmLabel: string
     destructive?: boolean
     confirmIcon?: string
-    alignment?: 'end' | 'between'
+    alignment?: 'end' | 'between' | 'equal'
     confirmDisabled?: boolean
     cancelDisabled?: boolean
     /** Explains a disabled cancel button to screen readers, which skip `disabled`. */
@@ -16,11 +16,14 @@ const props = withDefaults(
   }>(),
   {
     confirmIcon: 'mdi:check',
-    alignment: 'end',
+    alignment: 'equal',
     confirmDisabled: false,
     cancelDisabled: false,
   }
 )
+
+const actionClass =
+  'h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere] compact-modal:grow compact-modal:basis-48'
 
 const emit = defineEmits<{
   cancel: []
@@ -34,7 +37,7 @@ const emit = defineEmits<{
     :class="props.alignment === 'between' ? 'justify-between' : 'justify-end'"
   >
     <Button
-      class="modal-button cancel h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere] compact-modal:grow compact-modal:basis-36"
+      :class="['modal-button cancel', actionClass, alignment === 'equal' && 'grow basis-48']"
       variant="secondary"
       size="lg"
       :disabled="cancelDisabled"
@@ -45,7 +48,7 @@ const emit = defineEmits<{
       {{ cancelLabel }}
     </Button>
     <Button
-      class="modal-button confirm h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere] compact-modal:grow compact-modal:basis-36"
+      :class="['modal-button confirm', actionClass, alignment === 'equal' && 'grow basis-48']"
       :variant="destructive ? 'destructive' : 'default'"
       size="lg"
       :disabled="confirmDisabled"

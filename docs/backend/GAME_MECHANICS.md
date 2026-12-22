@@ -635,8 +635,14 @@ written into both dwellers' bios instead. The vault relationships API returns th
 explain a bond and disable the Partner action when either dweller is already committed. It also returns
 `ambient_kind` — what a co-located pair is visibly doing this tick: `feud`, `rivalry` or `friction` when the stored
 band says so, else `awkward` on a loss above zero, `quiet_company` on a committed pair's stalled tick, `romance` on
-a romantic gain and `bonding` on any other gain; tension outranks the delta, and a pair that is not in Living
-Quarters reads `quiet_company` only if committed, because the read path reports a delta of 0 for a tick it never ran.
+a romantic gain and `bonding` on any other gain; tension outranks the delta, and committed pairs sharing a non-residential room
+read `quiet_company` at zero change. Separated pairs report the same decay and exceptions as the family tick,
+with no live interaction. `in_living_quarters` distinguishes a shared residential posting from other rooms.
+`social_blocker` names the dweller preventing the next social action.
+
+**Move together** posts two available adults to one Living Quarters room. A current resident keeps their
+slot. Both assignments commit together, then assignment events fire for the dwellers who moved. The picker
+leaves training and combat assignments alone. Moving does not directly grant affinity or trigger conception.
 
 ## Exit requests (Someone Wants Out)
 

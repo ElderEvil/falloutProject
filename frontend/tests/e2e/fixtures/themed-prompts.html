@@ -15,6 +15,7 @@
       import { TooltipProvider } from '../../../src/core/components/ui/tooltip'
       import TerminalConfirmation from '../../../src/core/components/common/TerminalConfirmation.vue'
       import RoomDwellers from '../../../src/modules/dwellers/components/RoomDwellers.vue'
+      import { useRelationshipStore } from '../../../src/modules/social/stores/relationship'
       import RelationshipList from '../../../src/modules/social/components/relationships/RelationshipList.vue'
       import { useRoomUpgrade } from '../../../src/modules/rooms/composables/useRoomUpgrade'
       import { useAuthStore } from '../../../src/modules/auth/stores/auth'
@@ -25,6 +26,7 @@
       createApp({
         setup() {
           useAuthStore().token = 'fixture-token'
+          void useRelationshipStore().fetchVaultRelationships('vault-1')
           const roster = useDwellerFilterStore()
           roster.dwellers = roster.allDwellers = [
             { id: 'd1', first_name: 'Alice', last_name: 'Smith', level: 3, room_id: 'room-1' },
@@ -44,7 +46,11 @@
               {
                 default: () =>
                   h('main', { class: 'p-8 flex flex-col gap-6' }, [
-                    h('section', { class: 'w-48' }, h(RoomDwellers, { roomId: 'room-1' })),
+                    h(
+                      'section',
+                      { class: 'relative h-28 w-48' },
+                      h(RoomDwellers, { roomId: 'room-1' })
+                    ),
                     h('button', { onClick: () => actions.handleRemodel() }, 'Split room'),
                     h(RelationshipList, { vaultId: 'vault-1' }),
                     h(TerminalConfirmation, {

@@ -19,6 +19,7 @@ import PageContentRail from '@/core/components/common/PageContentRail.vue'
 import PageHeader from '@/core/components/common/PageHeader.vue'
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
 import TerminalLoadingState from '@/core/components/common/TerminalLoadingState.vue'
+import { prioritizeExplorations, useExpeditionClock } from '../composables/useExplorationProgress'
 import ExplorerCard from '../components/ExplorerCard.vue'
 import QuestPartyCard from '../components/QuestPartyCard.vue'
 import ExplorationEventLog from '@/modules/exploration/components/ExplorationEventLog.vue'
@@ -321,6 +322,11 @@ const getDetailedDweller = (dwellerId: string) => {
   return dwellerStore.detailedDwellers[dwellerId] || null
 }
 
+const now = useExpeditionClock()
+const orderedExplorations = computed(() =>
+  prioritizeExplorations(activeExplorationsArray.value, getDetailedDweller, now.value)
+)
+
 const getPartyMembersForQuest = (questId: string) => {
   const party = questStore.questPartyMap[questId]
   if (!party) return []
@@ -408,7 +414,7 @@ const closeRewardsModal = async (hasUnresolvedOverflow = false) => {
   <div class="exploration-layout">
     <SidePanel />
 
-    <div class="exploration-view" :class="{ collapsed: isCollapsed }">
+    <div class="main-content exploration-view" :class="{ collapsed: isCollapsed }">
       <PageContentRail>
         <PageHeader
           title="Wasteland Exploration"
@@ -521,7 +527,7 @@ const closeRewardsModal = async (hasUnresolvedOverflow = false) => {
                 </div>
                 <div v-else class="explorers-grid">
                   <ExplorerCard
-                    v-for="exploration in activeExplorationsArray"
+                    v-for="exploration in orderedExplorations"
                     :key="exploration.id"
                     :exploration="exploration"
                     :dweller="getDetailedDweller(exploration.dweller_id) ?? undefined"

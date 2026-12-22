@@ -31,8 +31,9 @@ const emit = defineEmits<{
     "
     @click.stop
   >
+    <slot />
     <Button
-      v-if="isReturning"
+      v-if="isReturning && !$slots.default"
       disabled
       variant="secondary"
       :size="compact ? 'sm' : 'lg'"

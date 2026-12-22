@@ -5,6 +5,7 @@ import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { Progress } from '@/core/components/ui/progress'
+import { prioritizeExplorations } from '@/modules/exploration/composables/useExplorationProgress'
 import ExplorerCard from '@/modules/exploration/components/ExplorerCard.vue'
 import ExplorerActions from '@/modules/exploration/components/ExplorerActions.vue'
 import type { Exploration } from '@/modules/exploration/stores/exploration'
@@ -47,6 +48,71 @@ beforeEach(() => {
 describe('ExplorerCard', () => {
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  const toll = { id: 'booth-a', x: 1, y: 2, tier: 2, toll: 25, deadline: '2026-01-01T02:00:00Z' }
+
+  it('puts decisions, vulnerable explorers and collections ahead of routine travel', () => {
+    const runs = [
+      createExploration({ id: 'home', status: 'returning' }),
+      createExploration({ id: 'out' }),
+      createExploration({ id: 'done', duration: 1 }),
+      createExploration({ id: 'risk', dweller_id: 'hurt' }),
+      createExploration({ id: 'stop', pending_toll: toll }),
+    ]
+    const ordered = prioritizeExplorations(
+      runs,
+      (id) => (id === 'hurt' ? { health: 30, max_health: 100, radiation: 0 } : null),
+      Date.parse('2026-01-01T01:30:00Z')
+    )
+    expect(ordered.map((r) => r.id)).toEqual(['stop', 'risk', 'done', 'out', 'home'])
+    expect(runs[0]?.id).toBe('home')
+  })
+
+  it('keeps decisions distinct from normal returns and prioritizes dangerous radiation', async () => {
+    const card = mountCard({ pending_toll: toll })
+    expect(card.text()).toContain('TOLLBOOTH')
+    const returning = createExploration({ status: 'returning' })
+    await card.setProps({ exploration: { ...returning, paused_at: toll.deadline } })
+    expect(card.text()).toContain('PAUSED')
+    await card.setProps({ exploration: returning })
+    expect(card.text()).not.toContain('PAUSED')
+    await card.setProps({ dweller: { ...dweller, health: 100, max_health: 100, radiation: 50 } })
+    expect(card.text()).toContain('AT RISK')
+    expect(card.text()).toContain('RETURNING')
+  })
+
+  it('shows the price of a pending decision and vitals without hovering', () => {
+    const card = mountCard(
+      { pending_toll: toll },
+      { dweller: { ...dweller, health: 24, max_health: 100, radiation: 10 } }
+    )
+    expect(card.text()).toContain('AT RISK')
+    expect(card.text()).toContain('25 caps')
+    expect(card.text()).toContain('24/100 HP')
+    expect(card.text()).toContain('10 RAD')
+  })
+
+  it('prefers live vitals to the original dweller snapshot for both numbers and risk', () => {
+    const card = mountCard(
+      { health: 12, radiation: 0 },
+      { dweller: { ...dweller, health: 90, max_health: 100, radiation: 20 } }
+    )
+    expect(card.text()).toContain('12/100 HP')
+    expect(card.text()).toContain('0 RAD')
+    expect(card.text()).toContain('AT RISK')
+  })
+
+  it('switches the status badge alongside the completion action without a refetch', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T07:59:30Z'))
+    const card = mountCard()
+    expect(card.text()).toContain('Recall')
+    expect(card.text()).toContain('EXPLORING')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(card.text()).toContain('Complete')
+    expect(card.text()).toContain('READY')
+    expect(card.text()).not.toContain('EXPLORING')
   })
 
   it('shows the exploring dweller portrait', () => {
@@ -110,20 +176,49 @@ describe('ExplorerCard', () => {
     expect(wrapper.find('.progress-percentage').text()).toBe('0%')
   })
 
-  it('uses compact shared actions to complete or recall the explorer', async () => {
+  it('offers recall during travel and completion once finished, never both', async () => {
     vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-01-01T09:00:00Z'))
+    vi.setSystemTime(new Date('2026-01-01T07:59:30Z'))
     const wrapper = mountCard()
-
     const actions = wrapper.findComponent(ExplorerActions)
     expect(actions.props('compact')).toBe(true)
-    expect(actions.findAll('button')).toHaveLength(2)
-
-    await actions.findAll('button')[0].trigger('click')
-    await actions.findAll('button')[1].trigger('click')
-
-    expect(wrapper.emitted('complete')).toEqual([['exploration-1']])
+    const click = (label: string) =>
+      actions
+        .findAll('button')
+        .find((b) => b.text().includes(label))!
+        .trigger('click')
+    expect(actions.text()).not.toContain('Complete')
+    await click('Recall')
     expect(wrapper.emitted('recall')).toEqual([['exploration-1']])
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(actions.text()).not.toContain('Recall')
+    await click('Complete')
+    expect(wrapper.emitted('complete')).toEqual([['exploration-1']])
+  })
+
+  it('shows the detour deadline and a direct response action during a toll stop', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T01:48:00Z'))
+    const card = mountCard({ pending_toll: toll, paused_at: '2026-01-01T01:47:00Z' })
+    expect(card.text()).toContain('Detour in 12 min')
+    expect(card.findComponent(ExplorerActions).text()).toContain('Respond')
+    expect(card.text()).not.toContain('EXPLORING')
+  })
+
+  it.each(['active', 'returning'] as const)(
+    'points back to a paused site during %s travel',
+    (status) => {
+      const card = mountCard({ status, paused_at: '2026-01-01T01:30:00Z' })
+      expect(card.text()).toContain('PAUSED')
+      expect(card.findComponent(ExplorerActions).text()).toContain('Open expedition')
+      expect(card.text()).not.toContain('Recall')
+    }
+  )
+
+  it('keeps details available on the way home without a disabled action', () => {
+    const actions = mountCard({ status: 'returning' }).findComponent(ExplorerActions)
+    expect(actions.text()).toContain('Details')
+    expect(actions.find('button[disabled]').exists()).toBe(false)
   })
 
   it.each([

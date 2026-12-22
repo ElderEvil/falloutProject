@@ -27,7 +27,6 @@
   "src/modules/rooms/components/RoomMenu.vue": 1,
   "src/modules/rooms/components/RoomTrainingSection.vue": 1,
   "src/modules/social/components/relationships/ChildChip.vue": 1,
-  "src/modules/social/components/relationships/DwellerChildCard.vue": 1,
   "src/modules/social/components/relationships/RelationshipCard.vue": 1,
   "src/modules/social/components/relationships/RelationshipDweller.vue": 1,
   "src/modules/vault/components/shell/GameControlPanel.vue": 1,

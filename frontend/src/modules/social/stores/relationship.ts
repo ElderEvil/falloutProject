@@ -2,7 +2,11 @@ import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import { relationshipApi, type ProcessVaultBreedingResponse } from '../api/relationship'
 import type { Relationship, RelationshipCreate, CompatibilityScore } from '../models/relationship'
-import { isRelationshipType, PARTNER_LINKED_RELATIONSHIP_TYPES } from '../models/relationship'
+import {
+  affinityAfterBreakup,
+  isRelationshipType,
+  PARTNER_LINKED_RELATIONSHIP_TYPES,
+} from '../models/relationship'
 import { handleStoreError } from '@/core/utils/errorHandler'
 import { useToast } from '@/core/composables/useToast'
 
@@ -180,6 +184,12 @@ export const useRelationshipStore = defineStore('relationship', () => {
     }
   }
 
+  async function moveTogether(relationshipId: string, roomId: string) {
+    await relationshipApi.moveTogether(relationshipId, roomId)
+    mutationVersion++
+    loadedAt = 0
+  }
+
   async function breakUp(relationshipId: string): Promise<boolean> {
     isLoading.value = true
     try {
@@ -187,14 +197,12 @@ export const useRelationshipStore = defineStore('relationship', () => {
       mutationVersion++
 
       // Update local state
-      const index = relationships.value.findIndex((r) => r.id === relationshipId)
-      if (index !== -1 && relationships.value[index]) {
-        relationships.value[index]!.relationship_type = 'ex'
-        relationships.value[index]!.ambient_kind = null
-        relationships.value[index]!.affinity = Math.max(
-          0,
-          relationships.value[index]!.affinity - 30
-        )
+      const pair = relationships.value.find((r) => r.id === relationshipId)
+      if (pair) {
+        pair.relationship_type = 'ex'
+        pair.ambient_kind = null
+        pair.affinity = affinityAfterBreakup(pair.affinity)
+        pair.bond_change_per_tick = 0
       }
 
       toast.success('Relationship ended')
@@ -257,6 +265,7 @@ export const useRelationshipStore = defineStore('relationship', () => {
     createRelationship,
     initiateRomance,
     makePartners,
+    moveTogether,
     marry,
     breakUp,
     calculateCompatibility,

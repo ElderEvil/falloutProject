@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createIconifyMock } from '../../helpers/mocks'
 import { createExploration } from '../../helpers/explorationFixtures'
-import { mount } from '@vue/test-utils'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
 import ExplorationStatusBadges from '@/modules/exploration/components/ExplorationStatusBadges.vue'
 import type { Exploration } from '@/modules/exploration/stores/exploration'
 import type { Dweller } from '@/modules/dwellers/models/dweller'
@@ -9,6 +9,8 @@ import type { Dweller } from '@/modules/dwellers/models/dweller'
 vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<span class="icon-mock" />', props: [] })
 )
+
+enableAutoUnmount(afterEach)
 
 const exploration = createExploration()
 

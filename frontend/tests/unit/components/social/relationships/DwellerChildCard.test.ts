@@ -33,6 +33,18 @@ describe('DwellerChildCard', () => {
     expect(wrapper.text()).toContain('Happy 90%')
   })
 
+  it('shows known parents and the configured adulthood estimate, keeping SPECIAL optional', () => {
+    const wrapper = mountCard({
+      dweller: { ...child, birth_date: '2026-01-01T00:00:00' },
+      parentNames: ['Alex Hill'],
+      growthHours: 60,
+      now: Date.parse('2026-01-03T00:00:02Z'),
+    })
+    expect(wrapper.text()).toContain('Alex Hill')
+    expect(wrapper.text()).toContain('Adult in ~12h')
+    expect(wrapper.get('details').element.open).toBe(false)
+  })
+
   it('renders the seven SPECIAL stat letters', () => {
     const wrapper = mountCard()
 
@@ -44,7 +56,7 @@ describe('DwellerChildCard', () => {
   it('emits select with the dweller id when clicked', async () => {
     const wrapper = mountCard()
 
-    await wrapper.trigger('click')
+    await wrapper.get('button').trigger('click')
 
     expect(wrapper.emitted('select')?.[0]).toEqual(['c1'])
   })

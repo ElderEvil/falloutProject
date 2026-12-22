@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
-from app.core.enums import PARTNER_LINKED_STAGES, RelationshipTypeEnum
+from app.core.enums import RelationshipTypeEnum
 from app.core.game_config import game_config
 from app.crud import dweller as crud_dweller
 from app.crud.notification import notification as notification_crud
@@ -508,11 +508,7 @@ async def update_apart_relationships(
     Pairs with a dead member are frozen (living fetch); RIVAL and EX pairs freeze too — their dynamics play out
     through co-location, not distance.
     """
-    from app.services.relationship_service import relationship_service
-
-    decay = game_config.relationship.apart_affinity_decay_per_tick * ticks
-    if decay <= 0:
-        return 0
+    from app.services.relationship_service import apart_decay, relationship_service
 
     updated = 0
     for (first_id, second_id), relationship in relationships_map.items():
@@ -521,18 +517,12 @@ async def update_apart_relationships(
         sorted_pair = sorted((relationship.dweller_1_id, relationship.dweller_2_id))
         if (sorted_pair[0], sorted_pair[1]) in processed_pairs:
             continue
-        if relationship.relationship_type in {RelationshipTypeEnum.RIVAL, RelationshipTypeEnum.EX}:
-            continue
         dweller1 = dwellers_by_id.get(relationship.dweller_1_id)
         dweller2 = dwellers_by_id.get(relationship.dweller_2_id)
         if dweller1 is None or dweller2 is None:
             continue
-        if (
-            purposeful_action_error(dweller1, DwellerAction.SOCIAL) is not None
-            or purposeful_action_error(dweller2, DwellerAction.SOCIAL) is not None
-        ):
-            continue
-        if relationship.affinity <= (0 if relationship.relationship_type in PARTNER_LINKED_STAGES else -100):
+        decay = apart_decay(relationship, dweller1, dweller2) * ticks
+        if decay <= 0:
             continue
         await relationship_service.decrease_affinity(
             db_session,

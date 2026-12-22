@@ -1101,6 +1101,48 @@
         "hazmat": [1170, 910, 115, 111]
       }
     },
+    "raider-hair.webp": {
+      "female": {
+        "mohawk": [0, 0, 136, 128],
+        "spikes": [138, 0, 136, 128],
+        "flat": [276, 0, 136, 128]
+      },
+      "features": {
+        "76-overseer": [414, 0, 136, 128],
+        "ma-june": [552, 0, 136, 128],
+        "stephanie": [690, 0, 136, 128],
+        "abraham-washington": [828, 0, 115, 111],
+        "confessor-cromwell": [945, 0, 115, 111],
+        "conrad-kellogg": [1062, 0, 115, 111],
+        "dr.-henry": [1179, 0, 115, 111],
+        "ed-the-ghoul": [1296, 0, 115, 111],
+        "eulogy-jones": [1413, 0, 115, 111],
+        "jericho": [1530, 0, 115, 111],
+        "luc-the-human": [1647, 0, 115, 111],
+        "mr.-house": [1764, 0, 115, 111],
+        "nick-valentine": [1881, 0, 115, 111],
+        "paladin": [1998, 0, 115, 111],
+        "regs": [2115, 0, 115, 111],
+        "three-dog": [2232, 0, 115, 111],
+        "wilzig": [2349, 0, 115, 111],
+        "allistair-tenpenny": [828, 0, 115, 111],
+        "gentleman": [1413, 0, 115, 111],
+        "lucas-simms": [1530, 0, 115, 111],
+        "mr.-burke": [1413, 0, 115, 111],
+        "old-longfellow": [945, 0, 115, 111],
+        "owyn-lyons": [945, 0, 115, 111],
+        "paladin-danse": [1998, 0, 115, 111],
+        "preston-garvey": [1413, 0, 115, 111],
+        "snake-oil-salesman": [1530, 0, 115, 111],
+        "the-ghoul": [1296, 0, 115, 111]
+      },
+      "male": {
+        "mohawk": [2466, 0, 115, 111],
+        "spikes": [2583, 0, 115, 111],
+        "flat": [2700, 0, 115, 111],
+        "beard": [2817, 0, 115, 111]
+      }
+    },
     "outfits.webp": {
       "abraham-washington-Vault33Suit_{sex}": {
         "torso": [0, 0, 105, 118],

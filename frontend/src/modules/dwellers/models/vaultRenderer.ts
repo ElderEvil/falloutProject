@@ -80,10 +80,22 @@ export function animateVaultActor(
   const sex = bodySex(raider ? raiderBody(model.variant) : (body ?? 'male'))
   const color = portraitUrl?.match(/^\/static\/legendary_dweller_images\/(violet|aurora)\//)?.[1]
   const dye = body && (color === 'violet' || color === 'aurora') ? color : undefined
+  const cut = portraitUrl?.match(
+    /^\/static\/legendary_dweller_images\/(mohawk|spikes|flat|bearded)\//
+  )?.[1]
+  const look =
+    body && !robot && cut
+      ? {
+          hair: cut,
+          headwear: 'none',
+          outfit: 'original',
+          expression: ASSEMBLED.characters[body].expression,
+        }
+      : undefined
   const skeleton = creature
     ? creatureRig(creature)
     : typeof model === 'string'
-      ? createStudySkeleton(body!, false, undefined, undefined, 'live', dye)
+      ? createStudySkeleton(body!, false, look, undefined, 'live', dye)
       : raider
         ? raiderRig(model)
         : petRig(model)
@@ -92,6 +104,7 @@ export function animateVaultActor(
     : raider
       ? raiderAtlasPages(model)
       : [robot ? 'cast.webp' : body ? 'characters.webp' : 'pets.webp']
+  if (look) pages.push('faces.webp', 'raider-hair.webp')
   if (dye) pages.push(`${dye}.webp`)
   const images = creature
     ? { [creatureImageName(creature)]: creatureTextureUrl(creature) ?? '' }

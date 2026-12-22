@@ -35,6 +35,7 @@ const props = defineProps<{
   clip: SourceClip
   phase: number
   cycle?: number
+  closeUp: boolean
   mirrored: boolean
   bones: boolean
   mode: 'single' | 'crowd'
@@ -153,7 +154,16 @@ watchEffect(() => {
   gl.clear(gl.COLOR_BUFFER_BIT)
   renderer.begin(width, height, { x: width / 2, y: height / 2, zoom: 1 })
   const columns = props.mode === 'crowd' ? 9 : 1
-  const scale = props.mode === 'crowd' ? (props.pet ? 0.24 : 0.3) : robot ? 1.4 : 1.1
+  const detail = props.closeUp && humanoid && props.mode === 'single'
+  const scale = detail
+    ? 1.98
+    : props.mode === 'crowd'
+      ? props.pet
+        ? 0.24
+        : 0.3
+      : robot
+        ? 1.4
+        : 1.1
   actors.forEach(({ skeleton, pose }, actorIndex) => {
     const direction = props.mirrored ? -1 : 1
     const cx =
@@ -177,9 +187,15 @@ watchEffect(() => {
     const slot = (name: string) => skeleton.slots.findIndex((s) => s.name === name)
     if (humanoid) pose.attachment[slot('weapon')] = props.weapon === 'none' ? null : props.weapon
     pose.updateWorld(skeleton)
+    if (detail) {
+      const head = pose.world[skeleton.bones.findIndex((b) => b.name === 'head')]
+      root.x += width / 2 - head.tx
+      root.y += height * 0.51 - head.ty
+      pose.updateWorld(skeleton)
+    }
     renderer!.drawSkeleton(skeleton, pose, lookup)
     ctx.fillStyle = theme
-    ctx.globalAlpha = 0.25
+    ctx.globalAlpha = detail ? 0 : 0.25
     ctx.beginPath()
     const shadowX = props.pet ? (pose.world[1]!.tx + pose.world[2]!.tx) / 2 : cx
     ctx.ellipse(
@@ -212,7 +228,7 @@ watchEffect(() => {
         ctx.fill()
       })
     }
-    if (props.mode !== 'crowd') {
+    if (!detail && props.mode !== 'crowd') {
       ctx.fillStyle = theme
       ctx.font = '15px monospace'
       ctx.textAlign = 'center'

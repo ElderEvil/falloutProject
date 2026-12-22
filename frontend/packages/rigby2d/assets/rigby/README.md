@@ -38,7 +38,7 @@ Open [the motion lab](http://localhost:5174/dev/dweller-motion-lab) or
 [Wilzig](http://localhost:5174/dev/dweller-motion-lab?dweller=wilzig).
 The Character picker lists each of the 53 dwellers once. Previous and Next wrap through the
 alphabetical list and keep the current phase. Crowd shows 36 poses of the selected character.
-The 52 humanoids have expression, outfit, headwear and weapon controls. Snip Snip uses three
+The 52 humanoids have expression, outfit, hair, headwear, piercing, tattoo and weapon controls. Snip Snip uses three
 robot layers with independent left tool and saw arm toggles.
 
 ### Motion data
@@ -139,6 +139,7 @@ rigged characters and writes the generated files beside the pages above:
 
 - `characters.webp` — lossless packed atlas of original body parts, heads, hands and optional coat panels.
 - `faces.webp` — expressions, hair and headwear overlays.
+- `raider-hair.webp` — dyed cuts, a matching beard and separate facial details.
 - `outfits.webp` and `outfits-female.webp` — alternate outfits with matching gloves and skin tones.
 - `characters.json` — per-character rectangles, palette, provenance, source bones, local vertices and UVs.
 
@@ -177,6 +178,13 @@ The lab opens on Piper. The builder packs expression and hair/headwear layers se
 deduplicates identical textures and uses the same head mesh for both layers. An opaque helmet
 can hide an expression. Choose No headwear to inspect it.
 
+Use **Close-up** to inspect the lower lip and ears. Hair and hats cover earrings.
+Choosing a raider cut removes the hat. Putting on a hat restores the original hair.
+The male **Mohawk + beard** preset replaces the original facial overlay.
+The hand-authored `adornments.svg` holds the jewelry and tattoo layers. Try Raider
+for torso ink or Combat armor for both arm sections. Selections stay in the lab
+and can be exported with the rig.
+
 Outfit and Headwear are independent. For a complete set, select the matching helmet in
 Headwear. The builder resolves these helmets from outfit references in the bundle.
 `../../src/studyWeapons.ts` defines the weapon sheet bounds, grip, scale and hand offset.
@@ -213,7 +221,7 @@ armed locomotion, attacks and selected loops and reactions. Expressions are manu
 Cloth simulation, audio, automatic lip sync and gameplay event delivery are outside the preview.
 
 Export Rig JSON and Atlas separately and place them alongside `characters.webp`, `faces.webp`,
-`outfits.webp`, `outfits-female.webp`, `weapons.png` and `cast.webp`.
+`raider-hair.webp`, `adornments.svg`, `outfits.webp`, `outfits-female.webp`, `weapons.png` and `cast.webp`.
 Runtime JSON round-trip is tested. Importing/editing the complete bundle in the external Rigby2D
 editor is **not yet verified**.
 

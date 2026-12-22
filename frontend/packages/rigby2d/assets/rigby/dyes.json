@@ -1,78 +1,97 @@
 {
   "FOS_Dw_Amata": {
     "key": "amata",
+    "sex": "female",
     "rect": [0, 0, 136, 128]
   },
   "FOS_Dw_Betty": {
     "key": "betty",
+    "sex": "female",
     "rect": [144, 0, 136, 128]
   },
   "FOS_Dw_Bittercup": {
     "key": "bittercup",
+    "sex": "female",
     "rect": [288, 0, 136, 128]
   },
   "FOS_Dw_Butch": {
     "key": "butch-modular",
+    "sex": "male",
     "rect": [432, 0, 115, 111]
   },
   "FOS_Dw_Chet": {
     "key": "chet",
+    "sex": "male",
     "rect": [576, 0, 115, 111]
   },
   "FOS_Dw_Cooper_Howard": {
     "key": "cooper-howard",
+    "sex": "male",
     "rect": [720, 0, 115, 111]
   },
   "FOS_Dw_Desdemona": {
     "key": "desdemona",
+    "sex": "female",
     "rect": [864, 0, 136, 128]
   },
   "FOS_Dw_Hank": {
     "key": "hank",
+    "sex": "male",
     "rect": [1008, 0, 115, 111]
   },
   "FOS_Dw_Harkness": {
     "key": "harkness",
+    "sex": "male",
     "rect": [0, 136, 115, 111]
   },
   "FOS_Dw_James": {
     "key": "james",
+    "sex": "male",
     "rect": [144, 136, 115, 111]
   },
   "FOS_Dw_Lucy_MacLean": {
     "key": "lucy-maclean",
+    "sex": "female",
     "rect": [288, 136, 136, 128]
   },
   "FOS_Dw_Madison_Li": {
     "key": "madison-li",
+    "sex": "female",
     "rect": [432, 136, 136, 128]
   },
   "FOS_Dw_Maximus": {
     "key": "maximus",
+    "sex": "male",
     "rect": [576, 136, 115, 111]
   },
   "FOS_Dw_Moira_Brown": {
     "key": "moira-brown",
+    "sex": "female",
     "rect": [720, 136, 136, 128]
   },
   "FOS_Dw_Moldaver": {
     "key": "moldaver",
+    "sex": "female",
     "rect": [864, 136, 136, 128]
   },
   "FOS_Dw_Norm": {
     "key": "norm",
+    "sex": "male",
     "rect": [1008, 136, 115, 111]
   },
   "FOS_Dw_Paladin": {
     "key": "paladin",
+    "sex": "male",
     "rect": [0, 272, 115, 111]
   },
   "FOS_Dw_Piper": {
     "key": "piper",
+    "sex": "female",
     "rect": [144, 272, 136, 128]
   },
   "FOS_Dw_Scribe_Valdez": {
     "key": "scribe-valdez",
+    "sex": "female",
     "rect": [288, 272, 136, 128]
   }
 }

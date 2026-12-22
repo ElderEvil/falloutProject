@@ -13,6 +13,7 @@ export function applyLegendaryArtPreference<T extends string | null | undefined>
 ): T | string {
   if (!url || !classic) return url
   if (!url.startsWith(LEGENDARY_PORTRAIT_PREFIX)) return url
-  if (url.startsWith(CLASSIC_LEGENDARY_PORTRAIT_PREFIX)) return url
+  // Classic art only exists for base portraits. Keep saved Barbershop variants.
+  if (url.slice(LEGENDARY_PORTRAIT_PREFIX.length).includes('/')) return url
   return CLASSIC_LEGENDARY_PORTRAIT_PREFIX + url.slice(LEGENDARY_PORTRAIT_PREFIX.length)
 }

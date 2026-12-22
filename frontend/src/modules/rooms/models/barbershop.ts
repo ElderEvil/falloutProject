@@ -41,13 +41,25 @@ const HAIR_COLOR_BY_KEY: Record<string, string> = {
 
 export const dyeLabels: Record<string, string> = { Violet: 'Nuka Violet', Aurora: 'Rad Aurora' }
 
-export function legendaryPreview(url: string | null | undefined, hair: string) {
+export type HairCut = NonNullable<BarbershopChangeRequest['hair_cut']>
+
+export function legendaryHair(url: string | null | undefined) {
   const match = url?.match(
-    /^\/static\/legendary_dweller_images\/(?:(?:violet|aurora)\/)?(FOS_Dw_\w+)\.(?:webp|png)$/
+    /^\/static\/legendary_dweller_images\/(?:(violet|aurora|mohawk|spikes|flat|bearded)\/)?(FOS_Dw_\w+)\.(?:webp|png)$/
   )
-  if (!match || !Object.hasOwn(portraits, match[1])) return null
-  const file = dyeLabels[hair] ? `${hair.toLowerCase()}/${match[1]}.webp` : `${match[1]}.png`
-  return '/static/legendary_dweller_images/' + file
+  if (!match || !Object.hasOwn(portraits, match[2])) return null
+  const [, variant, stem] = match
+  const cut =
+    variant && variant !== 'violet' && variant !== 'aurora' ? (variant as HairCut) : 'none'
+  return {
+    cut,
+    sex: portraits[stem as keyof typeof portraits].sex,
+    preview(hair: string, style: HairCut) {
+      const folder = style === 'none' ? dyeLabels[hair] && hair.toLowerCase() : style
+      const file = folder ? `${folder}/${stem}.webp` : `${stem}.png`
+      return '/static/legendary_dweller_images/' + file
+    },
+  }
 }
 
 const GENDER_BY_KEY: Record<string, string> = {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hairChoices } from '@fallout/rigby2d/hair'
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { Input } from '@/core/components/ui/input'
 import RoomPreviewSection from './RoomPreviewSection.vue'
@@ -25,7 +26,8 @@ import {
   BARBERSHOP_HAIR_COLORS,
   BARBERSHOP_SKIN_TONES,
   dyeLabels,
-  legendaryPreview,
+  legendaryHair,
+  type HairCut,
   humanPortraitVariantUrls,
   normalizeHairColor,
   normalizeSkinTone,
@@ -138,8 +140,19 @@ const currentHairColor = computed(() =>
 const skinChanged = computed(
   () => !!selectedDweller.value && skinTone.value !== currentSkinTone.value
 )
+const hairCut = ref<HairCut>('none')
+const legend = computed(() => legendaryHair(selectedDweller.value?.thumbnail_url))
+const cutChanged = computed(() => hairCut.value !== (legend.value?.cut ?? 'none'))
+function chooseCut(cut: HairCut) {
+  hairCut.value = cut
+  if (cut !== 'none' && dyeLabels[hairColor.value]) hairColor.value = 'Brown'
+}
+function chooseColor(color: string) {
+  hairCut.value = 'none'
+  hairColor.value = color
+}
 const hairChanged = computed(
-  () => !!selectedDweller.value && hairColor.value !== currentHairColor.value
+  () => !!selectedDweller.value && (cutChanged.value || hairColor.value !== currentHairColor.value)
 )
 const hasAppearanceChange = computed(() => skinChanged.value || hairChanged.value)
 
@@ -159,9 +172,7 @@ const skinToneOptions = computed(() => {
   return [...new Set(source.map((tone) => normalizeSkinTone(tone)))]
 })
 
-const legendaryUrl = computed(() =>
-  legendaryPreview(selectedDweller.value?.thumbnail_url, hairColor.value)
-)
+const legendaryUrl = computed(() => legend.value?.preview(hairColor.value, hairCut.value))
 const hairColorOptions = computed(() => {
   const source = status.value?.hair_colors?.length
     ? status.value.hair_colors
@@ -273,6 +284,7 @@ watch(
   () => {
     const dweller = selectedDweller.value
     if (!dweller) return
+    hairCut.value = legend.value?.cut ?? 'none'
     skinTone.value = normalizeSkinTone(dweller.visual_attributes?.skin_tone)
     hairColor.value =
       dweller.age_group === 'elder'
@@ -481,6 +493,7 @@ async function handleSave(): Promise<void> {
     const response = await barbershopApi.changeAppearance(props.room.id, dweller.id, {
       skin_tone: skinTone.value,
       hair_color: hairColor.value,
+      ...(cutChanged.value ? { hair_cut: hairCut.value } : {}),
     })
     if (vaultStore.currentSessionGeneration() === generation) {
       vaultStore.applyCaps(vaultId, response.remaining_caps)
@@ -522,6 +535,7 @@ async function handleRegenerate(): Promise<void> {
     const updated = refreshed ?? generated
     filterStore.detailedDwellers[dweller.id] = updated
     patchPortraitSnapshot(dweller.id, updated.thumbnail_url, updated.is_default_portrait)
+    if (!legend.value) hairCut.value = 'none'
     portraitVersion.value += 1
     emit('changed')
   } catch (error) {
@@ -803,12 +817,16 @@ async function handleRegenerate(): Promise<void> {
               </p>
               <p class="text-[0.7rem] text-theme-primary/60">
                 {{ formatIdentityLabel(skinTone) }} skin ·
-                {{ dyeLabels[hairColor] ?? formatIdentityLabel(hairColor) }} hair
+                {{
+                  hairCut !== 'none'
+                    ? hairChoices(legend?.sex)[hairCut]
+                    : (dyeLabels[hairColor] ?? formatIdentityLabel(hairColor)) + ' hair'
+                }}
               </p>
               <p v-if="!isDefaultPortrait" class="text-[0.65rem] text-theme-primary/55">
                 {{
                   legendaryUrl
-                    ? 'Standard colors restore the original portrait.'
+                    ? 'Raider cuts include their own color. Picking a color restores the original cut.'
                     : 'Custom portrait preserved when saving.'
                 }}
               </p>
@@ -845,6 +863,33 @@ async function handleRegenerate(): Promise<void> {
               </div>
             </div>
 
+            <div
+              v-if="legend && !isElder"
+              class="flex flex-col gap-2"
+              role="group"
+              aria-label="Haircut"
+            >
+              <h4 class="text-xs font-semibold tracking-wider text-theme-primary/70 uppercase">
+                Haircut
+              </h4>
+              <div class="flex flex-wrap gap-1.5">
+                <Button
+                  v-for="(label, cut) in hairChoices(legend.sex)"
+                  :key="cut"
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  class="border-theme-primary/25 bg-surface-sunken text-xs text-theme-primary hover:bg-theme-primary/10"
+                  :class="{ 'border-theme-primary bg-theme-primary/15': hairCut === cut }"
+                  :aria-pressed="hairCut === cut"
+                  :aria-label="label"
+                  @click="chooseCut(cut)"
+                >
+                  {{ label }}
+                </Button>
+              </div>
+            </div>
+
             <div class="flex flex-col gap-2" role="group" aria-label="Hair color">
               <div class="flex items-center justify-between gap-2">
                 <h4 class="text-xs font-semibold tracking-wider text-theme-primary/70 uppercase">
@@ -863,12 +908,15 @@ async function handleRegenerate(): Promise<void> {
                   variant="outline"
                   size="xs"
                   class="gap-1.5 border-theme-primary/25 bg-surface-sunken text-xs text-theme-primary hover:bg-theme-primary/10"
-                  :class="{ 'border-theme-primary bg-theme-primary/15': hairColor === hair }"
-                  :aria-pressed="hairColor === hair"
+                  :class="{
+                    'border-theme-primary bg-theme-primary/15':
+                      hairCut === 'none' && hairColor === hair,
+                  }"
+                  :aria-pressed="hairCut === 'none' && hairColor === hair"
                   :disabled="isElder"
                   data-testid="barbershop-hair-swatch"
                   :data-value="hair"
-                  @click="hairColor = hair"
+                  @click="chooseColor(hair)"
                 >
                   <span
                     class="h-3 w-3 rounded-full border border-theme-primary/50"
@@ -899,7 +947,7 @@ async function handleRegenerate(): Promise<void> {
               </span>
             </div>
             <p v-if="!hasAppearanceChange" class="text-[0.7rem] text-theme-primary/55">
-              Pick a different skin tone or hair color to enable saving.
+              Choose a new look to enable saving.
             </p>
 
             <div class="grid gap-2 md:grid-cols-2">

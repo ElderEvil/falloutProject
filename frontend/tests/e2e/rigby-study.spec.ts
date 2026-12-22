@@ -508,3 +508,44 @@ test('specialist motion persists across actions and resets on changing equipment
   await expect(family).toHaveText('Match equipment')
   await expect(page.getByText('FightInstitutePistol →')).toBeVisible()
 })
+
+test('legendary body art follows the paused pose, outfit coverage and reset', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(
+    '/dev/dweller-motion-lab?dweller=bittercup&view=close&tattoo=rose&earrings=drop&lip=cuff&septum=ring'
+  )
+  const stage = page.getByTestId('rigby-stage')
+  await expect(stage).toHaveAttribute('data-ready', 'true')
+  await expect(page.getByRole('button', { name: 'Close-up' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  const frame = () =>
+    page
+      .getByLabel('Animated dwellers rendered by Rigby2D')
+      .evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+  const original = await frame()
+  await chooseMotion(page, 'Hair', 'Raider mohawk')
+  const crest = await frame()
+  expect(crest).not.toBe(original)
+  await chooseMotion(page, 'Hair', 'Spiked ponytail')
+  expect(await frame()).not.toBe(crest)
+  await chooseMotion(page, 'Headwear', 'Military cap')
+  await expect(page.getByRole('combobox', { name: 'Hair', exact: true })).toHaveText(
+    'Original hair'
+  )
+  await chooseMotion(page, 'Headwear', 'No headwear')
+  expect(await frame()).toBe(original)
+  await chooseMotion(page, 'Septum', 'None')
+  expect(await frame()).not.toBe(original)
+  await chooseMotion(page, 'Septum', 'Steel ring')
+  expect(await frame()).toBe(original)
+  await chooseMotion(page, 'Outfit', 'Lab coat')
+  await expect(page.getByText(/Ink covered/)).toBeVisible()
+  await chooseMotion(page, 'Outfit', 'Raider')
+  await expect(page.getByText(/Ink covered/)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Restore original look' }).click()
+  for (const name of ['Earrings', 'Septum', 'Lip piercing', 'Body tattoos']) {
+    await expect(page.getByRole('combobox', { name, exact: true })).toHaveText('None')
+  }
+})

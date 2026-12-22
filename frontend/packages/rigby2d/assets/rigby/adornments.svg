@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1056" height="1104" viewBox="0 0 528 552">
+  <defs>
+    <g id="stud" stroke="#211922" stroke-width="6" fill="#d5dee0">
+      <circle r="13"/>
+    </g>
+    <g id="atom" fill="none" stroke="#202c31" stroke-width="3">
+      <ellipse rx="14" ry="5.5" transform="rotate(42)"/>
+      <ellipse rx="14" ry="5.5" transform="rotate(-42)"/>
+      <circle r="2.5" fill="#202c31" stroke="none"/>
+    </g>
+    <g id="rose" stroke="#312128" stroke-width="2.6" stroke-linejoin="round">
+      <path fill="#355145" d="M0 5L-14 1Q-10 13 0 12Q10 13 14 1Z"/>
+      <path fill="#a23b3b" d="M-10-4Q-9-13 0-10Q8-13 10-4Q11 6 0 7Q-11 6-10-4Z"/>
+      <path fill="none" d="M-9-5Q-1 5 5-3L1-6"/>
+    </g>
+    <path id="bolt" fill="#d7902a" stroke="#292327" stroke-width="2.7" stroke-linejoin="round" d="M-8-13H3L0-4H10L-5 14L-2 3H-10Z"/>
+    <g id="bands" fill="#26242d"><path d="M-13-14H13V-10H-13ZM-12 9H12V13H-12Z"/></g>
+  </defs>
+  <!-- Jewellery tiles, 64 units apart. -->
+  <g stroke="#201921" stroke-width="7" fill="none" stroke-linecap="round">
+    <ellipse cx="32" cy="34" rx="17" ry="22" stroke-width="14"/>
+    <ellipse cx="32" cy="34" rx="17" ry="22" stroke="#e7b654" stroke-width="7"/>
+    <use xlink:href="#stud" x="96" y="32"/>
+    <use xlink:href="#stud" transform="translate(160 13) scale(.65)"/>
+    <path d="M160 22L173 42L160 59L147 42Z" fill="#ce3543" stroke-width="5"/>
+    <path d="M213 15A19 19 0 1 0 235 15" stroke-width="16"/>
+    <path d="M213 15A19 19 0 1 0 235 15" stroke="#d5dee0"/>
+    <path d="M276 46A18 18 0 1 1 300 46" stroke-width="14"/>
+    <path d="M276 46A18 18 0 1 1 300 46" stroke="#e7b654"/>
+    <circle cx="278" cy="47" r="8" fill="#e7b654" stroke-width="5"/>
+    <circle cx="298" cy="47" r="8" fill="#e7b654" stroke-width="5"/>
+    <use xlink:href="#stud" x="352" y="32"/>
+    <path d="M417 12C396 48 421 65 430 45" stroke-width="17"/>
+    <path d="M417 12C396 48 421 65 430 45" stroke="#d5dee0" stroke-width="8"/>
+    <use xlink:href="#stud" transform="translate(464 32) scale(.74)"/>
+    <use xlink:href="#stud" transform="translate(496 32) scale(.74)"/>
+  </g>
+  <!-- Matched arm, forearm, chest and midriff designs in each row. -->
+  <g opacity=".8">
+    <g transform="translate(0 72)">
+      <use xlink:href="#atom" transform="translate(50 29) rotate(-90) scale(.67 .48)"/>
+      <use xlink:href="#atom" transform="translate(195 33) rotate(-90) scale(.76)"/>
+      <use xlink:href="#atom" transform="translate(312 46) scale(1.04)"/>
+      <use xlink:href="#atom" transform="translate(453 101) scale(1.02)"/>
+    </g>
+    <g transform="translate(0 232)">
+      <use xlink:href="#rose" transform="translate(50 29) rotate(-90) scale(.67 .5)"/>
+      <use xlink:href="#rose" transform="translate(195 33) rotate(-90) scale(.76)"/>
+      <use xlink:href="#rose" transform="translate(312 46) scale(1.06)"/>
+      <use xlink:href="#rose" transform="translate(453 101)"/>
+    </g>
+    <g transform="translate(0 392)">
+      <use xlink:href="#bolt" transform="translate(50 29) rotate(-90) scale(.67 .49)"/>
+      <use xlink:href="#bands" transform="translate(195 33) rotate(-90) scale(.76)"/>
+      <use xlink:href="#bolt" transform="translate(195 33) rotate(-90) scale(.4)"/>
+      <use xlink:href="#bolt" transform="translate(312 46) scale(1.13)"/>
+      <use xlink:href="#bolt" transform="translate(453 101) scale(.9)"/>
+    </g>
+  </g>
+</svg>

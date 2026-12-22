@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hairChoices } from '@fallout/rigby2d/hair'
 import { computed, ref, watch } from 'vue'
 import { useDocumentVisibility, usePreferredReducedMotion, useRafFn } from '@vueuse/core'
 import { Button } from '@/core/components/ui/button'
@@ -18,6 +19,8 @@ import { writeSkeletonJson } from '@fallout/rigby2d'
 import RigbyStudyStage from '../components/RigbyStudyStage.vue'
 import {
   ASSEMBLED,
+  adornments,
+  tattooAreas,
   ASSEMBLED_IDS,
   bakeActiveSkinAttachments,
   ATLAS_TEXT,
@@ -145,11 +148,17 @@ watch(species, () => {
   if (!idleOptions.value.includes(idle.value)) idle.value = 'Stand'
   if (!attackOptions.value.includes(attack.value)) attack.value = 'Fight_Attack'
 })
+const closeUp = ref(params.get('view') === 'close')
 const travel = ref(character.value === 'butch-modular')
 function originalLook(): StudyLook {
   return {
     expression: assembledMeta.value?.expression ?? 'smile',
     outfit: 'original',
+    hair: 'none',
+    earrings: 'none',
+    septum: 'none',
+    lip: 'none',
+    tattoo: 'none',
     headwear: assembledMeta.value?.helmet ? 'original' : 'none',
   }
 }
@@ -176,7 +185,28 @@ const controls = computed(
           ...ASSEMBLED.headwear,
         },
       },
+      {
+        key: 'hair',
+        label: 'Hair',
+        choices: hairChoices(assembledMeta.value?.sex),
+      },
+      ...adornments,
     ] as const
+)
+function setAppearance(key: (typeof controls.value)[number]['key'], value: unknown) {
+  if (typeof value !== 'string' || !value) return
+  if (key === 'hair' && value !== 'none') appearance.value.headwear = 'none'
+  if (key === 'headwear' && value !== 'none') appearance.value.hair = 'none'
+  appearance.value[key] = value
+}
+for (const { key, choices } of controls.value) {
+  const choice = params.get(key)
+  if (choice && Object.hasOwn(choices, choice)) setAppearance(key, choice)
+}
+const coveredInk = computed(
+  () =>
+    appearance.value.tattoo !== 'none' &&
+    !Object.values(tattooAreas(character.value, appearance.value.outfit)).some(Boolean)
 )
 watch(character, () => {
   tools.value = { left: true, saw: true }
@@ -281,7 +311,7 @@ function exportRig() {
     ? 'Rig exported. Export Atlas and place pets.webp beside it.'
     : robot.value
       ? 'Rig exported. Export Atlas and place cast.webp beside it.'
-      : 'Rig exported. Export Atlas and place characters.webp, both outfit WebPs, faces.webp and weapons.png beside it.'
+      : 'Rig exported. Export Atlas and place characters.webp, both outfit WebPs, faces.webp, raider-hair.webp, adornments.svg and weapons.png beside it.'
 }
 function reloadRig() {
   reload.value++
@@ -294,7 +324,7 @@ function reloadRig() {
   <section class="flex flex-col gap-4 text-theme-primary" aria-label="Dweller controls">
     <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
       <section
-        class="min-w-0 overflow-hidden rounded-lg border border-theme-glow bg-surface"
+        class="min-w-0 overflow-hidden rounded-lg border border-theme-glow bg-surface lg:sticky lg:top-20"
         aria-label="Animation stage"
       >
         <div
@@ -314,7 +344,15 @@ function reloadRig() {
             <ToggleGroupItem value="single">Single</ToggleGroupItem>
             <ToggleGroupItem value="crowd">Crowd ×36</ToggleGroupItem>
           </ToggleGroup>
-          <div class="flex gap-2">
+          <div class="flex flex-wrap gap-2">
+            <Button
+              v-if="!pet && !robot && mode === 'single'"
+              variant="outline"
+              size="sm"
+              :aria-pressed="closeUp"
+              @click="closeUp = !closeUp"
+              >Close-up</Button
+            >
             <Button
               v-if="!pet && character === 'butch-modular' && clip === 'walk' && mode === 'single'"
               variant="outline"
@@ -350,6 +388,7 @@ function reloadRig() {
               : undefined
           "
           :mode="mode"
+          :close-up="closeUp"
           :bones="bones"
           :mirrored="mirrored"
           :reload="reload"
@@ -652,11 +691,7 @@ function reloadRig() {
               >
               <Select
                 :model-value="appearance[control.key]"
-                @update:model-value="
-                  (v) => {
-                    if (typeof v === 'string' && v) appearance[control.key] = v
-                  }
-                "
+                @update:model-value="setAppearance(control.key, $event)"
               >
                 <SelectTrigger class="w-full" :id="control.key" :aria-label="control.label"
                   ><SelectValue
@@ -670,6 +705,10 @@ function reloadRig() {
                 >
               </Select>
             </div>
+            <p v-if="coveredInk" role="status" class="text-xs text-theme-primary/70">
+              Ink covered by clothing. Choose Raider to see the body set or Combat armor for arm
+              tattoos.
+            </p>
             <div class="flex flex-col gap-2">
               <label
                 id="weapon-label"
@@ -738,6 +777,20 @@ function reloadRig() {
             :href="ATLAS_IMAGES['pets.webp']"
             download="pets.webp"
             >Download pet artwork</a
+          >
+          <a
+            v-if="!pet && !robot"
+            class="text-sm underline"
+            :href="ATLAS_IMAGES['adornments.svg']"
+            download="adornments.svg"
+            >Download tattoo and piercing artwork</a
+          >
+          <a
+            v-if="!pet && !robot"
+            class="text-sm underline"
+            :href="ATLAS_IMAGES['raider-hair.webp']"
+            download="raider-hair.webp"
+            >Download raider hair artwork</a
           >
           <p v-if="status" role="status" class="text-xs leading-5 text-theme-primary/65">
             {{ status }}

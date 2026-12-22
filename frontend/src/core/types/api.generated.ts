@@ -6511,6 +6511,8 @@ export interface components {
             skin_tone: string;
             /** Hair Color */
             hair_color: string;
+            /** Hair Cut */
+            hair_cut?: ("none" | "spikes" | "mohawk" | "flat" | "bearded") | null;
         };
         /**
          * BarbershopChangeResponse

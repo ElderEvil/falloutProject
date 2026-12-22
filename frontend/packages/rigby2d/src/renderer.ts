@@ -216,7 +216,7 @@ export function animateRig(
   if (surface.width < pixels) surface.width = surface.height = pixels
   const head = skeleton.slots.findIndex((s) => s.name === 'head')
   const hat = skeleton.slots.findIndex((s) => s.name === 'headwear')
-  let facesReady = false
+  let facesReady = pages.includes('faces.webp')
   let lookup: TextureLookup | undefined
   const stop = shared.subscribe((dt) => {
     if (!lookup) return
@@ -258,7 +258,7 @@ export function animateRig(
     pose.apply(skeleton, animation, sample, 1)
     if (expression && facesReady) {
       pose.attachment[head] = expression
-      pose.attachment[hat] = 'original'
+      if (hat >= 0) pose.attachment[hat] = 'original'
       if (canvas.dataset.expression !== expression) canvas.dataset.expression = expression
     }
     if (gesture) poseGesture(pose, skeleton, clip, time)

@@ -1351,3 +1351,84 @@ it('shares the original sealed power helmet across hairstyles', () => {
     REGIONS['star-paladin-cross-faces-original'].rect
   )
 })
+it('keeps independent jewelry and exposed ink above the correct bones through a rig export', () => {
+  const look = {
+    expression: 'smile',
+    headwear: 'none',
+    outfit: 'combat_armor',
+    earrings: 'drop',
+    septum: 'ring',
+    lip: 'labret',
+    tattoo: 'rose',
+  }
+  const rig = createStudySkeleton('bittercup', false, look)
+  bakeActiveSkinAttachments(rig)
+  const { skeleton } = readSkeletonJson(JSON.parse(JSON.stringify(writeSkeletonJson(rig).json)))
+  const pose = new Pose(skeleton)
+  const slot = (name: string) => skeleton.slots.findIndex((s) => s.name === name)
+  expect(slot('earrings')).toBeLessThan(slot('headwear'))
+  for (const [name, anchor, image] of [
+    ['earrings', 'head', 'drop'],
+    ['septum', 'head', 'ring'],
+    ['lip', 'head', 'labret'],
+    ['frontArmInk', 'frontArm', 'rose-upperArm'],
+    ['frontForearmInk', 'frontForearm', 'rose-forearm'],
+  ] as const) {
+    expect(slot(name)).toBeGreaterThan(slot(anchor))
+    expect(skeleton.slots[slot(name)].bone).toBe(skeleton.slots[slot(anchor)].bone)
+    expect(pose.slotAttachment(skeleton, slot(name))?.image).toBe(image)
+    expect(REGIONS[image].page).toBe('adornments.svg')
+  }
+  const covered = createStudySkeleton('bittercup', false, { ...look, outfit: 'lab', lip: 'none' })
+  expect(covered.slots.some((s) => s.name.endsWith('Ink') || s.name === 'lip')).toBe(false)
+  expect(covered.slots.some((s) => s.name === 'septum')).toBe(true)
+})
+
+it.each([
+  ['bittercup', 'smile', 46, 'labret'],
+  ['maximus', 'smile', 38, 'bites'],
+  ['bittercup', 'kiss', 44, 'bites'],
+  ['maximus', 'angry', 35, 'labret'],
+] as const)('centers %s’s %s lip jewelry under the mouth', (body, expression, center, lip) => {
+  const rig = createStudySkeleton(body, false, {
+    outfit: 'original',
+    headwear: 'none',
+    expression,
+    lip,
+  })
+  const { json } = writeSkeletonJson(rig)
+  const skins = json.skins as Array<{
+    name: string
+    attachments: Record<string, Record<string, { x: number }>>
+  }>
+  const metal = skins.find((s) => s.name === 'default')!.attachments.lip.metal
+  const { xy } = ASSEMBLED.characters[body].bindings.head
+  const width = REGIONS[body + '-faces-' + expression].rect[2]
+  const pixel = ((metal.x / 160 - xy[2]) * width) / (xy[4] - xy[2])
+  expect(Math.abs(pixel - center)).toBeLessThan(1)
+})
+
+it('packs hair for both head shapes and keeps legendary facial features separate', () => {
+  for (const [id, member] of Object.entries(ASSEMBLED.characters)) {
+    for (const cut of ['mohawk', 'spikes', 'flat']) {
+      const region = REGIONS[member.sex + '-' + cut]
+      expect(region.page).toBe('raider-hair.webp')
+      expect(region.rect.slice(2)).toEqual(REGIONS[id + '-faces-smile'].rect.slice(2))
+    }
+    expect(Boolean(REGIONS['features-' + id])).toBe(Boolean(member.faceMask))
+  }
+  const look = { outfit: 'raider', headwear: 'none', expression: 'smile', hair: 'mohawk' }
+  const rig = createStudySkeleton('three-dog', false, look)
+  const pose = new Pose(rig)
+  const image = (name: string) =>
+    pose.slotAttachment(
+      rig,
+      rig.slots.findIndex((s) => s.name === name)
+    )?.image
+  expect(image('hair')).toBe('male-mohawk')
+  expect(image('features')).toBe('features-three-dog')
+  expect(rig.slots.some((s) => s.name === 'headwear')).toBe(false)
+  const bearded = createStudySkeleton('maximus', false, { ...look, hair: 'bearded' })
+  const index = bearded.slots.findIndex((s) => s.name === 'features')
+  expect(new Pose(bearded).slotAttachment(bearded, index)?.image).toBe('male-beard')
+})

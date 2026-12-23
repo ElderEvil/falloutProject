@@ -49,6 +49,8 @@ PIECE_CLASSES = {
     "DwellerGlovePose",
     "DwellerHandPose",
     "DwellerLargeHeadgear",
+    "DwellerTool",
+    "DwellerOutfitColoringMask",
 }
 UNIQUE_CLASS = "UniqueDwellerData"
 
@@ -165,12 +167,12 @@ def load_assets(bundle: Path) -> tuple[dict[int, Piece], dict[int, UniqueDweller
         if not path.startswith(PIECES_PREFIX):
             continue
         _, off = read_string(raw, off)  # asset hash
-        if len(raw) < off + 60:
+        if len(raw) < off + 56:
             continue
         atlas_id = struct.unpack_from("<q", raw, off + 8)[0]
         x, y, w, h = (round(v) for v in struct.unpack_from("<4f", raw, off + 16))
         uv = [round(float(v), 6) for v in struct.unpack_from("<6f", raw, off + 32)]
-        rest = raw[off + 60 :]
+        rest = raw[off + 56 :]
         refs: list[int] = []
         for pos in range(0, len(rest) - 3, 4):
             candidate = struct.unpack_from("<i", rest, pos)[0]
@@ -511,7 +513,11 @@ def resolve_character(
         helmet_mask_piece = resolve_piece(pieces, explicit_mask)
     elif helmet_piece:
         helmet_mask_piece = next(
-            (pieces[rid] for rid in helmet_piece.refs if rid in pieces),
+            (
+                pieces[rid]
+                for rid in helmet_piece.refs
+                if rid in pieces and pieces[rid].cls == "DwellerHelmetMask"
+            ),
             None,
         )
     explicit_glove_open = config.get("glovesOpen")
@@ -520,6 +526,14 @@ def resolve_character(
         glove_open = resolve_piece(pieces, explicit_glove_open)
     if explicit_glove_fist:
         glove_fist = resolve_piece(pieces, explicit_glove_fist)
+    outfit_mask_piece = next(
+        (
+            pieces[rid]
+            for rid in outfit_piece.refs
+            if rid in pieces and pieces[rid].cls == "DwellerOutfitColoringMask"
+        ),
+        None,
+    )
 
     return {
         "id": config["id"],
@@ -534,6 +548,7 @@ def resolve_character(
         "facemask": resolve_piece(pieces, facemask_path) if facemask_path else None,
         "helmet": helmet_piece,
         "helmet_mask": helmet_mask_piece,
+        "outfit_mask": outfit_mask_piece,
         "glove_open": glove_open,
         "glove_fist": glove_fist,
         "skin_color": skin_color,
@@ -782,6 +797,8 @@ def assemble_character(
         "body": recipe["body"].path,
         "faceMask": recipe["facemask"].path if recipe["facemask"] else None,
         "helmet": recipe["helmet"].path if recipe["helmet"] else None,
+        "helmetMask": recipe["helmet_mask"].path if recipe["helmet_mask"] else None,
+        "outfitMask": recipe["outfit_mask"].path if recipe["outfit_mask"] else None,
         "skinParts": skin_parts,
         "extras": extras_count,
         "headCanvas": list(canvas_size),
@@ -834,6 +851,26 @@ def pack_atlas(
     for (group, part), (owner, source) in aliases.items():
         rects[group][part] = rects[owner][source]
     return atlas, rects
+
+
+def mask_thumbnail(image: Image.Image) -> Image.Image:
+    """Coloring masks carry recolor regions in alpha; store white RGB for tinting."""
+    arr = np.array(image.convert("RGBA"))
+    arr[:, :, :3] = 255
+    return Image.fromarray(arr, "RGBA")
+
+
+def tool_key(name: str, used: set[str]) -> str:
+    import re
+
+    base = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "tool"
+    key = base
+    suffix = 2
+    while key in used:
+        key = f"{base}_{suffix}"
+        suffix += 1
+    used.add(key)
+    return key
 
 
 def format_manifest(value: Any, level: int = 0) -> str:
@@ -972,6 +1009,64 @@ def main() -> None:
         print(f"{page}: {sheet.width}x{sheet.height}")
         sheet.save(args.out / page, "WEBP", lossless=True, method=4)
         options[page] = bounds
+
+    # Tool props are standalone hand sprites from the APK Tool piece class.
+    used_tool_keys: set[str] = set()
+    tool_images: dict[str, dict[str, Image.Image]] = {}
+    tools_manifest: dict[str, dict[str, Any]] = {}
+    for piece in sorted(
+        (row for row in pieces.values() if row.cls == "DwellerTool"),
+        key=lambda row: (row.path, row.name, row.pid),
+    ):
+        key = tool_key(piece.name, used_tool_keys)
+        tool_images[key] = {"icon": piece_image(piece, store)}
+        tools_manifest[key] = {
+            "label": piece.name.replace("_", " ").strip(),
+            "path": piece.path,
+            "rect": [],
+        }
+    tool_sheet, tool_rects = pack_atlas(tool_images)
+    print(f"tools.webp: {tool_sheet.width}x{tool_sheet.height}")
+    tool_sheet.save(args.out / "tools.webp", "WEBP", lossless=True, method=4)
+    for key, entry in tools_manifest.items():
+        entry["rect"] = tool_rects[key]["icon"]
+
+    # Outfit coloring masks share the source outfit sheet coordinates. Keep them
+    # as a separate tintable atlas plus source-outfit mapping for recoloring.
+    mask_by_path = {
+        piece.path: piece
+        for piece in sorted(
+            (row for row in pieces.values() if row.cls == "DwellerOutfitColoringMask"),
+            key=lambda row: (row.path, row.name, row.pid),
+        )
+    }
+    mask_images = {
+        path: {"icon": mask_thumbnail(piece_image(piece, store))}
+        for path, piece in mask_by_path.items()
+    }
+    mask_sheet, mask_rects = pack_atlas(mask_images)
+    print(f"outfit-masks.webp: {mask_sheet.width}x{mask_sheet.height}")
+    mask_sheet.save(args.out / "outfit-masks.webp", "WEBP", lossless=True, method=4)
+    outfit_masks_manifest: dict[str, dict[str, Any]] = {}
+    for piece in sorted(
+        (row for row in pieces.values() if row.cls == "DwellerOutfit"),
+        key=lambda row: (row.path, row.name, row.pid),
+    ):
+        mask_piece = next(
+            (
+                pieces[rid]
+                for rid in piece.refs
+                if rid in pieces and pieces[rid].cls == "DwellerOutfitColoringMask"
+            ),
+            None,
+        )
+        if mask_piece is None or piece.path in outfit_masks_manifest:
+            continue
+        outfit_masks_manifest[piece.path] = {
+            "mask": mask_piece.path,
+            "rect": mask_rects[mask_piece.path]["icon"],
+        }
+
     manifest = {
         "atlas": "characters.webp",
         "width": atlas.width,
@@ -980,6 +1075,8 @@ def main() -> None:
         "headwear": config["headwear"] | config["outfitHeadwear"],
         "outfits": {**config.get("outfits", {}), **config.get("femaleOutfits", {})},
         "options": options,
+        "tools": tools_manifest,
+        "outfitMasks": outfit_masks_manifest,
         "bindings": bindings,
         "wardrobe": wardrobe,
         "characters": {},

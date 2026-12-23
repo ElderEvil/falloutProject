@@ -1,4 +1,4 @@
-import { portraitDye, portraitCut } from '@fallout/rigby2d/hair'
+import { portraitDye, portraitCut, portraitSkinTone } from '@fallout/rigby2d/hair'
 import portraits from '@fallout/rigby2d/dyes'
 import type { components } from '@/core/types/api.generated'
 
@@ -18,16 +18,6 @@ export const BARBERSHOP_HAIR_COLORS = [
   'Violet',
   'Aurora',
 ] as const
-
-const SKIN_TONE_BY_KEY: Record<string, string> = {
-  fair: 'Pale',
-  light: 'Pale',
-  pale: 'Pale',
-  tan: 'Tan',
-  brown: 'Brown',
-  'dark brown': 'Brown',
-  ebony: 'Ebony',
-}
 
 const HAIR_COLOR_BY_KEY: Record<string, string> = {
   blonde: 'Blonde',
@@ -77,10 +67,7 @@ const GENDER_BY_KEY: Record<string, string> = {
 
 /** Map a stored skin tone onto a curated preset, case-insensitively. */
 export function normalizeSkinTone(value: string | null | undefined): string {
-  const key = String(value ?? '')
-    .trim()
-    .toLowerCase()
-  return SKIN_TONE_BY_KEY[key] ?? 'Pale'
+  return portraitSkinTone(value) ?? 'Pale'
 }
 
 /** Map a stored hair colour onto a curated preset; elders always keep silver. */

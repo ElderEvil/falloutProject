@@ -89,6 +89,7 @@ const getStatColorClass = (value: number) => {
     <div class="thumbnail-container">
       <template v-if="dweller.thumbnail_url">
         <DwellerPortrait
+          :resident="dweller"
           :thumbnail-url="dweller.thumbnail_url"
           :dead="dweller.status === 'dead'"
           alt=""

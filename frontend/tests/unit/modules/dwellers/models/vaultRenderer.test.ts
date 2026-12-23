@@ -1,4 +1,4 @@
-import { portraitDye } from '@fallout/rigby2d/hair'
+import { portraitDye, type HairTraits } from '@fallout/rigby2d/hair'
 import { Pose, type Skeleton } from '@fallout/rigby2d'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { creatureFraming, creatureHeight, creatureTextureUrl } from '@fallout/rigby2d/creatures'
@@ -333,4 +333,100 @@ it('ignores malformed portrait names with repeated hair segments', () => {
       '/static/dweller_thumbnails/variants/adult/FOS_Dw_Default_Human_Male_SkinPale_HairBlack_HairRed.webp'
     )
   ).toBeUndefined()
+})
+
+it('shares live motion tracks without sharing mutable actor slots', () => {
+  function actor(): Skeleton {
+    animateVaultActor(canvas(), 'piper', () => ({ clip: 'idle', speed: 1 }))
+    return animateRig.mock.lastCall![1].skeleton
+  }
+  const a = actor()
+  const b = actor()
+  expect(a.slots).not.toBe(b.slots)
+  for (const clip of ['idle', 'attack', 'walk']) {
+    const motion = a.animations.find((entry) => entry.name === clip)
+    expect(motion).toBeDefined()
+    expect(motion === b.animations.find((entry) => entry.name === clip)).toBe(true)
+  }
+})
+
+it('pauses covered grid actors and keeps incident playback at full speed', () => {
+  const grid = document.createElement('div')
+  grid.className = 'room-grid'
+  grid.innerHTML = '<div class="room-dwellers"><canvas></canvas></div>'
+  animateVaultActor(grid.querySelector('canvas')!, 'piper', () => ({ clip: 'idle', speed: 1 }))
+  const timing = animateRig.mock.lastCall![1].cadence
+  expect(timing()).toBe('ambient')
+  grid.firstElementChild!.setAttribute('data-scene', 'fight')
+  expect(timing()).toBe('normal')
+  grid.className = 'room-grid room-grid--covered'
+  expect(timing()).toBe('paused')
+})
+
+function renderResident(model: string, url: string, traits?: HairTraits) {
+  const state = () => ({ clip: 'idle', speed: 1 })
+  animateVaultActor(canvas(), model, state, undefined, undefined, url, false, false, null, traits)
+  return animateRig.mock.lastCall![1]
+}
+
+it('gives an ordinary elder a vault suit and gray hair without changing the named preset', () => {
+  const url =
+    '/static/dweller_thumbnails/variants/elder/FOS_Dw_Default_Human_Elder_Male_SkinEbony_HairGray.webp'
+  const rig = renderResident('sports-fan-male', url, {
+    hair_style: 'Short Hair',
+    hair_color: 'red',
+  })
+  expect(rig.pages).toContain('gray.webp')
+  expect(rig.pages).toContain('outfits.webp')
+  expect(renderResident('Frank Blitzer', '').pages).not.toContain('outfits.webp')
+})
+
+it('uses saved ordinary hair when a custom portrait has no color hint', () => {
+  const render = (model: string, url: string) =>
+    renderResident(model, url, { hair_color: 'Red' }).pages
+  expect(render('engineer-female', 'custom.webp')).toContain('red.webp')
+  expect(render('Piper', 'custom.webp')).not.toContain('red.webp')
+  expect(
+    render('engineer-female', '/variants/cuts/FOS_Dw_Default_Human_Female_SkinTan_CutFlat.webp')
+  ).not.toContain('red.webp')
+})
+
+it.each([
+  ['greaser-male', 'bald', 'beard', undefined, 'features-jericho'],
+  ['movie-fan-female', 'long', 'None', 'bittercup-dye-red', undefined],
+  ['wrestler-male', 'short', 'mustache', 'harkness-dye-red', 'features-quest-nvb-slave-01'],
+  ['greaser-male', 'Buzz Cut', 'Light Stubble', 'maximus-dye-red', 'features-eulogy-jones'],
+  ['survivor-male', 'Short Hair', 'Goatee', 'harkness-dye-red', 'features-quest-jackall-grind'],
+  ['sports-fan-male', 'Wavy Hair', 'Full Beard', 'butch-modular-dye-red', 'features-jericho'],
+  ['wrestler-male', 'Mohawk', 'Moustache', 'male-mohawk', 'features-quest-nvb-slave-01'],
+  ['engineer-female', 'Curly Hair', 'Full Beard', 'betty-dye-red', undefined],
+  ['engineer-female', 'Buzz Cut', 'None', 'maximus-dye-red', undefined],
+  ['soldier-female', 'Long Hair', 'None', 'bittercup-dye-red', undefined],
+])(
+  'maps %s %s and %s without preset accessories',
+  (model, hair_style, facial_hair, hair, features) => {
+    const sex = model.endsWith('-male') ? 'Male' : 'Female'
+    const url = `/variants/adult/FOS_Dw_Default_Human_${sex}_SkinPale_HairBlack.webp`
+    const { skeleton, pages } = renderResident(model, url, {
+      hair_style,
+      facial_hair,
+      hair_color: 'red',
+    })
+    const pose = new Pose(skeleton)
+    pose.reset(skeleton)
+    const image = (name: string) => {
+      const index = skeleton.slots.findIndex((slot: { name: string }) => slot.name === name)
+      return index < 0 ? undefined : pose.slotAttachment(skeleton, index)?.image
+    }
+    expect(image('hair') ?? image('headwear')).toBe(hair)
+    expect(image('features')).toBe(features)
+    expect(pages.includes('raider-hair.webp')).toBe(Boolean(features || image('hair')))
+  }
+)
+
+it('keeps paid gradients when older generated traits conflict', () => {
+  const url = '/variants/adult/FOS_Dw_Default_Human_Male_SkinPale_HairAurora.webp'
+  expect(
+    renderResident('greaser-male', url, { hair_style: 'Mohawk', hair_color: 'aurora' }).pages
+  ).toContain('aurora.webp')
 })

@@ -22,10 +22,95 @@ export function portraitCut(url?: string | null) {
   return standard?.toLowerCase() ?? legendary
 }
 
+const toneByAlias = new Map<string, 'Pale' | 'Tan' | 'Brown' | 'Ebony'>([
+  ['fair', 'Pale'],
+  ['light', 'Pale'],
+  ['pale', 'Pale'],
+  ['tan', 'Tan'],
+  ['brown', 'Brown'],
+  ['dark brown', 'Brown'],
+  ['ebony', 'Ebony'],
+])
+
+export function portraitSkinTone(value?: string | null) {
+  const key = value?.trim().toLowerCase()
+  return key ? toneByAlias.get(key) : undefined
+}
+
+export function portraitTraits(url?: string | null) {
+  return url?.match(
+    /\/variants\/(?:adult|elder|cuts)\/FOS_Dw_Default_Human_(?:Elder_)?(?:Male|Female)_Skin(?<tone>[A-Za-z]+)_(?:Hair(?<color>[A-Za-z]+)|Cut[A-Za-z]+)\.webp$/
+  )?.groups
+}
+
 export function portraitDye(url?: string | null) {
   const folder = url?.match(/^\/static\/legendary_dweller_images\/(\w+)\//)?.[1]
-  const standard = url?.match(
-    /\/variants\/adult\/FOS_Dw_Default_Human_(?:Male|Female)_Skin[A-Za-z]+_Hair([A-Za-z]+)\.webp$/
-  )?.[1]
-  return hairDyes.find((dye) => dye === (folder ?? standard?.toLowerCase()))
+  const color = (folder ?? portraitTraits(url)?.color)?.trim().toLowerCase()
+  return hairDyes.find((dye) => dye === color)
+}
+
+export interface HairTraits {
+  hair_color?: string | null
+  hair_style?: string | null
+  facial_hair?: string | null
+}
+
+// Only use isolated hair layers. The resident keeps their own face and skin.
+const styles = {
+  male: {
+    short: 'harkness',
+    'buzz cut': 'maximus',
+    wavy: 'butch-modular',
+    curly: 'james',
+  },
+  female: {
+    'buzz cut': 'maximus',
+    short: 'madison-li',
+    long: 'bittercup',
+    ponytail: 'amata',
+    curly: 'betty',
+    wavy: 'moldaver',
+  },
+} as const
+
+const beards = new Map([
+  ['stubble', 'features-eulogy-jones'],
+  ['goatee', 'features-quest-jackall-grind'],
+  ['moustache', 'features-quest-nvb-slave-01'],
+  ['beard', 'features-jericho'],
+])
+
+export function ordinaryHair(
+  sex: 'male' | 'female',
+  traits?: HairTraits | null,
+  url?: string | null
+) {
+  // Generated profiles say "Short Hair" and "Full Beard"; older catalogs say "short" and "beard".
+  const style = traits?.hair_style
+    ?.trim()
+    .toLowerCase()
+    .replace(/ hair$/, '')
+    .replace(/^cropped$/, 'short')
+  const color = traits?.hair_color?.trim().toLowerCase()
+  const elder = url?.includes('/variants/elder/')
+  const saved =
+    color === 'graying' || color === 'white' ? 'gray' : color === 'auburn' ? 'red' : color
+  const dye = elder ? 'gray' : (hairDyes.find((value) => value === saved) ?? portraitDye(url))
+  const hairSource = Object.entries(styles[sex]).find(([key]) => key === style)?.[1]
+  // The barbershop's fixed-color cuts cannot carry premium dyes or elder silver.
+  const fixed = style && Object.hasOwn(hairChoices(sex), style) ? style : portraitCut(url)
+  const cut =
+    style === 'bald'
+      ? 'bald'
+      : elder || hairSource || dye === 'violet' || dye === 'aurora' || fixed === 'none'
+        ? undefined
+        : fixed
+  const beard = traits?.facial_hair
+    ?.trim()
+    .toLowerCase()
+    .replace(/^(light |full )/, '')
+    .replace(/^mustache$/, 'moustache')
+  const facialHair = sex === 'male' && beard ? beards.get(beard) : undefined
+  const tint: HairDye | undefined = cut ? undefined : (dye ?? (hairSource ? 'brown' : undefined))
+  return { cut, hairSource, facialHair, dye: tint }
 }

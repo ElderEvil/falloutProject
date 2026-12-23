@@ -549,6 +549,10 @@ describe('BarbershopPanel', () => {
     expect(
       wrapper.getComponent({ name: 'RoomPreviewSection' }).props('clientSlot').thumbnail_url
     ).toContain('HairRed.webp')
+    expect(
+      wrapper.getComponent({ name: 'RoomPreviewSection' }).props('clientSlot').visual_attributes
+        .hair_color
+    ).toBe('Red')
   })
 
   it('tints original legendary hair and restores the unmodified portrait', async () => {

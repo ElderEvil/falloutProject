@@ -1,4 +1,4 @@
-import { meleeFrameScale } from '@fallout/rigby2d/renderer'
+import { dwellerPadding, meleeFrameScale } from '@fallout/rigby2d/renderer'
 import { resolveAnimation } from '@fallout/rigby2d/renderer'
 import { petStrike, vaultPet } from '@/modules/pets/models/pet'
 import { coats, PET_SPECIES, petMotion, petRig, petAttacks, petIdles } from '@fallout/rigby2d/pets'
@@ -17,6 +17,7 @@ import {
   bodySex,
   createStudySkeleton,
   isAssembledBody,
+  outfitMaskRegion,
   stride,
 } from '@fallout/rigby2d/dwellers'
 import {
@@ -1554,6 +1555,7 @@ it.each(['violet', 'aurora', 'black', 'blonde', 'brunette', 'brown', 'gray', 're
 it.each([
   ['butch-modular', 'violet', 12],
   ['king-male', 'black', 12],
+  ['sports-fan-male', 'gray', 12, 'Vault33Suit_{sex}'],
   ['cleric-male', 'red', 12],
   ['king-male', undefined, 0],
   ['butch-modular', undefined, 12],
@@ -1561,28 +1563,34 @@ it.each([
   ['paladin', undefined, 12],
   ['dr.-henry', undefined, 12],
   ['paladin-danse', undefined, 0],
-] as const)('aligns the live hairline for %s (%s) without shifting the jaw', (body, dye, lift) => {
-  const rig = createStudySkeleton(body, false, undefined, undefined, 'live', dye)
-  rig.animations.length = 0
-  const { json } = writeSkeletonJson(rig)
-  const skins = json.skins as Array<{
-    name: string
-    attachments: Record<string, Record<string, { vertices: number[] }>>
-  }>
-  const slots = skins.find((skin) => skin.name === 'default')!.attachments
-  const hair = slots.headwear!.original!.vertices
-  const face = slots.head!.normal!.vertices
-  expect(hair.slice(0, 8).map((v, i) => Math.round(v - face[i]!))).toEqual([
-    0,
-    0,
-    0,
-    lift,
-    0,
-    lift,
-    0,
-    0,
-  ])
-})
+] as const)(
+  'aligns the live hairline for %s (%s) without shifting the jaw',
+  (body, dye, lift, outfit) => {
+    const look = outfit
+      ? { outfit, headwear: 'none', hair: 'none', expression: 'normal' }
+      : undefined
+    const rig = createStudySkeleton(body, false, look, undefined, 'live', dye)
+    rig.animations.length = 0
+    const { json } = writeSkeletonJson(rig)
+    const skins = json.skins as Array<{
+      name: string
+      attachments: Record<string, Record<string, { vertices: number[] }>>
+    }>
+    const slots = skins.find((skin) => skin.name === 'default')!.attachments
+    const hair = slots.headwear!.original!.vertices
+    const face = slots.head!.normal!.vertices
+    expect(hair.slice(0, 8).map((v, i) => Math.round(v - face[i]!))).toEqual([
+      0,
+      0,
+      0,
+      lift,
+      0,
+      lift,
+      0,
+      0,
+    ])
+  }
+)
 
 it.each(['male', 'female'] as const)('keeps hair under every %s helmet', (sex) => {
   const wearers = ASSEMBLED_IDS.filter((id) => ASSEMBLED.characters[id].sex === sex)
@@ -1684,4 +1692,61 @@ it('packs hair for both head shapes and keeps legendary facial features separate
   const bearded = createStudySkeleton('maximus', false, { ...look, hair: 'bearded' })
   const index = bearded.slots.findIndex((s) => s.name === 'features')
   expect(new Pose(bearded).slotAttachment(bearded, index)?.image).toBe('male-beard')
+})
+
+it('ships all remaining APK piece classes: tools, helmet masks and outfit coloring masks', () => {
+  expect(Object.keys(ASSEMBLED.tools)).toHaveLength(90)
+  expect(new Set(Object.values(ASSEMBLED.tools).map((tool) => tool.path)).size).toBe(88)
+  for (const [key, tool] of Object.entries(ASSEMBLED.tools)) {
+    expect(tool.label).toBeTruthy()
+    expect(tool.path).toMatch(/^Tools\//)
+    expect(REGIONS[`tool-${key}`]).toMatchObject({ page: 'tools.webp', rect: tool.rect })
+  }
+  expect(Object.keys(ASSEMBLED.outfitMasks)).toHaveLength(39)
+  const masks = new Set(Object.values(ASSEMBLED.outfitMasks).map((entry) => entry.mask))
+  expect(masks.size).toBe(36)
+  for (const mask of masks) {
+    expect(REGIONS[outfitMaskRegion(mask)]?.page).toBe('outfit-masks.webp')
+  }
+  expect(ASSEMBLED.characters.piper.helmetMask).toBe('Female/helmets/piper_hat-mask.png')
+  expect(ASSEMBLED.characters['sarah-lyons'].outfitMask).toBe('Female/outfits/power_armor_mask.png')
+})
+
+it('attaches a selected tool prop to the front hand and round-trips it', () => {
+  const rig = createStudySkeleton('piper', false, {
+    expression: 'smile',
+    outfit: 'original',
+    headwear: 'none',
+    hair: 'none',
+    tool: 'pick_axe',
+  })
+  const pose = new Pose(rig)
+  pose.reset(rig)
+  const slot = rig.slots.findIndex((entry) => entry.name === 'tool')
+  expect(slot).toBeGreaterThan(-1)
+  expect(rig.bones[rig.slots[slot]!.bone]?.name).toBe('frontHand')
+  expect(pose.slotAttachment(rig, slot)?.image).toBe('tool-pick_axe')
+  expect(REGIONS['tool-pick_axe']?.page).toBe('tools.webp')
+  const { json, warnings } = writeSkeletonJson(rig)
+  expect(warnings).toEqual([])
+  const { skeleton } = readSkeletonJson(JSON.parse(JSON.stringify(json)))
+  expect(skeleton.slots.some((entry) => entry.name === 'tool')).toBe(true)
+})
+
+it('keeps Butch’s boots inside the live frame throughout idle', () => {
+  const rig = createStudySkeleton('butch', false, undefined, undefined, 'live')
+  const pose = new Pose(rig)
+  const idle = rig.animations.find((a) => a.name === 'idle')!
+  const floor = 4 + dwellerPadding
+  let bottom = Infinity
+  for (let i = 0; i < 30; i++) {
+    pose.reset(rig)
+    pose.apply(rig, idle, (i / 30) * idle.duration, 1)
+    Object.assign(pose.local[0], { x: 80, y: floor, scale_x: 160 / 390, scale_y: 160 / 390 })
+    pose.updateWorld(rig)
+    for (const quad of pose.quads(rig)) {
+      for (const [, y] of quad.positions) bottom = Math.min(bottom, y)
+    }
+  }
+  expect(bottom).toBeGreaterThan(4)
 })

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { useResidentPortrait } from '../../composables/useResidentPortrait'
+import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { Progress } from '@/core/components/ui/progress'
@@ -50,9 +51,12 @@ const effectiveImageUrl = computed(() =>
   applyLegendaryArtPreference(props.imageUrl, classicLegendaryPortraits.value)
 )
 
-const getImageUrl = (imagePath: string | null | undefined) => {
-  return getStaticImageUrl(imagePath) ?? ''
-}
+const image = ref<HTMLImageElement | null>(null)
+const still = useResidentPortrait(
+  image,
+  () => props.dweller,
+  () => effectiveImageUrl.value
+)
 
 const healthPercentage = computed(() => getHealthPercentage(props.dweller))
 
@@ -134,7 +138,8 @@ const canHealRadaway = computed(
       <div class="portrait-container" :class="{ 'default-portrait-frame': usesCuratedFrame }">
         <template v-if="imageUrl">
           <img
-            :src="getImageUrl(effectiveImageUrl)"
+            ref="image"
+            :src="still ?? getStaticImageUrl(effectiveImageUrl) ?? ''"
             alt="Dweller Portrait"
             :class="[
               'portrait-image',

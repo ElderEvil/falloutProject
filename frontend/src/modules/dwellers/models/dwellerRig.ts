@@ -1,3 +1,4 @@
+import { portraitSkinTone, portraitTraits, type HairTraits } from '@fallout/rigby2d/hair'
 import { creatureSeed } from '@/core/utils/creatureAssets'
 import { getDwellerDisplayName, passesAsHuman } from './dweller'
 
@@ -160,10 +161,34 @@ const NAMED_RIG_NAMES = new Set<string>([
   'zeke',
 ])
 
-/** Stable generic template for a dweller id; sex-matched so the body artwork fits. */
-export function genericRigModel(id: string, gender?: string | null): GenericRigModel {
-  const pool = String(gender ?? '').toLowerCase() === 'female' ? GENERIC_FEMALE : GENERIC_MALE
+// Each preset supplies a matching face and hands. Clothing is selected separately.
+const palettes = {
+  Pale: ['greaser-male', 'movie-fan-female'],
+  Tan: ['wrestler-male', 'engineer-female'],
+  Brown: ['survivor-male', 'surgeon-female'],
+  Ebony: ['sports-fan-male', 'soldier-female'],
+} as const satisfies Record<string, readonly [GenericRigModel, GenericRigModel]>
+
+interface PortraitIdentity {
+  thumbnail_url?: string | null
+  image_url?: string | null
+}
+
+export function genericRigModel(
+  id: string,
+  gender?: string | null,
+  skin?: string | null
+): GenericRigModel {
+  const female = gender?.toLowerCase() === 'female'
+  const tone = portraitSkinTone(skin)
+  if (tone) return palettes[tone][female ? 1 : 0]
+  const pool = female ? GENERIC_FEMALE : GENERIC_MALE
   return pool[Math.abs(creatureSeed(id)) % pool.length]
+}
+
+// Arena snapshots carry portrait URLs even when the full appearance is absent.
+function portraitTone(person: PortraitIdentity) {
+  return portraitTraits(person.thumbnail_url ?? person.image_url)?.tone
 }
 
 export function isGenericRigModel(value: string): value is GenericRigModel {
@@ -179,14 +204,18 @@ export function isNamedRig(name: string): boolean {
  * so the renderer resolves the matching assembled preset; unnamed adult
  * humanoids use a stable generic preset.
  */
-export interface RigDweller {
+export interface RigDweller extends PortraitIdentity {
   id: string
   first_name?: string | null
   last_name?: string | null
   age_group?: string | null
   rarity?: string | null
   gender?: string | null
-  visual_attributes?: { race?: string | null; state_of_being?: string | null } | null
+  visual_attributes?: {
+    skin_tone?: string | null
+    race?: string | null
+    state_of_being?: string | null
+  } | null
 }
 
 export function dwellerRigModel(dweller: RigDweller | null | undefined): string | undefined {
@@ -202,10 +231,17 @@ export function dwellerRigModel(dweller: RigDweller | null | undefined): string 
   if (!passesAsHuman(dweller)) return undefined
   const name = getDwellerDisplayName(dweller)
   if (isNamedRig(name)) return name
-  return genericRigModel(dweller.id, dweller.gender)
+  return genericRigModel(
+    dweller.id,
+    dweller.gender,
+    dweller.visual_attributes?.skin_tone ?? portraitTone(dweller)
+  )
 }
 
-export interface ArenaRigFighter {
+export type RigAppearance = HairTraits & { skin_tone?: string | null }
+export type FighterAppearances = ReadonlyMap<string, RigAppearance | null | undefined>
+
+export interface ArenaRigFighter extends PortraitIdentity {
   id: string
   name: string
   gender?: string | null
@@ -214,7 +250,10 @@ export interface ArenaRigFighter {
 }
 
 /** Rig model for an arena fighter; keeps the caller's name casing for named rigs. */
-export function arenaRigModel(fighter: ArenaRigFighter | null | undefined): string | undefined {
+export function arenaRigModel(
+  fighter: ArenaRigFighter | null | undefined,
+  appearance?: RigAppearance | null
+): string | undefined {
   if (!fighter) return undefined
   const age = fighter.age_group ?? 'adult'
   if (age === 'child' || age === 'teen') {
@@ -225,5 +264,5 @@ export function arenaRigModel(fighter: ArenaRigFighter | null | undefined): stri
   if (!['adult', 'elder'].includes(age)) return undefined
   if (!passesAsHuman({ visual_attributes: { race: fighter.race } })) return undefined
   if (isNamedRig(fighter.name)) return fighter.name
-  return genericRigModel(fighter.id, fighter.gender)
+  return genericRigModel(fighter.id, fighter.gender, appearance?.skin_tone ?? portraitTone(fighter))
 }

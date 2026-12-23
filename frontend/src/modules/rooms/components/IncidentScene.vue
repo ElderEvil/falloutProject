@@ -585,6 +585,7 @@ function responderWeapon(responder: IncidentParticipant) {
                 <VaultActor
                   :model="dwellerRigModel(responder.dweller)"
                   :portrait-url="responder.dweller?.thumbnail_url"
+                  :appearance="responder.dweller?.visual_attributes"
                   :pregnant="responder.dweller?.is_pregnant"
                   :outfit="responder.dweller?.outfit_name"
                   :weapon="responderWeapon(responder)"

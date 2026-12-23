@@ -94,6 +94,7 @@ function activate(dwellerId: string) {
           <td v-for="column in visibleColumns" :key="column.id" :class="cellClass(column.align)">
             <DwellerPortrait
               v-if="column.id === 'portrait'"
+              :resident="dweller"
               :thumbnail-url="dweller.thumbnail_url"
               :dead="dweller.status === 'dead'"
               alt=""

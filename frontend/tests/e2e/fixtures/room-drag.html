@@ -15,7 +15,12 @@
       import { createRouter, createMemoryHistory } from 'vue-router'
       import { TooltipProvider } from '../../../src/core/components/ui/tooltip'
       import RoomGridCell from '../../../src/modules/rooms/components/RoomGridCell.vue'
+      import { loadOfflineIcons } from '../../../src/core/icons/offline'
 
+      await loadOfflineIcons()
+
+      const params = new URLSearchParams(location.search)
+      const incident = params.has('incident')
       createApp({
         render: () =>
           h(
@@ -35,17 +40,20 @@
                       h(RoomGridCell, {
                         room: {
                           id: `room-${size}`,
-                          name: 'Power Generator',
+                          name: incident ? "Overseer's Office" : 'Power Generator',
                           ability: 'strength',
                           category: 'production',
                           size,
                           size_min: 3,
                           tier: 1,
+                          t2_upgrade_cost: 200,
                           coordinate_x: 0,
                           coordinate_y: 0,
                         },
-                        isDraggingOver: true,
-                        selected: false,
+                        isDraggingOver: !incident,
+                        incident: incident ? { id: 'raid', type: 'raider_attack' } : null,
+                        overseerAttentionCount: 2,
+                        selected: params.has('selected'),
                         highlighted: false,
                         merged: false,
                         showRoomImages: false,

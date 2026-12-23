@@ -784,6 +784,34 @@ it.each(['piper', 'jericho'] as const)('keeps the kicking foot raised at impact 
   expect(height('backFoot') - height('frontFoot')).toBeGreaterThan(25)
 })
 
+it.each(['piper', 'jericho'] as const)(
+  'keeps raised weapons clear of the face while moving for %s',
+  (body) => {
+    const rig = createStudySkeleton(body)
+    const pose = new Pose(rig)
+    const weapon = rig.bones.findIndex((bone) => bone.name === 'weapon')
+    for (const clip of [
+      'walkBat',
+      'runBat',
+      'runSword',
+      'walkPipe',
+      'runPipe',
+      'walkPickaxe',
+      'runPickaxe',
+      'walkHydrant',
+      'runHydrant',
+    ]) {
+      const animation = rig.animations.find((entry) => entry.name === clip)!
+      for (let time = 0; time < animation.duration; time += 1 / 30) {
+        pose.reset(rig)
+        pose.apply(rig, animation, time, 1)
+        pose.updateWorld(rig)
+        expect(pose.world[weapon]!.c).toBeGreaterThanOrEqual(0)
+      }
+    }
+  }
+)
+
 it.each(['piper', 'jericho'] as const)('points melee weapons forward at impact for %s', (body) => {
   const rig = createStudySkeleton(body)
   const pose = new Pose(rig)
@@ -1315,12 +1343,47 @@ it.each(['piper', 'jericho'] as const)(
           const volley = live.animations.find((animation) => animation.name === clip)!
           expect(volley.duration).toBeGreaterThan(contact)
           expect(volley.duration).toBeLessThanOrEqual(0.71)
-        } else if (clip !== 'walkRifle')
-          expect(live.animations.some((animation) => animation.name === clip)).toBe(false)
+        } else {
+          const equippedStride = action !== 'idle' && !['BigGun', 'PlasmaThrower'].includes(family)
+          expect(live.animations.some((animation) => animation.name === clip)).toBe(
+            equippedStride || clip === 'walkRifle'
+          )
+        }
       }
     }
   }
 )
+
+it.each(['piper', 'jericho'] as const)(
+  'keeps the Fat Man support hand on the rail for %s',
+  (body) => {
+    const rig = createStudySkeleton(body)
+    const pose = new Pose(rig)
+    const index = (name: string) => rig.bones.findIndex((b) => b.name === name)
+    for (const name of ['walkFatMan', 'runFatMan', 'attackFatMan']) {
+      const clip = rig.animations.find((a) => a.name === name)!
+      pose.reset(rig)
+      pose.apply(rig, clip, 0, 1)
+      pose.updateWorld(rig)
+      expect(
+        Math.abs(pose.world[index('frontHand')]!.ty - pose.world[index('weapon')]!.ty)
+      ).toBeLessThan(14)
+    }
+  }
+)
+
+it('frames the loaded Fat Man without the spare mini-nuke below the stock', () => {
+  const rig = createStudySkeleton('piper')
+  const { json } = writeSkeletonJson(rig)
+  const skin = (json as { skins: { attachments: { weapon: { fatMan: { uvs: number[] } } } }[] })
+    .skins[0].attachments
+  const [x, y, width, height] = firearms.fatMan.rect
+  expect([x, y, width, height]).toEqual([107, 181, 350, 141])
+  const { uvs } = skin.weapon.fatMan
+  for (let i = 0; i < uvs.length; i += 2) {
+    expect(x + uvs[i] * width < 355 || y + uvs[i + 1] * height < 277).toBe(true)
+  }
+})
 
 it.each(Object.entries(firearms))(
   'round-trips %s with its sprite and grip-specific clips',

@@ -137,7 +137,7 @@ function equippedClip(clip: string, weapon: StudyWeapon) {
   }
   if (clip === 'idle' || clip === 'walk' || clip === 'run') {
     if (grip === 'melee') return equipmentClip(clip, weapon)
-    if (clip !== 'idle') return clip
+    if (clip !== 'idle') return equipmentClip(clip, weapon, heavyClips[weapon])
     return grip === 'rifle' ? 'idleRifle' : 'idleGun'
   }
   return clip

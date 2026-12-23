@@ -81,6 +81,9 @@ const getUpgradeCost = (r: Room): number => {
   if (r.tier === 2 && r.t3_upgrade_cost) return r.t3_upgrade_cost * segments
   return 0
 }
+const upgradeLabel = computed(
+  () => `Upgrade to Tier ${props.room.tier + 1} (${getUpgradeCost(props.room)} caps)`
+)
 
 const handleIncidentClick = (event: MouseEvent | KeyboardEvent) => {
   if (props.incident) {
@@ -163,7 +166,7 @@ function handleDragLeave(event: DragEvent): void {
           class="small-cell-icon-svg"
         />
       </div>
-      <!-- Regular rooms: compact single-line overlay -->
+      <!-- Regular rooms: compact header -->
       <TooltipLabel v-else :label="cellTitle">
         <div class="room-info-overlay">
           <div class="room-header">
@@ -208,11 +211,12 @@ function handleDragLeave(event: DragEvent): void {
         </span>
       </TooltipLabel>
       <div v-if="selected" class="room-actions">
-        <TooltipLabel
-          v-if="canUpgrade(room)"
-          :label="`Upgrade to Tier ${room.tier + 1} (${getUpgradeCost(room)} caps)`"
-        >
-          <button @click="emit('upgrade', room.id, $event)" class="upgrade-button">
+        <TooltipLabel v-if="canUpgrade(room)" :label="upgradeLabel">
+          <button
+            @click="emit('upgrade', room.id, $event)"
+            class="upgrade-button"
+            :aria-label="upgradeLabel"
+          >
             <Icon icon="mdi:arrow-up-circle" class="h-5 w-5" />
             <span class="upgrade-cost">{{ getUpgradeCost(room) }}</span>
           </button>
@@ -498,15 +502,9 @@ function handleDragLeave(event: DragEvent): void {
   top: 1.25rem;
 }
 
-/* Selected rooms show the action row top-right; drop the badge below it.
-   Declared after the tier rule so its larger offset wins on a tiered room. */
-.built-room.selected .overseer-alert-badge {
-  top: 2.5rem;
-}
-
 .room-actions {
   position: absolute;
-  top: 5px;
+  bottom: 5px;
   right: 5px;
   display: flex;
   gap: 8px;
@@ -648,9 +646,46 @@ function handleDragLeave(event: DragEvent): void {
   letter-spacing: 0.1em;
 }
 
-/* Selected rooms show the action row top-right; drop the badge below it */
-.built-room.selected .incident-badge {
-  top: 2.5rem;
+.built-room.has-incident .overseer-alert-badge {
+  top: 2.125rem;
+}
+
+/* A single tile needs the full header width. Put badges below it. */
+@container (max-width: 110px) {
+  .room-info-overlay,
+  .built-room.has-incident .room-info-overlay {
+    padding-inline: 2px;
+  }
+  .room-header {
+    gap: 1px;
+  }
+  .room-name {
+    font-size: 0.57rem;
+    letter-spacing: -0.055em;
+  }
+  .upgrade-cost {
+    display: none;
+  }
+  .room-actions {
+    gap: 2px;
+    right: 2px;
+  }
+  .upgrade-button {
+    padding: 3px;
+  }
+  .room-tier {
+    position: absolute;
+    top: 100%;
+    right: 4px;
+  }
+  .incident-badge,
+  .built-room.has-tier .overseer-alert-badge {
+    top: 2.25rem;
+  }
+  .built-room.has-incident .overseer-alert-badge {
+    right: auto;
+    left: 0.35rem;
+  }
 }
 
 /* Power outage child overrides */

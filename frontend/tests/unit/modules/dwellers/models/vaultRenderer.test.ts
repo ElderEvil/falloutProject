@@ -279,6 +279,15 @@ describe('animateVaultActor weapon clips', () => {
     expect(equipped('kick', weapon)).toBe(expected)
   })
 
+  it.each([
+    ['walk', 'pistol', 'walkGun'],
+    ['run', 'rifle', 'runRifle'],
+    ['run', 'minigun', 'runMinigun'],
+    ['walk', 'laserRifle', 'walkInstituteRifle'],
+  ] as const)('uses %s with %s', (clip, weapon, expected) => {
+    expect(equipped(clip, weapon)).toBe(expected)
+  })
+
   it('keeps melee locomotion and attack variant suffixes on equipped weapons', () => {
     expect(equipped('idle', 'pickaxe')).toBe('idlePickaxe')
     expect(equipped('walk', 'hydrant')).toBe('walkHydrant')

@@ -108,6 +108,7 @@ const activate = () => {
               :thumbnail-url="dweller.thumbnail_url"
               :alt="name"
               image-class="scene-dweller-portrait h-full w-full"
+              full-figure
               prefer-thumbnail
               :zoom="false"
             >
@@ -125,6 +126,7 @@ const activate = () => {
           :thumbnail-url="dweller.thumbnail_url"
           :alt="name"
           image-class="scene-dweller-portrait h-full w-full"
+          full-figure
           prefer-thumbnail
           :zoom="false"
         >
@@ -337,6 +339,12 @@ const activate = () => {
 .scene-unassign :deep(svg) {
   width: 0.875rem;
   height: 0.875rem;
+}
+
+/* Stock 150×300 thumbnails include 8–21 transparent rows below the boots.
+   Shift the wrapper so its overflow clip never trims the shoes. */
+.scene-dweller :deep(.portrait-clip-all:has(> .scene-dweller-portrait[width='150'])) {
+  translate: 0 4%;
 }
 
 .scene-dweller :deep(.scene-dweller-portrait),

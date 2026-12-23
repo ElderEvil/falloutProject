@@ -819,21 +819,19 @@ describe('RoomGrid', () => {
 
   describe('Living vault motion', () => {
     it('pauses room actors while the vault is paused', async () => {
-      localStorage.setItem('visual-effects:living-vault-choice', 'true')
       useRoomStore().rooms = [mockRoom]
-      useDwellerFilterStore().dwellers = [makeDweller({ room_id: 'room-123' })] as never
+      useDwellerFilterStore().dwellers = [makeDweller({ room_id: 'room-123' })]
       const vault = useVaultStore()
-      vault.gameState = { is_paused: true } as never
+      vault.gameState = { is_paused: true }
       const wrapper = render()
       await wrapper.vm.$nextTick()
 
       const avatar = () => wrapper.get('.dweller-avatar').attributes('style') ?? ''
       expect(avatar()).toContain('--play: paused')
 
-      vault.gameState = { is_paused: false } as never
+      vault.gameState = { is_paused: false }
       await wrapper.vm.$nextTick()
       expect(avatar()).toContain('--play: running')
-      localStorage.removeItem('visual-effects:living-vault-choice')
     })
   })
 

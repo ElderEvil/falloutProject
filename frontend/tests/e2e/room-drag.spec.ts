@@ -39,3 +39,35 @@ test('reduced motion keeps the stat cue without a scaling transition', async ({ 
   await expect(icon).toHaveCSS('transition-duration', '0s')
   await expect(icon).toHaveCSS('transform', 'none')
 })
+
+for (const selected of [false, true]) {
+  test(`incident controls leave the room header clear (selected ${selected})`, async ({ page }) => {
+    await page.goto('/tests/e2e/fixtures/room-drag.html?incident' + (selected ? '&selected' : ''))
+    await expect(page.locator('.incident-badge')).toHaveCount(3)
+    await page.locator('main').screenshot({ path: test.info().outputPath('alerts.png') })
+    for (const cell of await page.locator('.room-content').all()) {
+      const overlaps = await cell.evaluate((el) => {
+        const controls = el.querySelector('.room-actions')
+        if (controls && controls.getBoundingClientRect().left < el.getBoundingClientRect().left)
+          return [['actions outside room']]
+        const title = el.querySelector('.room-name')!
+        if (title.clientHeight > 3 * parseFloat(getComputedStyle(title).lineHeight) + 1)
+          return [['title exceeds three lines']]
+        const boxes = Array.from(
+          el.querySelectorAll('.room-header, .incident-badge, .overseer-alert-badge, .room-actions')
+        )
+        return boxes.flatMap((a, i) =>
+          boxes
+            .slice(i + 1)
+            .filter((b) => {
+              const x = a.getBoundingClientRect()
+              const y = b.getBoundingClientRect()
+              return x.left < y.right && x.right > y.left && x.top < y.bottom && x.bottom > y.top
+            })
+            .map((b) => [a.className, b.className])
+        )
+      })
+      expect(overlaps).toEqual([])
+    }
+  })
+}

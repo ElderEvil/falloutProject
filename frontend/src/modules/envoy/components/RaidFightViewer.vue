@@ -8,6 +8,7 @@ import { Button } from '@/core/components/ui/button'
 import { Progress } from '@/core/components/ui/progress'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { raidResultLabel, type Raid, type RaidJournalEntry } from '../models/envoy'
+import { useSound } from '@/core/composables/useSound'
 import { raidRigModel } from '../models/raidActors'
 
 /**
@@ -18,6 +19,7 @@ import { raidRigModel } from '../models/raidActors'
  */
 const props = defineProps<{ open: boolean; raid: Raid | null; lethal?: boolean | null }>()
 const emit = defineEmits<{ 'update:open': [open: boolean] }>()
+const { playSound } = useSound()
 
 const entries = computed<RaidJournalEntry[]>(() => props.raid?.journal ?? [])
 /** How much of the recording has been shown so far. */
@@ -145,9 +147,16 @@ function step(): void {
     playing.value = false
     return
   }
+  const entry = entries.value[revealed.value]
   revealed.value += 1
+  if (entry?.kind === 'hit') playSound('incidentHit', 'sfx')
   if (finished.value) playing.value = false
 }
+
+watch(result, (next, previous) => {
+  if (!next || previous) return
+  playSound(next.won ? 'incidentVictory' : 'incidentDefeat', 'sfx')
+})
 
 const { pause: pauseTicker, resume: resumeTicker } = useIntervalFn(step, 700, { immediate: false })
 

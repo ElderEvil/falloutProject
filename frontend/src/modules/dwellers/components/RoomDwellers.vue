@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onMounted, onScopeDispose, reactive, ref, watch } from 'vue'
 import { useRoomExchange } from '../composables/useRoomExchange'
+import { useSound } from '@/core/composables/useSound'
 import { Icon } from '@iconify/vue/offline'
 import { RouterLink } from 'vue-router'
 import { isStorageRoom } from '@/modules/rooms/models/roomParts'
@@ -171,6 +172,7 @@ const remaining = computed(() => {
   return count - invadersDown(fight.progress, count)
 })
 const effects = ref<HTMLCanvasElement | null>(null)
+const { playSound } = useSound()
 const defenders = computed(() => {
   const eligible = roomDwellers.value.filter(canDefendRoom)
   return side.value === 'left' ? eligible : eligible.reverse()
@@ -183,7 +185,15 @@ const step = useRoomExchange(
           ':'
         )
       : undefined,
-  effects
+  effects,
+  () => {
+    // The open incident scene plays its own impact cues; the covered grid behind it stays quiet.
+    const canvas = effects.value
+    if (!canvas || canvas.closest('.room-grid--covered')) return
+    const { top, bottom, left, right } = canvas.getBoundingClientRect()
+    if (bottom <= 0 || right <= 0 || top >= window.innerHeight || left >= window.innerWidth) return
+    playSound('incidentHit', 'sfx')
+  }
 )
 function defenderRank(dweller: DwellerShort) {
   const rank = defenders.value.indexOf(dweller)

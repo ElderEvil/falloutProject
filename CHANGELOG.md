@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.192.0 (2026-12-23)
+
+### Features
+
+* **dwellers:** expose all extracted motion states in the lab ([#2070](https://github.com/ElderEvil/falloutProject/issues/2070)) de359d7
+
 ## 3.191.1 (2026-12-23)
 
 ### Bug Fixes

@@ -719,7 +719,9 @@ function onGroundClick(event: MouseEvent) {
         @click="onGroundClick"
       >
         <!-- Shared backend cartography beneath fog and private discovery trails. -->
-        <AtlasTerrain />
+        <AtlasTerrain
+          :known="locations.map(({ coord_x, coord_y }) => ({ x: coord_x, y: coord_y }))"
+        />
         <AtlasRoads
           :snapshot="mapStore.worldSnapshot"
           :explored="exploredMask"

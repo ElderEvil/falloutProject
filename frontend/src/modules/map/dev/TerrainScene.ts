@@ -20,10 +20,12 @@ import {
   palette as sceneryPalette,
 } from '../terrain/assets'
 import { mergePainted, paintGeometry } from '../terrain/assets/painting'
-import { THEME_SCENERY } from '../terrain/assets/themed'
+import { THEME_SCENERY, THEMED_GEOMETRY_BUILDERS } from '../terrain/assets/themed'
 
 const HEIGHT_SCALE = 18
 const BASE_Y = -2.5
+/** How far baked scenery leans north per unit of its height. */
+const BAKE_LEAN = 0.75
 
 /** Whether the grid square whose top-left vertex is (ix, iy) lies fully on generated land. */
 function landQuad(voidBytes: Uint8Array | undefined, width: number, ix: number, iy: number) {
@@ -602,6 +604,8 @@ export function buildWaterGeometry(dataset: TerrainDataset) {
 }
 
 class TerrainScene {
+  /** Settles once the modelled landmarks have replaced their stand-ins. */
+  readonly landmarksReady: Promise<void>
   private readonly container: HTMLElement
   private readonly callbacks: TerrainSceneCallbacks
   private readonly renderer: THREE.WebGLRenderer
@@ -757,7 +761,7 @@ class TerrainScene {
 
     this.buildDetailScatter()
     this.updateEffects = attachSettlementEffects(this.detailSpecs)
-    void this.loadLandmarks().catch((error) => {
+    this.landmarksReady = this.loadLandmarks().catch((error) => {
       console.warn('Terrain atlas using procedural landmarks after GLB load failure', error)
     })
     this.buildVaultSpurs()
@@ -4418,6 +4422,47 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     if (Math.abs(distance - this.lastReportedDistance) < 0.5) return
     this.lastReportedDistance = distance
     this.callbacks.onCameraDistance?.(distance)
+  }
+
+  /**
+   * The world as a flat map image, straight from above. Scenery leans north so its sides show, while the
+   * ground stays in place, so map coordinates still land on the right pixel. Leaves the scene unusable for
+   * live viewing: bake with a throwaway scene.
+   */
+  bakeMap(pixels: number, withPlaces: boolean): string {
+    this.updateReveal({ knownPlaces: [], revealedRoads: [], clearAll: true })
+    this.setLayerVisibility('fog', false)
+    this.setLayerVisibility('regions', false)
+    this.scene.fog = null
+    const wild = new Set<string>([...naturalKinds, ...Object.keys(THEMED_GEOMETRY_BUILDERS)])
+    const meshes = new Set<THREE.Object3D>(this.detailSpecs.map(({ mesh }) => mesh))
+    for (const child of this.detailGroup.children) if (!meshes.has(child)) child.visible = false
+    this.vaultSpurGroup.visible = withPlaces
+    for (const { kind, mesh } of this.detailSpecs) {
+      mesh.visible = withPlaces || wild.has(kind)
+      mesh.frustumCulled = false
+      const { array } = mesh.instanceMatrix
+      for (let i = 0; i < mesh.count * 16; i += 16)
+        for (const column of [0, 4, 8]) array[i + column + 2] -= BAKE_LEAN * array[i + column + 1]
+      mesh.instanceMatrix.needsUpdate = true
+    }
+    const camera = new THREE.OrthographicCamera(
+      -this.half,
+      this.half,
+      this.half,
+      -this.half,
+      1,
+      400
+    )
+    camera.position.set(0, 200, 0)
+    camera.up.set(0, 0, -1)
+    camera.lookAt(0, 0, 0)
+    this.renderer.setPixelRatio(1)
+    this.renderer.setSize(pixels, pixels, false)
+    this.renderer.toneMappingExposure = 1.45
+    this.renderer.shadowMap.needsUpdate = true
+    this.renderer.render(this.scene, camera)
+    return this.renderer.domElement.toDataURL('image/webp', 0.86)
   }
 
   dispose(): void {

@@ -11,6 +11,10 @@ import {
 } from '../utils/atlasProjection'
 import type { TerrainType } from '../models/terrain'
 
+/** Known places in wire units; a baked world shows its buildings only around these. */
+const { known = [] } = defineProps<{ known?: readonly { x: number; y: number }[] }>()
+const REVEAL_RADIUS = 5
+
 const store = useMapStore()
 const imageUrl = ref('')
 
@@ -18,20 +22,24 @@ const imageUrl = ref('')
 // scripts/world_plate.py, ship as plate-<snapshot checksum>.webp. A plate only ever
 // stands for the exact world it was checked against; any other world, or a plate that
 // fails to load, gets the procedural terrain below.
-const PLATES: Record<string, string> = Object.fromEntries(
+const IMAGES = Object.fromEntries(
   Object.entries(
-    import.meta.glob<string>('@/assets/map/plate-*.webp', {
+    import.meta.glob<string>('@/assets/map/*.webp', {
       eager: true,
       query: '?url',
       import: 'default',
     })
-  ).map(([path, url]) => [path.slice(path.lastIndexOf('plate-') + 6, -5), url])
+  ).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -5), url])
 )
 const plateFailed = ref(false)
 const plateUrl = computed(() => {
   const checksum = store.worldSnapshot?.snapshot_checksum
-  return checksum && !plateFailed.value ? PLATES[checksum] : undefined
+  return checksum && !plateFailed.value ? IMAGES[`plate-${checksum}`] : undefined
 })
+/** Baked worlds only: the same ground with its buildings, laid over the plate where places are known. */
+const placesUrl = computed(
+  () => plateUrl.value && IMAGES[`places-${store.worldSnapshot?.snapshot_checksum}`]
+)
 
 // Backend-owned terrain: renders the persisted snapshot verbatim. No local
 // generation, no fallback geography — a missing snapshot renders nothing rather
@@ -270,14 +278,46 @@ onBeforeUnmount(() => {
       class="atlas-image"
     />
     <image
-      v-if="plateUrl && edgeUrl"
+      v-if="plateUrl && edgeUrl && !placesUrl"
       :href="edgeUrl"
       :width="MAP_UNITS"
       :height="MAP_UNITS"
       class="atlas-edges"
     />
+    <template v-if="placesUrl">
+      <radialGradient id="atlas-place-reveal">
+        <stop offset="0.6" stop-color="#fff" />
+        <stop offset="1" stop-color="#fff" stop-opacity="0" />
+      </radialGradient>
+      <!-- Explicit bounds: the default ones follow the zoomed viewBox and would cut most of the map. -->
+      <mask
+        id="atlas-known-places"
+        maskUnits="userSpaceOnUse"
+        x="0"
+        y="0"
+        :width="MAP_UNITS"
+        :height="MAP_UNITS"
+      >
+        <circle
+          v-for="{ x, y } in known"
+          :key="`${x},${y}`"
+          :cx="x"
+          :cy="y"
+          :r="REVEAL_RADIUS"
+          fill="url(#atlas-place-reveal)"
+        />
+      </mask>
+      <image
+        :href="placesUrl"
+        :width="MAP_UNITS"
+        :height="MAP_UNITS"
+        preserveAspectRatio="none"
+        mask="url(#atlas-known-places)"
+        class="atlas-image atlas-places"
+      />
+    </template>
     <image
-      v-if="patches"
+      v-if="patches && !placesUrl"
       :href="patches"
       :width="MAP_UNITS"
       :height="MAP_UNITS"

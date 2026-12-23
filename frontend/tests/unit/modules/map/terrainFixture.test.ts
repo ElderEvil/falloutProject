@@ -1,3 +1,4 @@
+import { decodeBase64Bytes } from '@/modules/map/terrain/contract'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   HAZARD_ZONES,
@@ -8,7 +9,6 @@ import {
   biomeBytes,
   biomeCounts,
   contaminationAt,
-  decodeBase64Bytes,
   environmentalHazardAt,
   elevationBytes,
   partyPosition,

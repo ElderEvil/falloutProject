@@ -12,6 +12,7 @@ import {
   type LayerVisibility,
   type OverlayAnchor,
 } from './TerrainScene'
+import { sampleDataset } from './sampleDataset'
 import {
   FOCUS_IDS,
   PARTY_ID,
@@ -778,7 +779,7 @@ watch(showContours, (value) => scene?.setLayerVisibility('contours', value))
 onMounted(() => {
   if (!containerRef.value) return
   try {
-    scene = new TerrainScene(containerRef.value, {
+    scene = new TerrainScene(containerRef.value, sampleDataset, {
       onProject: projectAnchor,
       onCaravan: (available, active) => {
         hasCaravan.value = available

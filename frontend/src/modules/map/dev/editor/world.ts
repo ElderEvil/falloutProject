@@ -1,6 +1,7 @@
 import type { DetailKind } from '../../terrain/assets'
 import { sceneryRadius as radius, palette, type Prop } from '../../terrain/assets'
-import { terrainAtlas, waterBytes } from '../../terrain/contract'
+import { sampleDataset } from '../sampleDataset'
+import { terrainAtlas, waterBytes } from '../terrainFixture'
 import { buildDetailRouteFootprintData, footprintClearOfRoutes } from '../TerrainScene'
 
 export const limit = 128
@@ -45,7 +46,7 @@ export function parseProject(raw: string) {
 
 type Site = { kind: DetailKind; x: number; y: number; scale: number }
 export function createValidator(structures: Site[]) {
-  const { corridors, zones } = buildDetailRouteFootprintData()
+  const { corridors, zones } = buildDetailRouteFootprintData(sampleDataset)
   const { width, height } = terrainAtlas
   return (p: Prop, others: Prop[]) => {
     const { x, y, rotation, kind, scale } = p

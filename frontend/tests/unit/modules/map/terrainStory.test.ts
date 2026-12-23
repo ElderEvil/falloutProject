@@ -19,6 +19,7 @@ import {
   type RouteFootprintCorridor,
   type RouteFootprintZone,
 } from '@/modules/map/dev/TerrainScene'
+import { sampleDataset } from '@/modules/map/dev/sampleDataset'
 import {
   contaminationAt,
   waterBytes,
@@ -91,11 +92,11 @@ describe('M9a deterministic scatter placement', () => {
   })
 
   it('maps horizontal vault hatches to quieter vault sites and keeps vertical portals for threats', () => {
-    const items = collectDetailScatterData()
+    const items = collectDetailScatterData(sampleDataset)
     const vaults = terrainAtlas.places.filter((place) => place.role === 'vault')
     const expectedHatches = vaults.filter((place) => !place.home && place.family !== 'threat')
     const expectedPortals = vaults.filter((place) => place.home || place.family === 'threat')
-    const riverCorridors = buildRiverFootprintCorridors()
+    const riverCorridors = buildRiverFootprintCorridors(terrainAtlas)
     for (const place of expectedHatches) {
       const hatch = items.vaultHatch?.find(
         (item) => Math.hypot(item.x - place.x, item.y - place.y) <= 3.5
@@ -124,7 +125,7 @@ describe('M9a deterministic scatter placement', () => {
         6
       )
     }
-    const { corridors, zones } = buildDetailRouteFootprintData()
+    const { corridors, zones } = buildDetailRouteFootprintData(sampleDataset)
     for (const place of expectedPortals) {
       const door = items.vaultdoor.find(
         (item) => Math.hypot(item.x - place.x, item.y - place.y) < 3
@@ -150,7 +151,9 @@ describe('M9a deterministic scatter placement', () => {
   })
 
   it('connects only the isolated Buried Silo apron to its trail on dry ground', () => {
-    const connected = collectDetailScatterData().vaultHatch.filter((item) => item.accessSpur)
+    const connected = collectDetailScatterData(sampleDataset).vaultHatch.filter(
+      (item) => item.accessSpur
+    )
     expect(connected).toHaveLength(1)
     const hatch = connected[0]
     const path = hatch.accessSpur!
@@ -167,7 +170,7 @@ describe('M9a deterministic scatter placement', () => {
     expect(Math.hypot(endX - hatch.x, endY - hatch.y)).toBeLessThan(0.96 * hatch.scale)
     const point = new THREE.Vector3()
     const nearest = new THREE.Vector3()
-    for (const { ax, ay, bx, by, clearance } of buildRiverFootprintCorridors()) {
+    for (const { ax, ay, bx, by, clearance } of buildRiverFootprintCorridors(terrainAtlas)) {
       const river = new THREE.Line3(new THREE.Vector3(ax, ay, 0), new THREE.Vector3(bx, by, 0))
       for (const [x, y] of path) {
         point.set(x, y, 0)
@@ -179,7 +182,7 @@ describe('M9a deterministic scatter placement', () => {
   })
 
   it('spawns seeded structures, signal masts and story assets clear of roads', () => {
-    const items = collectDetailScatterData()
+    const items = collectDetailScatterData(sampleDataset)
     for (const [id, kind] of landmarks) {
       const place = terrainAtlas.places.find((p) => p.id === id)!
       expect(items[kind]).toHaveLength(1)
@@ -241,9 +244,9 @@ describe('M9a deterministic scatter placement', () => {
       expect(items[kind]?.length ?? 0).toBeGreaterThan(0)
     }
 
-    const { corridors, zones } = buildDetailRouteFootprintData()
+    const { corridors, zones } = buildDetailRouteFootprintData(sampleDataset)
     expect(zones.length).toBeGreaterThan(0)
-    const riverCorridors = buildRiverFootprintCorridors()
+    const riverCorridors = buildRiverFootprintCorridors(terrainAtlas)
     expect(riverCorridors.length).toBeGreaterThan(0)
     const placedKinds = [
       ...landmarkKinds,
@@ -384,7 +387,7 @@ it('rounds channel bends within the existing corridor and advances both banks do
 })
 
 it('keeps every wet cell inside one grid square, including the eastern coast', () => {
-  const geometry = buildWaterGeometry()
+  const geometry = buildWaterGeometry(sampleDataset)
   const index = geometry.getIndex()!
   const vertices = geometry.getAttribute('position')
   expect(index.count).toBe(waterBytes.filter(Boolean).length * 6)

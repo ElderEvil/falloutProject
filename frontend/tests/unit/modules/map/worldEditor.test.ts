@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { createValidator, limit, parseProject } from '@/modules/map/dev/editor/world'
-import { terrainAtlas as atlas, waterBytes } from '@/modules/map/terrain/contract'
+import { terrainAtlas as atlas, waterBytes } from '@/modules/map/dev/terrainFixture'
 
 const item = { kind: 'pier' as const, x: 10, y: 15, rotation: 0.1, scale: 1 }
 const file = {

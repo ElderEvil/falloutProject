@@ -1,4 +1,11 @@
-import { biomeBytes, terrainAtlas, type TerrainPlace, type TerrainRoute } from '../terrain/contract'
+import raw from './terrainAtlasFixture.json'
+import {
+  decodeBase64Bytes,
+  type HazardZone,
+  type TerrainAtlas,
+  type TerrainPlace,
+  type TerrainRoute,
+} from '../terrain/contract'
 
 export type {
   TerrainAtlas,
@@ -10,15 +17,23 @@ export type {
   TerrainRiver,
   TerrainRoute,
 } from '../terrain/contract'
-export {
-  biomeBytes,
-  biomeCounts,
-  currentTerrain,
-  decodeBase64Bytes,
-  elevationBytes,
-  terrainAtlas,
-  waterBytes,
-} from '../terrain/contract'
+
+export const terrainAtlas = raw as unknown as TerrainAtlas
+export const elevationBytes = decodeBase64Bytes(terrainAtlas.elevation)
+export const waterBytes = decodeBase64Bytes(terrainAtlas.water)
+export const biomeBytes = decodeBase64Bytes(terrainAtlas.biome)
+
+export const biomeCounts = (() => {
+  const counts = Object.fromEntries(terrainAtlas.biomes.map((name) => [name, 0])) as Record<
+    string,
+    number
+  >
+  for (const index of biomeBytes) {
+    const name = terrainAtlas.biomes[index]
+    if (name) counts[name] = (counts[name] ?? 0) + 1
+  }
+  return counts
+})()
 
 export type TerrainCategory = TerrainPlace['category']
 export type FilterId = 'all' | TerrainCategory
@@ -128,17 +143,6 @@ export function roadClassOf(route: TerrainRoute): RoadClass {
 
 export function routeTravelCost(route: TerrainRoute): number {
   return route.length * ROAD_TRAVEL_MULTIPLIERS[roadClassOf(route)]
-}
-
-export type HazardZoneKind = 'blast' | 'industry' | 'rival'
-
-export interface HazardZone {
-  id: string
-  kind: HazardZoneKind
-  x: number
-  y: number
-  radius: number
-  strength: number
 }
 
 const ROUTE_CLASS_DANGER: Record<RoadClass, number> = {

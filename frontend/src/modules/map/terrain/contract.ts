@@ -1,4 +1,5 @@
-import raw from '../dev/terrainAtlasFixture.json'
+import type { CatmullRomCurve3, Vector3 } from 'three'
+import type { DetailKind } from './assets'
 
 export interface TerrainRegion {
   id: string
@@ -122,7 +123,55 @@ export interface TerrainAtlas {
   stats: { landCells: number; waterCells: number; riverLines: number; riverPoints: number }
 }
 
-export const terrainAtlas = raw as unknown as TerrainAtlas
+export type HazardZoneKind = 'blast' | 'industry' | 'rival'
+
+export interface HazardZone {
+  id: string
+  kind: HazardZoneKind
+  x: number
+  y: number
+  radius: number
+  strength: number
+}
+
+export interface TerrainTerritory {
+  /** Place the territory is centred on. */
+  id: string
+  kind: DetailKind
+  color: number
+  radius?: number
+}
+
+/** Everything the 3D scene draws. The scene must not read a specific world on its own. */
+export interface TerrainDataset {
+  terrainAtlas: Pick<
+    TerrainAtlas,
+    | 'width'
+    | 'height'
+    | 'seed'
+    | 'biomes'
+    | 'scenery'
+    | 'regions'
+    | 'places'
+    | 'junctions'
+    | 'rivers'
+    | 'roads'
+    | 'rails'
+  >
+  elevationBytes: Uint8Array
+  waterBytes: Uint8Array
+  biomeBytes: Uint8Array
+  /** Elevation (0..1) above which routes tunnel instead of climbing. */
+  tunnelLevel: number
+  hazardZones: readonly HazardZone[]
+  contaminationAt: (x: number, y: number) => number
+  territories: readonly TerrainTerritory[]
+  /** Ruins drawn as a named landmark instead of generic rubble, by place id. */
+  siteLandmarks: ReadonlyMap<string, DetailKind>
+  swampCenter?: { x: number; y: number }
+  /** Closed walking paths for trade caravans, from the drawn road centrelines. */
+  caravanLoops?: (tracks: Map<string, Vector3[]>) => CatmullRomCurve3[]
+}
 
 export function decodeBase64Bytes(encoded: string): Uint8Array {
   const binary = atob(encoded)
@@ -131,32 +180,4 @@ export function decodeBase64Bytes(encoded: string): Uint8Array {
     bytes[index] = binary.charCodeAt(index)
   }
   return bytes
-}
-
-export const elevationBytes = decodeBase64Bytes(terrainAtlas.elevation)
-export const waterBytes = decodeBase64Bytes(terrainAtlas.water)
-export const biomeBytes = decodeBase64Bytes(terrainAtlas.biome)
-
-export const biomeCounts = (() => {
-  const counts = Object.fromEntries(terrainAtlas.biomes.map((name) => [name, 0])) as Record<
-    string,
-    number
-  >
-  for (const index of biomeBytes) {
-    const name = terrainAtlas.biomes[index]
-    if (name) counts[name] = (counts[name] ?? 0) + 1
-  }
-  return counts
-})()
-
-export function currentTerrain(ref: TerrainAtlas = terrainAtlas) {
-  return {
-    width: ref.width,
-    height: ref.height,
-    seaLevel: ref.seaLevel,
-    elevation: elevationBytes,
-    water: waterBytes,
-    biome: biomeBytes,
-    biomes: ref.biomes,
-  }
 }

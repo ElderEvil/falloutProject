@@ -10,6 +10,7 @@ import {
   isFlyingPet,
   isFlyingSpecies,
   vaultPet,
+  vaultPetHeight,
   type FlyingPetPhase,
 } from '@/modules/pets/models/pet'
 import { getStaticImageUrl } from '@/core/utils/image'
@@ -30,6 +31,7 @@ const props = defineProps<{
   facing: 'left' | 'right'
   ownerId?: string
   ownerDown?: boolean
+  roomOwnerScale?: number
   arena?: boolean
   incident?: boolean
   action?: PlayingCombatAction | null
@@ -144,6 +146,10 @@ const clip = computed(() => {
 
 const petStyle = computed<Record<string, string>>(() => {
   const style: Record<string, string> = { '--pet-height': `${combatPetHeight * 100}%` }
+  if (props.roomOwnerScale && species.value) {
+    style['--room-pet-height'] = `${vaultPetHeight(species.value) * props.roomOwnerScale * 100}%`
+    style['--room-pet-offset'] = props.facing === 'left' ? '35%' : '-35%'
+  }
   if (!flying.value) return style
   const drone = species.value === 'drone'
   style['--pet-hover'] = `${flyingPetHover(species.value) * 100}%`
@@ -162,7 +168,11 @@ const { url, onError } = useFallbackImage(() => [getStaticImageUrl(props.pet.ima
     v-bind="{ 'data-species': model?.species, 'data-flight': flying ? flightPhase : undefined }"
     class="combat-pet pointer-events-none absolute z-10 aspect-[3/2] h-(--pet-height)"
     :style="petStyle"
-    :class="[facing === 'left' ? 'right-0' : 'left-0', flying ? 'combat-pet--flying' : 'bottom-0']"
+    :class="[
+      { 'room-pet': roomOwnerScale },
+      facing === 'left' ? 'right-0' : 'left-0',
+      flying ? 'combat-pet--flying' : 'bottom-0',
+    ]"
   >
     <CombatantMotion
       :class="{
@@ -224,6 +234,13 @@ const { url, onError } = useFallbackImage(() => [getStaticImageUrl(props.pet.ima
 </template>
 
 <style scoped>
+/* The room rig is square and trails its owner. Keep the compact fallback image
+   inside the assignment button when motion is disabled or artwork is missing. */
+.room-pet:has(canvas[data-pet]:not(.invisible)) {
+  height: var(--room-pet-height);
+  aspect-ratio: 1;
+  translate: var(--room-pet-offset) 0;
+}
 .combat-pet--flying {
   bottom: var(--pet-hover, 40%);
 }

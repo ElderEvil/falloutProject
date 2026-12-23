@@ -31,7 +31,7 @@ import VaultActor from './VaultActor.vue'
 import { dwellerRigModel } from '../models/dwellerRig'
 import { canDefendRoom } from '@/modules/combat/models/incident'
 import { roomWeapon } from '@/modules/combat/models/playback'
-import { incidentPanicClip, isIncidentPanicClip } from '../models/roomMotion'
+import { incidentPanicClip, isIncidentPanicClip, roomClip } from '../models/roomMotion'
 import { vaultPetHeight, vaultPet } from '@/modules/pets/models/pet'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip'
@@ -457,6 +457,38 @@ function measureWander() {
   for (const key of Object.keys(wanderBounds)) if (!(key in next)) delete wanderBounds[key]
   Object.assign(wanderBounds, next)
 }
+
+// Assignment buttons stay stationary. Show the work part of the grid routine,
+// facing the same machine, and keep reactions visible when opening mid-beat.
+watch(
+  () => props.roomId,
+  (roomId, _, cleanup) => {
+    const poses = motion?.roomPoses
+    if (!poses) return
+    poses.set(roomId, (id) => {
+      const index = roomDwellers.value.findIndex((d) => d.id === id)
+      const resident = roomDwellers.value[index]
+      if (!resident || !livingVault.value) return
+      const facing = wanderBounds[id]?.facing ?? direction(resident, motionSeed(resident))
+      const room = props.room
+      const clip =
+        defenderAction(index).clip ??
+        roomClip(
+          activity(resident),
+          0.4,
+          0,
+          false,
+          conversation.value.get(id),
+          undefined,
+          room?.name,
+          { tier: room?.tier, size: room?.size ?? room?.size_min, slot: roomSlot(resident) }
+        )
+      return { clip, facing: facing < 0 ? 'left' : 'right' }
+    })
+    cleanup(() => poses.delete(roomId))
+  },
+  { immediate: true }
+)
 
 function observeBand() {
   bandObserver?.disconnect()

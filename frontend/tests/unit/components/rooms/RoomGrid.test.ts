@@ -27,6 +27,7 @@ const tooltipLabelStub = {
 
 const roomDetailModalStub = {
   name: 'RoomDetailModal',
+  props: ['room'],
   template: '<div data-testid="room-detail-modal" />',
 }
 
@@ -337,6 +338,17 @@ describe('RoomGrid', () => {
     expect(wrapper.find('[data-testid="room-detail-modal"]').exists()).toBe(false)
     await wrapper.get('.built-room').trigger('click')
     expect(wrapper.find('[data-testid="room-detail-modal"]').exists()).toBe(true)
+  })
+
+  it('updates open details when the grid receives a new tier, size and scene', async () => {
+    const store = useRoomStore()
+    store.rooms = [mockRoom]
+    const wrapper = render()
+    await wrapper.get('.built-room').trigger('click')
+    const upgraded = { ...mockRoom, tier: 2, size: 6, image_url: '/static/upgraded.png' }
+    store.rooms = [upgraded]
+    await wrapper.vm.$nextTick()
+    expect(wrapper.getComponent({ name: 'RoomDetailModal' }).props('room')).toEqual(upgraded)
   })
 
   it('announces the power room with its onboarding anchor when opened', async () => {

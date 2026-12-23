@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, inject, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import {
   isApprentice,
@@ -7,13 +7,14 @@ import {
   type DwellerShort,
 } from '@/modules/dwellers/models/dweller'
 import { getRoomImageUrl, getStaticImageUrl } from '@/core/utils/image'
+import { vaultMotion } from '@/modules/dwellers/composables/useDwellerTravel'
 import { roomWorkClip } from '@/modules/dwellers/models/roomMotion'
 import {
   useDwellerReactions,
   type RushOutcome,
 } from '@/modules/dwellers/composables/useDwellerReactions'
 import { useFallbackImage } from '../composables/useFallbackImage'
-import { RESPONSE_DETAIL_SCENES } from '../models/roomScenes'
+import { gridSceneForSource, RESPONSE_DETAIL_SCENES } from '../models/roomScenes'
 import type { RoomStyleValue } from '../models/room'
 import RoomThemeSelector from './RoomThemeSelector.vue'
 import RoomDwellerSlot from './RoomDwellerSlot.vue'
@@ -62,6 +63,7 @@ const emit = defineEmits<{
 const { url: sceneImageUrl, onError: imageFailed } = useFallbackImage(() => [
   props.roomImageUrl,
   getRoomImageUrl(props.imageUrl),
+  gridSceneForSource(props.roomImageUrl) ?? gridSceneForSource(props.imageUrl),
 ])
 const sceneSizeClass = computed(() => {
   if (props.roomUnits <= 1) return 'room-scene--compact'
@@ -87,6 +89,23 @@ const { clipFor: reactionClip } = useDwellerReactions(
 )
 const slotClip = (dweller: DwellerShort | null | undefined, fallback: string) =>
   (dweller && reactionClip(dweller.id)) || fallback
+const motion = inject(vaultMotion, null)
+function slotMotion(resident?: DwellerShort, slot?: number) {
+  const pose = resident?.room_id
+    ? motion?.roomPoses?.get(resident.room_id)?.(resident.id)
+    : undefined
+  const resting = slot === undefined || (resident?.status === 'idle' && !props.selectionMode)
+  const clip =
+    pose?.clip ??
+    (resting
+      ? 'idle'
+      : roomWorkClip(props.roomName, 'idle', {
+          tier: props.roomTier,
+          size: props.roomUnits,
+          slot,
+        }))
+  return { clip: slotClip(resident, clip), facing: pose?.facing }
+}
 const emptyDwellerSilhouetteUrl = getStaticImageUrl(
   '/static/dweller_images/base/FOS_Dw_Default_Human_Male.webp'
 )
@@ -191,16 +210,7 @@ onMounted(() => {
                 :assign-enabled="assignEnabled"
                 :selection-mode="selectionMode"
                 :room-name="roomName"
-                :clip="
-                  slotClip(
-                    workerDwellers[slot - 1],
-                    roomWorkClip(roomName, 'idle', {
-                      tier: roomTier,
-                      size: roomUnits,
-                      slot: slot - 1,
-                    })
-                  )
-                "
+                v-bind="slotMotion(workerDwellers[slot - 1], slot - 1)"
                 :slot-id="slotIdPrefix ? `${slotIdPrefix}-worker-${slot}` : undefined"
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"
@@ -210,7 +220,7 @@ onMounted(() => {
                 v-if="showApprenticeSlot"
                 kind="apprentice"
                 :dweller="apprentice ?? null"
-                :clip="slotClip(apprentice, 'idle')"
+                v-bind="slotMotion(apprentice)"
                 :assign-enabled="assignEnabled"
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"

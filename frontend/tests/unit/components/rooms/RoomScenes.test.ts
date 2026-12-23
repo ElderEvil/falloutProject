@@ -156,7 +156,7 @@ describe('room detail scene roles', () => {
     ])
   })
 
-  it('shows grid art after a detail image error, then the existing empty placeholder after both fail', async () => {
+  it('tries the configured and compact artwork before showing the empty placeholder', async () => {
     const wrapper = mount(RoomPreviewSection, {
       props: {
         roomName: 'Arena',
@@ -171,6 +171,8 @@ describe('room detail scene roles', () => {
     await wrapper.find('img').trigger('error')
     expect(wrapper.find('img').attributes('src')).toBe(getRoomImageUrl('/static/grid.png'))
     await wrapper.find('img').trigger('error')
+    expect(wrapper.get('img').attributes('src')).toBe(getRoomGridScene(arenaRoom(1)))
+    await wrapper.get('img').trigger('error')
     expect(wrapper.text()).toContain('No Image Available')
     await wrapper.setProps({ roomImageUrl: '/new-scene.webp' })
     expect(wrapper.find('img').attributes('src')).toBe('/new-scene.webp')

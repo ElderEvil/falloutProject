@@ -137,7 +137,10 @@ const { showRoomImages } = useRoomRendering()
 
 // Room detail modal state
 const showDetailModal = ref(false)
-const selectedRoomForDetail = ref<Room | null>(null)
+const detailRoomId = ref<string | null>(null)
+const selectedRoomForDetail = computed(
+  () => rooms.value.find((room) => room.id === detailRoomId.value) ?? null
+)
 
 // Grid geometry comes from the backend (room store); 3 units per room, 1 per elevator.
 const { floorUnits, shaftX, roomSlotStarts, unitsPerRoom, buildYMax, yMax } = storeToRefs(roomStore)
@@ -162,16 +165,15 @@ const placeRoom = async (x: number, y: number, repeat: boolean) => {
   const selectedRoom = roomStore.selectedRoom
   const placementX = x
 
-  // Get vault ID from route
-  const vaultId = route.params.id as string
-  if (!vaultId) {
+  const activeVaultId = vaultId.value
+  if (!activeVaultId) {
     toast.error('No vault ID available')
     return
   }
 
   isBuilding.value = true
   try {
-    const result = await roomStore.buildRoom(selectedRoom.name, placementX, y, vaultId)
+    const result = await roomStore.buildRoom(selectedRoom.name, placementX, y, activeVaultId)
     // Shift-click keeps the selection so the same room can be placed again.
     if (!repeat) roomStore.deselectRoom()
     const message =
@@ -180,7 +182,7 @@ const placeRoom = async (x: number, y: number, repeat: boolean) => {
         : `${selectedRoom.name} built successfully!`
     toast.success(message)
     if (result === 'extended') {
-      await dwellerStore.fetchDwellersByVault(vaultId)
+      await dwellerStore.fetchDwellersByVault(activeVaultId)
     }
   } catch (error) {
     notifyErrorOnce(error, error instanceof Error ? error.message : 'Failed to build room')
@@ -352,7 +354,7 @@ const getRoomIncident = (roomId: string) => {
 const openRoomOverlay = (roomId: string) => {
   const room = rooms.value.find((r) => r.id === roomId)
   if (!room) return false
-  selectedRoomForDetail.value = room
+  detailRoomId.value = room.id
   showDetailModal.value = true
   if (room.id === powerRoomId.value) {
     window.dispatchEvent(
@@ -383,14 +385,14 @@ watch(
 const handleUpgradeRoom = async (roomId: string, event: MouseEvent) => {
   event.stopPropagation()
 
-  const vaultId = route.params.id as string
-  if (!vaultId) {
+  const activeVaultId = vaultId.value
+  if (!activeVaultId) {
     toast.error('No vault ID available')
     return
   }
 
   try {
-    await roomStore.upgradeRoom(roomId, vaultId)
+    await roomStore.upgradeRoom(roomId, activeVaultId)
     toast.success('Room upgraded successfully!')
   } catch (error) {
     notifyErrorOnce(error, error instanceof Error ? error.message : 'Failed to upgrade room')
@@ -419,23 +421,17 @@ const handleRoomClick = (room: Room, event: MouseEvent | KeyboardEvent) => {
 
 // Handle room updated from detail modal
 const handleRoomUpdated = async () => {
-  const vaultId = route.params.id as string
-  if (vaultId && authStore.token) {
-    await roomStore.fetchRooms(vaultId)
-    await dwellerStore.fetchDwellersByVault(vaultId)
-  }
-  // The open modal holds its own room snapshot; re-point it at the refreshed
-  // row so an expansion's new size and capacity show without reopening.
-  if (selectedRoomForDetail.value) {
-    const refreshed = roomStore.rooms.find((room) => room.id === selectedRoomForDetail.value?.id)
-    if (refreshed) selectedRoomForDetail.value = refreshed
+  const activeVaultId = vaultId.value
+  if (activeVaultId && authStore.token) {
+    await roomStore.fetchRooms(activeVaultId)
+    await dwellerStore.fetchDwellersByVault(activeVaultId)
   }
 }
 
 // Close detail modal
 const closeDetailModal = () => {
   showDetailModal.value = false
-  selectedRoomForDetail.value = null
+  detailRoomId.value = null
 }
 </script>
 
@@ -448,7 +444,7 @@ const closeDetailModal = () => {
     >
       <!-- Room Detail Modal -->
       <RoomDetailModal
-        v-if="showDetailModal"
+        v-if="showDetailModal && selectedRoomForDetail"
         :room="selectedRoomForDetail"
         :overseer-briefing="overseerBriefing"
         :vault-id="vaultId"

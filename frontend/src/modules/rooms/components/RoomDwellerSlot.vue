@@ -5,7 +5,7 @@ import { Button } from '@/core/components/ui/button'
 import {
   getAbilityConfig,
   getDwellerDisplayName,
-  getDwellerPortraitScale,
+  getDwellerFigureScale,
   type DwellerShort,
 } from '@/modules/dwellers/models/dweller'
 import { getStaticImageUrl } from '@/core/utils/image'
@@ -25,8 +25,16 @@ const props = withDefaults(
     slotId?: string
     roomName?: string
     clip?: string
+    facing?: 'left' | 'right'
   }>(),
-  { kind: 'worker', assignEnabled: true, selectionMode: false, roomName: 'room', clip: 'idle' }
+  {
+    kind: 'worker',
+    assignEnabled: true,
+    selectionMode: false,
+    roomName: 'room',
+    clip: 'idle',
+    facing: 'right',
+  }
 )
 const emit = defineEmits<{ activate: [id: string]; unassign: [id: string]; assign: [] }>()
 const name = computed(() => getDwellerDisplayName(props.dweller))
@@ -82,7 +90,7 @@ const activate = () => {
         class="placeholder-dweller"
         :disabled="selectionMode && !assignEnabled"
         :class="dweller ? 'scene-dweller' : ['empty scene-empty-slot', `scene-empty-${kind}`]"
-        :style="dweller ? { '--dweller-body-scale': getDwellerPortraitScale(dweller) } : undefined"
+        :style="dweller ? { '--dweller-body-scale': getDwellerFigureScale(dweller) } : undefined"
         :aria-label="buttonLabel"
         @click="activate"
       >
@@ -91,11 +99,12 @@ const activate = () => {
             :model="dwellerRigModel(dweller)"
             :portrait-url="dweller.thumbnail_url"
             :appearance="dweller.visual_attributes"
+            :happiness="dweller.happiness"
             :pregnant="dweller.is_pregnant"
             :outfit="dweller.outfit_name"
             :weapon="residentWeapon(dweller)"
             :clip="clip"
-            facing="right"
+            :facing="facing"
             :label="name"
             variant="fill"
           >
@@ -166,8 +175,9 @@ const activate = () => {
         v-if="dweller?.pet"
         :pet="dweller.pet"
         :owner-name="name"
+        :room-owner-scale="getDwellerFigureScale(dweller)"
         :owner-id="dweller.id"
-        facing="right"
+        :facing="facing"
       />
       <span
         v-if="selectionMode || kind === 'client'"

@@ -11,9 +11,11 @@ Wasteland map module. Displays a schematic SVG map of the wasteland with locatio
 
 ## Key Files
 
-- `terrain/contract.ts` — reusable terrain dataset schema + decoding, decoupled from game semantics
+- `terrain/contract.ts` — terrain schema and `TerrainDataset`, everything the 3D scene needs to draw a world
 - `terrain/assets/` — reusable procedural geometry builders, painting helpers and detail asset registry
 - `dev/` — sample atlas data, Three.js viewer and standalone editor helpers
+- `dev/TerrainScene.ts` — Three.js scene. Draws the `TerrainDataset` it is given and never imports a world
+- `dev/sampleDataset.ts` — the bundled sample world used by the viewer and the editor
 - `views/MapView.vue` — main map view with SidePanel + polling, the filter command bar and actionable header counters
 - `stores/map.ts` — map state management (locations, vault markers, polling)
 - `services/mapService.ts` — API service layer for map endpoints

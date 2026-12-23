@@ -1,7 +1,8 @@
 import { densify } from '@/modules/map/dev/TerrainScene'
 import { expect, it } from 'vite-plus/test'
 import * as THREE from 'three'
-import { Caravans, tradeLoops } from '@/modules/map/dev/caravans'
+import { Caravans } from '@/modules/map/dev/caravans'
+import { tradeLoops } from '@/modules/map/dev/sampleDataset'
 import { terrainAtlas, type TerrainRoute } from '@/modules/map/dev/terrainFixture'
 
 const road: TerrainRoute = {

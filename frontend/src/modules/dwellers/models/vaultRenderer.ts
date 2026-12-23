@@ -206,6 +206,7 @@ export function animateVaultActor(
     : raider
       ? raiderAtlasPages(model)
       : [robot ? 'cast.webp' : body ? 'characters.webp' : 'pets.webp']
+  if (body && !robot) pages.push('tools.webp')
   if (look) {
     pages.push('faces.webp')
     // The assembled slots account for maternity, built-in beards and helmet coverage.

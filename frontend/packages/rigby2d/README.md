@@ -12,6 +12,7 @@ Run `pnpm install --frozen-lockfile` from `frontend/`. No separate build or regi
 | `@fallout/rigby2d/dwellers`  | Assembled bodies, equipment, atlas pages and skeleton construction                                                       |
 | `@fallout/rigby2d/cast`      | Legendary cast and robot tools                                                                                           |
 | `@fallout/rigby2d/motion`    | Source clips, durations, controller states and attack timing                                                             |
+| `@fallout/rigby2d/tools`     | Work-tool anchors, grip metadata, clip assignments and slot attachment helpers                                           |
 | `@fallout/rigby2d/weapons`   | Weapon families, grip metadata and selection helpers                                                                     |
 | `@fallout/rigby2d/pets`      | Pet rigs, species, coats and clips                                                                                       |
 | `@fallout/rigby2d/pet-looks` | Small JSON lookup for breed and companion aliases                                                                        |

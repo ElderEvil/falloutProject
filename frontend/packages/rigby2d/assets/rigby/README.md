@@ -84,8 +84,9 @@ OBB bundle (`data.unity3d`) and writes `../legendary/clips.json`,
 Equipping a weapon switches the Idle/Walk/Run/Attack clocks to the matching armed
 source state (`FightIdleGun`, `FightWalkGun`, `FightRunningGun`, `FightGun`, etc.)
 instead of overriding an arm pose. Equipment bodies also expose the extracted
-Dance, Sit, Work, Hit and Talk clips as preview loops; their work/chair props are
-not drawn and Hit repeats until more one-shot playback semantics are added. The
+Dance, Sit, Work, Hit and Talk clips as preview loops; chair props are still
+not drawn, work hand tools use `toolMetadata.json`, and Hit repeats until more one-shot
+playback semantics are added. The
 preview also shows the active FOS state, clip, wrap mode, 0.1 s blend and timed
 event cues from the controller table.
 
@@ -217,6 +218,9 @@ To position a tool sprite on a hand bone, scale its source rect to the desired `
 `sy = rig.flipY ? -1 : 1`; the Rigby attachment offset is
 `[rig.offset.x + cos(a) * P.x - sin(a) * sy * P.y, rig.offset.y + sin(a) * P.x + cos(a) * sy * P.y]`
 with `rotation = rig.rotation - angle`, `scaleX = 1` and `scaleY = sy`.
+`../../src/toolMotion.ts` implements this calculation; `createStudySkeleton` attaches
+`workToolLeft` / `workToolRight` slots and drives their visibility and hand poses from the clip
+metadata, and production humanoid rigs include `tools.webp` in their loaded atlas pages.
 
 The lab opens on Piper. The builder packs expression and hair/headwear layers separately,
 deduplicates identical textures and uses the same head mesh for both layers. Open helmets

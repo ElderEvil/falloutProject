@@ -39,6 +39,7 @@ import {
 import weaponsUrl from '../assets/rigby/weapons.png'
 import charactersUrl from '../assets/rigby/characters.webp'
 import charactersJson from '../assets/rigby/characters.json'
+import { setWorkTools, toolAttachment, toolSlotAttachments } from './toolMotion'
 
 type AssembledCharacter = {
   name: string
@@ -622,6 +623,7 @@ function buildAvatarAnimations(
     bones.weapon = { rotate: unwrap(weapon).map((angle, i) => ({ time: i / 30, angle })) }
     const animation: AnimationJson = { bones }
     setHandPose(clip, animation)
+    setWorkTools(sex, clip, animation)
     raw[clip] = animation
   }
   return raw
@@ -646,8 +648,8 @@ function buildEquipmentAnimations(
     const rows = sex === 'w' ? softenFemaleRows(remapped, clip) : remapped
     const animation = buildEquipmentAnimation(rows)
     raw[clip] = animation
-    if (clip === 'idle' || clip === 'walk') continue
-    setHandPose(clip, animation)
+    if (clip !== 'idle' && clip !== 'walk') setHandPose(clip, animation)
+    setWorkTools(sex, clip, animation)
     if (meleeGrip(clip)) {
       animation.bones.weapon = { rotate: [{ time: 0, angle: meleeGripAngle(clip) }] }
     } else if (clip !== 'attack') {
@@ -1183,27 +1185,21 @@ export function createStudySkeleton(
       ? { key: look.tool, ...ASSEMBLED.tools[look.tool] }
       : undefined
   if (selectedTool) {
-    const [, , width, height] = selectedTool.rect
-    const toolWidth = Math.min(120, Math.max(36, width * 0.45))
-    slot(
-      'tool',
-      'frontHand',
-      {
-        [selectedTool.key]: {
-          path: `tool-${selectedTool.key}`,
-          x: 4,
-          y: -14,
-          width: toolWidth,
-          height: (toolWidth * height) / width,
-          scaleX: -1,
-        },
-      },
-      selectedTool.key
-    )
+    const attachment = toolAttachment(selectedTool.key, sex, 'left')
+    if (attachment) slot('tool', 'frontHand', { [selectedTool.key]: attachment }, selectedTool.key)
   }
+  slot('workToolLeft', 'frontHand', toolSlotAttachments(sex, 'left'), null)
+  slot('workToolRight', 'backHand', toolSlotAttachments(sex, 'right'), null)
   // Fingers cover the grip, independent of bone hierarchy.
   const slotIndex = (name: string) => slots.findIndex((s) => s.name === name)
   slots.push(...slots.splice(slotIndex('frontHand'), 1))
+  for (const [tool, hand] of [
+    ['workToolRight', 'backHand'],
+    ['workToolLeft', 'frontHand'],
+  ] as const) {
+    const entry = slots.splice(slotIndex(tool), 1)[0]
+    if (entry) slots.splice(slotIndex(hand), 0, entry)
+  }
   // Draw the rolled cuffs over the wrists.
   if (assembled) {
     for (const side of ['back', 'front']) {

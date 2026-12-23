@@ -54,6 +54,15 @@ it('renders child and teen rigs from the youth recipes', () => {
   }
 })
 
+it('loads the work-tool atlas for humanoid rigs', () => {
+  animateVaultActor(canvas(), 'piper', () => ({ clip: 'workWater', speed: 1 }))
+  const rig = animateRig.mock.lastCall?.[1]
+  expect(rig.pages).toContain('tools.webp')
+  expect(rig.skeleton.slots.some((slot: { name: string }) => slot.name === 'workToolRight')).toBe(
+    true
+  )
+})
+
 describe('animateVaultActor pregnant rigs', () => {
   beforeEach(() => {
     animateRig.mockClear()

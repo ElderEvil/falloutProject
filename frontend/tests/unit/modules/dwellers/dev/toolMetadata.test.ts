@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { Pose, readSkeletonJson, writeSkeletonJson } from '@fallout/rigby2d'
+import { createStudySkeleton } from '@fallout/rigby2d/dwellers'
+import { toolAttachment, workToolsForClip } from '@fallout/rigby2d/tools'
 import metadataJson from '../../../../../packages/rigby2d/assets/rigby/toolMetadata.json'
 import manifestJson from '../../../../../packages/rigby2d/assets/rigby/characters.json'
 import controllersJson from '../../../../../packages/rigby2d/assets/legendary/controllers.json'
@@ -231,5 +234,143 @@ describe('work-tool attachment metadata', () => {
     expect(metadata.clips.NukaQuantumRush!.w.fxEvents).toMatchObject([
       { function: 'TriggerNukaQuantumBottle', time: 0.655 },
     ])
+  })
+
+  it('computes Rigby hand attachments that put every tool grip on its hand anchor', () => {
+    for (const sex of ['m', 'w'] as const) {
+      for (const side of ['left', 'right'] as const) {
+        const anchor = metadata.hands[sex][side]
+        for (const [key, tool] of Object.entries(metadata.tools)) {
+          const attachment = toolAttachment(key, sex, side)!
+          expect(attachment).toBeDefined()
+          expect(attachment.path).toBe(`tool-${key}`)
+          expect(attachment.width).toBeGreaterThanOrEqual(36)
+          expect(attachment.height).toBeGreaterThan(0)
+          expect(attachment.scaleX).toBe(1)
+          expect(attachment.scaleY).toBe(anchor.rig.flipY ? -1 : 1)
+          const gx = (tool.grip[0] - 0.5) * attachment.width
+          const gy = (tool.grip[1] - 0.5) * attachment.height
+          const sx = attachment.scaleX * gx
+          const sy = attachment.scaleY * gy
+          const rad = (attachment.rotation * Math.PI) / 180
+          const x = attachment.x + Math.cos(rad) * sx - Math.sin(rad) * sy
+          const y = attachment.y + Math.sin(rad) * sx + Math.cos(rad) * sy
+          expect(x, `${sex}/${side}/${key}`).toBeCloseTo(anchor.rig.offset[0], 3)
+          expect(y, `${sex}/${side}/${key}`).toBeCloseTo(anchor.rig.offset[1], 3)
+        }
+      }
+    }
+  })
+
+  it('positions the selected lab tool prop with the extracted hand anchor and grip', () => {
+    const rig = createStudySkeleton('piper', false, {
+      expression: 'smile',
+      outfit: 'original',
+      headwear: 'none',
+      hair: 'none',
+      tool: 'pick_axe',
+    })
+    const pose = new Pose(rig)
+    pose.reset(rig)
+    const slot = rig.slots.findIndex((entry) => entry.name === 'tool')
+    const attachment = pose.slotAttachment(rig, slot)!
+    const expected = toolAttachment('pick_axe', 'w', 'left')!
+    expect(attachment.image).toBe('tool-pick_axe')
+    expect(attachment.offset.x).toBeCloseTo(expected.x, 3)
+    expect(attachment.offset.y).toBeCloseTo(expected.y, 3)
+    expect(attachment.offset.rotation).toBeCloseTo(expected.rotation, 3)
+    expect(attachment.offset.scale_x).toBe(1)
+    expect(attachment.offset.scale_y).toBe(-1)
+  })
+
+  it('shows per-clip work tools with their hand poses and hides them outside work clips', () => {
+    const rig = createStudySkeleton('piper', false, undefined, undefined, 'live')
+    const pose = new Pose(rig)
+    const slotIndex = (name: string) => rig.slots.findIndex((entry) => entry.name === name)
+    const leftTool = slotIndex('workToolLeft')
+    const rightTool = slotIndex('workToolRight')
+    const frontHand = slotIndex('frontHand')
+    const backHand = slotIndex('backHand')
+    expect(rig.bones[rig.slots[leftTool]!.bone]!.name).toBe('frontHand')
+    expect(rig.bones[rig.slots[rightTool]!.bone]!.name).toBe('backHand')
+    expect(leftTool).toBeLessThan(frontHand)
+    expect(rightTool).toBeLessThan(backHand)
+    const apply = (clip: string) => {
+      const animation = rig.animations.find((entry) => entry.name === clip)!
+      expect(animation).toBeDefined()
+      pose.reset(rig)
+      pose.apply(rig, animation, 0.1, 1)
+      pose.updateWorld(rig)
+    }
+    const image = (index: number) => pose.slotAttachment(rig, index)?.image
+
+    apply('idle')
+    expect(image(leftTool)).toBeUndefined()
+    expect(image(rightTool)).toBeUndefined()
+
+    apply('workWater')
+    expect(image(rightTool)).toBe('tool-salt_box')
+    expect(image(leftTool)).toBeUndefined()
+    expect(pose.attachment[backHand]).toBe('fist')
+    expect(pose.attachment[frontHand]).toBe('open')
+
+    apply('workButcher')
+    expect(image(leftTool)).toBe('tool-meat')
+    expect(image(rightTool)).toBe('tool-butcher_knife')
+    expect(pose.attachment[frontHand]).toBe('fist')
+    expect(pose.attachment[backHand]).toBe('fist')
+
+    apply('work')
+    expect(image(leftTool)).toBe('tool-hammer')
+    expect(image(rightTool)).toBe('tool-radio')
+
+    apply('workOutfitTailoring')
+    expect(image(leftTool)).toBe('tool-scissors')
+    expect(pose.attachment[frontHand]).toBe('open')
+    expect(image(rightTool)).toBeUndefined()
+
+    apply('walk')
+    expect(image(leftTool)).toBeUndefined()
+    expect(image(rightTool)).toBeUndefined()
+    expect(pose.attachment[backHand]).toBe('fist')
+
+    apply('attack')
+    expect(image(leftTool)).toBeUndefined()
+    expect(image(rightTool)).toBeUndefined()
+    expect(pose.attachment[frontHand]).toBe('fist')
+    expect(pose.attachment[backHand]).toBe('fist')
+  })
+
+  it('round-trips work-tool slots and clips through the exported skeleton', () => {
+    const rig = createStudySkeleton('jericho', false, undefined, undefined, 'live')
+    const { json, warnings } = writeSkeletonJson(rig)
+    expect(warnings).toEqual([])
+    const { skeleton, warnings: reloadWarnings } = readSkeletonJson(
+      JSON.parse(JSON.stringify(json))
+    )
+    expect(reloadWarnings).toEqual([])
+    skeleton.skin = 'jericho'
+    const pose = new Pose(skeleton)
+    const slot = (name: string) => skeleton.slots.findIndex((entry) => entry.name === name)
+    const animation = skeleton.animations.find((entry) => entry.name === 'workInventory')!
+    pose.reset(skeleton)
+    pose.apply(skeleton, animation, 0.1, 1)
+    pose.updateWorld(skeleton)
+    expect(pose.slotAttachment(skeleton, slot('workToolLeft'))?.image).toBe('tool-paper')
+    expect(pose.slotAttachment(skeleton, slot('workToolRight'))?.image).toBe('tool-pen')
+    expect(pose.attachment[slot('frontHand')]).toBe('fist')
+    expect(pose.attachment[slot('backHand')]).toBe('fist')
+  })
+
+  it('matches clip assignments on both sexes', () => {
+    for (const sex of ['m', 'w'] as const) {
+      expect(workToolsForClip(sex, 'workWater')?.right?.tool).toBe('salt_box')
+      expect(workToolsForClip(sex, 'workLikeNothing') ?? null).toBeNull()
+    }
+    expect(workToolsForClip('m', 'work')).toMatchObject({
+      left: { tool: 'hammer' },
+      right: { tool: 'radio' },
+    })
+    expect(workToolsForClip('w', 'workHarvest')?.right?.tool).toBe('garden_watering')
   })
 })

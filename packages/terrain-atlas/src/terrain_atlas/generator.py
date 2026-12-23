@@ -1,6 +1,6 @@
 """Blueprint-guided realistic terrain generation prototype.
 
-Pure, deterministic, stdlib-only. Regions are pre-defined polygons whose blueprints
+Pure and deterministic, with the number-heavy steps in Rust (`_core`). Regions are pre-defined polygons whose blueprints
 control the elevation envelope, mountain relief, moisture and temperature. The
 generator builds a continuous height field, runs droplet hydraulic erosion, fills
 depressions for lakes/sea, drains a D8 flow network into rivers, classifies climate
@@ -23,7 +23,9 @@ import random
 from collections import deque
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
+
+from terrain_atlas import _core
 
 Point = tuple[float, float]
 
@@ -181,66 +183,15 @@ class GeneratedTerrain:
     moisture: list[float] = field(default_factory=list)
 
 
-class ValueNoise:
+class ValueNoise(_core.ValueNoise):
     """2D lattice value noise with a seeded permutation table."""
 
-    __slots__ = ("_perm", "_values")
-
-    def __init__(self, seed: str) -> None:
+    def __new__(cls, seed: str) -> Self:
         rng = _rng(seed, "noise")
-        self._values = [rng.random() for _ in range(256)]
+        values = [rng.random() for _ in range(256)]
         perm = list(range(256))
         rng.shuffle(perm)
-        self._perm = perm
-
-    def sample(self, x: float, y: float) -> float:
-        x0 = math.floor(x)
-        y0 = math.floor(y)
-        tx = x - x0
-        ty = y - y0
-        xi = x0 & 255
-        yi = y0 & 255
-        perm = self._perm
-        values = self._values
-        p00 = perm[xi]
-        p10 = perm[(xi + 1) & 255]
-        a = values[perm[(p00 + yi) & 255]]
-        b = values[perm[(p10 + yi) & 255]]
-        c = values[perm[(p00 + yi + 1) & 255]]
-        d = values[perm[(p10 + yi + 1) & 255]]
-        ux = tx * tx * (3.0 - 2.0 * tx)
-        uy = ty * ty * (3.0 - 2.0 * ty)
-        top = a + (b - a) * ux
-        bottom = c + (d - c) * ux
-        return top + (bottom - top) * uy
-
-    def fbm(self, x: float, y: float, octaves: int, gain: float = 0.5) -> float:
-        total = 0.0
-        amplitude = 1.0
-        frequency = 1.0
-        norm = 0.0
-        for octave in range(octaves):
-            total += amplitude * self.sample(x * frequency + octave * 17.3, y * frequency - octave * 9.1)
-            norm += amplitude
-            amplitude *= gain
-            frequency *= 2.0
-        return total / norm
-
-    def ridged(self, x: float, y: float, octaves: int, gain: float = 0.5) -> float:
-        total = 0.0
-        amplitude = 1.0
-        frequency = 1.0
-        norm = 0.0
-        weight = 1.0
-        for octave in range(octaves):
-            signal = 1.0 - abs(2.0 * self.sample(x * frequency + octave * 23.7, y * frequency - octave * 13.3) - 1.0)
-            signal = signal * signal * weight
-            weight = min(1.0, max(0.0, signal * 2.2))
-            total += signal * amplitude
-            norm += amplitude
-            amplitude *= gain
-            frequency *= 2.0
-        return total / norm
+        return super().__new__(cls, values, perm)
 
 
 def _rng(seed: str, stream: str) -> random.Random:
@@ -528,29 +479,7 @@ def _region_masks(blueprint: TerrainBlueprint) -> tuple[list[list[float]], list[
 
 
 def _box_blur(grid: list[float], width: int, height: int, radius: int, passes: int) -> None:
-    for _ in range(passes):
-        temp = [0.0] * len(grid)
-        for y in range(height):
-            row = y * width
-            prefix = [0.0] * (width + 1)
-            acc = 0.0
-            for x in range(width):
-                acc += grid[row + x]
-                prefix[x + 1] = acc
-            for x in range(width):
-                lo = max(0, x - radius)
-                hi = min(width, x + radius + 1)
-                temp[row + x] = (prefix[hi] - prefix[lo]) / (hi - lo)
-        for x in range(width):
-            prefix = [0.0] * (height + 1)
-            acc = 0.0
-            for y in range(height):
-                acc += temp[y * width + x]
-                prefix[y + 1] = acc
-            for y in range(height):
-                lo = max(0, y - radius)
-                hi = min(height, y + radius + 1)
-                grid[y * width + x] = (prefix[hi] - prefix[lo]) / (hi - lo)
+    grid[:] = _core.box_blur(grid, width, height, radius, passes)
 
 
 def _blend_fields(blueprint: TerrainBlueprint, masks: list[list[float]], primary: list[int]) -> dict[str, list[float]]:
@@ -580,22 +509,6 @@ def _blend_fields(blueprint: TerrainBlueprint, masks: list[list[float]], primary
     return fields
 
 
-def _raw_elevation(noise: ValueNoise, sx: float, sy: float, base: float, relief: float, ridge: float) -> float:
-    """Uneroded height at a point of the 192-span reference space, which continues past the atlas."""
-    wx = sx + 15.0 * (noise.fbm(sx * 0.014 + 13.1, sy * 0.014 + 2.2, 2) - 0.5)
-    wy = sy + 15.0 * (noise.fbm(sx * 0.014 + 7.4, sy * 0.014 + 19.8, 2) - 0.5)
-    macro = noise.fbm(wx * 0.012, wy * 0.012, 4)
-    detail = noise.fbm(wx * 0.045, wy * 0.045, 3)
-    # Bend mountain ridges with a slower warp so ranges read as folds, not noise.
-    ridge_wx = wx + 28.0 * (noise.fbm(wx * 0.006 + 31.7, wy * 0.006 + 11.2, 2) - 0.5)
-    ridge_wy = wy + 28.0 * (noise.fbm(wx * 0.006 + 7.3, wy * 0.006 + 23.9, 2) - 0.5)
-    ridges = noise.ridged(ridge_wx * 0.021, ridge_wy * 0.021, 5)
-    # Keep plains smooth; let broken detail concentrate on the ridges.
-    detail_weight = 0.052 + ridge * 0.15
-    value = base + relief * (macro - 0.5) * 1.9 + ridge * (ridges**1.5 - 0.36) * 1.35 + (detail - 0.5) * detail_weight
-    return max(0.01, value)
-
-
 def _base_height_field(blueprint: TerrainBlueprint) -> tuple[list[float], dict[str, list[float]], list[int]]:
     width = blueprint.width
     height = blueprint.height
@@ -612,8 +525,8 @@ def _base_height_field(blueprint: TerrainBlueprint) -> tuple[list[float], dict[s
         for ix in range(width):
             i = row + ix
             sx = ix * reference / width
-            elevation[i] = _raw_elevation(
-                noise, sx, sy, fields["base_height"][i], fields["relief"][i], fields["ridge"][i]
+            elevation[i] = noise.raw_elevation(
+                sx, sy, fields["base_height"][i], fields["relief"][i], fields["ridge"][i]
             )
     return elevation, fields, primary
 
@@ -651,116 +564,11 @@ def _flatten_anchors(
                 elevation[index] = elevation[index] * (1.0 - weight) + target * weight
 
 
-def _erosion_brush(radius: int) -> list[tuple[int, int, float]]:
-    offsets: list[tuple[int, int, float]] = []
-    total = 0.0
-    for oy in range(-radius, radius + 1):
-        for ox in range(-radius, radius + 1):
-            distance = math.hypot(ox, oy)
-            if distance > radius:
-                continue
-            weight = radius - distance
-            if weight <= 0:
-                continue
-            offsets.append((ox, oy, weight))
-            total += weight
-    return [(ox, oy, weight / total) for ox, oy, weight in offsets]
-
-
 def _hydraulic_erosion(elevation: list[float], blueprint: TerrainBlueprint) -> None:
-    width = blueprint.width
-    height = blueprint.height
     cfg = blueprint.erosion
-    if cfg.droplets_per_cell <= 0 or cfg.steps <= 0:
-        return
-    rng = _rng(blueprint.seed, "erosion")
-    brush = _erosion_brush(cfg.radius)
-    droplet_count = max(1, int(width * height * cfg.droplets_per_cell))
-    inertia = cfg.inertia
-    capacity_factor = cfg.capacity
-    erode_speed = cfg.erode_speed
-    deposit_speed = cfg.deposit_speed
-    evaporate = cfg.evaporate
-    gravity = cfg.gravity
-    h = elevation
-
-    for _ in range(droplet_count):
-        px = rng.uniform(1.0, width - 2.0)
-        py = rng.uniform(1.0, height - 2.0)
-        dir_x = 0.0
-        dir_y = 0.0
-        speed = 1.0
-        water = 1.0
-        sediment = 0.0
-        for _step in range(cfg.steps):
-            ix = int(px)
-            iy = int(py)
-            fx = px - ix
-            fy = py - iy
-            idx = iy * width + ix
-            h00 = h[idx]
-            h10 = h[idx + 1]
-            h01 = h[idx + width]
-            h11 = h[idx + width + 1]
-            gx = (h10 - h00) * (1.0 - fy) + (h11 - h01) * fy
-            gy = (h01 - h00) * (1.0 - fx) + (h11 - h10) * fx
-            dir_x = dir_x * inertia - gx * (1.0 - inertia)
-            dir_y = dir_y * inertia - gy * (1.0 - inertia)
-            length = math.hypot(dir_x, dir_y)
-            if length < 1e-12:
-                angle = rng.random() * math.tau
-                dir_x = math.cos(angle)
-                dir_y = math.sin(angle)
-            else:
-                dir_x /= length
-                dir_y /= length
-            new_x = px + dir_x
-            new_y = py + dir_y
-            if new_x < 1.0 or new_x >= width - 2.0 or new_y < 1.0 or new_y >= height - 2.0:
-                break
-            nix = int(new_x)
-            niy = int(new_y)
-            nfx = new_x - nix
-            nfy = new_y - niy
-            nidx = niy * width + nix
-            old_height = h00 * (1.0 - fx) * (1.0 - fy) + h10 * fx * (1.0 - fy) + h01 * (1.0 - fx) * fy + h11 * fx * fy
-            new_height = (
-                h[nidx] * (1.0 - nfx) * (1.0 - nfy)
-                + h[nidx + 1] * nfx * (1.0 - nfy)
-                + h[nidx + width] * (1.0 - nfx) * nfy
-                + h[nidx + width + 1] * nfx * nfy
-            )
-            delta = new_height - old_height
-            capacity = max(-delta * speed * water * capacity_factor, 0.0001)
-            if sediment > capacity or delta > 0.0:
-                deposit = min(delta, sediment) if delta > 0.0 else (sediment - capacity) * deposit_speed
-                sediment -= deposit
-                h[idx] += deposit * (1.0 - fx) * (1.0 - fy)
-                h[idx + 1] += deposit * fx * (1.0 - fy)
-                h[idx + width] += deposit * (1.0 - fx) * fy
-                h[idx + width + 1] += deposit * fx * fy
-            else:
-                erode = min((capacity - sediment) * erode_speed, -delta)
-                if erode > 0.0:
-                    actual = 0.0
-                    for ox, oy, weight in brush:
-                        bx = ix + ox
-                        by = iy + oy
-                        if bx < 0 or bx >= width or by < 0 or by >= height:
-                            continue
-                        bi = by * width + bx
-                        take = min(h[bi] - 0.02, erode * weight)
-                        if take > 0.0:
-                            h[bi] -= take
-                            actual += take
-                    sediment += actual
-            speed = math.sqrt(max(0.0, speed * speed - delta * gravity))
-            water *= 1.0 - evaporate
-            px = new_x
-            py = new_y
-
-    for i, value in enumerate(h):
-        h[i] = _clamp(value, 0.02, 0.99)
+    if cfg.droplets_per_cell > 0 and cfg.steps > 0:
+        random = _rng(blueprint.seed, "erosion").random
+        elevation[:] = _core.erode(elevation, blueprint.width, blueprint.height, cfg, random)
 
 
 def _fill_depressions(

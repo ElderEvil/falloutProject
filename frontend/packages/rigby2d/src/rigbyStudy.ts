@@ -750,7 +750,7 @@ export function createStudySkeleton(
   portrait = false,
   look?: StudyLook,
   tools?: RobotTools,
-  mode: 'lab' | 'live' = 'lab',
+  mode: 'lab' | 'live' | 'setup' = 'lab',
   dye?: HairDye,
   extras = false
 ): Skeleton {
@@ -1228,11 +1228,14 @@ export function createStudySkeleton(
     : ''
   const common = live && sharedMotion.get(layout)
   const strides = live && strideMotion.get(strideKey)
-  const selected = live
-    ? liveClips.filter((name) => (isStride(name) ? !strides : !common))
-    : extras
-      ? sourceClips
-      : baseClips
+  const selected =
+    mode === 'setup'
+      ? []
+      : live
+        ? liveClips.filter((name) => (isStride(name) ? !strides : !common))
+        : extras
+          ? sourceClips
+          : baseClips
   const animations = assembled
     ? buildAvatarAnimations(sex, bones, clothing, look?.originalStride, selected, live)
     : buildEquipmentAnimations(sex, baseJson, selected)

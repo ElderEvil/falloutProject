@@ -49,12 +49,15 @@ export default mergeConfig(
           'src/main.ts',
           'src/modules/trading/**',
         ],
-        thresholds: {
-          statements: 76,
-          branches: 69,
-          functions: 70,
-          lines: 77,
-        },
+        // CI enforces these once on the merged report across all three shards.
+        thresholds: process.env.VITEST_CI_SHARD
+          ? undefined
+          : {
+              statements: 76,
+              branches: 69,
+              functions: 70,
+              lines: 77,
+            },
       },
     },
   })

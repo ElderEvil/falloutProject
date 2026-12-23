@@ -1,7 +1,7 @@
 # terrain-atlas
 
-Standalone, deterministic, stdlib-only blueprint-guided terrain generator used by the
-terrain atlas prototype. See `docs/features/BLUEPRINT_TERRAIN_ATLAS.md` for the design.
+Standalone, deterministic blueprint-guided terrain generator used by the terrain atlas
+prototype. See `docs/features/BLUEPRINT_TERRAIN_ATLAS.md` for the design.
 
 Run from the repository root:
 
@@ -14,6 +14,18 @@ uv run --project packages/terrain-atlas python scripts/export_terrain_prototype.
 
 # Validate the prototype across deterministic seeds
 uv run --project packages/terrain-atlas python scripts/validate_terrain_prototype.py
+```
+
+## Rust core
+
+Noise, erosion, blurring and chunk blending live in `rust/` and are imported as `terrain_atlas._core`. Siting,
+roads, rivers and themes stay in Python. `uv run` builds the core and rebuilds it when `rust/` changes. Without
+Rust installed, the first build downloads a private copy of the toolchain, which takes longer.
+
+A seed must keep giving the same world, so keep the order of floating-point operations when editing it.
+
+```sh
+cd packages/terrain-atlas && cargo fmt --check && cargo clippy --release -- -D warnings
 ```
 
 ## Growing the world

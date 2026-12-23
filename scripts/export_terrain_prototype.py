@@ -24,7 +24,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from terrain_atlas import chunks, generator
+from terrain_atlas import _core, chunks, generator
 from terrain_atlas.game import game_world
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -249,7 +249,8 @@ def _moved(world: chunks.ChunkWorld, dx: float, dy: float) -> chunks.ChunkWorld:
 def _code_version() -> str:
     source = Path(generator.__file__).parent
     digest = hashlib.blake2b(digest_size=8)
-    for path in sorted([*source.glob("*.py"), *source.glob("data/*.json")]):
+    compiled = Path(_core.__file__)
+    for path in sorted([*source.glob("*.py"), *source.glob("data/*.json"), compiled]):
         digest.update(path.read_bytes())
     return digest.hexdigest()
 
@@ -259,8 +260,10 @@ def _grow(
 ) -> chunks.ChunkWorld:
     """Replay the additions, continuing from the longest prefix found in the cache."""
 
+    version = cache and _code_version()
+
     def cached(count: int) -> Path | None:
-        recipe = repr((_code_version(), blueprint, additions[:count])).encode()
+        recipe = repr((version, blueprint, additions[:count])).encode()
         return (
             cache
             and cache / f"{hashlib.blake2b(recipe, digest_size=16).hexdigest()}.pickle"

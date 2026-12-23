@@ -199,12 +199,14 @@ pnpm run format       # Format with Oxfmt (vp fmt)
 pnpm run typecheck    # TypeScript check (vue-tsc)
 ```
 
-Frontend CI runs lint, type checks, architecture guards, unit tests with coverage, and
-the production build on pull requests and pushes to `master`. Playwright browser tests
-run separately through the **Frontend Browser Tests** workflow in GitHub Actions.
-Choose **Run workflow** and select the branch to check. They do not run automatically
-or block the main frontend job. Browser installation is limited to five minutes and
-the browser job to twenty minutes; failures upload Playwright reports and test results.
+Frontend CI runs static checks, the production build and bundle budget, Chromium
+accessibility and auth smoke tests, and unit tests in parallel. PRs limited to module
+Vue components and unit tests use Vitest's affected set. Empty selections fall back
+to the full suite. Deletions, broader changes and master runs use three shards.
+Coverage thresholds apply once to the combined report. Nightly coverage also runs
+the full suite.
+
+Run the broader **Frontend Browser Tests** workflow manually in GitHub Actions.
 The workflow retains the existing Chromium visual suite and Firefox wasteland scenes.
 It uses mocked backend requests, so no backend or database is required.
 

@@ -7,6 +7,8 @@ import { gripPoint, poseGesture } from '../../../../packages/rigby2d/src/gesture
 import {
   companionClip,
   faceFor,
+  incidentPanicClip,
+  isIncidentPanicClip,
   locomotionClip,
   roomClip,
   roomWorkClip,
@@ -150,9 +152,12 @@ it('uses mood between tasks and lets incidents and results override it', () => {
   expect(faceFor('attackRifle', 95)).toBe('angry')
   expect(faceFor('attack', 95, true)).toBe('normal')
   expect(faceFor('idle', 95, true)).toBe('normal')
+  expect(faceFor('incidentChildRun', 95, true)).toBe('sad')
+  expect(faceFor('incidentPregnantRun', 95, true)).toBe('sad')
   expect(faceFor('hit', 95, true)).toBe('sad')
   expect(faceFor('extinguish', 95)).toBe('sad')
   expect(faceFor('defeat', 95)).toBe('sad')
+  expect(faceFor('deathWasteland', 95)).toBe('sad')
   expect(faceFor('victory', 10)).toBe('smile')
   expect(faceFor('walkHappy', 50)).toBe('smile')
   expect(faceFor('walkCrippled', 95)).toBe('sad')
@@ -286,3 +291,15 @@ it.each(['butch', 'piper'] as const)(
     }
   }
 )
+
+it('picks panic sprint clips for non-mature and pregnant incident residents', () => {
+  expect(incidentPanicClip({ age_group: 'child', is_pregnant: false })).toBe('incidentChildRun')
+  expect(incidentPanicClip({ age_group: 'teen', is_pregnant: false })).toBe('incidentChildRun')
+  expect(incidentPanicClip({ age_group: 'adult', is_pregnant: true })).toBe('incidentPregnantRun')
+  expect(incidentPanicClip({ age_group: 'elder', is_pregnant: false })).toBeUndefined()
+  expect(incidentPanicClip(undefined)).toBeUndefined()
+  expect(isIncidentPanicClip('incidentChildRun')).toBe(true)
+  expect(isIncidentPanicClip('incidentPregnantRun')).toBe(true)
+  expect(isIncidentPanicClip('attack')).toBe(false)
+  expect(isIncidentPanicClip(undefined)).toBe(false)
+})

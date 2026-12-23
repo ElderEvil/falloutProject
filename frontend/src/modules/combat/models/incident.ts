@@ -163,6 +163,10 @@ export interface IncidentParticipant {
   dispatched: boolean
 }
 
+export function canDefendRoom(dweller: DwellerShort) {
+  return isMature(dweller) && dweller.health > 0 && dweller.status !== 'dead'
+}
+
 /** Room residents defend automatically; sent responders add to that group. */
 export function getIncidentParticipants(
   roomId: string,
@@ -175,19 +179,15 @@ export function getIncidentParticipants(
     return (
       !dweller ||
       (dweller.room_id === roomId &&
-        dweller.health > 0 &&
-        !['dead', 'exploring', 'questing'].includes(dweller.status))
+        canDefendRoom(dweller) &&
+        !['exploring', 'questing'].includes(dweller.status))
     )
   })
   const helperIds = new Set(helpers.map((member) => member.dweller_id))
   const residents: IncidentParticipant[] = dwellers
     .filter(
       (dweller) =>
-        dweller.room_id === roomId &&
-        isMature(dweller) &&
-        dweller.health > 0 &&
-        dweller.status !== 'dead' &&
-        !helperIds.has(dweller.id)
+        dweller.room_id === roomId && canDefendRoom(dweller) && !helperIds.has(dweller.id)
     )
     .map((dweller) => ({
       id: dweller.id,

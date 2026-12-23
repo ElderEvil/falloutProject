@@ -242,6 +242,8 @@ function handleDragLeave(event: DragEvent): void {
           :shaft-x="shaftX"
           :incident="incident ?? nearbyFire"
           :aftermath="aftermath"
+          :rushed="rushed"
+          :rush-outcome="rushOutcome"
         />
       </div>
 

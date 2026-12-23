@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, onScopeDispose, ref, watch } from 'vue'
 import { useElementVisibility, usePreferredReducedMotion } from '@vueuse/core'
 import { isCreatureRigKey, isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
@@ -8,7 +8,13 @@ import type { PlaybackState } from '@fallout/rigby2d/renderer'
 import type { RigAppearance } from '../models/dwellerRig'
 import type { PetLook } from '@fallout/rigby2d/pets'
 import { isMeleeWeapon, type StudyWeapon } from '@fallout/rigby2d/weapons'
-import { companionClip, faceFor, locomotionClip, roomClip } from '../models/roomMotion'
+import {
+  companionClip,
+  faceFor,
+  locomotionClip,
+  roomClip,
+  WEAPON_TRANSITION_MS,
+} from '../models/roomMotion'
 import { travelRenderers, vaultMotion } from '../composables/useDwellerTravel'
 
 const props = defineProps<{
@@ -42,6 +48,25 @@ const visible = useElementVisibility(canvas)
 const reducedMotion = usePreferredReducedMotion()
 const ready = ref(false)
 const isCreature = computed(() => typeof props.model === 'string' && isCreatureRigKey(props.model))
+const effectiveWeapon = ref<StudyWeapon | undefined>(props.weapon)
+const weaponTransition = ref<'incidentUnsheathe' | 'incidentSheathe' | null>(null)
+let weaponTimer: ReturnType<typeof setTimeout> | undefined
+
+function clearWeaponTransition() {
+  if (weaponTimer !== undefined) clearTimeout(weaponTimer)
+  weaponTimer = undefined
+  weaponTransition.value = null
+}
+
+function criticalClip(clip?: string) {
+  return (
+    !!clip &&
+    /^(attack|hit|kick|special|victory|defeat|cower|death|incidentPregnant|incidentChild)/.test(
+      clip
+    )
+  )
+}
+
 const modelKey = (model: typeof props.model | undefined) =>
   !model
     ? ''
@@ -54,10 +79,58 @@ const modelKey = (model: typeof props.model | undefined) =>
         : `pet:${model.species}:${model.coat}`
 
 watch(
+  () => modelKey(props.model),
+  (key, previousKey) => {
+    if (key === previousKey) return
+    clearWeaponTransition()
+    effectiveWeapon.value = props.weapon
+  }
+)
+
+watch(
+  () => props.weapon,
+  (weapon, previousWeapon) => {
+    if (weapon === previousWeapon) return
+    const humanoid =
+      typeof props.model === 'string'
+        ? !isCreatureRigKey(props.model) && props.model.trim().toLowerCase() !== 'snip snip'
+        : isRaiderLook(props.model)
+    if (!humanoid || props.fighting || criticalClip(props.clip)) {
+      clearWeaponTransition()
+      effectiveWeapon.value = weapon
+      return
+    }
+    const had = !!previousWeapon && previousWeapon !== 'none'
+    const has = !!weapon && weapon !== 'none'
+    clearWeaponTransition()
+    if (had && !has) {
+      // Keep the old weapon in hand through the sheathe beat before dropping it.
+      weaponTransition.value = 'incidentSheathe'
+      weaponTimer = setTimeout(() => {
+        weaponTimer = undefined
+        weaponTransition.value = null
+        effectiveWeapon.value = weapon
+      }, WEAPON_TRANSITION_MS.sheathe)
+      return
+    }
+    effectiveWeapon.value = weapon
+    if (has) {
+      weaponTransition.value = 'incidentUnsheathe'
+      weaponTimer = setTimeout(() => {
+        weaponTimer = undefined
+        weaponTransition.value = null
+      }, WEAPON_TRANSITION_MS.unsheathe)
+    }
+  }
+)
+
+onScopeDispose(clearWeaponTransition)
+
+watch(
   [
     canvas,
     visible,
-    () => props.weapon,
+    () => effectiveWeapon.value,
     () => modelKey(props.model),
     () => reducedMotion.value === 'reduce',
     enabled,
@@ -94,9 +167,14 @@ watch(
     let timeline: Animation | undefined
     function state() {
       const speed = props.speed ?? pace()
-      if (props.clip) {
-        const swing = props.weapon && isMeleeWeapon(props.weapon) ? props.roomBeat : undefined
-        return { speed, clip: props.clip, beat: swing ?? beat?.() }
+      const transition = criticalClip(props.clip) ? null : weaponTransition.value
+      const activeClip = transition ?? props.clip
+      if (activeClip) {
+        const swing =
+          !transition && effectiveWeapon.value && isMeleeWeapon(effectiveWeapon.value)
+            ? props.roomBeat
+            : undefined
+        return { speed, clip: activeClip, beat: swing ?? beat?.() }
       }
       if (!speed && target?.dataset.clip) return { speed, clip: target.dataset.clip }
       if (props.fighting) return { speed, clip: pet ? 'Fight_Attack' : 'attack' }

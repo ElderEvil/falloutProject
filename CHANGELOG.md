@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.185.0 (2026-12-23)
+
+### Features
+
+* **animation:** complete event-driven room and incident beats ([#2056](https://github.com/ElderEvil/falloutProject/issues/2056)) 05db930
+
 ## 3.184.1 (2026-12-23)
 
 ### Bug Fixes

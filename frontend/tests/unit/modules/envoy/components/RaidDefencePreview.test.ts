@@ -4,6 +4,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import RaidDefencePreview from '@/modules/envoy/components/RaidDefencePreview.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { makeDweller } from '../../../helpers/dwellerFixtures'
+import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
 import { useEnvoyStore } from '@/modules/envoy/stores/envoy'
 
 const api = vi.hoisted(() => ({
@@ -39,6 +41,23 @@ describe('RaidDefencePreview', () => {
     expect(actors.every((actor) => typeof actor.props('model') === 'string')).toBe(true)
     expect(wrapper.text()).toContain('Ada')
     expect(wrapper.text()).toContain('24 power')
+    const roster = useDwellerFilterStore()
+    roster.allDwellers = [
+      makeDweller({
+        id: 'guard-2',
+        first_name: 'Bo',
+        outfit_name: 'Combat armor',
+        weapon_type: 'gun',
+        weapon_subtype: 'rifle',
+        weapon_family: 'sniper rifle',
+      }),
+    ]
+    await flushPromises()
+    const guards = wrapper.findAllComponents(VaultActor)
+    expect(guards[0]!.props('weapon')).toBeUndefined()
+    expect(guards[1]!.props('weapon')).toBe('sniperRifle')
+    expect(guards[1]!.props('outfit')).toBe('Combat armor')
+    expect(api.defence).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
 })

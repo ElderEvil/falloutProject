@@ -495,6 +495,15 @@ function softenFemaleRows(rows: number[][], clip: SourceClip): number[][] {
 }
 
 function setHandPose(clip: SourceClip, animation: AnimationJson) {
+  // Stow gear on the pose only. The next movement or combat clip restores the equipped slot.
+  if (
+    /^(work|nukaRush|incidentExtinguish|incidentRun|incidentPregnantRun|challengeBarrels02|challengePickAxe|walkEvict|runEvict)/.test(
+      clip
+    )
+  ) {
+    animation.slots = { weapon: { attachment: [{ time: 0, name: 'none' }] } }
+    return
+  }
   if (
     ['idle', 'walk', 'run', 'dance', 'sit', 'work', 'talk', 'kiss', 'hang'].includes(clip) ||
     /^(work|challenge|levelUp|nuka|incident|deathWasteland|walkHappy|walkUnhappy|walkCrippled|walkConcussed|walkPoisoned|walkEvict|runEvict|idleEvict|hang)/.test(

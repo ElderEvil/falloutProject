@@ -13,7 +13,7 @@ import DwellerNameBadge from '@/modules/dwellers/components/DwellerNameBadge.vue
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
-import { roomWeapon } from '@/modules/combat/models/playback'
+import { residentWeapon } from '@/modules/combat/models/playback'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 
 const props = withDefaults(
@@ -52,11 +52,6 @@ const unassignLabel = computed(() =>
     ? `Unassign ${name.value} from ${props.roomName}`
     : `Unassign ${props.dweller?.first_name} ${props.dweller?.last_name ?? ''}`
 )
-const weaponFor = (dweller: DwellerShort | null) => {
-  if (!dweller) return undefined
-  const weapon = roomWeapon(dweller)
-  return weapon === 'none' ? undefined : weapon
-}
 const activate = () => {
   if (props.dweller && !props.selectionMode) emit('activate', props.dweller.id)
   else emit('assign')
@@ -98,7 +93,7 @@ const activate = () => {
             :appearance="dweller.visual_attributes"
             :pregnant="dweller.is_pregnant"
             :outfit="dweller.outfit_name"
-            :weapon="weaponFor(dweller)"
+            :weapon="residentWeapon(dweller)"
             :clip="clip"
             facing="right"
             :label="name"

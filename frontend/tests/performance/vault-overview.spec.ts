@@ -165,6 +165,30 @@ async function mockOverviewApi(page: Page, fixture: VaultFixture): Promise<void>
     const path = new URL(route.request().url()).pathname
     const method = route.request().method()
 
+    if (path === '/api/v1/auth/oauth/providers')
+      return route.fulfill({ json: { google: false, github: false } })
+    if (path === `/api/v1/petition/vault/${vault.id}`) return route.fulfill({ json: { cases: [] } })
+    if (path === `/api/v1/vaults/${vault.id}/caravan`) {
+      return route.fulfill({
+        json: {
+          status: 'away',
+          next_arrival_at: '2099-01-01T00:00:00Z',
+          stock: [],
+          bottle_caps: vault.bottle_caps,
+        },
+      })
+    }
+    if (path === `/api/v1/vaults/${vault.id}/radio-news`)
+      return route.fulfill({
+        json: {
+          id: 'broadcast-perf',
+          title: 'Vault Radio Hour',
+          script: '',
+          audio_url: null,
+          trigger: 'daily',
+          created_at: '2026-01-01T00:00:00Z',
+        },
+      })
     if (path === '/api/v1/vaults/my') return route.fulfill({ json: [vault] })
     if (path === `/api/v1/vaults/${vault.id}`) return route.fulfill({ json: vault })
     if (path === `/api/v1/rooms/vault/${vault.id}/`) return route.fulfill({ json: rooms })
@@ -272,7 +296,9 @@ async function mockOverviewApi(page: Page, fixture: VaultFixture): Promise<void>
     expect(
       [
         `/api/v1/objectives/${vault.id}/`,
+        `/api/v1/relationships/vault/${vault.id}`,
         `/api/v1/dwellers/vault/${vault.id}/exit-requests`,
+        `/api/v1/dwellers/vault/${vault.id}/deleted`,
         `/api/v1/explorations/vault/${vault.id}`,
         `/api/v1/training/vault/${vault.id}`,
         `/api/v1/quests/${vault.id}/`,
@@ -445,7 +471,7 @@ test('[small] measures vault overview, management, and navigation', async ({
       testInfo,
       'open-room-details',
       () => powerRoom.click(),
-      () => expect(page.locator('.room-title')).toHaveText('Power Generator')
+      () => expect(page.getByRole('dialog', { name: 'Power Generator' })).toBeVisible()
     )
   )
 
@@ -505,7 +531,7 @@ test('[small] measures vault overview, management, and navigation', async ({
   await expect(page.locator('.dweller-detail')).toHaveCount(0)
 
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
-  await expect(page.locator('.room-title')).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   reports.push(
     await measureInteraction(
       page,
@@ -624,7 +650,8 @@ test('[large] measures grown boosted vault, roster scrolling, and populated trai
 
   const powerRoom = rooms.find((room) => room.name === 'Power Generator')!
   const tile = page
-    .getByRole('button', { name: `${powerRoom.name} (Tier ${powerRoom.tier})`, exact: true })
+    .getByRole('button', { name: powerRoom.name })
+    .filter({ hasText: `T${powerRoom.tier}` })
     .first()
   await tile.scrollIntoViewIfNeeded()
   reports.push(
@@ -634,7 +661,7 @@ test('[large] measures grown boosted vault, roster scrolling, and populated trai
       'open-room-details',
       () => tile.click(),
       async () => {
-        await expect(page.locator('.room-title')).toHaveText(powerRoom.name)
+        await expect(page.getByRole('dialog', { name: powerRoom.name })).toBeVisible()
         for (const resident of roster.filter((resident) => resident.room_id === powerRoom.id)) {
           await expect(
             page.getByRole('button', {
@@ -647,7 +674,7 @@ test('[large] measures grown boosted vault, roster scrolling, and populated trai
     )
   )
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
-  await expect(page.locator('.room-title')).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   const nav = page.getByRole('navigation', { name: 'Game navigation panel' })
   const rows = page.locator('main .dweller-list-row')
   reports.push(
@@ -776,7 +803,7 @@ test('[large] measures grown boosted vault, roster scrolling, and populated trai
       'open-populated-training-room',
       () => trainingLink.click(),
       async () => {
-        await expect(page.locator('.room-title')).toHaveText(trainingRoom.name)
+        await expect(page.getByRole('dialog', { name: trainingRoom.name })).toBeVisible()
         const progress = page.getByRole('region', { name: 'Training progress' })
         await expect(progress.locator('.training-progress-card')).toHaveCount(2)
         await expect(

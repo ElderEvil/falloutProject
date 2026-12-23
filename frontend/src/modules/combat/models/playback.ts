@@ -141,6 +141,30 @@ export function roomWeapon(
   return familyWeapons.get((family ?? '').toLowerCase()) ?? skillWeapons[icon] ?? roomWeapons[type]
 }
 
+// Portraits and room slots receive either a roster row or the full inventory.
+export function residentWeapon(
+  resident:
+    | components['schemas']['DwellerReadLess']
+    | components['schemas']['DwellerReadFull']
+    | null
+): StudyWeapon | undefined {
+  if (!resident) return undefined
+  let key: StudyWeapon
+  if ('weapon' in resident) {
+    const weapon = resident.weapon
+    if (!weapon) return undefined
+    // Detailed records include variant prefixes. Try the longest family name first.
+    let family = weapon.name.trim().toLowerCase()
+    while (!familyWeapons.has(family) && family.includes(' ')) {
+      family = family.slice(family.indexOf(' ') + 1)
+    }
+    key = roomWeapon({ ...weapon, weapon_family: family })
+  } else {
+    key = roomWeapon(resident)
+  }
+  return key === 'none' ? undefined : key
+}
+
 export function arenaWeapon(
   fighter: Pick<components['schemas']['ArenaFighter'], 'active_skill' | 'weapon_family'>
 ) {

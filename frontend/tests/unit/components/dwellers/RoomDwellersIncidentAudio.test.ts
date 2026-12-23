@@ -74,8 +74,11 @@ afterEach(() => {
 describe('RoomDwellers incident audio', () => {
   it('plays the impact cue once when a visible grid skirmish lands', async () => {
     vi.useFakeTimers()
-    mountRoom()
+    const room = mountRoom()
     await nextTick()
+    vi.spyOn(room.get('canvas.room-effects').element, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(20, 20, 200, 100)
+    )
 
     await vi.advanceTimersByTimeAsync(1056)
     expect(playSound).not.toHaveBeenCalled()
@@ -85,10 +88,23 @@ describe('RoomDwellers incident audio', () => {
     expect(playSound).toHaveBeenCalledExactlyOnceWith('incidentHit', 'sfx')
   })
 
+  it('keeps offscreen grid skirmishes quiet', async () => {
+    vi.useFakeTimers()
+    const room = mountRoom()
+    await nextTick()
+    const canvas = room.get('canvas.room-effects').element
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, -120, 200, 100))
+    await vi.advanceTimersByTimeAsync(1120)
+    expect(playSound).not.toHaveBeenCalled()
+  })
+
   it('keeps the covered grid behind an open incident modal quiet', async () => {
     vi.useFakeTimers()
-    mountRoom(true)
+    const room = mountRoom(true)
     await nextTick()
+    vi.spyOn(room.get('canvas.room-effects').element, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(20, 20, 200, 100)
+    )
 
     await vi.advanceTimersByTimeAsync(1120)
     await nextTick()

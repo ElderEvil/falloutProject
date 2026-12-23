@@ -188,7 +188,10 @@ const step = useRoomExchange(
   effects,
   () => {
     // The open incident scene plays its own impact cues; the covered grid behind it stays quiet.
-    if (effects.value?.closest('.room-grid--covered')) return
+    const canvas = effects.value
+    if (!canvas || canvas.closest('.room-grid--covered')) return
+    const { top, bottom, left, right } = canvas.getBoundingClientRect()
+    if (bottom <= 0 || right <= 0 || top >= window.innerHeight || left >= window.innerWidth) return
     playSound('incidentHit', 'sfx')
   }
 )

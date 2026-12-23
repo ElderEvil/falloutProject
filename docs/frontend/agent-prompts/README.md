@@ -18,9 +18,7 @@ pay off. Paste a file into a coding agent as-is, one prompt per branch.
 - `frontend/vitest.config.ts` already has two projects: `unit` on `vmForks` and `auth` on `forks`;
   `isolate: true`, `vmMemoryLimit: '768MB'`, `maxWorkers: 2` locally. That makes `vitest-doctor`
   and `vitest-phases` the most likely to find something.
-- CI (`Frontend CI`) runs `pnpm run test:run --coverage` inside one job, with lint, typecheck,
-  boundary checks, build and bundle-budget checks already serialized before/after it. Sharding
-  only pays off if the suite time dominates that job — measure first.
+- Frontend CI runs three full-suite shards with merged coverage or affected tests for isolated PRs.
 - `vite.config.ts` already ships a `vp build --mode analyze` path using
   `rollup-plugin-visualizer`; `bundle-analyzer.md` uses Rolldown's built-in analyzer instead, so
   compare against the existing `dist/stats.html` numbers before adopting anything.

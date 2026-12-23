@@ -15,112 +15,77 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read # paths-filter reads changed files on pull requests
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  frontend-ci:
-    name: Frontend Tests
+  static:
+    name: Static checks
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      PNPM_CONFIG_STORE_DIR: ~/.pnpm-store
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
-        with:
-          fetch-depth: 0
-
-      - name: Detect source changes
-        id: filter
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4
-        with:
-          filters: |
-            src:
-              - 'frontend/src/**'
-              - 'frontend/packages/**'
-              - 'frontend/tests/**'
-              - 'frontend/e2e/**'
-              - 'frontend/scripts/**'
-              - 'frontend/public/**'
-              - 'frontend/index.html'
-              - 'frontend/package.json'
-              - 'frontend/pnpm-lock.yaml'
-              - 'frontend/pnpm-workspace.yaml'
-              - 'frontend/.npmrc'
-              - 'frontend/vite.config.*'
-              - 'frontend/vitest.config.*'
-              - 'frontend/vitest.setup.*'
-              - 'frontend/tsconfig*.json'
-              - 'frontend/playwright.config.*'
-              - 'frontend/components.d.ts'
-              - '.github/workflows/frontend-ci.yml'
-              - '.github/actions/frontend-setup/**'
-
-      - name: Set up frontend
-        uses: ./.github/actions/frontend-setup
-
-      - name: Run linter
-        if: steps.filter.outputs.src == 'true'
+    timeout-minutes: 20
+    defaults:
+      run:
         working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: ./.github/actions/frontend-setup
+      - name: Run linter
         run: pnpm run lint
 
       - name: Check formatting
-        if: steps.filter.outputs.src == 'true'
-        working-directory: frontend
         run: pnpm run format:check
 
       - name: Run typecheck
-        if: steps.filter.outputs.src == 'true'
-        working-directory: frontend
         run: pnpm run typecheck
 
       - name: Check module boundaries
-        if: steps.filter.outputs.src == 'true'
-        working-directory: frontend
         run: node scripts/check-boundaries.mjs
 
       - name: Check hardcoded colors
-        if: steps.filter.outputs.src == 'true'
-        working-directory: frontend
         run: node scripts/check-hardcoded-colors.mjs
 
       - name: Check raw native controls
-        if: steps.filter.outputs.src == 'true'
-        working-directory: frontend
         run: node scripts/check-raw-controls.mjs
 
-      - name: Run tests with coverage
-        if: steps.filter.outputs.src == 'true'
+  build:
+    name: Build and bundle budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
         working-directory: frontend
-        run: pnpm run test:run --coverage
-
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: ./.github/actions/frontend-setup
       - name: Build check
-        working-directory: frontend
         run: pnpm run build
 
       - name: Check bundle budget
-        if: steps.filter.outputs.src == 'true'
-        working-directory: frontend
         run: node scripts/check-bundle-budget.mjs
 
-      - name: Install Playwright Chromium
-        if: steps.filter.outputs.src == 'true'
-        # Includes apt downloads for browser system dependencies on a cold runner.
-        timeout-minutes: 15
+  browser:
+    name: Chromium smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
         working-directory: frontend
-        run: pnpm exec playwright install --with-deps chromium
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: ./.github/actions/frontend-setup
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+      - name: Install headless Chromium
+        run: pnpm exec playwright install --only-shell chromium
 
       # Both specs mock their API and run against Vite alone (PW_SKIP_BACKEND); the guard
       # spec must stay here or a router regression ships silently.
       - name: Run browser checks
-        if: steps.filter.outputs.src == 'true'
         timeout-minutes: 15
-        working-directory: frontend
         env:
           PW_SKIP_BACKEND: '1'
         run: >-
@@ -128,3 +93,92 @@ jobs:
           tests/e2e/accessibility.spec.ts
           tests/e2e/auth-guard.spec.ts
           --project=chromium
+
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0
+      - id: plan
+        name: Limit affected runs to isolated module components and unit tests
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          shards='[1,2,3]'
+          if [[ -n "$BASE" ]]; then
+            git diff --no-renames --name-only "$BASE" HEAD -- frontend .github > changes
+            git diff --no-renames --name-only --diff-filter=D "$BASE" HEAD -- frontend > deleted
+            if [[ -s changes && ! -s deleted ]] &&
+              ! grep -Ev '^frontend/(src/modules/[^/]+/components/.+\.vue|tests/unit/.+\.test\.ts)$' changes; then
+              shards='[0]'
+            fi
+          fi
+          echo "shards=$shards" >> "$GITHUB_OUTPUT"
+
+  unit:
+    needs: scope
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.scope.outputs.shards) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/frontend-setup
+      - name: Run affected tests or fall back to the full suite
+        if: matrix.shard == 0
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          pnpm exec vp test list --changed "$BASE" --filesOnly --json=affected.json
+          if node -e "process.exit(require('./affected.json').length ? 0 : 1)"; then
+            pnpm run test:run --changed "$BASE"
+          else
+            pnpm run test:run --coverage
+          fi
+      - name: Run unit shard
+        if: matrix.shard != 0
+        env:
+          VITEST_CI_SHARD: ${{ matrix.shard }}
+        run: >-
+          pnpm run test:run --shard="$VITEST_CI_SHARD/3" --coverage
+          --reporter=default --reporter=blob --outputFile.blob="reports/$VITEST_CI_SHARD.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.shard != 0
+        with:
+          name: unit-${{ matrix.shard }}
+          path: frontend/reports/*.json
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  coverage:
+    needs: [scope, unit]
+    if: needs.scope.outputs.shards != '[0]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: ./.github/actions/frontend-setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: unit-*
+          path: frontend/reports
+          merge-multiple: true
+      - name: Enforce combined coverage thresholds
+        run: |
+          for shard in 1 2 3; do test -s "reports/$shard.json"; done
+          pnpm run test:run --mergeReports=reports --coverage

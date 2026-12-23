@@ -1,0 +1,73 @@
+[
+  {
+    "id": "glass-crater", "name": "Glass Crater", "subtitle": "A direct hit that still glows",
+    "lore": "The ground here melted and set again. Rain that reaches the bowl never leaves it clean.",
+    "base_height": 0.37, "relief": 0.1, "ridge": 0.04, "moisture": 0.14, "temperature": 0.76,
+    "crater": { "radius": 8.0, "depth": 0.11, "strength": 1.0 },
+    "quotas": { "minor-settlement": 1, "signal": 1, "ruin": 3, "cache": 1 },
+    "place_names": {
+      "minor-settlement": ["Rad-Away Rest", "Lead Lined Inn"], "signal": ["Geiger Hill Relay"],
+      "ruin": ["Shadow Row", "Melted Motor Lodge", "Ground Zero Gift Shop"], "cache": ["Hazmat Locker"]
+    }
+  },
+  {
+    "id": "drowned-suburb", "name": "Drowned Suburb", "subtitle": "Picket fences under green water",
+    "lore": "The levees went first. Rooftops and mailboxes still mark the streets between the reeds.",
+    "base_height": 0.265, "relief": 0.09, "ridge": 0.02, "moisture": 0.86, "temperature": 0.66,
+    "quotas": { "minor-settlement": 2, "industry": 1, "ruin": 2, "cache": 1 },
+    "place_names": {
+      "minor-settlement": ["Stilt Street", "Gutterboat Landing"], "industry": ["Levee Pump No. 4"],
+      "ruin": ["Maple Court", "Sunken Drive-In"], "cache": ["Attic Stash"]
+    }
+  },
+  {
+    "id": "charred-pines", "name": "Charred Pines", "subtitle": "Burned hills growing back wrong",
+    "lore": "New growth pushes through black trunks. Something big has been stripping the bark.",
+    "base_height": 0.47, "relief": 0.21, "ridge": 0.2, "moisture": 0.68, "temperature": 0.5,
+    "quotas": { "vault": 1, "minor-settlement": 1, "signal": 1, "ruin": 1, "cache": 1 },
+    "place_names": {
+      "vault": ["Hollow Trunk Vault"], "minor-settlement": ["Sawdust Camp"], "signal": ["Fire Lookout 12"],
+      "ruin": ["Jamboree Lodge"], "cache": ["Ranger Lockbox"]
+    }
+  },
+  {
+    "id": "red-mesas", "name": "Red Mesas", "subtitle": "Dry canyons and uranium cuts",
+    "lore": "Water only visits in flash floods, but it has carved everything you can see.",
+    "base_height": 0.48, "relief": 0.26, "ridge": 0.26, "moisture": 0.17, "temperature": 0.8,
+    "quotas": { "vault": 1, "minor-settlement": 1, "industry": 2, "ruin": 1, "cache": 1 },
+    "place_names": {
+      "vault": ["Canyon Wall Vault"], "minor-settlement": ["Shade Rock"],
+      "industry": ["Yellowcake Pit", "Tailings Mill"], "ruin": ["Last Chance Gas"], "cache": ["Prospector's Tin"]
+    }
+  },
+  {
+    "id": "long-winter-peaks", "name": "Long Winter Peaks", "subtitle": "Snow that never got the news",
+    "lore": "High enough that the long winter never ended. Meltwater from here feeds everyone below.",
+    "base_height": 0.58, "relief": 0.27, "ridge": 0.42, "moisture": 0.62, "temperature": 0.32,
+    "quotas": { "vault": 1, "minor-settlement": 1, "signal": 1, "ruin": 1, "cache": 1 },
+    "place_names": {
+      "vault": ["Whiteout Vault"], "minor-settlement": ["Icebox"], "signal": ["Early Warning Dome"],
+      "ruin": ["Alpine Ski Resort"], "cache": ["Frozen Supply Drop"]
+    }
+  },
+  {
+    "id": "dust-farms", "name": "Dust Farms", "subtitle": "Wide plains, thin crops",
+    "lore": "Rows of dead machinery and a few stubborn fields along whatever creek still runs.",
+    "base_height": 0.38, "relief": 0.09, "ridge": 0.03, "moisture": 0.44, "temperature": 0.62,
+    "quotas": { "major-town": 1, "minor-settlement": 2, "industry": 1, "ruin": 1, "cache": 1 },
+    "place_names": {
+      "major-town": ["Silo City"], "minor-settlement": ["Razorgrain Row", "Dry Creek"],
+      "industry": ["Tractor Yard"], "ruin": ["Co-op Diner"], "cache": ["Storm Cellar"]
+    }
+  },
+  {
+    "id": "sunken-shelf", "name": "Sunken Shelf", "subtitle": "Open water and wreck islands",
+    "lore": "The coast road runs straight into the sea. Freighters rust where they ran aground.",
+    "base_height": 0.21, "relief": 0.13, "ridge": 0.05, "moisture": 0.8, "temperature": 0.62,
+    "quotas": { "minor-settlement": 1, "industry": 1, "ruin": 1, "cache": 1 },
+    "place_names": {
+      "minor-settlement": ["Barnacle Rock"], "industry": ["Tanker Breakers"],
+      "ruin": ["Lighthouse Point"], "cache": ["Tide Locker"]
+    }
+  }
+]

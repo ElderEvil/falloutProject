@@ -175,6 +175,10 @@ class GeneratedTerrain:
     placement_checksum: str = ""
     junctions: list[tuple[str, Point]] = field(default_factory=list)
     stats: dict[str, Any] = field(default_factory=dict)
+    flow: list[float] = field(default_factory=list)
+    region_index: list[int] = field(default_factory=list)
+    temperature: list[float] = field(default_factory=list)
+    moisture: list[float] = field(default_factory=list)
 
 
 class ValueNoise:
@@ -411,6 +415,26 @@ def _default_place_role(category: str) -> str:
     return DEFAULT_ROLE_BY_CATEGORY.get(category, "ruin")
 
 
+def parse_region(region: dict[str, Any]) -> RegionBlueprint:
+    return RegionBlueprint(
+        id=str(region["id"]),
+        name=str(region["name"]),
+        subtitle=str(region.get("subtitle", "")),
+        lore=str(region.get("lore", "")),
+        polygon=tuple((float(x), float(y)) for x, y in region["polygon"]),
+        label=(float(region["label"][0]), float(region["label"][1])),
+        base_height=float(region["base_height"]),
+        relief=float(region["relief"]),
+        ridge=float(region["ridge"]),
+        moisture=float(region["moisture"]),
+        temperature=float(region["temperature"]),
+        quotas={str(role): int(count) for role, count in region.get("quotas", {}).items()},
+        place_names={
+            str(role): tuple(str(name) for name in pool) for role, pool in region.get("place_names", {}).items()
+        },
+    )
+
+
 def parse_blueprint(data: dict[str, Any]) -> TerrainBlueprint:
     erosion_data = data.get("erosion", {})
     return TerrainBlueprint(
@@ -432,26 +456,7 @@ def parse_blueprint(data: dict[str, Any]) -> TerrainBlueprint:
             gravity=float(erosion_data.get("gravity", 4.0)),
         ),
         biomes=tuple(str(name) for name in data["biomes"]),
-        regions=tuple(
-            RegionBlueprint(
-                id=str(region["id"]),
-                name=str(region["name"]),
-                subtitle=str(region.get("subtitle", "")),
-                lore=str(region.get("lore", "")),
-                polygon=tuple((float(x), float(y)) for x, y in region["polygon"]),
-                label=(float(region["label"][0]), float(region["label"][1])),
-                base_height=float(region["base_height"]),
-                relief=float(region["relief"]),
-                ridge=float(region["ridge"]),
-                moisture=float(region["moisture"]),
-                temperature=float(region["temperature"]),
-                quotas={str(role): int(count) for role, count in region.get("quotas", {}).items()},
-                place_names={
-                    str(role): tuple(str(name) for name in pool) for role, pool in region.get("place_names", {}).items()
-                },
-            )
-            for region in data["regions"]
-        ),
+        regions=tuple(parse_region(region) for region in data["regions"]),
         places=tuple(
             PlaceBlueprint(
                 id=str(place["id"]),
@@ -575,6 +580,22 @@ def _blend_fields(blueprint: TerrainBlueprint, masks: list[list[float]], primary
     return fields
 
 
+def _raw_elevation(noise: ValueNoise, sx: float, sy: float, base: float, relief: float, ridge: float) -> float:
+    """Uneroded height at a point of the 192-span reference space, which continues past the atlas."""
+    wx = sx + 15.0 * (noise.fbm(sx * 0.014 + 13.1, sy * 0.014 + 2.2, 2) - 0.5)
+    wy = sy + 15.0 * (noise.fbm(sx * 0.014 + 7.4, sy * 0.014 + 19.8, 2) - 0.5)
+    macro = noise.fbm(wx * 0.012, wy * 0.012, 4)
+    detail = noise.fbm(wx * 0.045, wy * 0.045, 3)
+    # Bend mountain ridges with a slower warp so ranges read as folds, not noise.
+    ridge_wx = wx + 28.0 * (noise.fbm(wx * 0.006 + 31.7, wy * 0.006 + 11.2, 2) - 0.5)
+    ridge_wy = wy + 28.0 * (noise.fbm(wx * 0.006 + 7.3, wy * 0.006 + 23.9, 2) - 0.5)
+    ridges = noise.ridged(ridge_wx * 0.021, ridge_wy * 0.021, 5)
+    # Keep plains smooth; let broken detail concentrate on the ridges.
+    detail_weight = 0.052 + ridge * 0.15
+    value = base + relief * (macro - 0.5) * 1.9 + ridge * (ridges**1.5 - 0.36) * 1.35 + (detail - 0.5) * detail_weight
+    return max(0.01, value)
+
+
 def _base_height_field(blueprint: TerrainBlueprint) -> tuple[list[float], dict[str, list[float]], list[int]]:
     width = blueprint.width
     height = blueprint.height
@@ -591,26 +612,9 @@ def _base_height_field(blueprint: TerrainBlueprint) -> tuple[list[float], dict[s
         for ix in range(width):
             i = row + ix
             sx = ix * reference / width
-            wx = sx + 15.0 * (noise.fbm(sx * 0.014 + 13.1, sy * 0.014 + 2.2, 2) - 0.5)
-            wy = sy + 15.0 * (noise.fbm(sx * 0.014 + 7.4, sy * 0.014 + 19.8, 2) - 0.5)
-            macro = noise.fbm(wx * 0.012, wy * 0.012, 4)
-            detail = noise.fbm(wx * 0.045, wy * 0.045, 3)
-            # Bend mountain ridges with a slower warp so ranges read as folds, not noise.
-            ridge_wx = wx + 28.0 * (noise.fbm(wx * 0.006 + 31.7, wy * 0.006 + 11.2, 2) - 0.5)
-            ridge_wy = wy + 28.0 * (noise.fbm(wx * 0.006 + 7.3, wy * 0.006 + 23.9, 2) - 0.5)
-            ridges = noise.ridged(ridge_wx * 0.021, ridge_wy * 0.021, 5)
-            base = fields["base_height"][i]
-            relief = fields["relief"][i]
-            ridge = fields["ridge"][i]
-            # Keep plains smooth; let broken detail concentrate on the ridges.
-            detail_weight = 0.052 + ridge * 0.15
-            value = (
-                base
-                + relief * (macro - 0.5) * 1.9
-                + ridge * (ridges**1.5 - 0.36) * 1.35
-                + (detail - 0.5) * detail_weight
+            elevation[i] = _raw_elevation(
+                noise, sx, sy, fields["base_height"][i], fields["relief"][i], fields["ridge"][i]
             )
-            elevation[i] = max(0.01, value)
     return elevation, fields, primary
 
 
@@ -2705,6 +2709,58 @@ def _placement_checksum(
     return digest.hexdigest()
 
 
+def _classify_cell(
+    noise: ValueNoise,
+    ix: int,
+    iy: int,
+    *,
+    latitude: float,
+    elevation: float,
+    gradient: float,
+    base_temperature: float,
+    base_moisture: float,
+    water_distance: int,
+    river_proximity: float,
+    sea_level: float,
+) -> tuple[float, float, int]:
+    """Temperature, moisture and biome index of one cell."""
+    temperature = _clamp(
+        base_temperature
+        + 0.1 * (latitude - 0.5)
+        - elevation * 0.44
+        + (noise.fbm(ix * 0.018, iy * 0.018, 2) - 0.5) * 0.07,
+        0.0,
+        1.0,
+    )
+    wet = 0.0
+    if water_distance >= 0:
+        wet += 0.34 * math.exp(-water_distance / 11.0)
+    wet += 0.16 * river_proximity
+    moisture = _clamp(
+        base_moisture + wet + (noise.fbm(ix * 0.022 + 40.0, iy * 0.022 + 9.0, 3) - 0.5) * 0.12,
+        0.0,
+        1.0,
+    )
+    sea_near = 0 <= water_distance <= 2 and elevation < sea_level + 0.09
+    if elevation > 0.78 or (temperature < 0.16 and elevation > 0.6):
+        biome = 0  # alpine
+    elif gradient > 0.055 or elevation > 0.72:
+        biome = 1  # rock
+    elif sea_near and moisture > 0.6:
+        biome = 2  # marsh
+    elif sea_near:
+        biome = 3  # shore
+    elif moisture > 0.63 and temperature > 0.2:
+        biome = 4  # forest
+    elif moisture > 0.47:
+        biome = 5  # grassland
+    elif moisture > 0.3:
+        biome = 6  # scrub
+    else:
+        biome = 7  # badlands
+    return temperature, moisture, biome
+
+
 def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
     width = blueprint.width
     height = blueprint.height
@@ -2728,46 +2784,20 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
     for i in range(n):
         ix = i % width
         iy = i // width
-        elevation_i = elevation[i]
         gradient = _slope_at(elevation, width, height, ix, iy)
-        latitude = (iy + 0.5) / height
-        temperature = _clamp(
-            fields["temperature"][i]
-            + 0.1 * (latitude - 0.5)
-            - elevation_i * 0.44
-            + (noise.fbm(ix * 0.018, iy * 0.018, 2) - 0.5) * 0.07,
-            0.0,
-            1.0,
+        temp_field[i], moist_field[i], biome[i] = _classify_cell(
+            noise,
+            ix,
+            iy,
+            latitude=(iy + 0.5) / height,
+            elevation=elevation[i],
+            gradient=gradient,
+            base_temperature=fields["temperature"][i],
+            base_moisture=fields["moisture"][i],
+            water_distance=water_distance[i],
+            river_proximity=river_proximity[i],
+            sea_level=blueprint.sea_level,
         )
-        wet = 0.0
-        distance = water_distance[i]
-        if distance >= 0:
-            wet += 0.34 * math.exp(-distance / 11.0)
-        wet += 0.16 * river_proximity[i]
-        moisture = _clamp(
-            fields["moisture"][i] + wet + (noise.fbm(ix * 0.022 + 40.0, iy * 0.022 + 9.0, 3) - 0.5) * 0.12,
-            0.0,
-            1.0,
-        )
-        temp_field[i] = temperature
-        moist_field[i] = moisture
-        sea_near = distance >= 0 and distance <= 2 and elevation_i < blueprint.sea_level + 0.09
-        if elevation_i > 0.78 or (temperature < 0.16 and elevation_i > 0.6):
-            biome[i] = 0  # alpine
-        elif gradient > 0.055 or elevation_i > 0.72:
-            biome[i] = 1  # rock
-        elif sea_near and moisture > 0.6:
-            biome[i] = 2  # marsh
-        elif sea_near:
-            biome[i] = 3  # shore
-        elif moisture > 0.63 and temperature > 0.2:
-            biome[i] = 4  # forest
-        elif moisture > 0.47:
-            biome[i] = 5  # grassland
-        elif moisture > 0.3:
-            biome[i] = 6  # scrub
-        else:
-            biome[i] = 7  # badlands
 
     tunnel_mask = bytearray(1 if elevation[index] >= TUNNEL_LEVEL else 0 for index in range(n))
     for index in range(n):
@@ -2920,6 +2950,10 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
         placement_checksum=placement_checksum,
         junctions=junctions,
         stats=stats,
+        flow=accumulation,
+        region_index=primary,
+        temperature=temp_field,
+        moisture=moist_field,
     )
 
 
@@ -2942,6 +2976,10 @@ def _river_proximity(rivers: list[RiverLine], width: int, height: int) -> list[f
             ix = min(width - 1, max(0, int(x / 100.0 * width)))
             iy = min(height - 1, max(0, int(y / 100.0 * height)))
             grid[iy * width + ix] = 1.0
+    return _spread_river_cells(grid, width, height)
+
+
+def _spread_river_cells(grid: list[float], width: int, height: int) -> list[float]:
     _box_blur(grid, width, height, radius=max(2, width // 80), passes=2)
     peak = max(grid) if grid else 0.0
     if peak <= 0.0:

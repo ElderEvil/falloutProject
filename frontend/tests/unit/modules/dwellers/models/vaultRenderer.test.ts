@@ -488,6 +488,46 @@ it.each([null, undefined, '', '   ', 'None', 'Normal', 'Fedora', 'Ushanka', 'Bow
   }
 )
 
+function attachmentImage(skeleton: ReturnType<typeof renderResident>['skeleton']) {
+  const pose = new Pose(skeleton)
+  pose.reset(skeleton)
+  return (name: string) => {
+    const index = skeleton.slots.findIndex((slot: { name: string }) => slot.name === name)
+    return index < 0 ? undefined : pose.slotAttachment(skeleton, index)?.image
+  }
+}
+
+it('restores the haircut texture when maternity hides saved headgear', () => {
+  const rig = renderResident(
+    'engineer-female',
+    '',
+    {
+      headgear: 'Combat Helmet',
+      hair_style: 'Mohawk',
+    },
+    null,
+    true
+  )
+  expect(attachmentImage(rig.skeleton)('hair')).toBe('female-mohawk')
+  expect(rig.pages).toContain('raider-hair.webp')
+})
+
+it.each([
+  ['Combat Helmet', 'male-beard'],
+  ['Power Armor Helmet', undefined],
+])('respects beard visibility for the bearded cut with %s', (headgear, expected) => {
+  const rig = renderResident('greaser-male', 'resident_CutBearded.webp', { headgear })
+  const image = attachmentImage(rig.skeleton)
+  expect(image('hair')).toBeUndefined()
+  expect(image('features')).toBe(expected)
+  expect(rig.pages.includes('raider-hair.webp')).toBe(Boolean(expected))
+})
+
+it('preserves legendary facial features with a custom cut and no helmet', () => {
+  const rig = renderResident('jericho', '/static/legendary_dweller_images/mohawk/Jericho.webp')
+  expect(attachmentImage(rig.skeleton)('features')).toBe('features-jericho')
+})
+
 it('renders persisted headgear on live rigs and preserves equipped outfits', () => {
   const { skeleton, pages } = renderResident(
     'engineer-female',
@@ -495,12 +535,7 @@ it('renders persisted headgear on live rigs and preserves equipped outfits', () 
     { headgear: 'Combat Helmet', hair_style: 'Mohawk', hair_color: 'red' },
     'Lab coat'
   )
-  const pose = new Pose(skeleton)
-  pose.reset(skeleton)
-  const image = (name: string) => {
-    const index = skeleton.slots.findIndex((slot: { name: string }) => slot.name === name)
-    return index < 0 ? undefined : pose.slotAttachment(skeleton, index)?.image
-  }
+  const image = attachmentImage(skeleton)
   expect(image('headwear')).toBe('engineer-female-faces-combat_armor')
   expect(image('hair')).toBeUndefined()
   expect(pages).toContain('faces.webp')
@@ -514,13 +549,7 @@ it('keeps open helmets compatible with facial hair and hides facial hair under s
     facial_hair: 'Full Beard',
     hair_color: 'red',
   })
-  const openPose = new Pose(open.skeleton)
-  openPose.reset(open.skeleton)
-  const openSlot = (name: string) =>
-    openPose.slotAttachment(
-      open.skeleton,
-      open.skeleton.slots.findIndex((slot: { name: string }) => slot.name === name)
-    )?.image
+  const openSlot = attachmentImage(open.skeleton)
   expect(openSlot('headwear')).toBe('greaser-male-faces-combat_armor')
   expect(openSlot('features')).toBe('features-jericho')
   expect(open.pages).toContain('raider-hair.webp')
@@ -530,13 +559,7 @@ it('keeps open helmets compatible with facial hair and hides facial hair under s
     facial_hair: 'Full Beard',
     hair_color: 'red',
   })
-  const sealedPose = new Pose(sealed.skeleton)
-  sealedPose.reset(sealed.skeleton)
-  const sealedSlot = (name: string) =>
-    sealedPose.slotAttachment(
-      sealed.skeleton,
-      sealed.skeleton.slots.findIndex((slot: { name: string }) => slot.name === name)
-    )?.image
+  const sealedSlot = attachmentImage(sealed.skeleton)
   expect(sealedSlot('headwear')).toBe('greaser-male-faces-PowerArmor_51')
   expect(sealedSlot('features')).toBeUndefined()
   expect(sealed.pages).not.toContain('raider-hair.webp')

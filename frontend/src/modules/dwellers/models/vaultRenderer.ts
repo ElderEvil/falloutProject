@@ -181,14 +181,14 @@ export function animateVaultActor(
         (ordinary || !outfitName?.trim() ? 'Vault33Suit_{sex}' : undefined))
       : undefined
   const armored = character?.outfit?.endsWith('/power_armor.png')
-  const headwear = rigHeadgearForName(appearance?.headgear) ?? 'none'
+  const headwear = maternity ? 'none' : (rigHeadgearForName(appearance?.headgear) ?? 'none')
   const sealedHeadwear = rigHeadgearCoversFace(headwear)
   const look =
     character && (cut || rigOutfit || headwear !== 'none')
       ? {
-          hair: cut ?? 'none',
+          hair: sealedHeadwear ? 'none' : (cut ?? 'none'),
           hairSource: traits?.hairSource,
-          facialHair: sealedHeadwear ? null : (traits?.facialHair ?? null),
+          facialHair: sealedHeadwear ? null : traits ? (traits.facialHair ?? null) : undefined,
           headwear,
           outfit: rigOutfit ?? 'original',
           expression: character.expression,
@@ -208,7 +208,8 @@ export function animateVaultActor(
       : [robot ? 'cast.webp' : body ? 'characters.webp' : 'pets.webp']
   if (look) {
     pages.push('faces.webp')
-    if ((cut && cut !== 'bald' && headwear === 'none') || (traits?.facialHair && !sealedHeadwear))
+    // The assembled slots account for maternity, built-in beards and helmet coverage.
+    if (skeleton.slots.some(({ name }) => name === 'hair' || name === 'features'))
       pages.push('raider-hair.webp')
     if (rigOutfit)
       pages.push(bodySex(body ?? 'male') === 'w' ? 'outfits-female.webp' : 'outfits.webp')

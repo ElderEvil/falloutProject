@@ -193,17 +193,36 @@ export const THEMED_GEOMETRY_BUILDERS: Record<ThemedDetailKind, () => THREE.Buff
 
 /** What makes each chunk theme recognisable. `count` is attempts-limited, per chunk. */
 export interface ThemeScenery {
-  /** Trees of this chunk become this kind. */
+  /** Trees become this kind, mixing with ordinary ones towards the chunk's border. */
   trees?: 'charredPine' | 'snowPine'
-  feature?: { kind: ThemedDetailKind; count: number; on: 'land' | 'water'; scale: [number, number] }
+  /** Height, 0 to 1, above which the trees change. */
+  treesAbove?: number
+  /** `on` is open water or the biomes the model belongs in; it thins out where they are scarce. */
+  feature?: {
+    kind: ThemedDetailKind
+    count: number
+    on: 'water' | readonly string[]
+    scale: [number, number]
+  }
 }
 
 export const THEME_SCENERY: Partial<Record<string, ThemeScenery>> = {
   'drowned-suburb': { feature: { kind: 'sunkenHouse', count: 34, on: 'water', scale: [0.75, 1] } },
   'sunken-shelf': { feature: { kind: 'shipwreck', count: 5, on: 'water', scale: [0.8, 1.15] } },
   'charred-pines': { trees: 'charredPine' },
-  'long-winter-peaks': { trees: 'snowPine' },
-  'red-mesas': { feature: { kind: 'mesaPillar', count: 26, on: 'land', scale: [0.8, 1.9] } },
-  'glass-crater': { feature: { kind: 'glassShard', count: 34, on: 'land', scale: [0.6, 1.3] } },
-  'dust-farms': { feature: { kind: 'grainSilo', count: 9, on: 'land', scale: [0.8, 1.05] } },
+  'long-winter-peaks': { trees: 'snowPine', treesAbove: 0.55 },
+  'red-mesas': {
+    feature: { kind: 'mesaPillar', count: 26, on: ['badlands', 'rock'], scale: [0.8, 1.9] },
+  },
+  'glass-crater': {
+    feature: {
+      kind: 'glassShard',
+      count: 34,
+      on: ['badlands', 'scrub', 'rock'],
+      scale: [0.6, 1.3],
+    },
+  },
+  'dust-farms': {
+    feature: { kind: 'grainSilo', count: 9, on: ['grassland', 'scrub'], scale: [0.8, 1.05] },
+  },
 }

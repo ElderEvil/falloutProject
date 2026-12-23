@@ -179,3 +179,24 @@ def test_wet_themes_flood_even_beside_high_ground(
     chunks.add_chunk(world, 2, 3, theme)
     water = world.chunks[2, 3].water
     assert sum(level > 0 for level in water) / len(water) >= at_least
+
+
+def test_land_types_do_not_meet_along_the_grid(atlas: generator.GeneratedTerrain) -> None:
+    """A lake beside dry land has a wandering shore, not one parallel to the chunk border."""
+    world = chunks.from_atlas(atlas)
+    chunks.add_chunk(world, 1, 3, "sunken-shelf")
+    n, water = world.cells, world.chunks[1, 3].water
+    shore = [next((y for y in range(n) if water[y * n + x] > 0), n) for x in range(n)]
+    assert max(shore) - min(shore) > n // 5
+
+
+def test_a_picked_theme_fits_the_biomes_on_its_border(atlas: generator.GeneratedTerrain) -> None:
+    themes = chunks.load_themes()
+    names = {*atlas.blueprint.biomes, "water"}
+    assert all(theme.beside and set(theme.beside) <= names for theme in themes.values())
+    for biome, name in enumerate(atlas.blueprint.biomes):
+        world = chunks.from_atlas(atlas)
+        edge = world.chunks[2, 1]
+        edge.biome[:] = [biome] * len(edge.biome)
+        edge.water[:] = [0.0] * len(edge.water)
+        assert name in themes[chunks._pick_theme(world, 3, 1, themes)].beside

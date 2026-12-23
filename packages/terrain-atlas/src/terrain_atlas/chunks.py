@@ -22,7 +22,7 @@ from terrain_atlas import generator as g
 ATLAS_CHUNKS = 3
 CHUNK_UNITS = 100.0 / ATLAS_CHUNKS
 THEMES_PATH = Path(__file__).resolve().parent / "data" / "themes.json"
-SEAM_BLEND = 0.55  # share of a chunk over which a neighbour's land fades into the new theme
+SEAM_BLEND = 0.7  # share of a chunk over which a neighbour's land fades into the new theme
 LAKE_SHARE = 0.03
 BASIN_SHARE = 0.02
 CRATER_LAKE_REACH = 0.62  # of the crater radius
@@ -48,6 +48,7 @@ class Theme:
     region: g.RegionBlueprint
     crater: Crater | None = None
     water_share: float = 0.0  # part of the chunk that should lie under the sea
+    beside: tuple[str, ...] = ()  # biomes this land plausibly borders; "water" for open water
 
 
 @dataclass
@@ -105,7 +106,9 @@ def load_themes(path: Path = THEMES_PATH) -> dict[str, Theme]:
     for data in json.loads(path.read_text(encoding="utf-8")):
         crater = data.get("crater")
         region = g.parse_region({"polygon": square, "label": [0, 0], **data})
-        themes[region.id] = Theme(region, Crater(**crater) if crater else None, data.get("water_share", 0.0))
+        themes[region.id] = Theme(
+            region, Crater(**crater) if crater else None, data.get("water_share", 0.0), tuple(data["beside"])
+        )
     return themes
 
 
@@ -196,23 +199,27 @@ def add_chunk(world: ChunkWorld, cx: int, cy: int, theme_id: str | None = None) 
 
 
 def _pick_theme(world: ChunkWorld, cx: int, cy: int, themes: dict[str, Theme]) -> str:
-    """Prefer themes whose climate and height could plausibly border the neighbours."""
+    """Prefer themes that fit the biomes painted along the border and the climate behind them."""
     n = world.cells
     near: list[g.RegionBlueprint] = []
+    border: list[str] = []
     for dx, dy in SIDES:
         chunk = world.chunks.get((cx + dx, cy + dy))
         if chunk:
             for k in range(n):
                 x = 0 if dx > 0 else n - 1 if dx < 0 else k
                 y = 0 if dy > 0 else n - 1 if dy < 0 else k
-                near.append(world.regions[chunk.region_ids[y * n + x]])
+                cell = y * n + x
+                near.append(world.regions[chunk.region_ids[cell]])
+                border.append("water" if chunk.water[cell] > 0 else world.blueprint.biomes[chunk.biome[cell]])
     mean = {name: sum(getattr(region, name) for region in near) / len(near) for name in THEME_FIELDS}
     around = {world.themes.get((cx + dx, cy + dy)) for dx, dy in AROUND}
-    weights = {
-        name: math.exp(-4.0 * sum(abs(getattr(theme.region, key) - mean[key]) for key in THEME_FIELDS))
-        for name, theme in themes.items()
-        if name not in around
-    }
+    weights = {}
+    for name, theme in themes.items():
+        if name not in around:
+            climate = sum(abs(getattr(theme.region, key) - mean[key]) for key in THEME_FIELDS)
+            fits = sum(biome in theme.beside for biome in border) / len(border)
+            weights[name] = math.exp(-4.0 * climate) * (0.01 + fits**3)
     return g._rng(world.blueprint.seed, f"theme:{cx},{cy}").choices(list(weights), list(weights.values()))[0]
 
 
@@ -276,9 +283,16 @@ def _seam(win: _Window) -> list[int]:
 
 
 def _blend_from_seam(
-    win: _Window, seam: list[int], values: list[tuple[float, ...]], reach: float
+    win: _Window,
+    seam: list[int],
+    values: list[tuple[float, ...]],
+    reach: float,
+    noise: g.ValueNoise | None = None,
 ) -> dict[int, tuple[float, tuple[float, ...]]]:
-    """Seam values spread into the new chunk, exact at the seam and fading out over `reach` cells."""
+    """Seam values spread into the new chunk, exact at the seam and fading out over `reach` cells.
+
+    With `noise` the reach wanders, so land types meet in bays and tongues instead of along the grid.
+    """
     n, size = win.n, win.size
     points = [(cell % size, cell // size, value) for cell, value in zip(seam, values, strict=True)]
     channels = range(len(values[0]))
@@ -286,7 +300,11 @@ def _blend_from_seam(
     for y in range(n, 2 * n):
         for x in range(n, 2 * n):
             nearest = min((px - x) ** 2 + (py - y) ** 2 for px, py, _ in points)
-            if nearest >= reach * reach:
+            depth = math.sqrt(nearest)
+            if noise:
+                u, v = ((win.origin[0] * n + x) / n, (win.origin[1] * n + y) / n)
+                depth = 1.0 + (depth - 1.0) * math.exp(4.0 * (noise.fbm(u * 3.5, v * 3.5, 3) - 0.5))
+            if depth >= reach:
                 continue
             total = 0.0
             sums = [0.0] * len(values[0])
@@ -300,7 +318,7 @@ def _blend_from_seam(
                 total += weight
                 for c in channels:
                     sums[c] += value[c] * weight
-            fade = 1.0 - g._smoothstep(1.0, reach, math.sqrt(nearest))
+            fade = 1.0 - g._smoothstep(1.0, reach, depth)
             result[y * size + x] = (fade, tuple(value / total for value in sums))
     return result
 
@@ -323,7 +341,7 @@ def _shape_land(
     for cell in seam:
         params = tuple(getattr(world.regions[win.region_ids[cell]], name) for name in THEME_FIELDS)
         values.append((*params, win.elevation[cell] - raw(cell, params)))
-    blend = _blend_from_seam(win, seam, values, n * SEAM_BLEND)
+    blend = _blend_from_seam(win, seam, values, n * SEAM_BLEND, g.ValueNoise(world.blueprint.seed + ":border"))
     own = tuple(getattr(theme.region, name) for name in THEME_FIELDS)
 
     # Erode a padded block, so droplets also arrive from the neighbours' slopes.
@@ -736,7 +754,8 @@ def _paint_biomes(
         near = world.regions[win.region_ids[cell]]
         temperature, moisture, _ = classify(cell, near.moisture, near.temperature)
         gaps.append((win.moisture[cell] - moisture, win.temperature[cell] - temperature))
-    carried = _blend_from_seam(win, seam, gaps, n * SEAM_BLEND)
+    border = g.ValueNoise(world.blueprint.seed + ":border")
+    carried = _blend_from_seam(win, seam, gaps, n * SEAM_BLEND, border)
 
     for cell, (moisture, temperature) in climate.items():
         x, y = cell % size, cell // size

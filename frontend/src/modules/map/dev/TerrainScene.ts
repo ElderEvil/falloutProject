@@ -2432,6 +2432,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     const {
       terrainAtlas,
       waterBytes,
+      elevationBytes,
       biomeBytes,
       hazardZones,
       contaminationAt,
@@ -3870,17 +3871,29 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       const scenery = THEME_SCENERY[area.theme]
       if (!scenery) continue
       const random = seededRandom(`${terrainAtlas.seed}:${area.theme}:${area.x},${area.y}`)
-      const { trees, feature } = scenery
+      const { trees, treesAbove = 0, feature } = scenery
       if (trees) {
-        const inside = ({ x, y }: DetailItem) =>
-          x >= area.x && x < area.x + area.size && y >= area.y && y < area.y + area.size
-        buckets[trees].push(...buckets.tree.filter(inside))
-        buckets.tree = buckets.tree.filter((item) => !inside(item))
+        const [ordinary, themed]: DetailItem[][] = [[], []]
+        for (const item of buckets.tree) {
+          const dx = Math.min(item.x - area.x, area.x + area.size - item.x)
+          const dy = Math.min(item.y - area.y, area.y + area.size - item.y)
+          const inland = Math.min(dx, dy)
+          const cell =
+            Math.floor((item.y * height) / this.size) * width +
+            Math.floor((item.x * width) / this.size)
+          const swap =
+            inland > 0 &&
+            elevationBytes[cell] / 255 >= treesAbove &&
+            random() < smoothstep(0, area.size * 0.3, inland)
+          ;(swap ? themed : ordinary).push(item)
+        }
+        buckets.tree = ordinary
+        buckets[trees].push(...themed)
       }
       if (!feature) continue
       const { kind, count, on, scale: range } = feature
       const placed: DetailItem[] = []
-      for (let attempt = 0; attempt < count * 40 && placed.length < count; attempt++) {
+      for (let attempt = 0; attempt < count * 12 && placed.length < count; attempt++) {
         const x = area.x + random() * area.size
         const y = area.y + random() * area.size
         const rotation = random() * tau
@@ -3894,7 +3907,8 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
           const cell =
             Math.floor((cy * height) / this.size) * width + Math.floor((cx * width) / this.size)
           if (voidBytes?.[cell] || placeMask[cell]) return false
-          return on === 'water' ? waterBytes[cell] > 0 : terrainValid(cx, cy, 0.3)
+          if (on === 'water') return waterBytes[cell] > 0
+          return on.includes(biomes[biomeBytes[cell]]) && terrainValid(cx, cy, 0.3)
         })
         if (
           !fits ||

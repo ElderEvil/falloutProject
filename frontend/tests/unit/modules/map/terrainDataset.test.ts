@@ -99,11 +99,15 @@ describe('terrain scene dataset', () => {
     const suburb = collectDetailScatterData(area('drowned-suburb'))
     expect(suburb.sunkenHouse.length).toBeGreaterThan(5)
     expect(suburb.sunkenHouse.every(({ y }) => y > 50)).toBe(true)
+    expect(collectDetailScatterData(area('red-mesas')).mesaPillar).toBeUndefined()
+    world.terrainAtlas = { ...world.terrainAtlas, biomes: ['badlands'] }
     const mesas = collectDetailScatterData(area('red-mesas'))
     expect(mesas.mesaPillar.length).toBeGreaterThan(5)
     expect(mesas.mesaPillar.every(({ y }) => y < 50)).toBe(true)
+    world.terrainAtlas = { ...world.terrainAtlas, biomes: ['forest'] }
+    expect(collectDetailScatterData(area('long-winter-peaks')).snowPine).toBeUndefined()
     const burned = collectDetailScatterData(area('charred-pines'))
-    expect(burned.tree).toBeUndefined()
+    expect(burned.tree.length).toBeGreaterThan(0)
     expect(burned.charredPine.length).toBeGreaterThan(0)
   })
 

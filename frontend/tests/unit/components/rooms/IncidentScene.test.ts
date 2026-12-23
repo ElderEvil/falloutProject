@@ -495,6 +495,27 @@ it('drives creature threats with their extracted rig and keeps the static image 
   expect(wrapper.get('img[alt="Deathclaw"]').attributes('src')).toContain(
     '/assembled/deathclaw.webp'
   )
+  expect(
+    wrapper
+      .findAllComponents(VaultActor)
+      .find((actor) => actor.props('model') === 'deathclaw')
+      ?.props('clip')
+  ).toBe('idle')
+})
+
+it('settles a resolved creature incident on its death pose', () => {
+  const wrapper = mountScene({
+    incident: incident({
+      type: 'deathclaw_attack',
+      status: 'resolved',
+      progress: { current: 100, target: 100, label: 'Threat' },
+    }),
+  })
+  const clip = wrapper
+    .findAllComponents(VaultActor)
+    .find((actor) => actor.props('model') === 'deathclaw')
+    ?.props('clip')
+  expect(['death', 'death2', 'bossDeath']).toContain(clip)
 })
 
 it.each([

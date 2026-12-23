@@ -46,8 +46,9 @@ The [asset guide](../../frontend/packages/rigby2d/assets/rigby/README.md) covers
   armed gun/rifle and melee attacks with combo variants, weapon-specific melee and specialist hit
   reactions, armed melee locomotion, hit and the raider `special` beat, plus the pregnant
   `incidentPregnantRun` panic sprint during emergencies (with `VaultActor` also able to expose any
-  named rig clip through its `clip` prop). The full extracted library contains **471 clips** across
-  18 legacy controller mappings and 13 families.
+  named rig clip through its `clip` prop). The full extracted library contains **244 clips per
+  gender** across 18 legacy controller mappings and 13 families, plus the 10 opt-in streamed
+  mysterious-stranger and Nuka truck driver clips.
 - **Pregnancy appearance:** `DwellerReadLess.is_pregnant` marks active mothers on roster reads;
   female assembled rigs carry the APK maternity outfit (`pregnant.png`), keep their normal face,
   hair, dye and custom cut, and drop headgear while pregnant. Ordinary walking stays on the normal
@@ -192,7 +193,7 @@ Options:
 
 ## Follow-up option 4 — deeper clip and equipment coverage
 
-The complete clip library has 471 clips across these families:
+The complete clip library has 244 clips per gender across these families:
 
 | Family | Clips | Examples/options |
 | --- | ---: | --- |
@@ -205,10 +206,11 @@ The complete clip library has 471 clips across these families:
 | Level up | 4 | 2 actions (cheer and sitting) |
 | Combat | 2 | Cowering reaction |
 | Special | 2 | Man/Woman `Raider_Special` |
-| Mysterious | 7 | Bar/elevator/hidden/idle/walk/wall/win |
+| Mysterious | 7 | Bar/elevator/hidden/idle/walk/wall/win — streamed Mecanim clips on the `Dweller_Mysterious_Avatar` rig |
 | Nuka Quantum | 6 | 4 actions including rush and face reconstruction |
+| Nuka truck driver | 3 | Coming/idle/leaving — streamed Mecanim clips on the `ANI_Dweller_Nuka_Avatar` rig, with vehicle root travel normalized to the bind root |
 | Hang | 6 | Left/mid/right hang poses |
-| Vehicle | 3 | Nuka Truck coming/idle/leaving metadata-only clips |
+| Vehicle | 3 | `ANI_Truck_*` coming/idle/leaving — 3D truck body clips, metadata-only for the 2D pipeline |
 
 Options:
 
@@ -228,9 +230,11 @@ Options:
 4. **Incident/death/level-up reactions:** wire `extinguish`, `fight_kick`, `sheathe/unsheathe`,
    `death` and `level_up` clips to existing incident/outcome/notification beats; progression
    visibility still follows the existing modal/toast contract.
-5. **Mysterious visitors:** `Raider_Special` is now used by the raider entrance and alternate
-   trivia poses; wire the remaining mysterious clips and `Nuka Truck` metadata as separate flavor
-   actors where those events exist, with explicit fallbacks when no legacy curves are available.
+5. **Mysterious visitors (clips extracted):** the seven mysterious-stranger clips and three
+   Nuka truck driver clips are sampled from the APK's streamed Mecanim data into `clips.json` /
+   `avatarMotion.json`, exposed as opt-in Flavor motions in the motion lab (`?clip=`) and kept out
+   of live production rigs. Wiring the flavor actors into gameplay is still open; the 3D
+   `ANI_Truck_*` body clips remain metadata-only.
 6. **Full controller states:** 18 controller states are now mapped, including `CombatSpecial`;
    production uses a subset. Expose the remaining states in the motion lab and use the controller
    event tables for audio/action timing.
@@ -249,11 +253,13 @@ Priority order for extending wiring beyond the current seven surfaces:
 3. **Map/vault markers:** low-priority; markers are icon-sized and should stay static for legibility.
 4. **Chat/detail portraits:** keep static portraits for text-heavy surfaces; optionally use idle
    loops only in a large focused pane.
-5. **Creature enemies:** the APK contains additional fighter rigs/clips beyond pets:
-   Ghoul (12 clips), Mole Rat (12), Protectron (7), Mr. Handy (13), Deathclaw boss (4) plus
-   `RadroachFighter`, `DeathclawFighter`, `RadscorpionFighter`, `ProtectronFighter`,
-   `MoleratFighter`, `SecuritronFighter` and `EyebotFighter` classes. Extending extraction to these
-   would animate the existing static creature sprites in incidents, arena and wasteland combat.
+5. **Creature enemies (complete):** all nine APK creature rigs are extracted and wired through
+   `VaultActor`, incidents, Arena and the wasteland. `scripts/extract_creature_motion.py` now samples
+   every clip from each rig's `AnimationController`: deathclaw 12, feral ghoul 12, mole rat 11,
+   radscorpion 13, radroach 9, protectron 6, Mr. Handy 12, eyebot 5 and securitron 13, adding extra
+   attacks and deaths plus dig-in/out, revive, extinguish, turn-on/off, go-left/right and working.
+   Production wiring cycles attack/hit/death variants, plays dig-in/out for burrowing incidents and
+   uses robot working, power-on/off and movement clips in Arena and incidents.
 6. **Audio sync:** the APK also holds 1,217 `AudioClip` objects and controller timed events;
    combine later with a curated audio subset rather than bundling everything.
 

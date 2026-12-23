@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.179.0 (2026-12-23)
+
+### Features
+
+* **rigby2d:** extract and wire remaining creature motion ([#2042](https://github.com/ElderEvil/falloutProject/issues/2042)) fce902c
+
+### Bug Fixes
+
+* align Living Vault motion, room controls and jumpsuit equipment ([#2043](https://github.com/ElderEvil/falloutProject/issues/2043)) 125c6c8
+
 ## 3.178.3 (2026-12-22)
 
 ### Bug Fixes

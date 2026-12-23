@@ -25,6 +25,7 @@ import { portraitRig, portraitRegions } from './portraitRig'
 import { Pose, readSkeletonJson, type Skeleton } from '../runtime'
 import {
   sourceClips,
+  flavorClips,
   isMeleeAttack,
   isSpecialistClip,
   isSpecialistAttack,
@@ -326,14 +327,22 @@ const families = Object.values(meleeFamilies)
 const meleeGrip = (clip: SourceClip) =>
   isMeleeAttack(clip) || families.some((family) => clip.endsWith(family))
 
+// Raised grips otherwise swing long props back across the face. Point the tip
+// forward during travel without changing the wrist or the attack arc.
+const meleeGripAngle = (clip: SourceClip) =>
+  clip === 'runSword' || /^(walk|run)(Bat|Pipe|Pickaxe|Hydrant)$/.test(clip) ? 140 : -90
+
 // The lab exports every variant. Live actors keep their source motion bank,
 // weapon-aware locomotion, combo swings and the reaction clips they select.
-const liveClips = sourceClips.filter((clip) => {
+const flavor = new Set<string>(flavorClips)
+const baseClips = sourceClips.filter((clip) => !flavor.has(clip))
+const liveClips = baseClips.filter((clip) => {
   if (clip.startsWith('hit') || clip.startsWith('kick')) return true
+  if (/^(walk|run)/.test(clip)) return !clip.endsWith('BigGun') && !clip.endsWith('PlasmaThrower')
   if (isSpecialistClip(clip))
     return isSpecialistAttack(clip) && !['attackBigGun', 'attackPlasmaThrower'].includes(clip)
   if (!meleeGrip(clip)) return !clip.startsWith('dead')
-  return /^(idle|walk|run)/.test(clip) || isMeleeAttack(clip)
+  return clip.startsWith('idle') || isMeleeAttack(clip)
 })
 
 /**
@@ -586,10 +595,15 @@ function buildAvatarAnimations(
         })),
       }
     }
+    // Lower the support wrist from the raised carry pose onto the launcher rail.
+    if (clip === 'walkFatMan' || clip === 'runFatMan' || clip === 'attackFatMan') {
+      for (const key of bones.frontForearm.rotate!)
+        key.angle = (key.angle ?? 0) - (sex === 'w' ? 22 : 40)
+    }
     const chain = ['pelvis', 'torso', 'backArm', 'backForearm', 'backHand']
     const weapon =
       meleeGrip(clip) || clip === 'hitMelee'
-        ? [-90]
+        ? [meleeGripAngle(clip)]
         : keys(tracks.pelvis[2]).map(
             (_, i) =>
               -chain.reduce((sum, name) => {
@@ -605,9 +619,13 @@ function buildAvatarAnimations(
   return raw
 }
 
-function buildEquipmentAnimations(sex: 'm' | 'w', baseJson: Record<string, unknown>) {
+function buildEquipmentAnimations(
+  sex: 'm' | 'w',
+  baseJson: Record<string, unknown>,
+  selected: SourceClip[]
+) {
   const raw: Record<string, AnimationJson> = {}
-  for (const clip of sourceClips) {
+  for (const clip of selected) {
     const source = sourceRows(sex, clip)
     // The legacy two-hand solver keeps the rifle level and cannot follow
     // the roll. Use the opening volley on this rig.
@@ -623,7 +641,7 @@ function buildEquipmentAnimations(sex: 'm' | 'w', baseJson: Record<string, unkno
     if (clip === 'idle' || clip === 'walk') continue
     setHandPose(clip, animation)
     if (meleeGrip(clip)) {
-      animation.bones.weapon = { rotate: [{ time: 0, angle: -90 }] }
+      animation.bones.weapon = { rotate: [{ time: 0, angle: meleeGripAngle(clip) }] }
     } else if (clip !== 'attack') {
       // Cancel the weapon forearm's world angle, including its setup rotation.
       const weapon = animation.bones.backForearm.rotate!.map(({ time }, i) => ({
@@ -645,7 +663,7 @@ function buildEquipmentAnimations(sex: 'm' | 'w', baseJson: Record<string, unkno
   pose.reset(skeleton)
   pose.updateWorld(skeleton)
   const floor = Math.min(pose.world[frontFoot].ty, pose.world[backFoot].ty)
-  for (const clip of sourceClips) {
+  for (const clip of selected) {
     const animation = skeleton.animations.find((entry) => entry.name === clip)!
     const pelvis = raw[clip].bones.pelvis
     const keys = pelvis.translate!
@@ -725,7 +743,8 @@ export function createStudySkeleton(
   look?: StudyLook,
   tools?: RobotTools,
   mode: 'lab' | 'live' = 'lab',
-  dye?: HairDye
+  dye?: HairDye,
+  extras = false
 ): Skeleton {
   if (body === 'snip-snip')
     return legendaryRig(
@@ -1135,10 +1154,16 @@ export function createStudySkeleton(
     'weapon',
     'weapon',
     Object.fromEntries(
-      Object.entries(firearms).map(([path, { x, y, width, height }]) => [
-        path,
-        { path, x, y, width, height, scaleX: -1 },
-      ])
+      Object.entries(firearms).map(([path, { x, y, width, height }]) => {
+        if (path !== 'fatMan') return [path, { path, x, y, width, height, scaleX: -1 }]
+        // The APK DwellerTool launcher faces right like the actor, unlike the
+        // left-facing icons around it, so keep the mesh unmirrored. The stepped
+        // silhouette trims the spare projectile in the lower-right corner.
+        const uvs = [0, 0, 1, 0, 1, 0.67, 0.68, 0.67, 0.68, 1, 0, 1]
+        const vertices = uvs.map((v, i) => (i % 2 ? y + (0.5 - v) * height : x + (v - 0.5) * width))
+        const triangles = [0, 1, 3, 1, 2, 3, 0, 3, 5, 3, 4, 5]
+        return [path, { type: 'mesh', path, width, height, vertices, triangles, uvs }]
+      })
     ),
     null
   )
@@ -1194,10 +1219,12 @@ export function createStudySkeleton(
   const strides = live && strideMotion.get(strideKey)
   const selected = live
     ? liveClips.filter((name) => (isStride(name) ? !strides : !common))
-    : sourceClips
+    : extras
+      ? sourceClips
+      : baseClips
   const animations = assembled
     ? buildAvatarAnimations(sex, bones, clothing, look?.originalStride, selected, live)
-    : buildEquipmentAnimations(sex, baseJson)
+    : buildEquipmentAnimations(sex, baseJson, selected)
   // Both rig builders close loops with a copy of frame zero. Death poses
   // instead keep the last authored sample through the end of the timeline.
   for (const [name, animation] of Object.entries(animations)) {

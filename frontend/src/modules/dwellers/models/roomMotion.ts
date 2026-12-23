@@ -104,14 +104,13 @@ export function roomClip(
       if (ambient === 'feud') return 'glare'
       if (ambient === 'rivalry' || ambient === 'friction') return speaking ? 'argue' : 'glare'
       if (ambient === 'awkward') return speaking ? 'awkward' : 'idle'
-      if (ambient === 'quiet_company') return 'sit'
-      if (cycle % 2) return cycle % 4 === 1 ? 'sit' : 'doze'
+      if (ambient === 'quiet_company') return 'idle'
       if (ambient === 'romance') return speaking ? 'talk' : 'glance'
       if (ambient === 'bonding' || cycle % 4 === 2) return speaking ? 'talk' : 'laugh'
       return speaking ? 'talk' : 'idle'
     }
     case 'rest':
-      return cycle % 2 ? 'doze' : 'sit'
+      return cycle % 2 ? 'stretch' : 'idle'
     case 'power':
       return cycle % 2 ? 'work' : 'workLever'
   }

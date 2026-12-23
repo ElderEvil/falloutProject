@@ -32,7 +32,10 @@ export const vaultMotion: InjectionKey<{
 // Keep the walk renderer available as long as the source canvas is retained.
 export const travelRenderers = new WeakMap<
   HTMLCanvasElement,
-  (copy: HTMLCanvasElement, options?: { stride?: number }) => (() => void) | undefined
+  (
+    copy: HTMLCanvasElement,
+    options: { stride: number; running: boolean }
+  ) => (() => void) | undefined
 >()
 
 const outside = Symbol('wasteland')
@@ -142,7 +145,10 @@ export function useDwellerTravel(
     const ghost = inertCopy(traveller)
     const stopActors: (() => void)[] = []
     // Match the rig's stride cadence to the route's 230 px/s floor speed.
-    const stride = Math.max(1, Math.min(3, (230 * 0.933) / (0.9 * Math.max(24, start.height))))
+    const running = !door
+    // Run loops take 17–21 frames at 30 fps, compared with 28 for walking.
+    const seconds = (running ? 19 : 28) / 30
+    const stride = Math.max(1, Math.min(3, (230 * seconds) / (0.9 * Math.max(24, start.height))))
     const originals = traveller.querySelectorAll('canvas')
     ghost.querySelectorAll('canvas').forEach((copy, index) => {
       const source = originals[index]
@@ -150,7 +156,7 @@ export function useDwellerTravel(
       // cloneNode leaves the bitmap blank. Keep a frame while the walk loads.
       copy.classList.remove('invisible')
       copy.getContext('2d')?.drawImage(source, 0, 0)
-      const dispose = travelRenderers.get(source)?.(copy, { stride })
+      const dispose = travelRenderers.get(source)?.(copy, { stride, running })
       if (dispose) stopActors.push(dispose)
     })
     const sceneOrigin = () => {

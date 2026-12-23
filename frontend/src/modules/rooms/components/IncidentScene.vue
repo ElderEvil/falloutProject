@@ -40,6 +40,7 @@ import {
   approachMs,
   combatActorClip,
   combatImpactSound,
+  creatureCombatClip,
   isMeleeEffect,
   type PlayingCombatAction,
   windupMs,
@@ -292,6 +293,13 @@ const formation = computed(() => visibleResponders.value.map((r) => r.id).join('
 const fightKey = computed(() => `${props.incident.id}:${props.incident.room_id}`)
 const finished = computed(
   () => !playback.isPlaying.value && ['resolved', 'failed'].includes(props.incident.status)
+)
+const creatureThreatClip = computed(() =>
+  creatureCombatClip(creatureRigKey.value, activeAction.value, combatPhase.value, 'threat', {
+    dead: finished.value && props.incident.status === 'resolved',
+    seed: creatureSeed(props.incident.id),
+    facing: 'left',
+  })
 )
 // A resize must not restart an incoming lunge after its impact timer is set.
 // Read the new dimensions as soon as this turn ends.
@@ -760,7 +768,7 @@ function responderWeapon(responder: IncidentParticipant) {
               <VaultActor
                 v-if="creatureRigKey"
                 :model="creatureRigKey"
-                :clip="combatActorClip(activeAction, combatPhase, 'threat')"
+                :clip="creatureThreatClip"
                 facing="left"
                 :label="creatureName"
                 variant="fill"

@@ -296,7 +296,8 @@ function direction(dweller: DwellerShort, seed: number) {
 
 function wanderStride(spanPx: number, duration: number) {
   const speedPx = spanPx / (duration * 0.2)
-  return speedPx < 6 ? 0 : Math.max(0.2, Math.min(0.9, speedPx / 55))
+  // Keep short shuffles proportional to travel so feet do not slide in narrow rooms.
+  return speedPx < 1.5 ? 0 : Math.min(0.9, speedPx / 55)
 }
 
 type WanderBounds = {

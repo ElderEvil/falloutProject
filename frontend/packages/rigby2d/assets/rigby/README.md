@@ -44,14 +44,17 @@ robot layers with independent left tool and saw arm toggles.
 ### Motion data
 
 `scripts/extract_fallout_dweller_motion.py` reads the local Fallout Shelter 2.8.0
-OBB bundle (`data.unity3d`) and writes `../legendary/clips.json` and
-`../legendary/controllers.json`.
+OBB bundle (`data.unity3d`) and writes `../legendary/clips.json`,
+`../legendary/controllers.json` and `../legendary/avatarMotion.json`.
 
-- `clips.json` holds 234 extracted clips per gender (including legacy, melee,
-  specialist, weapon kicks, room work, reactions and status locomotion), sampled at 30 fps
+- `clips.json` holds 244 extracted clips per gender (including legacy, melee,
+  specialist, weapon kicks, room work, reactions, status locomotion and the
+  streamed mysterious-stranger / Nuka truck driver clips), sampled at 30 fps
   exactly like the source `AnimationClip` keys. Each row stores projected root X/Y, torso and
   head angles, then thigh, shin, foot, upper arm and forearm angles for the near
-  side followed by the far side.
+  side followed by the far side. The mysterious and Nuka truck clips come from
+  their own Mecanim avatars and stay opt-in lab/flavor clips; the Nuka truck
+  road translation is replaced by the bind root position.
 - `controllers.json` holds the real `AnimationController` state tables for
   `Prefab_Dweller_Man_Avatar` (240 states / 324 events) and
   `Prefab_Dweller_Woman_Avatar` (242 states / 319 events), including wrap mode,

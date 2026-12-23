@@ -5,7 +5,7 @@ import { coats, PET_SPECIES, petMotion, petRig, petAttacks, petIdles } from '@fa
 import pets from '../../../../../packages/rigby2d/assets/pets/pets.json'
 import { raiderAtlasPages, raiderBody, raiderRig } from '@/modules/dwellers/models/raiderRig'
 import { raiderLookFor } from '@/core/utils/creatureAssets'
-import { firearms, isStudyWeapon } from '@fallout/rigby2d/weapons'
+import { firearms, isStudyWeapon, muzzlePoint } from '@fallout/rigby2d/weapons'
 import { cast, legendaryRig, clipSeconds } from '@fallout/rigby2d/cast'
 import { describe, expect, it } from 'vitest'
 import { Pose, readSkeletonJson, writeSkeletonJson, type Skeleton } from '@fallout/rigby2d'
@@ -23,6 +23,7 @@ import {
 import {
   controllerState,
   equipmentClip,
+  flavorClips,
   isKickClip,
   sourceDuration,
   meleeContact,
@@ -740,6 +741,39 @@ it.each(['piper', 'jericho'] as const)(
   }
 )
 
+it('extracts streamed mysterious and Nuka truck motion as opt-in lab clips', () => {
+  const lab = createStudySkeleton('piper')
+  const flavor = createStudySkeleton('piper', false, undefined, undefined, 'lab', undefined, true)
+  const live = createStudySkeleton('piper', false, undefined, undefined, 'live')
+  expect(flavorClips).toHaveLength(10)
+  for (const clip of flavorClips) {
+    expect(lab.animations.some((animation) => animation.name === clip)).toBe(false)
+    expect(live.animations.some((animation) => animation.name === clip)).toBe(false)
+    const rows = sourceRows('m', clip)
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every((row) => row.every(Number.isFinite))).toBe(true)
+    const animation = flavor.animations.find((entry) => entry.name === clip)
+    expect(animation).toBeDefined()
+    expect(animation!.duration).toBeCloseTo(sourceDuration('m', clip), 4)
+    expect(controllerState('m', clip)).toBeUndefined()
+  }
+  expect(sourceRows('m', 'mysteriousIdle')).toEqual(sourceRows('w', 'mysteriousIdle'))
+  for (const clip of ['nukaTruckComing', 'nukaTruckIdle', 'nukaTruckLeaving']) {
+    const xs = sourceRows('m', clip).map((row) => row[0])
+    expect(Math.max(...xs.map(Math.abs))).toBeLessThan(100)
+  }
+  const pose = new Pose(flavor)
+  for (const clip of ['mysteriousWalk', 'nukaTruckIdle'] as const) {
+    const animation = flavor.animations.find((entry) => entry.name === clip)!
+    pose.reset(flavor)
+    pose.apply(flavor, animation, animation.duration * 0.3, 1)
+    pose.updateWorld(flavor)
+    expect(
+      pose.world.every((matrix) => Number.isFinite(matrix.tx) && Number.isFinite(matrix.ty))
+    ).toBe(true)
+  }
+})
+
 it('falls back to an available attack or idle on limited rigs', () => {
   const robot = createStudySkeleton('snip-snip')
   for (const walk of ['walkHappy', 'walkPoisoned', 'walkCrippled']) {
@@ -783,6 +817,34 @@ it.each(['piper', 'jericho'] as const)('keeps the kicking foot raised at impact 
   const height = (name: string) => pose.world[rig.bones.findIndex((bone) => bone.name === name)]!.ty
   expect(height('backFoot') - height('frontFoot')).toBeGreaterThan(25)
 })
+
+it.each(['piper', 'jericho'] as const)(
+  'keeps raised weapons clear of the face while moving for %s',
+  (body) => {
+    const rig = createStudySkeleton(body)
+    const pose = new Pose(rig)
+    const weapon = rig.bones.findIndex((bone) => bone.name === 'weapon')
+    for (const clip of [
+      'walkBat',
+      'runBat',
+      'runSword',
+      'walkPipe',
+      'runPipe',
+      'walkPickaxe',
+      'runPickaxe',
+      'walkHydrant',
+      'runHydrant',
+    ]) {
+      const animation = rig.animations.find((entry) => entry.name === clip)!
+      for (let time = 0; time < animation.duration; time += 1 / 30) {
+        pose.reset(rig)
+        pose.apply(rig, animation, time, 1)
+        pose.updateWorld(rig)
+        expect(pose.world[weapon]!.c).toBeGreaterThanOrEqual(0)
+      }
+    }
+  }
+)
 
 it.each(['piper', 'jericho'] as const)('points melee weapons forward at impact for %s', (body) => {
   const rig = createStudySkeleton(body)
@@ -1315,12 +1377,54 @@ it.each(['piper', 'jericho'] as const)(
           const volley = live.animations.find((animation) => animation.name === clip)!
           expect(volley.duration).toBeGreaterThan(contact)
           expect(volley.duration).toBeLessThanOrEqual(0.71)
-        } else if (clip !== 'walkRifle')
-          expect(live.animations.some((animation) => animation.name === clip)).toBe(false)
+        } else {
+          const equippedStride = action !== 'idle' && !['BigGun', 'PlasmaThrower'].includes(family)
+          expect(live.animations.some((animation) => animation.name === clip)).toBe(
+            equippedStride || clip === 'walkRifle'
+          )
+        }
       }
     }
   }
 )
+
+it.each(['piper', 'jericho'] as const)(
+  'keeps the Fat Man support hand on the rail for %s',
+  (body) => {
+    const rig = createStudySkeleton(body)
+    const pose = new Pose(rig)
+    const index = (name: string) => rig.bones.findIndex((b) => b.name === name)
+    for (const name of ['walkFatMan', 'runFatMan', 'attackFatMan']) {
+      const clip = rig.animations.find((a) => a.name === name)!
+      pose.reset(rig)
+      pose.apply(rig, clip, 0, 1)
+      pose.updateWorld(rig)
+      expect(
+        Math.abs(pose.world[index('frontHand')]!.ty - pose.world[index('weapon')]!.ty)
+      ).toBeLessThan(14)
+    }
+  }
+)
+
+it('keeps the Fat Man trigger behind the muzzle and excludes the spare mini-nuke', () => {
+  const rig = createStudySkeleton('piper')
+  const { json } = writeSkeletonJson(rig)
+  const skin = (
+    json as {
+      skins: { attachments: { weapon: { fatMan: { uvs: number[]; vertices: number[] } } } }[]
+    }
+  ).skins[0].attachments
+  const [x, y, width, height] = firearms.fatMan.rect
+  expect([x, y, width, height]).toEqual([107, 181, 350, 141])
+  const { uvs, vertices } = skin.weapon.fatMan
+  // The trigger is on the low-U end. The actor faces right before scene mirroring.
+  expect(vertices[0]).toBeLessThan(vertices[2])
+  const muzzle = muzzlePoint('fatMan', { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 })
+  expect(muzzle.x).toBe(vertices[2])
+  for (let i = 0; i < uvs.length; i += 2) {
+    expect(x + uvs[i] * width < 355 || y + uvs[i + 1] * height < 277).toBe(true)
+  }
+})
 
 it.each(Object.entries(firearms))(
   'round-trips %s with its sprite and grip-specific clips',

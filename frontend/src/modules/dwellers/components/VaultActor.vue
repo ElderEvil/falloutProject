@@ -136,24 +136,32 @@ watch(
       return { speed: frameSpeed, clip }
     }
     try {
-      const { animateVaultActor } = await import('../models/vaultRenderer')
+      const renderer = await import('../models/vaultRenderer')
+      const { animateVaultActor } = renderer
       if (cancelled) return
-      const withExpression = (playback: PlaybackState) =>
+      const withExpression = (playback: PlaybackState, moodClip = playback.clip) =>
         typeof model === 'string'
           ? {
               ...playback,
-              expression: faceFor(playback.clip, props.happiness, props.fighting),
+              expression: faceFor(moodClip, props.happiness, props.fighting),
             }
           : playback
-      travelRenderers.set(target, (copy, options) =>
-        animateVaultActor(
+      travelRenderers.set(target, (copy, { stride, running }) => {
+        const walk = locomotionClip(props)
+        const transfer = pet
+          ? renderer.petClipKey(pet.species, running ? 'Run' : 'Walk')
+          : running || creature
+            ? 'run'
+            : walk
+        const clip = running ? transfer : (props.clip ?? transfer)
+        return animateVaultActor(
           copy,
           model,
           () =>
-            withExpression({
-              clip: props.clip ?? (pet ? 'Walk' : creature ? 'run' : locomotionClip(props)),
-              speed: (props.speed ?? pace()) * (options?.stride ?? 1),
-            }),
+            withExpression(
+              { clip, speed: (props.speed ?? pace()) * stride },
+              running ? walk : clip
+            ),
           undefined,
           weapon,
           portraitUrl,
@@ -162,7 +170,7 @@ watch(
           outfit,
           appearance
         )
-      )
+      })
       stop = animateVaultActor(
         target,
         model,

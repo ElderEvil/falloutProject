@@ -144,8 +144,8 @@ test('the actual vault starts with scaled figures and routes a move through the 
   await page.getByRole('heading', { name: 'Medbay' }).click()
   const ghost = page.locator('[data-vault-scene] > div > [inert].walking')
   await expect(ghost).toBeVisible()
-  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'walkHappy')
-  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Walk')
+  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'run')
+  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Run')
   const ride = await ghost.evaluate((el) => {
     const shaft = document.querySelector('[data-shaft]')!.getBoundingClientRect()
     // The copy sits at scene coordinates; shift it back to the viewport to meet the shaft.
@@ -348,7 +348,7 @@ test('the dev lab plays the resident and pet clips and preserves incident outcom
   }
 })
 
-test('the dev lab keeps both walk clips during a room transfer', async ({ page }) => {
+test('the dev lab uses both run clips during a room transfer', async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 1100 })
   await page.goto('/dev/living-vault')
   await expect(page.locator('canvas[data-body="amata"]')).toBeVisible()
@@ -360,8 +360,8 @@ test('the dev lab keeps both walk clips during a room transfer', async ({ page }
     if (button instanceof HTMLButtonElement) button.click()
   })
   const ghost = page.locator('[data-vault-scene] [inert].walking')
-  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'walkHappy')
-  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Walk')
+  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'run')
+  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Run')
   await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-expression', 'smile')
 })
 

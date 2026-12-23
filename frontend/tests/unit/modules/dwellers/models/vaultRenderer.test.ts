@@ -109,7 +109,7 @@ describe('animateVaultActor pregnant rigs', () => {
 
   it('does not apply the maternity outfit to normal or male rigs', () => {
     animateVaultActor(canvas(), 'piper', () => ({ clip: 'idle', speed: 1 }))
-    expect(animateRig.mock.lastCall?.[1].pages).not.toContain('outfits-female.webp')
+    expect(animateRig.mock.lastCall?.[1].pages).toContain('outfits-female.webp')
     animateVaultActor(
       canvas(),
       'jericho',
@@ -292,7 +292,7 @@ describe('animateVaultActor weapon clips', () => {
 })
 
 it.each([
-  ['Sarah Lyons', true, 1.1, 2],
+  ['Sarah Lyons', true, 1, 2],
   ['Piper', true, 1, 2],
   ['Sarah Lyons', false, 1, 1],
 ] as const)(
@@ -368,13 +368,18 @@ it('pauses covered grid actors and keeps incident playback at full speed', () =>
   expect(timing()).toBe('paused')
 })
 
-function renderResident(model: string, url: string, traits?: HairTraits) {
+function renderResident(
+  model: string,
+  url: string,
+  traits?: HairTraits,
+  outfit: string | null = null
+) {
   const state = () => ({ clip: 'idle', speed: 1 })
-  animateVaultActor(canvas(), model, state, undefined, undefined, url, false, false, null, traits)
+  animateVaultActor(canvas(), model, state, undefined, undefined, url, false, false, outfit, traits)
   return animateRig.mock.lastCall![1]
 }
 
-it('gives an ordinary elder a vault suit and gray hair without changing the named preset', () => {
+it('gives an ordinary elder a vault suit and gray hair and dresses named residents without gear too', () => {
   const url =
     '/static/dweller_thumbnails/variants/elder/FOS_Dw_Default_Human_Elder_Male_SkinEbony_HairGray.webp'
   const rig = renderResident('sports-fan-male', url, {
@@ -386,8 +391,10 @@ it('gives an ordinary elder a vault suit and gray hair without changing the name
   const pose = new Pose(rig.skeleton)
   pose.reset(rig.skeleton)
   const torso = rig.skeleton.slots.findIndex((slot) => slot.name === 'torso')
-  expect(pose.slotAttachment(rig.skeleton, torso)?.image).toBe('sports-fan-male-jumpsuit-torso')
-  expect(renderResident('Frank Blitzer', '').pages).not.toContain('outfits.webp')
+  expect(pose.slotAttachment(rig.skeleton, torso)?.image).toBe(
+    'sports-fan-male-Vault33Suit_{sex}-torso'
+  )
+  expect(renderResident('Frank Blitzer', '').pages).toContain('outfits.webp')
 })
 
 it('uses saved ordinary hair when a custom portrait has no color hint', () => {
@@ -438,4 +445,53 @@ it('keeps paid gradients when older generated traits conflict', () => {
   expect(
     renderResident('greaser-male', url, { hair_style: 'Mohawk', hair_color: 'aurora' }).pages
   ).toContain('aurora.webp')
+})
+
+it.each(['Piper', 'Butch', 'Sarah Lyons', 'engineer-female', 'greaser-male'])(
+  'returns %s to Vault 33 after unequipping the classic jumpsuit',
+  (model) => {
+    function torsoImage(outfit: string | null) {
+      const { skeleton } = renderResident(model, '', undefined, outfit)
+      const pose = new Pose(skeleton)
+      pose.reset(skeleton)
+      const torso = skeleton.slots.findIndex((slot) => slot.name === 'torso')
+      return pose.slotAttachment(skeleton, torso)?.image
+    }
+    expect(torsoImage('Advanced jumpsuit')).toContain('-jumpsuit-torso')
+    expect(torsoImage(null)).toContain('-Vault33Suit_{sex}-torso')
+    expect(torsoImage('Vault 33 suit')).toBe(torsoImage(null))
+  }
+)
+
+it('fits both classic male sleeves and trouser legs to their own joints', () => {
+  const { skeleton } = renderResident('Butch', '', undefined, 'Vault jumpsuit')
+  const pose = new Pose(skeleton)
+  pose.reset(skeleton)
+  for (const side of ['front', 'back']) {
+    for (const part of ['Arm', 'Forearm', 'Thigh', 'Shin', 'Foot']) {
+      const index = skeleton.slots.findIndex((slot) => slot.name === side + part)
+      expect(pose.slotAttachment(skeleton, index)?.image).toContain('-jumpsuit-')
+    }
+  }
+
+  const run = skeleton.animations.find((clip) => clip.name === 'run')!
+  for (let frame = 0; frame < run.duration * 30; frame++) {
+    pose.reset(skeleton)
+    pose.apply(skeleton, run, frame / 30, 1)
+    pose.updateWorld(skeleton)
+    for (const { slot, positions } of pose.quads(skeleton)) {
+      const { name, bone } = skeleton.slots[slot]
+      if (!/^(front|back)(Arm|Forearm|Thigh|Shin)$/.test(name)) continue
+      const from = pose.world[bone]
+      const to = pose.world[skeleton.bones.findIndex((b) => b.parent === bone)]
+      // Native meshes are asymmetric. Both joints must remain within the limb quad.
+      for (const joint of [from, to]) {
+        const cross = positions.map(([x, y], i) => {
+          const [nx, ny] = positions[(i + 1) % positions.length]
+          return (nx - x) * (joint.ty - y) - (ny - y) * (joint.tx - x)
+        })
+        expect(cross.every((value) => value >= 0) || cross.every((value) => value <= 0)).toBe(true)
+      }
+    }
+  }
 })

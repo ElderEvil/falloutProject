@@ -15,6 +15,7 @@ import {
 } from '@fallout/rigby2d/dwellers'
 import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import { petRig, type PetLook } from '@fallout/rigby2d/pets'
+export { petClipKey } from '@fallout/rigby2d/pets'
 import {
   creatureFraming,
   creatureHeight,
@@ -171,7 +172,8 @@ export function animateVaultActor(
   const rigOutfit = maternity
     ? 'pregnant'
     : character
-      ? (rigOutfitForName(outfitName) ?? (ordinary ? 'jumpsuit' : undefined))
+      ? (rigOutfitForName(outfitName) ??
+        (ordinary || !outfitName?.trim() ? 'Vault33Suit_{sex}' : undefined))
       : undefined
   const armored = character?.outfit?.endsWith('/power_armor.png')
   const look =

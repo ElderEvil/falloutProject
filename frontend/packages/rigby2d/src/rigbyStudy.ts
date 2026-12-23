@@ -326,14 +326,20 @@ const families = Object.values(meleeFamilies)
 const meleeGrip = (clip: SourceClip) =>
   isMeleeAttack(clip) || families.some((family) => clip.endsWith(family))
 
+// Raised grips otherwise swing long props back across the face. Point the tip
+// forward during travel without changing the wrist or the attack arc.
+const meleeGripAngle = (clip: SourceClip) =>
+  clip === 'runSword' || /^(walk|run)(Bat|Pipe|Pickaxe|Hydrant)$/.test(clip) ? 140 : -90
+
 // The lab exports every variant. Live actors keep their source motion bank,
 // weapon-aware locomotion, combo swings and the reaction clips they select.
 const liveClips = sourceClips.filter((clip) => {
   if (clip.startsWith('hit') || clip.startsWith('kick')) return true
+  if (/^(walk|run)/.test(clip)) return !clip.endsWith('BigGun') && !clip.endsWith('PlasmaThrower')
   if (isSpecialistClip(clip))
     return isSpecialistAttack(clip) && !['attackBigGun', 'attackPlasmaThrower'].includes(clip)
   if (!meleeGrip(clip)) return !clip.startsWith('dead')
-  return /^(idle|walk|run)/.test(clip) || isMeleeAttack(clip)
+  return clip.startsWith('idle') || isMeleeAttack(clip)
 })
 
 /**
@@ -586,10 +592,15 @@ function buildAvatarAnimations(
         })),
       }
     }
+    // Lower the support wrist from the raised carry pose onto the launcher rail.
+    if (clip === 'walkFatMan' || clip === 'runFatMan' || clip === 'attackFatMan') {
+      for (const key of bones.frontForearm.rotate!)
+        key.angle = (key.angle ?? 0) - (sex === 'w' ? 22 : 40)
+    }
     const chain = ['pelvis', 'torso', 'backArm', 'backForearm', 'backHand']
     const weapon =
       meleeGrip(clip) || clip === 'hitMelee'
-        ? [-90]
+        ? [meleeGripAngle(clip)]
         : keys(tracks.pelvis[2]).map(
             (_, i) =>
               -chain.reduce((sum, name) => {
@@ -623,7 +634,7 @@ function buildEquipmentAnimations(sex: 'm' | 'w', baseJson: Record<string, unkno
     if (clip === 'idle' || clip === 'walk') continue
     setHandPose(clip, animation)
     if (meleeGrip(clip)) {
-      animation.bones.weapon = { rotate: [{ time: 0, angle: -90 }] }
+      animation.bones.weapon = { rotate: [{ time: 0, angle: meleeGripAngle(clip) }] }
     } else if (clip !== 'attack') {
       // Cancel the weapon forearm's world angle, including its setup rotation.
       const weapon = animation.bones.backForearm.rotate!.map(({ time }, i) => ({
@@ -1135,10 +1146,16 @@ export function createStudySkeleton(
     'weapon',
     'weapon',
     Object.fromEntries(
-      Object.entries(firearms).map(([path, { x, y, width, height }]) => [
-        path,
-        { path, x, y, width, height, scaleX: -1 },
-      ])
+      Object.entries(firearms).map(([path, { x, y, width, height }]) => {
+        if (path !== 'fatMan') return [path, { path, x, y, width, height, scaleX: -1 }]
+        // The APK DwellerTool launcher faces right like the actor, unlike the
+        // left-facing icons around it, so keep the mesh unmirrored. The stepped
+        // silhouette trims the spare projectile in the lower-right corner.
+        const uvs = [0, 0, 1, 0, 1, 0.67, 0.68, 0.67, 0.68, 1, 0, 1]
+        const vertices = uvs.map((v, i) => (i % 2 ? y + (0.5 - v) * height : x + (v - 0.5) * width))
+        const triangles = [0, 1, 3, 1, 2, 3, 0, 3, 5, 3, 4, 5]
+        return [path, { type: 'mesh', path, width, height, vertices, triangles, uvs }]
+      })
     ),
     null
   )

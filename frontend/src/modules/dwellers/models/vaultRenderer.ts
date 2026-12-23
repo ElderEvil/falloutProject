@@ -15,6 +15,7 @@ import {
 } from '@fallout/rigby2d/dwellers'
 import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import { petRig, type PetLook } from '@fallout/rigby2d/pets'
+export { petClipKey } from '@fallout/rigby2d/pets'
 import {
   creatureFraming,
   creatureHeight,
@@ -65,7 +66,8 @@ const OUTFIT_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [/power armor/i, 'PowerArmor_51'],
   [/vault security/i, 'VaultSecurityOutfit_{sex}'],
   [/handyman|mechanic|engineer|robco|factory/i, 'handyman'],
-  [/vault(?: 33)?\b.*\b(?:suit|jumpsuit)|\bvault suit\b|\bjumpsuit\b/i, 'Vault33Suit_{sex}'],
+  [/vault 33/i, 'Vault33Suit_{sex}'],
+  [/vault(?: suit| jumpsuit)|\bvault suit\b|\bjumpsuit\b/i, 'jumpsuit'],
   [/courser|institute|synth/i, 'Courser'],
   [/hazmat|radiation suit|rad helmet/i, 'hazmat'],
   [/enclave/i, 'EnclaveOfficerUniform'],
@@ -135,7 +137,7 @@ function equippedClip(clip: string, weapon: StudyWeapon) {
   }
   if (clip === 'idle' || clip === 'walk' || clip === 'run') {
     if (grip === 'melee') return equipmentClip(clip, weapon)
-    if (clip !== 'idle') return clip
+    if (clip !== 'idle') return equipmentClip(clip, weapon, heavyClips[weapon])
     return grip === 'rifle' ? 'idleRifle' : 'idleGun'
   }
   return clip
@@ -170,7 +172,8 @@ export function animateVaultActor(
   const rigOutfit = maternity
     ? 'pregnant'
     : character
-      ? (rigOutfitForName(outfitName) ?? (ordinary ? 'Vault33Suit_{sex}' : undefined))
+      ? (rigOutfitForName(outfitName) ??
+        (ordinary || !outfitName?.trim() ? 'Vault33Suit_{sex}' : undefined))
       : undefined
   const armored = character?.outfit?.endsWith('/power_armor.png')
   const look =

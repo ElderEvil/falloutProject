@@ -144,8 +144,8 @@ test('the actual vault starts with scaled figures and routes a move through the 
   await page.getByRole('heading', { name: 'Medbay' }).click()
   const ghost = page.locator('[data-vault-scene] > div > [inert].walking')
   await expect(ghost).toBeVisible()
-  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'walkHappy')
-  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Walk')
+  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'runGun')
+  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Run')
   const ride = await ghost.evaluate((el) => {
     const shaft = document.querySelector('[data-shaft]')!.getBoundingClientRect()
     // The copy sits at scene coordinates; shift it back to the viewport to meet the shaft.
@@ -348,7 +348,7 @@ test('the dev lab plays the resident and pet clips and preserves incident outcom
   }
 })
 
-test('the dev lab keeps both walk clips during a room transfer', async ({ page }) => {
+test('the dev lab uses both run clips during a room transfer', async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 1100 })
   await page.goto('/dev/living-vault')
   await expect(page.locator('canvas[data-body="amata"]')).toBeVisible()
@@ -360,8 +360,8 @@ test('the dev lab keeps both walk clips during a room transfer', async ({ page }
     if (button instanceof HTMLButtonElement) button.click()
   })
   const ghost = page.locator('[data-vault-scene] [inert].walking')
-  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'walkHappy')
-  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Walk')
+  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'runGun')
+  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Run')
   await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-expression', 'smile')
 })
 
@@ -558,10 +558,10 @@ test('room routines share the walk clock and yield to fire response', async ({ p
   expect(await panel.boundingBox()).toEqual(station)
   await seek(1.4)
   await expect(actor('betty')).toHaveAttribute('data-clip', 'work')
-  await expect(actor('amata')).toHaveAttribute('data-clip', 'sit')
+  await expect(actor('amata')).toHaveAttribute('data-clip', 'talk')
   await expect(dog).toHaveAttribute('data-clip', 'Idle05')
   await seek(3.4)
-  await expect(actor('james')).toHaveAttribute('data-clip', 'doze')
+  await expect(actor('james')).toHaveAttribute('data-clip', 'idleRifle')
   await page.getByRole('button', { name: 'fire', exact: true }).click()
   await expect(page.locator('canvas.room-effects')).toHaveCount(0)
   await expect(actor('piper')).toHaveAttribute('data-clip', 'extinguish')
@@ -633,6 +633,15 @@ test('the vault grid suspends behind room details and resumes on close', async (
     .first()
     .click({ position: { x: 10, y: 10 } })
   await expect(resident).toHaveCSS('animation-play-state', 'paused')
+  const portrait = page.locator('.room-image-frame .scene-dweller-portrait').last()
+  await expect(portrait).toBeVisible()
+  const bootGap = await portrait.evaluate((image) => {
+    const box = image.getBoundingClientRect()
+    const floor = image.closest('.dweller-sprites-overlay')!.getBoundingClientRect().bottom
+    // The stock female thumbnail has 17 transparent rows below the boots.
+    return floor - (box.bottom - (box.height * 17) / 300)
+  })
+  expect(Math.abs(bootGap)).toBeLessThan(3)
   await page.keyboard.press('Escape')
   await expect(resident).not.toHaveCSS('animation-play-state', 'paused')
 })

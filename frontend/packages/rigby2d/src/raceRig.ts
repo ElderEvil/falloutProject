@@ -79,7 +79,7 @@ const TONES: Readonly<Record<string, Record<string, keyof typeof tonePages>>> = 
 export function racePage(body: RaceBody, skinTone?: string | null): keyof typeof raceImages {
   const race = body.split('-')[0] as 'ghoul' | 'supermutant' | 'synth'
   const tone = skinTone?.trim().toLowerCase().replaceAll('_', ' ') ?? ''
-  return TONES[race]?.[tone] ?? `race-${race}.webp`
+  return Object.hasOwn(TONES[race], tone) ? TONES[race][tone] : `race-${race}.webp`
 }
 const options = racesJson.options as unknown as Record<string, Record<string, Record<string, Rect>>>
 export const raceRegions = Object.entries(options).flatMap(([page, groups]) =>

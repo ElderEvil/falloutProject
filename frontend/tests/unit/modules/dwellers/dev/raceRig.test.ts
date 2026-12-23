@@ -123,6 +123,8 @@ it('paints saved skin tones on pages that share the base layout', () => {
   expect(racePage('supermutant-male-mild', 'dark_green')).toBe('race-supermutant-dark.webp')
   expect(racePage('synth-gen1', 'Metallic Silver')).toBe('race-synth-metal.webp')
   expect(racePage('ghoul-male-sane', 'Pale Grey')).toBe('race-ghoul.webp')
+  // Skin tones can be free text, even a name every object has.
+  expect(racePage('ghoul-male-sane', 'constructor')).toBe('race-ghoul.webp')
   const described = new Set(Object.values(REGIONS).map(({ page }) => page))
   for (const page of Object.keys(raceImages)) expect(described).toContain(layoutPage(page))
 })

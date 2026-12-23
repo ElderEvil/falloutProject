@@ -20,6 +20,7 @@ import {
   palette as sceneryPalette,
 } from '../terrain/assets'
 import { mergePainted, paintGeometry } from '../terrain/assets/painting'
+import { THEME_SCENERY } from '../terrain/assets/themed'
 
 const HEIGHT_SCALE = 18
 const BASE_Y = -2.5
@@ -44,7 +45,17 @@ function surveyedTerritories(
     return place && radius ? [{ index, kind, place, radius }] : []
   })
 }
-const naturalKinds = ['tree', 'bush', 'rock', 'deadTree', 'cypress', 'reeds', 'lilies'] as const
+const naturalKinds = [
+  'tree',
+  'bush',
+  'rock',
+  'deadTree',
+  'cypress',
+  'reeds',
+  'lilies',
+  'charredPine',
+  'snowPine',
+] as const
 
 const BIOME_HEX: Record<string, number> = {
   alpine: 0xcbc4b3,
@@ -2427,6 +2438,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       territories,
       siteLandmarks,
       swampCenter,
+      themedAreas = [],
       voidBytes,
     } = this.dataset
     const width = terrainAtlas.width
@@ -3853,6 +3865,52 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
         if (!terrainValid(x, y, 0.19) || contaminationAt(x, y) > 0.24) continue
         scatterBank(stones ? 'rock' : 'reeds', x, y, (stones ? 0.24 : 0.52) + wetRandom() * 0.32)
       }
+    }
+    for (const area of themedAreas) {
+      const scenery = THEME_SCENERY[area.theme]
+      if (!scenery) continue
+      const random = seededRandom(`${terrainAtlas.seed}:${area.theme}:${area.x},${area.y}`)
+      const { trees, feature } = scenery
+      if (trees) {
+        const inside = ({ x, y }: DetailItem) =>
+          x >= area.x && x < area.x + area.size && y >= area.y && y < area.y + area.size
+        buckets[trees].push(...buckets.tree.filter(inside))
+        buckets.tree = buckets.tree.filter((item) => !inside(item))
+      }
+      if (!feature) continue
+      const { kind, count, on, scale: range } = feature
+      const placed: DetailItem[] = []
+      for (let attempt = 0; attempt < count * 40 && placed.length < count; attempt++) {
+        const x = area.x + random() * area.size
+        const y = area.y + random() * area.size
+        const rotation = random() * tau
+        const scale = range[0] + random() * (range[1] - range[0])
+        const radius = kindRadius(kind, scale)
+        const corners = [-radius, radius].flatMap((dx) =>
+          [-radius, radius].map((dy) => [x + dx, y + dy] as const)
+        )
+        const fits = corners.every(([cx, cy]) => {
+          if (cx < 0.5 || cy < 0.5 || cx > this.size - 0.5 || cy > this.size - 0.5) return false
+          const cell =
+            Math.floor((cy * height) / this.size) * width + Math.floor((cx * width) / this.size)
+          if (voidBytes?.[cell] || placeMask[cell]) return false
+          return on === 'water' ? waterBytes[cell] > 0 : terrainValid(cx, cy, 0.3)
+        })
+        if (
+          !fits ||
+          !footprintClearOfRoutes(x, y, rotation, kind, scale, routeSegments, clearanceZones) ||
+          [...occupied, ...storySpots].some(
+            (spot) => Math.hypot(x - spot.x, y - spot.y) < radius + spot.radius
+          ) ||
+          placed.some(
+            (item) =>
+              Math.hypot(x - item.x, y - item.y) < radius + kindRadius(kind, item.scale) + 0.15
+          )
+        )
+          continue
+        placed.push({ x, y, rotation, scale, shade: random() })
+      }
+      buckets[kind].push(...placed)
     }
     for (const fire of buckets.campfire) clearNaturalAround(fire.x, fire.y, 1.2 * fire.scale)
 

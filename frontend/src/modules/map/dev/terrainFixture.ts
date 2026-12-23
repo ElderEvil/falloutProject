@@ -26,6 +26,10 @@ export const biomeBytes = decodeBase64Bytes(terrainAtlas.biome)
 export const worldSize = terrainAtlas.size ?? 100
 export const worldOrigin = terrainAtlas.origin ?? [0, 0]
 export const voidBytes = emptyCells(terrainAtlas)
+export const themedAreas = (terrainAtlas.chunks ?? []).flatMap(({ x, y, theme }) => {
+  const size = 100 / 3
+  return theme ? [{ theme, x: x * size - worldOrigin[0], y: y * size - worldOrigin[1], size }] : []
+})
 
 export const biomeCounts = (() => {
   const counts = Object.fromEntries(terrainAtlas.biomes.map((name) => [name, 0])) as Record<

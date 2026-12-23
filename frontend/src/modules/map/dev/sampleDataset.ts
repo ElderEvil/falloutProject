@@ -11,6 +11,7 @@ import {
   ruinTerritories,
   terrainAtlas,
   territories,
+  themedAreas,
   voidBytes,
   waterBytes,
   worldOrigin,
@@ -65,6 +66,7 @@ export function tradeLoops(roads: readonly TerrainRoute[], tracks: Map<string, T
 export const sampleDataset: TerrainDataset = {
   size: worldSize,
   voidBytes,
+  themedAreas,
   terrainAtlas,
   elevationBytes,
   waterBytes,

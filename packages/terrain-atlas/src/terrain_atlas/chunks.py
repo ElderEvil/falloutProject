@@ -47,6 +47,7 @@ class Crater:
 class Theme:
     region: g.RegionBlueprint
     crater: Crater | None = None
+    water_share: float = 0.0  # part of the chunk that should lie under the sea
 
 
 @dataclass
@@ -104,7 +105,7 @@ def load_themes(path: Path = THEMES_PATH) -> dict[str, Theme]:
     for data in json.loads(path.read_text(encoding="utf-8")):
         crater = data.get("crater")
         region = g.parse_region({"polygon": square, "label": [0, 0], **data})
-        themes[region.id] = Theme(region, Crater(**crater) if crater else None)
+        themes[region.id] = Theme(region, Crater(**crater) if crater else None, data.get("water_share", 0.0))
     return themes
 
 
@@ -294,7 +295,8 @@ def _blend_from_seam(
                 square = (px - x) ** 2 + (py - y) ** 2
                 if square > limit:
                     continue
-                weight = 1.0 / (square * math.sqrt(square))
+                # Measured from near the shared border, so a seam cell dominates its direct neighbour.
+                weight = (math.sqrt(square) - 0.7) ** -3
                 total += weight
                 for c in channels:
                     sums[c] += value[c] * weight
@@ -328,6 +330,7 @@ def _shape_land(
     pad = max(4, n // 8)
     side = n + 2 * pad
     block = [0.0] * (side * side)
+    own_share = [0.0] * (side * side)  # how far each cell follows the theme rather than a neighbour
     climate: dict[int, tuple[float, float]] = {}
     for by in range(side):
         for bx in range(side):
@@ -341,9 +344,23 @@ def _shape_land(
             height = raw(cell, params) + near[5] * fade
             if theme.crater:
                 height += _crater_offset(theme.crater, (x + 0.5) / size * 100.0 - 50.0, (y + 0.5) / size * 100.0 - 50.0)
-            block[by * side + bx] = max(0.02, height)
+            block[by * side + bx] = height
+            own_share[by * side + bx] = 1.0 - fade
             if win.is_new(x, y):
                 climate[cell] = (params[3], params[4])
+    if theme.water_share:
+        inside = [y * side + x for y in range(pad, pad + n) for x in range(pad, pad + n)]
+        drop = _sinking([(block[i], own_share[i]) for i in inside], blueprint.sea_level - 0.02, theme.water_share)
+        block = [height - drop * share for height, share in zip(block, own_share, strict=True)]
+    # Land beyond the map does not exist yet. Extend the chunk's own edge into it, so erosion
+    # does not pour over a cliff that is not there.
+    for by in range(side):
+        for bx in range(side):
+            x, y = n - pad + bx, n - pad + by
+            if not win.known[y * size + x] and not win.is_new(x, y):
+                inner_x, inner_y = min(max(bx, pad), pad + n - 1), min(max(by, pad), pad + n - 1)
+                block[by * side + bx] = block[inner_y * side + inner_x]
+    block = [max(0.02, height) for height in block]
     g._hydraulic_erosion(block, replace(blueprint, width=side, height=side))
 
     def eroded(cell: int) -> float:
@@ -355,6 +372,12 @@ def _shape_land(
         fade, (offset,) = drift.get(cell, (0.0, (0.0,)))
         win.elevation[cell] = g._clamp(eroded(cell) + offset * fade, 0.02, 0.99)
     return climate
+
+
+def _sinking(cells: list[tuple[float, float]], sea: float, wanted: float) -> float:
+    """How far the theme's own land must drop for the wanted share of cells to flood."""
+    depths = sorted(max(0.0, height - sea) / share if share > 0.05 else math.inf for height, share in cells)
+    return min(0.35, depths[min(len(depths) - 1, int(len(depths) * wanted))])
 
 
 def _crater_offset(crater: Crater, dx: float, dy: float) -> float:
@@ -369,7 +392,7 @@ def _new_neighbors(win: _Window, cell: int, steps: tuple[Coord, ...] = AROUND) -
 
 
 def _flood(
-    win: _Window, cells: list[int], outlets: dict[int, float], seed: str
+    win: _Window, cells: list[int], outlets: dict[int, float], rim: dict[int, float], seed: str
 ) -> tuple[dict[int, float], dict[int, int], list[int]]:
     """Priority-flood from the outlets: spill level, downstream cell and outlet-first order."""
     elevation = win.elevation
@@ -393,10 +416,21 @@ def _flood(
     noise = g.ValueNoise(seed + ":meander")
     size = win.size
     bumps = {cell: 0.012 * noise.fbm(cell % size * 0.31, cell // size * 0.31, 2) for cell in cells}
+    # Keep rivers off the seams: the far bank belongs to old land, which cannot be carved to match.
+    reach = max(3, win.n // 8)
+    ring, near_seam = list(rim), set(rim)
+    for step in range(reach):
+        for cell in ring:
+            bumps[cell] += 0.25 * (1.0 - step / reach)
+        ring = [near for cell in ring for near in _new_neighbors(win, cell, SIDES)]
+        ring = [cell for cell in dict.fromkeys(ring) if cell not in near_seam]
+        near_seam.update(ring)
     rank = {cell: position for position, cell in enumerate(order)}
     for cell in cells:
         if downstream[cell] >= 0:
             earlier = [near for near in _new_neighbors(win, cell) if rank[near] < rank[cell]]
+            # The shore of open water drains into it, never past it.
+            earlier = [near for near in earlier if win.water[near]] or earlier
             downstream[cell] = min(
                 earlier,
                 key=lambda near: (
@@ -430,6 +464,10 @@ def _dig_basin(win: _Window, basin: list[int], sea: float, ceiling: float) -> di
     for cell in basin:
         win.elevation[cell] = min(win.elevation[cell], surface - 0.02)
         win.water[cell] = surface
+    for cell in basin:
+        for near in _new_neighbors(win, cell):
+            if not win.water[near]:
+                win.elevation[near] = max(win.elevation[near], surface + 0.004)
     return dict.fromkeys(basin, surface)
 
 
@@ -484,7 +522,7 @@ def _run_water(
     elif not outlets:  # closed in by dry land on every side
         outlets = _dig_basin(win, _low_ground(win, cells), sea, ceiling)
 
-    filled, downstream, order = _flood(win, cells, outlets, blueprint.seed)
+    filled, downstream, order = _flood(win, cells, outlets, dry_rim, blueprint.seed)
     # Dry land sheds less water, so deserts grow few rivers of their own.
     flow = {cell: g._clamp(climate[cell][0] * 1.2, 0.15, 1.0) for cell in cells}
     for cell, amount in inflow.values():
@@ -625,13 +663,13 @@ def _river_lines(
     # A lake's outflow also starts a line, because the lake above it is not a river cell.
     heads.sort(key=lambda cell: (cell not in came_from, -flow[cell], cell))
     paths: list[tuple[list[int], float]] = []
-    visited: set[int] = set()
+    owner: dict[int, int] = {}  # river cell -> first cell of the line drawn through it
     for head in heads:
         path = [came_from[head]] if head in came_from else []
         cursor, peak = head, 0.0
-        while cursor >= 0 and win.river[cursor] and cursor not in visited:
-            visited.add(cursor)
+        while cursor >= 0 and win.river[cursor] and cursor not in owner:
             path.append(cursor)
+            owner[cursor] = path[0]
             peak = max(peak, flow[cursor])
             if downstream[cursor] < 0 and cursor in into:
                 path.append(into[cursor])
@@ -640,11 +678,17 @@ def _river_lines(
             path.append(cursor)
         paths.append((path, peak))
 
-    joined = {path[-1] for path, _ in paths if len(path) >= g.MIN_RIVER_POINTS}
+    # A river that left the old map right beside open water only needs its last step drawn.
+    paths += [([source, cell], flow[cell]) for cell, source in came_from.items() if win.water[cell]]
+    joined = {path[-1] for path, _ in paths if len(path) >= g.MIN_RIVER_POINTS or path[0] in inflow}
     lines = []
     for path, peak in paths:
         # Skip stubs, but not one that a longer river runs into or out of the old map through.
-        if len(path) < g.MIN_RIVER_POINTS and path[0] not in inflow and joined.isdisjoint(path[:-1]):
+        if (
+            len(path) < g.MIN_RIVER_POINTS
+            and path[0] not in inflow
+            and joined.isdisjoint(cell for cell in path if owner.get(cell) == path[0])
+        ):
             continue
         width = 0.13 + 0.5 * g._clamp((math.log1p(peak) - log_lo) / log_span, 0.0, 1.0)
         lines.append(g.RiverLine(tuple(_to_world(win, *_center(cell, win.size)) for cell in path), width))

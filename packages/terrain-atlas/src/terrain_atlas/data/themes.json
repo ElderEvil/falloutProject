@@ -13,7 +13,7 @@
   {
     "id": "drowned-suburb", "name": "Drowned Suburb", "subtitle": "Picket fences under green water",
     "lore": "The levees went first. Rooftops and mailboxes still mark the streets between the reeds.",
-    "base_height": 0.265, "relief": 0.09, "ridge": 0.02, "moisture": 0.86, "temperature": 0.66,
+    "water_share": 0.35, "base_height": 0.265, "relief": 0.09, "ridge": 0.02, "moisture": 0.86, "temperature": 0.66,
     "quotas": { "minor-settlement": 2, "industry": 1, "ruin": 2, "cache": 1 },
     "place_names": {
       "minor-settlement": ["Stilt Street", "Gutterboat Landing"], "industry": ["Levee Pump No. 4"],
@@ -63,7 +63,7 @@
   {
     "id": "sunken-shelf", "name": "Sunken Shelf", "subtitle": "Open water and wreck islands",
     "lore": "The coast road runs straight into the sea. Freighters rust where they ran aground.",
-    "base_height": 0.21, "relief": 0.13, "ridge": 0.05, "moisture": 0.8, "temperature": 0.62,
+    "water_share": 0.6, "base_height": 0.21, "relief": 0.13, "ridge": 0.05, "moisture": 0.8, "temperature": 0.62,
     "quotas": { "minor-settlement": 1, "industry": 1, "ruin": 1, "cache": 1 },
     "place_names": {
       "minor-settlement": ["Barnacle Rock"], "industry": ["Tanker Breakers"],

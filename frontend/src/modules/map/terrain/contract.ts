@@ -182,6 +182,8 @@ export interface TerrainDataset {
   /** Ruins drawn as a named landmark instead of generic rubble, by place id. */
   siteLandmarks: ReadonlyMap<string, DetailKind>
   swampCenter?: { x: number; y: number }
+  /** Square areas with their own scenery, measured from their top-left corner. */
+  themedAreas?: readonly { theme: string; x: number; y: number; size: number }[]
   /** Closed walking paths for trade caravans, from the drawn road centrelines. */
   caravanLoops?: (tracks: Map<string, Vector3[]>) => CatmullRomCurve3[]
 }

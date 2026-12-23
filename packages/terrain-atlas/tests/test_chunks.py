@@ -168,3 +168,14 @@ def test_a_hole_in_the_map_can_be_filled(atlas: generator.GeneratedTerrain) -> N
     del world.chunks[1, 1]
     chunks.add_chunk(world, 1, 1, "red-mesas")
     assert any(world.chunks[1, 1].water)
+
+
+@pytest.mark.parametrize(("theme", "at_least"), [("sunken-shelf", 0.35), ("drowned-suburb", 0.2)])
+def test_wet_themes_flood_even_beside_high_ground(
+    atlas: generator.GeneratedTerrain, theme: str, at_least: float
+) -> None:
+    world = chunks.from_atlas(atlas)
+    chunks.add_chunk(world, 1, 3, "red-mesas")
+    chunks.add_chunk(world, 2, 3, theme)
+    water = world.chunks[2, 3].water
+    assert sum(level > 0 for level in water) / len(water) >= at_least

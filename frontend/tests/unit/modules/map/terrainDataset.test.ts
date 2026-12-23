@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { THEME_SCENERY } from '@/modules/map/terrain/assets/themed'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   buildRiverFootprintCorridors,
@@ -6,6 +7,7 @@ import {
   collectDetailScatterData,
 } from '@/modules/map/dev/TerrainScene'
 import { emptyCells, type TerrainAtlas, type TerrainDataset } from '@/modules/map/terrain/contract'
+import themes from '../../../../../packages/terrain-atlas/src/terrain_atlas/data/themes.json'
 
 const size = 16
 const cells = size * size
@@ -86,6 +88,27 @@ describe('terrain scene dataset', () => {
     const water = buildWaterGeometry({ ...world, size: 200, voidBytes })
     expect(water.index!.count).toBe(6)
     expect(water.getAttribute('position').getX(0)).toBe(-100)
+  })
+
+  it('gives themed areas their own scenery, on the right side of the shoreline', () => {
+    const world = { ...smallWorld(), waterBytes: new Uint8Array(cells) }
+    world.waterBytes.fill(90, cells / 2)
+    const area = (theme: string) => ({ ...world, themedAreas: [{ theme, x: 0, y: 0, size: 100 }] })
+    expect(collectDetailScatterData(world).sunkenHouse).toBeUndefined()
+
+    const suburb = collectDetailScatterData(area('drowned-suburb'))
+    expect(suburb.sunkenHouse.length).toBeGreaterThan(5)
+    expect(suburb.sunkenHouse.every(({ y }) => y > 50)).toBe(true)
+    const mesas = collectDetailScatterData(area('red-mesas'))
+    expect(mesas.mesaPillar.length).toBeGreaterThan(5)
+    expect(mesas.mesaPillar.every(({ y }) => y < 50)).toBe(true)
+    const burned = collectDetailScatterData(area('charred-pines'))
+    expect(burned.tree).toBeUndefined()
+    expect(burned.charredPine.length).toBeGreaterThan(0)
+  })
+
+  it('has scenery for every land type the generator offers', () => {
+    expect(Object.keys(THEME_SCENERY).sort()).toEqual(themes.map(({ id }) => id).sort())
   })
 
   it('works out the empty cells from the list of chunks', () => {

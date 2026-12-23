@@ -183,7 +183,7 @@ function handleDragLeave(event: DragEvent): void {
               >
             </span>
           </div>
-          <div v-if="room.tier" class="room-tier">T{{ room.tier }}</div>
+          <div v-if="room.tier && !incident" class="room-tier">T{{ room.tier }}</div>
         </div>
       </TooltipLabel>
       <div v-if="isDraggingOver" class="drop-indicator">
@@ -336,6 +336,19 @@ function handleDragLeave(event: DragEvent): void {
   flex: 1;
   margin: 0;
   line-height: 1.2;
+}
+
+/* A single-segment room is only a few percent of the floor wide; wrap its name
+   instead of cutting two rooms down to the same "Living r…". */
+@container (max-width: 200px) {
+  .room-name {
+    font-size: 0.6rem;
+    line-height: 1.05;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+  }
 }
 
 .room-tier {
@@ -574,17 +587,23 @@ function handleDragLeave(event: DragEvent): void {
   }
 }
 
+/* Sits in the room's top strip in place of the tier badge; the header keeps
+   clear of it so the fight button never covers the room name. */
+.built-room.has-incident .room-info-overlay {
+  padding-right: 5.35rem;
+}
+
 .incident-badge {
   position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-  max-width: calc(100% - 1rem);
+  top: 0.35rem;
+  right: 0.35rem;
+  max-width: calc(100% - 0.7rem);
   box-sizing: border-box;
   z-index: 8;
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0.25rem 0.5rem;
+  padding: 0.2rem 0.4rem;
   border: 1px solid var(--color-danger);
   border-radius: 4px;
   background: color-mix(in srgb, var(--color-danger) 15%, var(--color-surface-sunken));
@@ -593,6 +612,18 @@ function handleDragLeave(event: DragEvent): void {
   transition:
     background 0.2s,
     box-shadow 0.2s;
+}
+
+@container (max-width: 200px) {
+  .built-room.has-incident .room-info-overlay {
+    padding-right: 2rem;
+  }
+  .incident-badge {
+    padding: 0.2rem;
+  }
+  .incident-badge-label {
+    display: none;
+  }
 }
 
 .incident-badge:hover {

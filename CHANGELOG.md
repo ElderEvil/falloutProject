@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.188.0 (2026-12-23)
+
+### Features
+
+* **map:** connect rivers and bake worlds for the 2D map ([#2058](https://github.com/ElderEvil/falloutProject/issues/2058)) fb0c616
+
 ## 3.187.0 (2026-12-23)
 
 ### Features

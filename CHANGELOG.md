@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.189.0 (2026-12-23)
+
+### Features
+
+* **dwellers:** extract and render work tools and large headgear ([#2063](https://github.com/ElderEvil/falloutProject/issues/2063)) 068503e
+
+### Bug Fixes
+
+* **dwellers:** keep equipped gear consistent and batch animation timing reads ([#2062](https://github.com/ElderEvil/falloutProject/issues/2062)) d44c0ef
+
+### Performance Improvements
+
+* **map:** move terrain noise, erosion and chunk blending to Rust ([#2064](https://github.com/ElderEvil/falloutProject/issues/2064)) e5c1ffc
+
 ## 3.188.1 (2026-12-23)
 
 ### Bug Fixes

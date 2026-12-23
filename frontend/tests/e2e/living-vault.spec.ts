@@ -38,7 +38,11 @@ async function openVault(page: Page, incidents: unknown[] = [], livingVault = tr
       weapon_type: 'gun',
       pet: { id: 'd', name: 'Dogmeat (Fallout 4)' },
     },
-    { visual_attributes: { race: 'super_mutant', state_of_being: 'behemoth' } },
+    {
+      first_name: 'Una',
+      last_name: 'Stone',
+      visual_attributes: { race: 'super_mutant', state_of_being: 'behemoth' },
+    },
   ].map((data, i) =>
     makeDweller({
       ...data,
@@ -120,6 +124,7 @@ test('the actual vault starts with scaled figures and routes a move through the 
   const dog = figure(1).locator('canvas[data-pet="dog"]')
   await expect(figure(0).locator('canvas[data-pet="cat"]')).toBeVisible()
   await expect(figure(1).locator('canvas[data-body]')).toBeVisible()
+  await expect(figure(2).locator('canvas[data-body="supermutant-female-behemoth"]')).toBeVisible()
   await expect(dog).toBeVisible()
   const petFrame = () => dog.evaluate((el: HTMLCanvasElement) => el.toDataURL())
   const initial = await petFrame()
@@ -629,6 +634,10 @@ test('the insect gait follows the lab playback controls', async ({ page }) => {
 })
 
 test('the vault grid suspends behind room details and resumes on close', async ({ page }) => {
+  // Exercise portrait alignment even after the last resident gained an animated rig.
+  await page.route('**/race-supermutant.webp*', (route) =>
+    route.request().resourceType() === 'image' ? route.abort() : route.continue()
+  )
   await openVault(page)
   const resident = page.locator('[data-dweller-id="d1"]')
   await page
@@ -637,6 +646,7 @@ test('the vault grid suspends behind room details and resumes on close', async (
     .first()
     .click({ position: { x: 10, y: 10 } })
   await expect(resident).toHaveCSS('animation-play-state', 'paused')
+  await expect(page.locator('.room-image-frame canvas[data-body]').first()).toBeVisible()
   const portrait = page.locator('.room-image-frame .scene-dweller-portrait').last()
   await expect(portrait).toBeVisible()
   const bootGap = await portrait.evaluate((image) => {

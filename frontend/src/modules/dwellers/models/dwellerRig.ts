@@ -252,14 +252,15 @@ export function dwellerRigModel(dweller: RigDweller | null | undefined): string 
     return passesAsHuman(dweller) ? youthRigModel(age, dweller.gender) : undefined
   }
   if (!['adult', 'elder'].includes(age)) return undefined
-  const race = raceRigModel(dweller)
-  if (race && !isNamedRig(getDwellerDisplayName(dweller))) return race
-  if (dweller.rarity === 'legendary') {
-    return getDwellerDisplayName(dweller).trim().toLowerCase() || undefined
-  }
-  if (!passesAsHuman(dweller)) return undefined
   const name = getDwellerDisplayName(dweller)
-  if (isNamedRig(name)) return name
+  const named = isNamedRig(name)
+  if (!named) {
+    const race = raceRigModel(dweller)
+    if (race) return race
+  }
+  if (dweller.rarity === 'legendary') return name.trim().toLowerCase() || undefined
+  if (named) return name
+  if (!passesAsHuman(dweller)) return undefined
   return genericRigModel(
     dweller.id,
     dweller.gender,

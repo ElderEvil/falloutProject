@@ -166,6 +166,7 @@ describe('raceRigModel', () => {
   it('keeps named presets, children and humans on their own rigs', () => {
     const named = person('ghoul', 'sane', { first_name: 'The', last_name: 'Ghoul' })
     expect(dwellerRigModel({ ...named, rarity: 'legendary' })).toBe('the ghoul')
+    expect(dwellerRigModel({ ...named, rarity: 'rare' })).toBe('The Ghoul')
     expect(dwellerRigModel(person('ghoul', 'sane', { age_group: 'child' }))).toBeUndefined()
     expect(raceRigModel(person('human'))).toBeUndefined()
   })

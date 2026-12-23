@@ -73,7 +73,7 @@ def reveal_radius_registry(snapshot: TerrainSnapshot, tiles: int) -> float:
     return tiles * (100.0 / snapshot.config["width"])
 
 
-def _tile_index(snapshot: TerrainSnapshot, x: float, y: float) -> tuple[int, int]:
+def tile_index(snapshot: TerrainSnapshot, x: float, y: float) -> tuple[int, int]:
     width = snapshot.config["width"]
     height = snapshot.config["height"]
     return (
@@ -91,7 +91,7 @@ def is_blocked(snapshot: TerrainSnapshot, x: float, y: float) -> bool:
     if not (0 <= x <= 100 and 0 <= y <= 100):
         return True
     width = snapshot.config["width"]
-    tx, ty = _tile_index(snapshot, x, y)
+    tx, ty = tile_index(snapshot, x, y)
     return snapshot.terrain[ty * width + tx] in BLOCKED
 
 
@@ -99,7 +99,7 @@ def nearest_land(snapshot: TerrainSnapshot, x: float, y: float) -> tuple[float, 
     """Nearest passable tile centre to a registry position (spiral search)."""
     width = snapshot.config["width"]
     height = snapshot.config["height"]
-    tx, ty = _tile_index(snapshot, x, y)
+    tx, ty = tile_index(snapshot, x, y)
     for radius in range(max(width, height)):
         for dx in range(-radius, radius + 1):
             for dy in range(-radius, radius + 1):

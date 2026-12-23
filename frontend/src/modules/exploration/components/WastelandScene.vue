@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RigAppearance } from '@/modules/dwellers/models/dwellerRig'
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
@@ -21,6 +22,7 @@ const props = withDefaults(
     heading: string
     description?: string
     dwellerName?: string
+    dwellerAppearance?: RigAppearance | null
     dwellerModel?: string
     dwellerOutfitName?: string | null
     dwellerWeapon?: StudyWeapon
@@ -96,6 +98,7 @@ const { url: sceneImage, onError: imageFailed } = useFallbackImage(() => [fullIm
       >
         <VaultActor
           :model="dwellerModel ?? dwellerName"
+          :appearance="dwellerAppearance"
           :portrait-url="thumbnailUrl ?? imageUrl"
           :outfit="dwellerOutfitName"
           :weapon="dwellerWeapon"

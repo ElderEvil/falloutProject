@@ -337,6 +337,7 @@ const handleDropZoneDrop = async (event: DragEvent) => {
               :style="{ '--rarity-ring': getRarityColor(dweller.rarity) }"
             >
               <DwellerPortrait
+                :resident="dweller"
                 :thumbnail-url="dweller.thumbnail_url"
                 :alt="getDwellerDisplayName(dweller)"
                 image-class="avatar-image"

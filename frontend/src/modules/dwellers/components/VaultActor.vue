@@ -5,6 +5,7 @@ import { isCreatureRigKey, isRaiderLook, type RaiderLook } from '@/core/utils/cr
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { combatBeat } from '@/modules/combat/models/playback'
 import type { PlaybackState } from '@fallout/rigby2d/renderer'
+import type { HairTraits } from '@fallout/rigby2d/hair'
 import type { PetLook } from '@fallout/rigby2d/pets'
 import { isMeleeWeapon, type StudyWeapon } from '@fallout/rigby2d/weapons'
 import { companionClip, faceFor, locomotionClip, roomClip } from '../models/roomMotion'
@@ -21,6 +22,7 @@ const props = defineProps<{
   outfit?: string | null
   roomName?: string
   portraitUrl?: string | null
+  appearance?: HairTraits | null
   weapon?: StudyWeapon
   clip?: string
   roomBeat?: PlaybackState['beat']
@@ -62,13 +64,16 @@ watch(
     () => props.portraitUrl,
     () => props.pregnant,
     () => props.outfit,
+    () => props.appearance?.hair_color,
+    () => props.appearance?.hair_style,
+    () => props.appearance?.facial_hair,
   ],
   async (
     [target, shown, weapon, key, reduced, active, portraitUrl, pregnant, outfit],
     previous,
     cleanup
   ) => {
-    const model = props.model
+    const { model, appearance } = props
     if (!target || !shown || !model || reduced || !active) {
       ready.value = false
       return
@@ -154,7 +159,8 @@ watch(
           portraitUrl,
           props.variant === 'arena',
           pregnant,
-          outfit
+          outfit,
+          appearance
         )
       )
       stop = animateVaultActor(
@@ -168,7 +174,8 @@ watch(
         portraitUrl,
         props.variant === 'arena',
         pregnant,
-        outfit
+        outfit,
+        appearance
       )
       if (!stop) ready.value = false
     } catch (error) {
@@ -227,6 +234,6 @@ canvas[data-creature],
 canvas[data-pet],
 canvas[data-raider] {
   transform-origin: center bottom;
-  transform: scale(var(--frame-scale, 1));
+  transform: scale(var(--frame-scale, 1)) translateY(var(--frame-floor, 0%));
 }
 </style>

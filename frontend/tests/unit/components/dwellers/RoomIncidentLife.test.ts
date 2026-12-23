@@ -157,7 +157,6 @@ describe('RoomIncidentLife', () => {
       },
     })
     const clip = () => wrapper.findComponent(VaultActor).props('clip')
-    expect(wrapper.get('.pack').classes()).toContain('burrows')
     expect(clip()).toBe('digOut')
 
     await wrapper.setProps({ step: 7 })

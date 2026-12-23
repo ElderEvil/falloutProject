@@ -95,6 +95,7 @@ const activate = () => {
           <VaultActor
             :model="dwellerRigModel(dweller)"
             :portrait-url="dweller.thumbnail_url"
+            :appearance="dweller.visual_attributes"
             :pregnant="dweller.is_pregnant"
             :outfit="dweller.outfit_name"
             :weapon="weaponFor(dweller)"

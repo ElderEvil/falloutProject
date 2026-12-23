@@ -31,7 +31,7 @@ import CombatDamageNumbers from '@/modules/combat/components/CombatDamageNumbers
 import CombatantMeters from './CombatantMeters.vue'
 import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
-import { arenaRigModel } from '@/modules/dwellers/models/dwellerRig'
+import { arenaRigModel, type FighterAppearances } from '@/modules/dwellers/models/dwellerRig'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import {
   arenaWeapon,
@@ -47,6 +47,7 @@ defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(
   defineProps<{
+    appearances?: FighterAppearances
     state: Pick<
       ArenaRoomState,
       'team_a' | 'team_b' | 'match_done' | 'fight_started' | 'next_attack_team'
@@ -501,7 +502,8 @@ const actionFor = (fighter: ArenaFighter) => {
                 </template>
                 <VaultActor
                   v-else
-                  :model="arenaRigModel(fighter)"
+                  :model="arenaRigModel(fighter, appearances?.get(fighter.id))"
+                  :appearance="appearances?.get(fighter.id)"
                   :portrait-url="fighter.thumbnail_url ?? fighter.image_url"
                   :outfit="fighter.outfit_name"
                   :weapon="

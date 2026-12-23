@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.178.3 (2026-12-22)
+
+### Bug Fixes
+
+* align dweller portraits, animation framing and workshop movement ([#2041](https://github.com/ElderEvil/falloutProject/issues/2041)) 86c3b7d
+
 ## 3.178.2 (2026-12-22)
 
 ### Bug Fixes

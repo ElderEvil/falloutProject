@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RigAppearance } from '@/modules/dwellers/models/dwellerRig'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useSound } from '@/core/composables/useSound'
 import { explorationMusicForScene } from '@/core/audio/soundManifest'
@@ -51,6 +52,7 @@ interface Props {
   show: boolean
   explorationId: string
   dwellerName?: string
+  dwellerAppearance?: RigAppearance | null
   dwellerModel?: string
   dwellerOutfitName?: string | null
   dwellerWeapon?: StudyWeapon
@@ -608,6 +610,7 @@ const terminalBanner = computed(() => {
         :room="room"
         :dweller-name="dwellerName"
         :dweller-model="dwellerModel"
+        :dweller-appearance="dwellerAppearance"
         :dweller-outfit-name="dwellerOutfitName"
         :dweller-weapon="dwellerWeapon"
         :dweller-image-url="dwellerImageUrl"
@@ -632,6 +635,7 @@ const terminalBanner = computed(() => {
           :class="expandedCombat ? 'h-full min-h-0' : 'lg:sticky lg:top-0'"
         >
           <SiteCombatScene
+            :dweller-appearance="dwellerAppearance"
             v-if="expandedCombat"
             :room="room"
             :running="fighting"
@@ -647,6 +651,7 @@ const terminalBanner = computed(() => {
             :description="hasArenaCombat ? undefined : room.flavor"
             :dweller-name="dwellerName"
             :dweller-model="dwellerModel"
+            :dweller-appearance="dwellerAppearance"
             :dweller-outfit-name="dwellerOutfitName"
             :dweller-weapon="dwellerWeapon"
             :image-url="dwellerImageUrl"

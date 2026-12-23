@@ -26,12 +26,15 @@ export type AtlasPage = keyof typeof ATLAS_IMAGES
 
 type Tick = (now: number, group: number) => void
 
+const size = 160
+export const dwellerPadding = 8
+const tile = size + 2 * dwellerPadding
+
 // One offscreen context for all actors. Each actor keeps a small 2D
 // canvas so clipping, travel, hover and stacking remain owned by the room.
 function createStage() {
   const surface = document.createElement('canvas')
-  const size = 160
-  surface.width = surface.height = size * 2
+  surface.width = surface.height = tile * 2
   const gl = surface.getContext('webgl', { premultipliedAlpha: true })
   if (!gl) return undefined
   const renderer = new WebGLRenderer(gl)
@@ -43,6 +46,7 @@ function createStage() {
   let frame = 0
   // One busy grid cohort typically has 12–14 actors. Grow only for ambient batches.
   const columns = 4
+  let disposal: ReturnType<typeof setTimeout> | undefined
   const copies: Array<() => void> = []
   function flushCopies() {
     for (const copy of copies) copy()
@@ -50,10 +54,12 @@ function createStage() {
   }
   const viewport = (pixels: number, batch: boolean) => {
     if (!batch || copies.length === columns * columns) flushCopies()
-    const extent = batch ? pixels * columns : pixels
+    // Padded dwellers and smaller pet frames share a batch without overlapping.
+    const stride = pixels <= 128 ? 128 : tile
+    const extent = batch ? stride * columns : pixels
     if (surface.width < extent) surface.width = surface.height = extent
-    const x = (copies.length % columns) * pixels
-    const y = Math.floor(copies.length / columns) * pixels
+    const x = (copies.length % columns) * stride
+    const y = Math.floor(copies.length / columns) * stride
     gl.viewport(x, y, pixels, pixels)
     if (!copies.length) gl.clear(gl.COLOR_BUFFER_BIT)
     return { x, y: surface.height - y - pixels }
@@ -76,14 +82,24 @@ function createStage() {
     if (entry) textures.add(entry.tex.texture)
     return pageLookup
   }
+  // A failed download must be retryable while the shared stage stays alive.
+  function remember<K>(
+    cache: Map<K, Promise<TextureLookup>>,
+    key: K,
+    pending: Promise<TextureLookup>
+  ) {
+    cache.set(key, pending)
+    void pending.catch(() => cache.delete(key))
+  }
   function lookup(page: AtlasPage) {
-    if (!pages.has(page)) pages.set(page, load(page))
+    if (!pages.has(page)) remember(pages, page, load(page))
     return pages.get(page)!
   }
   function lookups(keys: AtlasPage[]) {
     const id = [...keys].sort().join('|')
     if (!combined.has(id)) {
-      combined.set(
+      remember(
+        combined,
         id,
         Promise.all(keys.map((key) => lookup(key))).then((loaded) => (name: string) => {
           for (const current of loaded) {
@@ -102,7 +118,8 @@ function createStage() {
       .map(([name, url]) => `${name}=${url}`)
       .join('|')
     if (!loose.has(id)) {
-      loose.set(
+      remember(
+        loose,
         id,
         Promise.all(
           Object.entries(images).map(async ([name, url]) => {
@@ -133,21 +150,26 @@ function createStage() {
     copies,
     renderer,
     gl,
-    size,
     lookup,
     lookups,
     looseTextures,
     subscribe(tick: Tick) {
-      if (!ticks.size) frame = requestAnimationFrame(update)
+      if (!ticks.size) {
+        clearTimeout(disposal)
+        frame = requestAnimationFrame(update)
+      }
       ticks.add(tick)
       return () => {
-        ticks.delete(tick)
-        if (ticks.size) return
+        if (!ticks.delete(tick) || ticks.size) return
         cancelAnimationFrame(frame)
-        for (const texture of textures) gl.deleteTexture(texture)
-        renderer.dispose()
-        gl.getExtension('WEBGL_lose_context')?.loseContext()
-        stage = undefined
+        // A scroll brings more still portraits into view. Stop ticking immediately,
+        // but avoid decoding and uploading the whole atlas for every new row.
+        disposal = setTimeout(() => {
+          for (const texture of textures) gl.deleteTexture(texture)
+          renderer.dispose()
+          gl.getExtension('WEBGL_lose_context')?.loseContext()
+          stage = undefined
+        }, 3000)
       }
     },
   }
@@ -157,18 +179,18 @@ let stage: ReturnType<typeof createStage>
 export function clipTransform(
   bounds: ClipBounds | undefined,
   scale: number,
-  size = 160,
+  extent = size,
   pad = 4
 ): ClipTransform {
-  const base = { scale, x: size / 2, y: pad }
+  const base = { scale, x: extent / 2, y: pad }
   if (!bounds) return base
   const [minX, minY, maxX, maxY] = bounds
   const left = base.x + minX * base.scale
   const right = base.x + maxX * base.scale
   const bottom = base.y + minY * base.scale
   const top = base.y + maxY * base.scale
-  if (left >= pad && right <= size - pad && bottom >= pad && top <= size - pad) return base
-  const drawable = size - 2 * pad
+  if (left >= pad && right <= extent - pad && bottom >= pad && top <= extent - pad) return base
+  const drawable = extent - 2 * pad
   const fit = Math.min(
     scale,
     drawable / Math.max(1e-6, maxX - minX),
@@ -176,7 +198,7 @@ export function clipTransform(
   )
   return {
     scale: fit,
-    x: size / 2 - ((minX + maxX) / 2) * fit,
+    x: extent / 2 - ((minX + maxX) / 2) * fit,
     y: pad - minY * fit,
   }
 }
@@ -218,6 +240,7 @@ export function animateRig(
   rig: {
     skeleton: Skeleton
     pages: AtlasPage[]
+    humanoid?: boolean
     height: number
     displayScale?: number
     cadence?: () => 'paused' | 'ambient' | 'normal'
@@ -234,14 +257,17 @@ export function animateRig(
   if (!ctx) return undefined
   const shared = (stage ??= createStage())
   if (!shared) return undefined
-  const { gl, surface, renderer, size } = shared
+  const { gl, surface, renderer } = shared
   const pose = new Pose(skeleton)
   const baseScale = size / height
+  const pad = rig.humanoid ? dwellerPadding : 0
   let previous = ''
   let previousPhase: CombatBeat['phase'] | undefined
   let time = 0
   const weaponSlot = skeleton.slots.find((s) => s.name === 'weapon')
-  const baseFrameScale = meleeFrameScale(weaponSlot?.attachment)
+  const weapon = weaponSlot?.attachment
+  const armed = weapon && weapon !== 'none'
+  const baseFrameScale = meleeFrameScale(weapon)
   // Keep the logical camera, joints and melee margins independent of pixel density.
   let previousScale = 0
   const head = skeleton.slots.findIndex((s) => s.name === 'head')
@@ -315,11 +341,15 @@ export function animateRig(
     time += dt * speed
     const transform = clipTransform(framing?.[animation.name], baseScale, size)
     const root = pose.local[0]
-    root.x = transform.x
-    root.y = transform.y
+    // Keep the same world scale and floor even when a prop needs a wider viewport.
+    const extended = beat?.contact != null || baseFrameScale === 2
+    const wide = pad && (gesture || armed || /^(attack|hit|kick|special)/.test(clip))
+    const frame = extended ? size * 2 : wide ? size * 1.5 : size + 2 * pad
+    const frameScale = frame / size
+    root.x = transform.x + (frame - size) / 2
+    root.y = transform.y + pad
     root.scale_x = root.scale_y = transform.scale
     pose.updateWorld(skeleton)
-    const weapon = weaponSlot?.attachment
     if (
       clip.startsWith('attack') &&
       weaponSlot &&
@@ -328,25 +358,24 @@ export function animateRig(
       !isMeleeWeapon(weapon)
     ) {
       const point = muzzlePoint(weapon, pose.world[weaponSlot.bone])
-      muzzles.set(canvas, { x: point.x / size, y: 1 - point.y / size })
+      muzzles.set(canvas, { x: point.x / frame, y: 1 - point.y / frame })
     }
-    // Extended pet strikes reach past the right edge of the resting frame.
-    const frameScale = beat?.contact != null ? 2 : baseFrameScale
-    const frame = size * frameScale
-    const batch = ambient && frame === size && rig.resolution !== 2 && !gesture && clip !== 'sit'
+    const batch = ambient && frame <= tile && rig.resolution !== 2 && !gesture && clip !== 'sit'
     // Grid adults display at about 68 CSS pixels. Keep full detail on high-DPI screens.
     const pixels = batch && window.devicePixelRatio <= 1 ? 128 : frame * (rig.resolution ?? 1)
     const { x, y } = shared.viewport(pixels, batch)
-    renderer.begin(frame, frame, { x: size / 2, y: frame / 2, zoom: 1 })
+    renderer.begin(frame, frame, { x: frame / 2, y: frame / 2, zoom: 1 })
     renderer.drawSkeleton(skeleton, pose, lookup)
     renderer.end()
     if (canvas.width !== pixels) canvas.width = canvas.height = pixels
-    if (previousScale !== frameScale)
+    if (previousScale !== frameScale) {
       canvas.style.setProperty('--frame-scale', String(frameScale * (rig.displayScale ?? 1)))
-    previousScale = frameScale
+      canvas.style.setProperty('--frame-floor', `${(100 * pad) / frame}%`)
+      previousScale = frameScale
+    }
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     if (gesture || clip === 'sit') {
-      drawGesture(ctx, surface, pose, skeleton, clip, time, frame)
+      drawGesture(ctx, surface, pose, skeleton, clip, time, frame, pad)
     } else if (batch) {
       shared.copies.push(() => ctx.drawImage(surface, x, y, pixels, pixels, 0, 0, pixels, pixels))
     } else ctx.drawImage(surface, x, y, pixels, pixels, 0, 0, pixels, pixels)

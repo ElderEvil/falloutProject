@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
+import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
 import type { PlayingCombatAction } from '@/modules/combat/models/playback'
+import { petStrike } from '@/modules/pets/models/pet'
+import { creatureSeed } from '@/core/utils/creatureAssets'
 
 vi.mock('@iconify/vue/offline', () => ({
   Icon: { props: ['icon'], template: '<span :data-icon="icon" />' },
@@ -102,5 +105,54 @@ describe('CombatPet flight', () => {
     expect(wrapper.attributes('data-flight')).toBeUndefined()
     expect(wrapper.attributes('style')).not.toContain('--pet-hover')
     expect(wrapper.get('[data-test="actor"]').attributes('data-clip')).toBe('Idle01')
+  })
+
+  it('derives the companion strike beat from the owner’s authoritative Arena action', async () => {
+    const event = action()
+    const wrapper = mountPet({ ownerId: 'd1', arena: true, action: event, phase: 'impact' })
+    await nextTick()
+
+    expect(wrapper.getComponent(CombatantMotion).props('action')?.petAttack).toEqual(
+      petStrike('macaw', creatureSeed(event.id))
+    )
+    expect(wrapper.get('[data-test="actor"]').attributes('data-clip')).toBe('Fight_Attack')
+  })
+
+  it('assigns pet attacks only to the owner’s damaging action, never to hits on the owner', async () => {
+    const attacked = action()
+    const attacker = mountPet({ ownerId: 'd1', arena: true, action: attacked, phase: 'impact' })
+    await nextTick()
+    expect(attacker.getComponent(CombatantMotion).props('action')?.petAttack).toBeDefined()
+
+    const incoming: PlayingCombatAction = action({
+      action: {
+        actor_id: 'threat',
+        actor_body: 'human',
+        effect: 'shot',
+        targets: [{ target_id: 'd1', body: 'human', damage: 4 }],
+      },
+    })
+    const hit = mountPet({
+      pet: { name: 'Dogmeat', image_url: null },
+      ownerId: 'd1',
+      arena: true,
+      action: incoming,
+      phase: 'impact',
+    })
+    await nextTick()
+    expect(hit.getComponent(CombatantMotion).props('action')?.petAttack).toBeUndefined()
+    expect(hit.get('[data-test="actor"]').attributes('data-clip')).toBe('Fight_Stand')
+
+    const empty = action({
+      action: {
+        actor_id: 'd1',
+        actor_body: 'human',
+        effect: 'shot',
+        targets: [{ target_id: 'threat', body: 'human', damage: 0 }],
+      },
+    })
+    const missed = mountPet({ ownerId: 'd1', arena: true, action: empty, phase: 'impact' })
+    await nextTick()
+    expect(missed.getComponent(CombatantMotion).props('action')?.petAttack).toBeUndefined()
   })
 })

@@ -9,9 +9,11 @@ import {
   groundPetScale,
   isFlyingPet,
   isFlyingSpecies,
+  petStrike,
   vaultPet,
   type FlyingPetPhase,
 } from '@/modules/pets/models/pet'
+import { creatureSeed } from '@/core/utils/creatureAssets'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { useFallbackImage } from '@/modules/rooms/composables/useFallbackImage'
 import type { components } from '@/core/types/api.generated'
@@ -34,6 +36,29 @@ const model = computed(() => vaultPet(props.pet))
 const species = computed(() => model.value?.species)
 const flying = computed(() => isFlyingSpecies(species.value) || isFlyingPet(props.pet))
 const label = computed(() => `${props.pet.name}, ${props.ownerName}’s pet`)
+
+/** Authoritative owner action → deterministic companion attack beat for every scene. */
+const ownerStrike = computed(() => {
+  const event = props.action
+  const current = event?.action
+  if (
+    !event ||
+    event.accelerated ||
+    !current ||
+    !species.value ||
+    !props.ownerId ||
+    current.actor_id !== props.ownerId ||
+    !current.targets.some((target) => target.damage > 0)
+  )
+    return undefined
+  return event.petAttack ?? petStrike(species.value, creatureSeed(event.id))
+})
+const stagedAction = computed(() => {
+  const event = props.action
+  return event && ownerStrike.value && !event.petAttack
+    ? { ...event, petAttack: ownerStrike.value }
+    : event
+})
 
 const flightPhase = ref<FlyingPetPhase>('ground')
 let flightTimer: ReturnType<typeof setTimeout> | undefined
@@ -113,7 +138,7 @@ const clip = computed(() => {
   }
   if (acting) {
     if (props.action?.running) return isFlying ? flyingPetClip(species.value, 'hover', true) : 'Run'
-    if (props.incident && props.action?.petAttack) return props.action.petAttack.clip
+    if (props.incident && ownerStrike.value) return ownerStrike.value.clip
     if (props.incident && props.phase === 'prepare') {
       return isFlying ? flyingPetClip(species.value, 'hover', species.value === 'macaw') : 'Run'
     }
@@ -161,7 +186,7 @@ const { url, onError } = useFallbackImage(() => [getStaticImageUrl(props.pet.ima
       "
       :fighter-id="ownerId ?? ''"
       :facing="facing"
-      :action="action"
+      :action="stagedAction"
       :phase="phase"
       companion
     >

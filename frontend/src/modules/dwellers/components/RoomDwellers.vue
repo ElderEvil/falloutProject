@@ -14,7 +14,7 @@ import {
   isApprentice,
   orderRoomDwellers,
 } from '../models/dweller'
-import { workPoints } from '../models/roomMotion'
+import { workPoints } from '../models/roomWorkPoints'
 import RoomIncidentLife from './RoomIncidentLife.vue'
 import {
   entrySide,

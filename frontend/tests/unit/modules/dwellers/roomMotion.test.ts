@@ -9,8 +9,8 @@ import {
   locomotionClip,
   roomClip,
   roomWorkClip,
-  workPoints,
 } from '@/modules/dwellers/models/roomMotion'
+import { workPoints } from '@/modules/dwellers/models/roomWorkPoints'
 
 it.each(['Piper', 'Butch'])(
   'keeps both extinguisher grips closed during the sweep for %s',

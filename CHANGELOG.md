@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.194.0 (2026-12-23)
+
+### Features
+
+* **dwellers:** walk exiting dwellers out with the evict loop ([#2074](https://github.com/ElderEvil/falloutProject/issues/2074)) 9cf7cdd
+
 ## 3.193.1 (2026-12-23)
 
 ### Bug Fixes

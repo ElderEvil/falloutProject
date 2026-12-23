@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref, watch } from 'vue'
+import { useElementSize } from '@vueuse/core'
 import { Icon } from '@iconify/vue/offline'
 import {
   getDwellerFigureScale,
@@ -95,10 +96,13 @@ function poseFor(resident?: DwellerShort) {
   if (props.selectionMode || !resident?.room_id) return
   return motion?.roomPoses?.get(resident.room_id)?.(resident.id)
 }
+const sceneFrame = ref<HTMLElement | null>(null)
+const { width: frameWidth } = useElementSize(sceneFrame)
 const liveBand = computed(() => {
   const pose = poseFor(workerDwellers.value[0] ?? apprentice.value)
   if (!pose) return undefined
   return {
+    '--frame-width': `${frameWidth.value}px`,
     '--tallest': Math.max(1, ...orderedDwellers.value.map(getDwellerFigureScale)),
     '--adult-height': `${pose.adultHeight * 100}%`,
     '--slot-count':
@@ -191,6 +195,7 @@ onMounted(() => {
     <div class="preview-container">
       <div class="room-image-container">
         <div
+          ref="sceneFrame"
           class="room-image-frame"
           :class="{ 'has-image': imageReady }"
           :style="{ '--room-image-aspect': imageAspect }"
@@ -441,16 +446,12 @@ onMounted(() => {
   justify-content: space-evenly;
 }
 
-.living-scene {
-  container-type: inline-size;
-}
-
 .living-scene .dweller-sprites-overlay {
   /* Leave space for the badge above tall figures and a lane for each button. */
   height: min(
     var(--adult-height),
     calc((94% - 16px) / var(--tallest)),
-    calc((100cqw - 16px) * 1.45 / var(--slot-count))
+    calc((var(--frame-width) - 16px) * 1.45 / var(--slot-count))
   );
 }
 

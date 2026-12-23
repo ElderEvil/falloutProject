@@ -36,7 +36,6 @@ const props = withDefaults(
     assignEnabled: true,
     selectionMode: false,
     roomName: 'room',
-
     facing: 'right',
   }
 )
@@ -240,7 +239,7 @@ const activate = () => {
 
 .scene-occupant:has(.scene-walker) .dweller-name-badge {
   position: absolute;
-  max-width: calc(100cqw / var(--slot-count) - 8px);
+  max-width: calc(var(--frame-width) / var(--slot-count) - 8px);
 }
 
 .scene-walker,
@@ -255,7 +254,10 @@ const activate = () => {
 .scene-walker {
   --wander-span: calc(
     var(--wander-face) *
-      min(100cqw * var(--route-share), max(0px, (100cqw / var(--slot-count) - 100%) / 2))
+      min(
+        var(--frame-width) * var(--route-share),
+        max(0px, (var(--frame-width) / var(--slot-count) - 100%) / 2)
+      )
   );
   animation: dweller-wander calc(var(--wander-duration) / var(--speed)) ease-in-out
     calc(var(--wander-delay) / var(--speed)) infinite var(--play);

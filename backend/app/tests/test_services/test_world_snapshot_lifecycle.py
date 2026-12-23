@@ -17,6 +17,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.enums import PlaceKindEnum
 from app.crud.world_snapshot import world_snapshot as snapshot_crud
 from app.models.world_location import WorldLocation
+from app.schemas.world_snapshot import WorldImport
 from app.services.map.road_generation import ROAD_VERSION, place_on_road
 from app.services.map.world_generation import WorldConfig, WorldRecipe, _largest_traversable_component, generate_world
 from app.services.world_snapshot_service import WorldSnapshotService
@@ -407,3 +408,82 @@ async def test_a_built_world_reads_by_version_before_it_is_active(async_session:
     assert (await svc.read(async_session)).generator_version == 1, "the active world is still v1"
     with pytest.raises(ResourceNotFoundException):
         await svc.read(async_session, 3)
+
+
+def _drawn_world(**changes: object) -> WorldImport:
+    """A small stand-in for terrain_atlas.game.game_world output: land with one lake, a river and two roads."""
+    side = 81
+    data = {
+        "seed": "drawn",
+        "checksum": "a" * 24,
+        "width": side,
+        "height": side,
+        "terrain": ["water" if i < side * 5 else "wasteland" for i in range(side**2)],
+        "elevation": [i % 200 for i in range(side**2)],
+        "rivers": [[[10.0, 90.0], [12.0, 40.0], [15.0, 3.0]]],
+        "roads": [
+            {"id": "a-b", "kind": "highway", "points": [[20.0, 20.0], [60.0, 60.0]]},
+            {"id": "rail", "kind": "railroad", "points": [[30.0, 90.0], [90.0, 90.0]]},
+        ],
+        "places": [],
+    }
+    return WorldImport.model_validate(data | changes)
+
+
+async def test_an_imported_world_is_stored_beside_the_active_one(async_session: AsyncSession) -> None:
+    active = await svc.read(async_session)
+
+    stored = await svc.import_world(async_session, _drawn_world(), 3)
+    again = await svc.import_world(async_session, _drawn_world(), 3)
+
+    assert again.id == stored.id
+    drawn = await svc.read(async_session, 3)
+    assert (drawn.width, drawn.height, drawn.recipe_fingerprint) == (81, 81, "a" * 24)
+    assert drawn.terrain == _drawn_world().terrain
+    assert drawn.roads is not None
+    assert [(r.id, r.kind) for r in drawn.roads.segments] == [("a-b", "highway"), ("rail", "railroad")]
+    assert len(drawn.river_courses or []) == 1
+    assert len(drawn.slots) == 100
+    assert (await svc.read(async_session)).snapshot_checksum == active.snapshot_checksum
+
+
+async def test_an_import_never_replaces_a_different_world(async_session: AsyncSession) -> None:
+    stored = await svc.import_world(async_session, _drawn_world(), 3)
+    checksum = stored.snapshot_checksum
+    with pytest.raises(ResourceConflictException, match="different world"):
+        await svc.import_world(async_session, _drawn_world(checksum="b" * 24, elevation=[9] * 81**2), 3)
+    assert (await svc.read(async_session, 3)).snapshot_checksum == checksum
+
+
+@pytest.mark.parametrize("version", [1, 2])
+async def test_an_import_cannot_take_a_generated_version(async_session: AsyncSession, version: int) -> None:
+    with pytest.raises(ValidationException, match="built-in"):
+        await svc.import_world(async_session, _drawn_world(), version)
+
+
+@pytest.mark.parametrize(
+    ("terrain", "message"), [(["lava"] * 81**2, "lava"), (["water"] * 81**2, "cannot hold every vault")]
+)
+async def test_an_import_refuses_land_the_game_cannot_use(
+    async_session: AsyncSession, terrain: list[str], message: str
+) -> None:
+    with pytest.raises(ValidationException, match=message):
+        await svc.import_world(async_session, _drawn_world(terrain=terrain), 3)
+    with pytest.raises(ResourceNotFoundException):
+        await svc.read(async_session, 3)
+
+
+async def test_an_import_with_missing_tiles_is_rejected() -> None:
+    with pytest.raises(ValueError, match="one value per map tile"):
+        _drawn_world(terrain=["wasteland"])
+
+
+async def test_an_imported_world_is_never_generated_or_redrawn(async_session: AsyncSession) -> None:
+    with pytest.raises(ValidationException, match="imported"):
+        await svc.build(async_session, 3)
+    snapshot = await svc.import_world(async_session, _drawn_world(), 3)
+    snapshot.roads = {**(snapshot.roads or {}), "version": ROAD_VERSION - 1}
+    async_session.add(snapshot)
+    await async_session.commit()
+    with pytest.raises(ResourceConflictException, match="import it again"):
+        await svc.backfill_roads(async_session, generator_version=3, upgrade=True)

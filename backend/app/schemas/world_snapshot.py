@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, SerializerFunctionWrapHandler, model_serializer
+from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 from sqlmodel import SQLModel
 
 RoadCoordinate = Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
@@ -79,3 +79,28 @@ class WorldSnapshotRead(SQLModel):
     # Each river's drawn course (smoothed, meandering, joined) with a width per point, both in registry units.
     # Derived from the rivers on read for the atlas and the plate guide alike; not stored.
     river_courses: list[RiverCourseRead] | None = None
+
+
+class WorldImportRoad(SQLModel):
+    id: str
+    kind: Literal["highway", "country", "railroad"]
+    points: Annotated[list[tuple[RoadCoordinate, RoadCoordinate]], Field(min_length=2)]
+
+
+class WorldImport(SQLModel):
+    """A world drawn by packages/terrain-atlas, as its ``game_world`` writes it."""
+
+    seed: Annotated[str, Field(max_length=64)]
+    checksum: Annotated[str, Field(max_length=64)]
+    width: Annotated[int, Field(gt=0)]
+    height: Annotated[int, Field(gt=0)]
+    terrain: list[str]
+    elevation: list[Annotated[int, Field(ge=0, le=255)]]
+    rivers: list[Annotated[list[tuple[RoadCoordinate, RoadCoordinate]], Field(min_length=2)]]
+    roads: list[WorldImportRoad]
+
+    @model_validator(mode="after")
+    def _layers_cover_the_grid(self) -> WorldImport:
+        if not len(self.terrain) == len(self.elevation) == self.width * self.height:
+            raise ValueError("Terrain and elevation need one value per map tile")
+        return self

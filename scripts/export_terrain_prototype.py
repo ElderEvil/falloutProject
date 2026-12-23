@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from terrain_atlas import chunks, generator
+from terrain_atlas.game import game_world
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_BLUEPRINT = generator.PROTOTYPE_BLUEPRINT
@@ -383,6 +384,11 @@ def main() -> None:
         "--stdout", action="store_true", help="Stream JSON without writing a fixture"
     )
     parser.add_argument(
+        "--game-map",
+        type=Path,
+        help="Write the map data the game imports (fo-cli backfill import-world) here instead",
+    )
+    parser.add_argument(
         "--add",
         type=_addition,
         action="append",
@@ -402,6 +408,9 @@ def main() -> None:
         fixture = build_grown_fixture(blueprint, args.add, args.cache)
     else:
         fixture = build_fixture(args.blueprint, seed=args.seed)
+    if args.game_map:
+        args.game_map.write_text(json.dumps(game_world(fixture)), encoding="utf-8")
+        return
     if args.stdout:
         json.dump(fixture, sys.stdout, separators=(",", ":"))
         return

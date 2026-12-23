@@ -53,6 +53,7 @@ def test_footpaths_go_around_missing_chunks() -> None:
             "biomes": ["alpine"],
             "chunks": [{"x": x, "y": y} for x in range(3) for y in range(3) if x != 1 or y == 2],
             "roads": [],
+            "rails": [],
             "rivers": [],
             "places": [{"id": str(x), "name": str(x), "role": "town", "x": x / 81 * 100, "y": 0} for x in (26.5, 54.5)],
         }

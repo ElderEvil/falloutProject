@@ -36,3 +36,16 @@ uv run --project packages/terrain-atlas python scripts/export_terrain_prototype.
 
 The seed, blueprint and ordered `--add` list reproduce a world exactly. Order matters, because each chunk
 adapts to the ones already there. `pnpm run editor` in `frontend/` does the same with buttons.
+
+## Storing a world in the game
+
+`--game-map` writes the coarse map the backend travels over. The backend stores it as its own world version, next
+to the one in use:
+
+```bash
+uv run --project packages/terrain-atlas python scripts/export_terrain_prototype.py --game-map /tmp/world.json
+cd backend && uv run fo-cli backfill import-world /tmp/world.json --version 3
+```
+
+Importing does not switch the game over. `ATLAS_WORLD_VERSION` still stops at 2, because vaults and places keep
+their old positions and some of those would stand in water or on mountains.

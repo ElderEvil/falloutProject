@@ -4,6 +4,7 @@ import { FALLOUT_DETAIL_KINDS, FALLOUT_GEOMETRY_BUILDERS } from './fallout'
 import { PRIMITIVE_DETAIL_KINDS, PRIMITIVE_GEOMETRY_BUILDERS } from './primitives'
 import { SETTLEMENT_DETAIL_KINDS, SETTLEMENT_GEOMETRY_BUILDERS } from './settlement'
 import { STORY_DETAIL_KINDS, STORY_GEOMETRY_BUILDERS } from './story'
+import { THEMED_DETAIL_KINDS, THEMED_GEOMETRY_BUILDERS } from './themed'
 
 export const DETAIL_KINDS = [
   ...PRIMITIVE_DETAIL_KINDS,
@@ -17,6 +18,7 @@ export const DETAIL_KINDS = [
   ...STORY_DETAIL_KINDS,
   ...SETTLEMENT_DETAIL_KINDS,
   ...FALLOUT_DETAIL_KINDS,
+  ...THEMED_DETAIL_KINDS,
 ] as const
 export type DetailKind = (typeof DETAIL_KINDS)[number]
 
@@ -83,6 +85,7 @@ const primitives = PRIMITIVE_GEOMETRY_BUILDERS
 const story = STORY_GEOMETRY_BUILDERS
 const settlement = SETTLEMENT_GEOMETRY_BUILDERS
 const fallout = FALLOUT_GEOMETRY_BUILDERS
+const themed = THEMED_GEOMETRY_BUILDERS
 
 /**
  * Reusable procedural asset registry: geometry builder + placement footprint +
@@ -280,6 +283,31 @@ export const DETAIL_ASSETS: Record<DetailKind, DetailAssetDefinition> = {
       emissiveIntensity: 0.42,
     }
   ),
+  sunkenHouse: defineAsset('sunkenHouse', 'building', themed.sunkenHouse, {
+    halfWidth: 0.62,
+    halfDepth: 0.48,
+  }),
+  shipwreck: defineAsset('shipwreck', 'wasteland', themed.shipwreck, {
+    halfWidth: 1.65,
+    halfDepth: 0.5,
+  }),
+  charredPine: defineAsset('charredPine', 'vegetation', themed.charredPine),
+  snowPine: defineAsset('snowPine', 'vegetation', themed.snowPine),
+  mesaPillar: defineAsset('mesaPillar', 'earth', themed.mesaPillar, {
+    halfWidth: 0.52,
+    halfDepth: 0.52,
+  }),
+  glassShard: defineAsset(
+    'glassShard',
+    'fallout',
+    themed.glassShard,
+    { halfWidth: 0.46, halfDepth: 0.46 },
+    { roughness: 0.2, metalness: 0.1, emissive: 0x3f7a22, emissiveIntensity: 0.55 }
+  ),
+  grainSilo: defineAsset('grainSilo', 'building', themed.grainSilo, {
+    halfWidth: 0.86,
+    halfDepth: 0.42,
+  }),
 }
 
 /** Conservative rotated footprints (local x = width, local z = depth) before instance scale. */

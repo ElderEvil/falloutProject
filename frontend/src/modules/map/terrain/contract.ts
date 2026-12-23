@@ -100,6 +100,15 @@ export interface TerrainRiver {
 
 export interface TerrainAtlas {
   scenery?: import('./assets').Prop[]
+  /** Only on worlds grown past the atlas. Map units along each side; the atlas is 100. */
+  size?: number
+  /** World position of the map's top-left corner; negative once chunks were added west or north. */
+  origin?: [number, number]
+  /** Generated chunks by grid position. Everything else inside the square is still empty. */
+  chunks?: { x: number; y: number; theme: string | null }[]
+  /** Chunks added after the atlas, in order, as `x,y` or `x,y:theme`. Replays the world. */
+  expansions?: string[]
+  hazards?: { id: string; x: number; y: number; radius: number; strength: number }[]
   version: number
   seed: string
   title: string
@@ -144,6 +153,10 @@ export interface TerrainTerritory {
 
 /** Everything the 3D scene draws. The scene must not read a specific world on its own. */
 export interface TerrainDataset {
+  /** Map units along each side. The world is always square. */
+  size: number
+  /** One byte per cell, 1 = land not generated yet. Absent = none. */
+  voidBytes?: Uint8Array
   terrainAtlas: Pick<
     TerrainAtlas,
     | 'width'
@@ -169,6 +182,8 @@ export interface TerrainDataset {
   /** Ruins drawn as a named landmark instead of generic rubble, by place id. */
   siteLandmarks: ReadonlyMap<string, DetailKind>
   swampCenter?: { x: number; y: number }
+  /** Square areas with their own scenery, measured from their top-left corner. */
+  themedAreas?: readonly { theme: string; x: number; y: number; size: number }[]
   /** Closed walking paths for trade caravans, from the drawn road centrelines. */
   caravanLoops?: (tracks: Map<string, Vector3[]>) => CatmullRomCurve3[]
 }
@@ -180,4 +195,20 @@ export function decodeBase64Bytes(encoded: string): Uint8Array {
     bytes[index] = binary.charCodeAt(index)
   }
   return bytes
+}
+
+/** Marks the cells of a grown world that no chunk covers yet. */
+export function emptyCells({ width, height, chunks }: TerrainAtlas): Uint8Array | undefined {
+  if (!chunks) return undefined
+  const left = Math.min(...chunks.map(({ x }) => x))
+  const top = Math.min(...chunks.map(({ y }) => y))
+  const span = 1 + Math.max(...chunks.flatMap(({ x, y }) => [x - left, y - top]))
+  const cells = width / span
+  const empty = new Uint8Array(width * height).fill(1)
+  for (const { x, y } of chunks) {
+    for (let row = (y - top) * cells; row < (y - top + 1) * cells; row++) {
+      empty.fill(0, row * width + (x - left) * cells, row * width + (x - left + 1) * cells)
+    }
+  }
+  return empty
 }

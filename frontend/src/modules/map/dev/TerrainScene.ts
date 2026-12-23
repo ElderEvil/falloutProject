@@ -20,11 +20,17 @@ import {
   palette as sceneryPalette,
 } from '../terrain/assets'
 import { mergePainted, paintGeometry } from '../terrain/assets/painting'
+import { THEME_SCENERY } from '../terrain/assets/themed'
 
-const WORLD_SIZE = 100
-const HALF = WORLD_SIZE / 2
 const HEIGHT_SCALE = 18
 const BASE_Y = -2.5
+
+/** Whether the grid square whose top-left vertex is (ix, iy) lies fully on generated land. */
+function landQuad(voidBytes: Uint8Array | undefined, width: number, ix: number, iy: number) {
+  if (!voidBytes) return true
+  const a = iy * width + ix
+  return !(voidBytes[a] || voidBytes[a + 1] || voidBytes[a + width] || voidBytes[a + width + 1])
+}
 
 function swampAt(center: TerrainDataset['swampCenter'], x: number, y: number) {
   return center ? 1 - smoothstep(4.4, 7.8, Math.hypot(x - center.x, y - center.y)) : 0
@@ -39,7 +45,17 @@ function surveyedTerritories(
     return place && radius ? [{ index, kind, place, radius }] : []
   })
 }
-const naturalKinds = ['tree', 'bush', 'rock', 'deadTree', 'cypress', 'reeds', 'lilies'] as const
+const naturalKinds = [
+  'tree',
+  'bush',
+  'rock',
+  'deadTree',
+  'cypress',
+  'reeds',
+  'lilies',
+  'charredPine',
+  'snowPine',
+] as const
 
 const BIOME_HEX: Record<string, number> = {
   alpine: 0xcbc4b3,
@@ -180,10 +196,6 @@ export interface LayerVisibility {
   rails: boolean
   details: boolean
   contours: boolean
-}
-
-function mapToWorld(x: number, y: number): [number, number] {
-  return [x - HALF, y - HALF]
 }
 
 function clamp(value: number, lo: number, hi: number): number {
@@ -519,7 +531,16 @@ function buildRiverSegments({ rivers }: Pick<TerrainAtlas, 'rivers'>): RiverSegm
 }
 
 export function buildWaterGeometry(dataset: TerrainDataset) {
-  const { terrainAtlas, elevationBytes, waterBytes, contaminationAt, swampCenter } = dataset
+  const {
+    terrainAtlas,
+    elevationBytes,
+    waterBytes,
+    contaminationAt,
+    swampCenter,
+    size,
+    voidBytes,
+  } = dataset
+  const half = size / 2
   // A W × H raster of water cells needs (W+1) × (H+1) corner vertices.
   const width = terrainAtlas.width + 1
   const height = terrainAtlas.height + 1
@@ -527,6 +548,7 @@ export function buildWaterGeometry(dataset: TerrainDataset) {
   const surfaces = new Float32Array(count)
   const wetCells: number[] = []
   for (let index = 0; index < waterBytes.length; index++) {
+    if (voidBytes?.[index]) continue
     const level = waterBytes[index] / 255
     if (level <= 0) continue
     const start = index + Math.floor(index / terrainAtlas.width)
@@ -542,17 +564,17 @@ export function buildWaterGeometry(dataset: TerrainDataset) {
   for (let iy = 0; iy < height; iy++) {
     for (let ix = 0; ix < width; ix++) {
       const index = iy * width + ix
-      const x = (ix / (width - 1) - 0.5) * WORLD_SIZE
-      const z = (iy / (height - 1) - 0.5) * WORLD_SIZE
+      const x = (ix / (width - 1) - 0.5) * size
+      const z = (iy / (height - 1) - 0.5) * size
       const level = surfaces[index]
-      if (level) swamp[index] = swampAt(swampCenter, x + HALF, z + HALF)
+      if (level) swamp[index] = swampAt(swampCenter, x + half, z + half)
       positions[index * 3] = x
       positions[index * 3 + 1] = level * HEIGHT_SCALE + 0.015
       positions[index * 3 + 2] = z
       const sample = Math.min(iy, height - 2) * terrainAtlas.width + Math.min(ix, width - 2)
       const ground = elevationBytes[sample] / 255
       depths[index] = clamp((level - ground) / 0.17, 0, 1)
-      contamination[index] = contaminationAt(x + HALF, z + HALF)
+      contamination[index] = contaminationAt(x + half, z + half)
     }
   }
   const indices = new Uint32Array(wetCells.length * 6)
@@ -622,7 +644,7 @@ class TerrainScene {
   private following: ReturnType<Caravans['nextTarget']>
   private previousCaravan?: THREE.Vector3
   private readonly isCaravanRevealed = (x: number, z: number) =>
-    this.isRevealedAt(x + HALF, z + HALF)
+    this.isRevealedAt(x + this.half, z + this.half)
   private readonly stopFollowing = () => {
     this.following = undefined
   }
@@ -630,6 +652,17 @@ class TerrainScene {
   private previewMesh: THREE.Mesh | null = null
   private raidGroup: THREE.Group | null = null
   private animationFrame = 0
+
+  private get size() {
+    return this.dataset.size
+  }
+  private get half() {
+    return this.dataset.size / 2
+  }
+  private mapToWorld(x: number, y: number): [number, number] {
+    return [x - this.half, y - this.half]
+  }
+
   private pointerInside = false
   private hoverDirty = false
   private disposed = false
@@ -657,7 +690,7 @@ class TerrainScene {
       polygon: region.polygon,
     }))
     this.scene.background = new THREE.Color(COLORS.background)
-    this.scene.fog = new THREE.Fog(COLORS.background, 210, 360)
+    this.scene.fog = new THREE.Fog(COLORS.background, 2.1 * dataset.size, 3.6 * dataset.size)
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -676,7 +709,7 @@ class TerrainScene {
     this.renderer.domElement.className = 'terrain-canvas'
     container.appendChild(this.renderer.domElement)
 
-    this.camera = new THREE.PerspectiveCamera(36, 1, 0.2, 420)
+    this.camera = new THREE.PerspectiveCamera(36, 1, 0.2, 4.2 * dataset.size)
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.controls.enableDamping = true
     this.controls.dampingFactor = 0.085
@@ -684,7 +717,7 @@ class TerrainScene {
     this.controls.zoomSpeed = 0.8
     this.controls.panSpeed = 0.8
     this.controls.minDistance = 7
-    this.controls.maxDistance = 225
+    this.controls.maxDistance = 2.25 * dataset.size
     this.controls.minPolarAngle = 0.16
     this.controls.maxPolarAngle = 1.38
     this.controls.target.set(0, 3.5, 0)
@@ -749,15 +782,17 @@ class TerrainScene {
     const hemisphere = new THREE.HemisphereLight(COLORS.sky, COLORS.ground, 0.68)
     this.scene.add(hemisphere)
     const sun = new THREE.DirectionalLight(COLORS.sun, 3.35)
-    sun.position.set(-74, 58, 48)
+    // Everything about the sun's shadow box follows the world's size.
+    const scale = this.size / 100
+    sun.position.set(-74, 58, 48).multiplyScalar(scale)
     sun.castShadow = true
-    sun.shadow.mapSize.set(2048, 2048)
-    sun.shadow.camera.left = -76
-    sun.shadow.camera.right = 76
-    sun.shadow.camera.top = 76
-    sun.shadow.camera.bottom = -76
-    sun.shadow.camera.near = 5
-    sun.shadow.camera.far = 230
+    sun.shadow.mapSize.setScalar(scale > 1 ? 4096 : 2048)
+    sun.shadow.camera.left = -76 * scale
+    sun.shadow.camera.right = 76 * scale
+    sun.shadow.camera.top = 76 * scale
+    sun.shadow.camera.bottom = -76 * scale
+    sun.shadow.camera.near = 5 * scale
+    sun.shadow.camera.far = 230 * scale
     sun.shadow.bias = -0.0007
     sun.shadow.normalBias = 0.09
     this.scene.add(sun)
@@ -770,8 +805,8 @@ class TerrainScene {
     const { terrainAtlas, elevationBytes } = this.dataset
     const width = terrainAtlas.width
     const height = terrainAtlas.height
-    const fx = clamp((x / 100) * (width - 1), 0, width - 1)
-    const fy = clamp((y / 100) * (height - 1), 0, height - 1)
+    const fx = clamp((x / this.size) * (width - 1), 0, width - 1)
+    const fy = clamp((y / this.size) * (height - 1), 0, height - 1)
     const x0 = Math.floor(fx)
     const y0 = Math.floor(fy)
     const x1 = Math.min(width - 1, x0 + 1)
@@ -791,8 +826,8 @@ class TerrainScene {
     const { terrainAtlas, waterBytes } = this.dataset
     const width = terrainAtlas.width
     const height = terrainAtlas.height
-    const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
-    const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
+    const ix = clamp(Math.floor((x / this.size) * width), 0, width - 1)
+    const iy = clamp(Math.floor((y / this.size) * height), 0, height - 1)
     const level = waterBytes[iy * width + ix]
     return level <= 0 ? 0 : (level / 255) * HEIGHT_SCALE
   }
@@ -805,8 +840,8 @@ class TerrainScene {
     const { terrainAtlas, biomeBytes } = this.dataset
     const width = terrainAtlas.width
     const height = terrainAtlas.height
-    const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
-    const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
+    const ix = clamp(Math.floor((x / this.size) * width), 0, width - 1)
+    const iy = clamp(Math.floor((y / this.size) * height), 0, height - 1)
     return terrainAtlas.biomes[biomeBytes[iy * width + ix]] ?? 'wasteland'
   }
 
@@ -849,8 +884,8 @@ class TerrainScene {
     for (let iy = 0; iy < height; iy++) {
       for (let ix = 0; ix < width; ix++) {
         const index = iy * width + ix
-        const x = (ix / (width - 1) - 0.5) * WORLD_SIZE
-        const z = (iy / (height - 1) - 0.5) * WORLD_SIZE
+        const x = (ix / (width - 1) - 0.5) * this.size
+        const z = (iy / (height - 1) - 0.5) * this.size
         const elevation = elevationBytes[index] / 255
         const waterLevel = waterBytes[index] / 255
         const y = elevation * HEIGHT_SCALE
@@ -872,7 +907,10 @@ class TerrainScene {
         const up = elevationBytes[Math.max(0, iy - 1) * width + ix] / 255
         const down = elevationBytes[Math.min(height - 1, iy + 1) * width + ix] / 255
         // Same slope units as the Python `_slope_at` helper (width/200, not *width/2).
-        const slope = Math.hypot(((right - left) * width) / 200, ((down - up) * height) / 200)
+        const slope = Math.hypot(
+          ((right - left) * width) / (2 * this.size),
+          ((down - up) * height) / (2 * this.size)
+        )
         color = colorMix(color, palette.rock, smoothstep(0.055, 0.15, slope))
 
         // Cheap neighborhood ambient occlusion: valleys darken, exposed ridges catch a little light.
@@ -900,8 +938,8 @@ class TerrainScene {
         const valley = clamp((surround - elevation) / 0.038, 0, 1)
         const ridge = clamp((elevation - surround) / 0.038, 0, 1)
         color.multiplyScalar(1 - 0.3 * valley + 0.055 * ridge)
-        const mapX = (ix / (width - 1)) * 100
-        const mapY = (iy / (height - 1)) * 100
+        const mapX = (ix / (width - 1)) * this.size
+        const mapY = (iy / (height - 1)) * this.size
         const hazard = contaminationAt(mapX, mapY)
         if (hazard > 0.12) {
           const ashAmount = smoothstep(0.12, 0.56, hazard)
@@ -953,6 +991,7 @@ class TerrainScene {
     let cursor = 0
     for (let iy = 0; iy < height - 1; iy++) {
       for (let ix = 0; ix < width - 1; ix++) {
+        if (!landQuad(this.dataset.voidBytes, width, ix, iy)) continue
         const a = iy * width + ix
         const b = a + 1
         const c = a + width
@@ -969,7 +1008,7 @@ class TerrainScene {
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2))
-    geometry.setIndex(new THREE.BufferAttribute(indices, 1))
+    geometry.setIndex(new THREE.BufferAttribute(indices.subarray(0, cursor), 1))
     geometry.computeVertexNormals()
     const material = new THREE.MeshStandardMaterial({
       vertexColors: true,
@@ -1087,7 +1126,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
   }
 
   private buildSkirt(): THREE.Mesh {
-    const { terrainAtlas, elevationBytes } = this.dataset
+    const { terrainAtlas, elevationBytes, voidBytes } = this.dataset
     const width = terrainAtlas.width
     const height = terrainAtlas.height
     const positions: number[] = []
@@ -1106,18 +1145,21 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       positions.push(aX, ay, aZ, bX, by, bZ, aX, BASE_Y, aZ, bX, BASE_Y, bZ)
       indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3)
     }
-    for (let ix = 0; ix < width - 1; ix++) {
-      const x0 = (ix / (width - 1) - 0.5) * WORLD_SIZE
-      const x1 = ((ix + 1) / (width - 1) - 0.5) * WORLD_SIZE
-      edge(ix, ix + 1, x0, -HALF, x1, -HALF)
-      const topRow = (height - 1) * width
-      edge(topRow + ix, topRow + ix + 1, x0, HALF, x1, HALF)
-    }
+    const land = (ix: number, iy: number) =>
+      ix >= 0 && iy >= 0 && ix < width - 1 && iy < height - 1 && landQuad(voidBytes, width, ix, iy)
     for (let iy = 0; iy < height - 1; iy++) {
-      const z0 = (iy / (height - 1) - 0.5) * WORLD_SIZE
-      const z1 = ((iy + 1) / (height - 1) - 0.5) * WORLD_SIZE
-      edge(iy * width, (iy + 1) * width, -HALF, z0, -HALF, z1)
-      edge(iy * width + width - 1, (iy + 1) * width + width - 1, HALF, z0, HALF, z1)
+      const z0 = (iy / (height - 1) - 0.5) * this.size
+      const z1 = ((iy + 1) / (height - 1) - 0.5) * this.size
+      for (let ix = 0; ix < width - 1; ix++) {
+        if (!land(ix, iy)) continue
+        const x0 = (ix / (width - 1) - 0.5) * this.size
+        const x1 = ((ix + 1) / (width - 1) - 0.5) * this.size
+        const a = iy * width + ix
+        if (!land(ix, iy - 1)) edge(a, a + 1, x0, z0, x1, z0)
+        if (!land(ix, iy + 1)) edge(a + width, a + width + 1, x0, z1, x1, z1)
+        if (!land(ix - 1, iy)) edge(a, a + width, x0, z0, x0, z1)
+        if (!land(ix + 1, iy)) edge(a + 1, a + width + 1, x1, z0, x1, z1)
+      }
     }
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
@@ -1253,6 +1295,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       const profile = riverProfile(river.points)
       flow.push(...profile.flow)
       appendRibbon(
+        this.half,
         bankPositions,
         bankIndices,
         profile.points,
@@ -1267,6 +1310,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
         profile.scales
       )
       appendRibbon(
+        this.half,
         waterPositions,
         waterIndices,
         profile.points,
@@ -1291,8 +1335,8 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     const peat = new THREE.Color(0x354f40)
     const riverColors = new Float32Array(waterPositions.length)
     for (let index = 0; index < waterPositions.length; index += 3) {
-      const mapX = waterPositions[index] + HALF
-      const mapY = waterPositions[index + 2] + HALF
+      const mapX = waterPositions[index] + this.half
+      const mapY = waterPositions[index + 2] + this.half
       const toxicMix = smoothstep(0.08, 0.42, contaminationAt(mapX, mapY))
       const color = clean
         .clone()
@@ -1347,8 +1391,8 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     const { terrainAtlas, waterBytes } = this.dataset
     const width = terrainAtlas.width
     const height = terrainAtlas.height
-    const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
-    const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
+    const ix = clamp(Math.floor((x / this.size) * width), 0, width - 1)
+    const iy = clamp(Math.floor((y / this.size) * height), 0, height - 1)
     if (waterBytes[iy * width + ix] > 0) return true
     for (const segment of this.riverSegments) {
       const dx = segment.bx - segment.ax
@@ -1384,8 +1428,8 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     const bridgeFlags = dense.map(([x, y]) => this.isCrossingAt(x, y))
     const tunnelFlags = dense.map(([x, y], index) => {
       if (bridgeFlags[index]) return false
-      const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
-      const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
+      const ix = clamp(Math.floor((x / this.size) * width), 0, width - 1)
+      const iy = clamp(Math.floor((y / this.size) * height), 0, height - 1)
       return elevationBytes[iy * width + ix] / 255 >= this.dataset.tunnelLevel
     })
     const markSpans = (spans: readonly [number, number][][], flags: boolean[]) => {
@@ -1523,7 +1567,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     const scale = new THREE.Vector3()
     const up = new THREE.Vector3(0, 1, 0)
     portals.forEach((portal, index) => {
-      const [worldX, worldZ] = mapToWorld(portal.x, portal.y)
+      const [worldX, worldZ] = this.mapToWorld(portal.x, portal.y)
       position.set(worldX, this.surfaceAtMap(portal.x, portal.y) - 0.06, worldZ)
       rotation.setFromAxisAngle(up, Math.atan2(portal.dx, portal.dy))
       scale.setScalar(portalScale)
@@ -1564,7 +1608,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       const next = points[Math.min(points.length - 1, index + 1)]
       const tx = next[0] - previous[0]
       const ty = next[1] - previous[1]
-      const [worldX, worldZ] = mapToWorld(x, y)
+      const [worldX, worldZ] = this.mapToWorld(x, y)
       const position = new THREE.Vector3(worldX, ground + height / 2, worldZ)
       const rotation = new THREE.Quaternion().setFromAxisAngle(
         new THREE.Vector3(0, 1, 0),
@@ -1592,7 +1636,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       if (height < 0.04) continue
       const previous = points[Math.max(0, index - 1)]
       const next = points[Math.min(points.length - 1, index + 1)]
-      const [worldX, worldZ] = mapToWorld(x, y)
+      const [worldX, worldZ] = this.mapToWorld(x, y)
       const position = new THREE.Vector3(worldX, ground + height / 2, worldZ)
       const rotation = new THREE.Quaternion().setFromAxisAngle(
         new THREE.Vector3(0, 1, 0),
@@ -1621,7 +1665,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       if (travelled < spacing) continue
       travelled = 0
       const [x, y] = points[index]
-      const [worldX, worldZ] = mapToWorld(x, y)
+      const [worldX, worldZ] = this.mapToWorld(x, y)
       const prev = points[Math.max(0, index - 1)]
       const next = points[Math.min(points.length - 1, index + 1)]
       const yaw = Math.atan2(next[0] - prev[0], next[1] - prev[1])
@@ -1707,15 +1751,15 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
         if (tracks.has(road.id)) {
           for (const [i, [x, y]] of piece.points.entries()) {
             const last = track[track.length - 1]
-            if (last && last.x === x - HALF && last.z === y - HALF) {
+            if (last && last.x === x - this.half && last.z === y - this.half) {
               if (piece.heights) last.y = piece.heights[i] + 0.025
               continue
             }
             track.push(
               new THREE.Vector3(
-                x - HALF,
+                x - this.half,
                 piece.heights ? piece.heights[i] + 0.025 : surface(x, y) + style.topLift,
-                y - HALF
+                y - this.half
               )
             )
           }
@@ -1728,6 +1772,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
                 )
               : undefined
           appendRibbon(
+            this.half,
             buffers.casingPositions,
             buffers.casingIndices,
             profile?.points ?? piece.points,
@@ -1742,6 +1787,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
             profile?.scales
           )
           appendRibbon(
+            this.half,
             buffers.topPositions,
             buffers.topIndices,
             profile?.points ?? piece.points,
@@ -1757,6 +1803,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
           )
           if (style.centerWidth && style.centerColor !== undefined) {
             appendRibbon(
+              this.half,
               buffers.centerPositions,
               buffers.centerIndices,
               piece.points,
@@ -1776,6 +1823,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
         const bridgeCasingWidth = style.casingWidth + 0.2
         const bridgeDeckWidth = style.casingWidth + 0.08
         appendRibbon(
+          this.half,
           buffers.bridgeCasingPositions,
           buffers.bridgeCasingIndices,
           piece.points,
@@ -1787,6 +1835,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
           heights
         )
         appendRibbon(
+          this.half,
           buffers.bridgeDeckPositions,
           buffers.bridgeDeckIndices,
           piece.points,
@@ -1798,6 +1847,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
           heights
         )
         appendRibbon(
+          this.half,
           buffers.topPositions,
           buffers.topIndices,
           piece.points,
@@ -1810,6 +1860,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
         )
         if (style.centerWidth && style.centerColor !== undefined) {
           appendRibbon(
+            this.half,
             buffers.centerPositions,
             buffers.centerIndices,
             piece.points,
@@ -1824,6 +1875,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
         const railOffset = style.casingWidth / 2 + 0.02
         for (const offset of [-railOffset, railOffset]) {
           appendRibbon(
+            this.half,
             buffers.bridgeRailPositions,
             buffers.bridgeRailIndices,
             piece.points,
@@ -1936,8 +1988,8 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       const junction = junctionById.get(junctionId)
       const style = ROAD_CLASS_STYLES[roadClass]
       if (!junction || !style) continue
-      const ix = clamp(Math.floor((junction.x / 100) * gridWidth), 0, gridWidth - 1)
-      const iy = clamp(Math.floor((junction.y / 100) * gridHeight), 0, gridHeight - 1)
+      const ix = clamp(Math.floor((junction.x / this.size) * gridWidth), 0, gridWidth - 1)
+      const iy = clamp(Math.floor((junction.y / this.size) * gridHeight), 0, gridHeight - 1)
       const cell = iy * gridWidth + ix
       if (waterBytes[cell] > 0 || elevationBytes[cell] / 255 >= this.dataset.tunnelLevel) {
         continue
@@ -1950,14 +2002,14 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       const radius = style.casingWidth * 0.5 * (roadClass === 'local' ? COUNTRY_ROAD_SCALE : 1)
       const lift = 0.145
       const base = buffers.positions.length / 3
-      const [worldX, worldZ] = mapToWorld(junction.x, junction.y)
+      const [worldX, worldZ] = this.mapToWorld(junction.x, junction.y)
       buffers.positions.push(worldX, this.surfaceAtMap(junction.x, junction.y) + lift, worldZ)
       const segments = 10
       for (let step = 0; step < segments; step++) {
         const angle = (step / segments) * Math.PI * 2
-        const px = clamp(junction.x + Math.cos(angle) * radius, 0, 100)
-        const py = clamp(junction.y + Math.sin(angle) * radius, 0, 100)
-        const [pxWorld, pyWorld] = mapToWorld(px, py)
+        const px = clamp(junction.x + Math.cos(angle) * radius, 0, this.size)
+        const py = clamp(junction.y + Math.sin(angle) * radius, 0, this.size)
+        const [pxWorld, pyWorld] = this.mapToWorld(px, py)
         buffers.positions.push(pxWorld, this.surfaceAtMap(px, py) + lift, pyWorld)
       }
       for (let step = 0; step < segments; step++) {
@@ -2011,6 +2063,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
         }
         if (piece.kind === 'land') {
           appendRibbon(
+            this.half,
             bedPositions,
             bedIndices,
             piece.points,
@@ -2025,6 +2078,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
           )
           for (const offset of [-0.22, 0.22]) {
             appendRibbon(
+              this.half,
               railPositions,
               railIndices,
               piece.points,
@@ -2043,6 +2097,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
         }
         const heights = piece.heights ?? this.bridgeHeights(piece.points)
         appendRibbon(
+          this.half,
           bridgeCasingPositions,
           bridgeCasingIndices,
           piece.points,
@@ -2054,6 +2109,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
           heights
         )
         appendRibbon(
+          this.half,
           bridgeDeckPositions,
           bridgeDeckIndices,
           piece.points,
@@ -2066,6 +2122,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
         )
         for (const offset of [-0.48, 0.48]) {
           appendRibbon(
+            this.half,
             bridgeParapetPositions,
             bridgeParapetIndices,
             piece.points,
@@ -2078,6 +2135,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
           )
         }
         appendRibbon(
+          this.half,
           bridgeBedPositions,
           bridgeBedIndices,
           piece.points,
@@ -2090,6 +2148,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
         )
         for (const offset of [-0.22, 0.22]) {
           appendRibbon(
+            this.half,
             bridgeRailPositions,
             bridgeRailIndices,
             piece.points,
@@ -2174,6 +2233,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
           edgePoints.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])
         }
         appendRibbon(
+          this.half,
           positions,
           indices,
           edgePoints,
@@ -2211,8 +2271,8 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     for (let iy = 0; iy < height; iy++) {
       for (let ix = 0; ix < width; ix++) {
         const index = iy * width + ix
-        const x = (ix / (width - 1) - 0.5) * WORLD_SIZE
-        const z = (iy / (height - 1) - 0.5) * WORLD_SIZE
+        const x = (ix / (width - 1) - 0.5) * this.size
+        const z = (iy / (height - 1) - 0.5) * this.size
         const elevation = (elevationBytes[index] / 255) * HEIGHT_SCALE
         const water = waterBytes[index] > 0 ? (waterBytes[index] / 255) * HEIGHT_SCALE : 0
         positions[index * 3] = x
@@ -2226,6 +2286,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     let cursor = 0
     for (let iy = 0; iy < height - 1; iy++) {
       for (let ix = 0; ix < width - 1; ix++) {
+        if (!landQuad(this.dataset.voidBytes, width, ix, iy)) continue
         const a = iy * width + ix
         const b = a + 1
         const c = a + width
@@ -2241,7 +2302,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
     geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2))
-    geometry.setIndex(new THREE.BufferAttribute(indices, 1))
+    geometry.setIndex(new THREE.BufferAttribute(indices.subarray(0, cursor), 1))
     const uniforms = { uReveal: { value: new THREE.Texture() } }
     const material = new THREE.ShaderMaterial({
       uniforms: {
@@ -2302,7 +2363,10 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     const right = elevationBytes[iy * width + Math.min(width - 1, ix + 1)] / 255
     const up = elevationBytes[Math.max(0, iy - 1) * width + ix] / 255
     const down = elevationBytes[Math.min(height - 1, iy + 1) * width + ix] / 255
-    return Math.hypot(((right - left) * width) / 200, ((down - up) * height) / 200)
+    return Math.hypot(
+      ((right - left) * width) / (2 * this.size),
+      ((down - up) * height) / (2 * this.size)
+    )
   }
 
   private buildVaultSpurs(): void {
@@ -2313,6 +2377,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       const positions: number[] = []
       const indices: number[] = []
       appendRibbon(
+        this.half,
         positions,
         indices,
         hatch.accessSpur,
@@ -2367,12 +2432,15 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     const {
       terrainAtlas,
       waterBytes,
+      elevationBytes,
       biomeBytes,
       hazardZones,
       contaminationAt,
       territories,
       siteLandmarks,
       swampCenter,
+      themedAreas = [],
+      voidBytes,
     } = this.dataset
     const width = terrainAtlas.width
     const height = terrainAtlas.height
@@ -2385,9 +2453,9 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     const roadMask = new Uint8Array(count)
     const placeMask = new Uint8Array(count)
     const markDisk = (mask: Uint8Array, x: number, y: number, mapRadius: number) => {
-      const cx = clamp(Math.floor((x / 100) * width), 0, width - 1)
-      const cy = clamp(Math.floor((y / 100) * height), 0, height - 1)
-      const cells = Math.max(1, Math.ceil((mapRadius / 100) * width))
+      const cx = clamp(Math.floor((x / this.size) * width), 0, width - 1)
+      const cy = clamp(Math.floor((y / this.size) * height), 0, height - 1)
+      const cells = Math.max(1, Math.ceil((mapRadius / this.size) * width))
       for (let oy = -cells; oy <= cells; oy++) {
         const py = cy + oy
         if (py < 0 || py >= height) continue
@@ -2418,10 +2486,10 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     for (const rail of terrainAtlas.rails) markRoute(rail, 1.15)
     for (const place of terrainAtlas.places) markDisk(placeMask, place.x, place.y, 1.55)
     const terrainValid = (x: number, y: number, maxSlope: number, avoidRoads = true): boolean => {
-      const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
-      const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
+      const ix = clamp(Math.floor((x / this.size) * width), 0, width - 1)
+      const iy = clamp(Math.floor((y / this.size) * height), 0, height - 1)
       const index = iy * width + ix
-      if (waterBytes[index] > 0) return false
+      if (waterBytes[index] > 0 || voidBytes?.[index]) return false
       if (avoidRoads && roadMask[index]) return false
       return this.cellSlope(ix, iy, width, height) <= maxSlope
     }
@@ -2430,7 +2498,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     for (let iy = 0; iy < height; iy++) {
       for (let ix = 0; ix < width; ix++) {
         const index = iy * width + ix
-        if (waterBytes[index] > 0 || roadMask[index]) continue
+        if (waterBytes[index] > 0 || roadMask[index] || voidBytes?.[index]) continue
         const biome = biomes[biomeBytes[index]]
         if (!biome) continue
         const roll = rng()
@@ -2471,8 +2539,8 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
         if (slope > (kind === 'tree' || kind === 'deadTree' ? 0.18 : 0.24)) continue
         const jitterX = (rng() - 0.5) * 0.46
         const jitterY = (rng() - 0.5) * 0.46
-        const x = ((ix + 0.5 + jitterX) / width) * 100
-        const y = ((iy + 0.5 + jitterY) / height) * 100
+        const x = ((ix + 0.5 + jitterX) / width) * this.size
+        const y = ((iy + 0.5 + jitterY) / height) * this.size
         const baseScale =
           kind === 'tree'
             ? 0.75 + rng() * 0.65
@@ -2542,7 +2610,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
           const radius = minRadius + Math.sqrt(rng()) * (maxRadius - minRadius)
           const x = place.x + Math.cos(angle) * radius
           const y = place.y + Math.sin(angle) * radius
-          if (x < 1 || x > 99 || y < 1 || y > 99) continue
+          if (x < 1 || x > this.size - 1 || y < 1 || y > this.size - 1) continue
           const rotation = rng() * tau
           const scale = scaleMin + rng() * (scaleMax - scaleMin)
           const shade = rng()
@@ -2569,7 +2637,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
           const angle = offset + (index / segments) * tau
           const x = place.x + Math.cos(angle) * radius
           const y = place.y + Math.sin(angle) * radius
-          if (x < 1 || x > 99 || y < 1 || y > 99) continue
+          if (x < 1 || x > this.size - 1 || y < 1 || y > this.size - 1) continue
           const rotation = -angle - Math.PI / 2
           const scale = scaleMin + rng() * (scaleMax - scaleMin)
           const shade = rng()
@@ -2660,7 +2728,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
           } else {
             const hatchRotation = approachRotation ?? randomRotation
             const hatchSpotValid = (x: number, y: number): boolean => {
-              if (x < 2 || x > 98 || y < 2 || y > 98) return false
+              if (x < 2 || x > this.size - 2 || y < 2 || y > this.size - 2) return false
               for (const other of terrainAtlas.places) {
                 if (other.id === place.id) continue
                 if (Math.hypot(x - other.x, y - other.y) < 2.8) return false
@@ -2791,10 +2859,10 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
 
     const usedRoadside: [number, number][] = []
     const roadsideSpotFree = (x: number, y: number, maxSlope: number): boolean => {
-      if (x < 1 || x > 99 || y < 1 || y > 99) return false
+      if (x < 1 || x > this.size - 1 || y < 1 || y > this.size - 1) return false
       if (!terrainValid(x, y, maxSlope, false)) return false
-      const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
-      const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
+      const ix = clamp(Math.floor((x / this.size) * width), 0, width - 1)
+      const iy = clamp(Math.floor((y / this.size) * height), 0, height - 1)
       if (placeMask[iy * width + ix]) return false
       return !usedRoadside.some(([ux, uy]) => Math.hypot(x - ux, y - uy) < 0.95)
     }
@@ -2943,7 +3011,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
         side = -side
         const x = a[0] + dx * t + nx * offset * side
         const y = a[1] + dy * t + ny * offset * side
-        if (x < 1 || x > 99 || y < 1 || y > 99) continue
+        if (x < 1 || x > this.size - 1 || y < 1 || y > this.size - 1) continue
         if (!terrainValid(x, y, 0.3, false)) continue
         buckets.wreck.push({
           x,
@@ -2975,7 +3043,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       minPlaceDistance: number,
       footprintRadius: number
     ): boolean => {
-      if (x < 2 || x > 98 || y < 2 || y > 98) return false
+      if (x < 2 || x > this.size - 2 || y < 2 || y > this.size - 2) return false
       if (!terrainValid(x, y, maxSlope, false)) return false
       if (footprintRadius >= 0.7) {
         const sample = footprintRadius * 0.62
@@ -3329,7 +3397,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       maxSlope: number,
       minPlaceDistance: number
     ): boolean => {
-      if (x < 2 || x > 98 || y < 2 || y > 98) return false
+      if (x < 2 || x > this.size - 2 || y < 2 || y > this.size - 2) return false
       if (!footprintClearOfRoutes(x, y, rotation, kind, scale, routeSegments, clearanceZones)) {
         return false
       }
@@ -3622,7 +3690,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       scale: number,
       maxSlope: number
     ): boolean => {
-      if (x < 2 || x > 98 || y < 2 || y > 98) return false
+      if (x < 2 || x > this.size - 2 || y < 2 || y > this.size - 2) return false
       if (!footprintClearOfRoutes(x, y, rotation, kind, scale, routeSegments, clearanceZones)) {
         return false
       }
@@ -3670,10 +3738,10 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       }
     }
     const deadTreeSpotFree = (x: number, y: number): boolean => {
-      if (x < 2 || x > 98 || y < 2 || y > 98) return false
+      if (x < 2 || x > this.size - 2 || y < 2 || y > this.size - 2) return false
       if (!terrainValid(x, y, 0.28, false)) return false
-      const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
-      const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
+      const ix = clamp(Math.floor((x / this.size) * width), 0, width - 1)
+      const iy = clamp(Math.floor((y / this.size) * height), 0, height - 1)
       if (roadMask[iy * width + ix]) return false
       const radius = 0.32
       for (const spot of storySpots) {
@@ -3756,15 +3824,24 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       y: number,
       scale: number
     ) => {
-      const cell = Math.floor((y * height) / 100) * width + Math.floor((x * width) / 100)
-      if (roadMask[cell] || placeMask[cell] || x < 0.5 || y < 0.5 || x > 99.5 || y > 99.5) return
+      const cell =
+        Math.floor((y * height) / this.size) * width + Math.floor((x * width) / this.size)
+      if (
+        roadMask[cell] ||
+        placeMask[cell] ||
+        x < 0.5 ||
+        y < 0.5 ||
+        x > this.size - 0.5 ||
+        y > this.size - 0.5
+      )
+        return
       buckets[kind].push({ x, y, scale, rotation: wetRandom() * tau, shade: wetRandom() })
     }
     for (let i = 0; i < waterBytes.length; i++) {
       const wet = waterBytes[i] > 0
       if (!wet && biomes[biomeBytes[i]] !== 'marsh') continue
-      const x = (((i % width) + 0.5) * 100) / width
-      const y = ((Math.floor(i / width) + 0.5) * 100) / height
+      const x = (((i % width) + 0.5) * this.size) / width
+      const y = ((Math.floor(i / width) + 0.5) * this.size) / height
       const density = swampAt(swampCenter, x, y)
       if (!density || wetRandom() > 0.2 * density) continue
       // Keep a winding strip of open water through the flooded forest.
@@ -3789,6 +3866,65 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
         if (!terrainValid(x, y, 0.19) || contaminationAt(x, y) > 0.24) continue
         scatterBank(stones ? 'rock' : 'reeds', x, y, (stones ? 0.24 : 0.52) + wetRandom() * 0.32)
       }
+    }
+    for (const area of themedAreas) {
+      const scenery = THEME_SCENERY[area.theme]
+      if (!scenery) continue
+      const random = seededRandom(`${terrainAtlas.seed}:${area.theme}:${area.x},${area.y}`)
+      const { trees, treesAbove = 0, feature } = scenery
+      if (trees) {
+        const [ordinary, themed]: DetailItem[][] = [[], []]
+        for (const item of buckets.tree) {
+          const dx = Math.min(item.x - area.x, area.x + area.size - item.x)
+          const dy = Math.min(item.y - area.y, area.y + area.size - item.y)
+          const inland = Math.min(dx, dy)
+          const cell =
+            Math.floor((item.y * height) / this.size) * width +
+            Math.floor((item.x * width) / this.size)
+          const swap =
+            inland > 0 &&
+            elevationBytes[cell] / 255 >= treesAbove &&
+            random() < smoothstep(0, area.size * 0.3, inland)
+          ;(swap ? themed : ordinary).push(item)
+        }
+        buckets.tree = ordinary
+        buckets[trees].push(...themed)
+      }
+      if (!feature) continue
+      const { kind, count, on, scale: range } = feature
+      const placed: DetailItem[] = []
+      for (let attempt = 0; attempt < count * 12 && placed.length < count; attempt++) {
+        const x = area.x + random() * area.size
+        const y = area.y + random() * area.size
+        const rotation = random() * tau
+        const scale = range[0] + random() * (range[1] - range[0])
+        const radius = kindRadius(kind, scale)
+        const corners = [-radius, radius].flatMap((dx) =>
+          [-radius, radius].map((dy) => [x + dx, y + dy] as const)
+        )
+        const fits = corners.every(([cx, cy]) => {
+          if (cx < 0.5 || cy < 0.5 || cx > this.size - 0.5 || cy > this.size - 0.5) return false
+          const cell =
+            Math.floor((cy * height) / this.size) * width + Math.floor((cx * width) / this.size)
+          if (voidBytes?.[cell] || placeMask[cell]) return false
+          if (on === 'water') return waterBytes[cell] > 0
+          return on.includes(biomes[biomeBytes[cell]]) && terrainValid(cx, cy, 0.3)
+        })
+        if (
+          !fits ||
+          !footprintClearOfRoutes(x, y, rotation, kind, scale, routeSegments, clearanceZones) ||
+          [...occupied, ...storySpots].some(
+            (spot) => Math.hypot(x - spot.x, y - spot.y) < radius + spot.radius
+          ) ||
+          placed.some(
+            (item) =>
+              Math.hypot(x - item.x, y - item.y) < radius + kindRadius(kind, item.scale) + 0.15
+          )
+        )
+          continue
+        placed.push({ x, y, rotation, scale, shade: random() })
+      }
+      buckets[kind].push(...placed)
     }
     for (const fire of buckets.campfire) clearNaturalAround(fire.x, fire.y, 1.2 * fire.scale)
 
@@ -3917,7 +4053,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     }
     this.cursor.visible = radius > 0
     if (!radius) return
-    const [wx, wz] = mapToWorld(x, y)
+    const [wx, wz] = this.mapToWorld(x, y)
     this.cursor.position.set(wx, this.surfaceAtMap(x, y) + 0.04, wz)
     this.cursor.scale.setScalar(Math.max(radius, 0.95))
     this.cursor.material.color.setHex(blocked ? 0xff5533 : 0x00ff55)
@@ -3954,7 +4090,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
           continue
         if (territoryIndex >= 0 && !this.territoryZones[territoryIndex].z) continue
         if (!this.isRevealedAt(item.x, item.y)) continue
-        const [worldX, worldZ] = mapToWorld(item.x, item.y)
+        const [worldX, worldZ] = this.mapToWorld(item.x, item.y)
         position.set(
           worldX,
           this.surfaceAtMap(item.x, item.y) + (spec.kind === 'lilies' ? 0.019 : -0.02),
@@ -3986,7 +4122,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
 
   updateReveal(state: RevealState): void {
     const { terrainAtlas, territories } = this.dataset
-    const size = 256
+    const size = Math.round(2.56 * this.size)
     const canvas = document.createElement('canvas')
     canvas.width = size
     canvas.height = size
@@ -3995,7 +4131,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     context.fillStyle = state.clearAll ? '#fff' : '#000'
     context.fillRect(0, 0, size, size)
     if (!state.clearAll) {
-      const toPixel = (value: number) => (value / 100) * size
+      const toPixel = (value: number) => (value / this.size) * size
       context.fillStyle = '#fff'
       context.strokeStyle = 'rgba(255,255,255,0.92)'
       context.lineCap = 'round'
@@ -4046,7 +4182,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       state.clearAll ? terrainAtlas.places : state.knownPlaces
     )) {
       this.territoryZones[entry.index].set(
-        ...mapToWorld(entry.place.x, entry.place.y),
+        ...this.mapToWorld(entry.place.x, entry.place.y),
         entry.radius,
         entry.kind === 'atomShrine'
           ? 1
@@ -4061,8 +4197,8 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
   private isRevealedAt(x: number, y: number): boolean {
     if (this.revealClearAll || !this.fogVisible) return true
     if (!this.revealData || this.revealSize <= 0) return false
-    const ix = clamp(Math.floor((x / 100) * this.revealSize), 0, this.revealSize - 1)
-    const iy = clamp(Math.floor((y / 100) * this.revealSize), 0, this.revealSize - 1)
+    const ix = clamp(Math.floor((x / this.size) * this.revealSize), 0, this.revealSize - 1)
+    const iy = clamp(Math.floor((y / this.size) * this.revealSize), 0, this.revealSize - 1)
     return this.revealData[(iy * this.revealSize + ix) * 4] > 22
   }
 
@@ -4125,13 +4261,26 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     let run: [number, number][] = []
     const flush = () => {
       if (run.length >= 2) {
-        appendRibbon(positions, indices, run, 0.44, 0.24, surface, false, 0, undefined, true, 0.44)
+        appendRibbon(
+          this.half,
+          positions,
+          indices,
+          run,
+          0.44,
+          0.24,
+          surface,
+          false,
+          0,
+          undefined,
+          true,
+          0.44
+        )
       }
       run = []
     }
     for (const [x, y] of dense) {
-      const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
-      const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
+      const ix = clamp(Math.floor((x / this.size) * width), 0, width - 1)
+      const iy = clamp(Math.floor((y / this.size) * height), 0, height - 1)
       if (elevationBytes[iy * width + ix] / 255 >= this.dataset.tunnelLevel) flush()
       else run.push([x, y])
     }
@@ -4159,7 +4308,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
         const t = index / samples
         const x = vault.x + (home.x - vault.x) * t
         const y = vault.y + (home.y - vault.y) * t
-        const [worldX, worldZ] = mapToWorld(x, y)
+        const [worldX, worldZ] = this.mapToWorld(x, y)
         const surface = this.surfaceAtMap(x, y)
         const arc = Math.sin(Math.PI * t) * 8.5
         points.push(new THREE.Vector3(worldX, surface + 0.9 + arc, worldZ))
@@ -4207,10 +4356,10 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
   resetView(topDown = false, territoryOverview = false): void {
     this.stopFollowing()
     if (topDown) {
-      this.camera.position.set(0, territoryOverview ? 178 : 148, 46)
+      this.camera.position.set(0, territoryOverview ? 178 : 148, 46).multiplyScalar(this.size / 100)
       this.controls.target.set(0, 3, 0)
     } else {
-      this.camera.position.set(90, 90, 108)
+      this.camera.position.set(90, 90, 108).multiplyScalar(this.size / 100)
       this.controls.target.set(0, 3.5, 0)
     }
     this.camera.lookAt(this.controls.target)
@@ -4223,7 +4372,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     this.stopFollowing()
     if (!swampCenter) return
     const { x, y } = swampCenter
-    this.controls.target.set(x - HALF, this.surfaceAtMap(x, y) + 0.35, y - HALF)
+    this.controls.target.set(x - this.half, this.surfaceAtMap(x, y) + 0.35, y - this.half)
     this.camera.position.set(1, 4.3, 7.7).add(this.controls.target)
     this.controls.update()
     this.reportCameraDistance()
@@ -4234,7 +4383,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     this.stopFollowing()
     const item = this.detailSpecs.find((spec) => spec.kind === kind)?.items[0]
     if (!item) return
-    const [x, z] = mapToWorld(item.x, item.y)
+    const [x, z] = this.mapToWorld(item.x, item.y)
     const angle = item.rotation + 0.38
     const height = territories.some((t) => t.kind === kind) ? item.scale * 1.42 : 0.55
     this.controls.target.set(x, this.surfaceAtMap(item.x, item.y) + height, z)
@@ -4247,9 +4396,9 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
 
   focusOn(x: number, y: number, zoom?: number): void {
     this.stopFollowing()
-    const targetX = clamp(x, 2, 98)
-    const targetY = clamp(y, 2, 98)
-    const [worldX, worldZ] = mapToWorld(targetX, targetY)
+    const targetX = clamp(x, 2, this.size - 2)
+    const targetY = clamp(y, 2, this.size - 2)
+    const [worldX, worldZ] = this.mapToWorld(targetX, targetY)
     const target = new THREE.Vector3(worldX, this.surfaceAtMap(targetX, targetY) + 1.2, worldZ)
     const offset = this.camera.position.clone().sub(this.controls.target)
     const distance = zoom ?? clamp(offset.length() * 0.5, 40, 66)
@@ -4335,12 +4484,12 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       this.callbacks.onHover?.(null)
       return undefined
     }
-    const x = clamp(hit.point.x + HALF, 0, 100)
-    const y = clamp(hit.point.z + HALF, 0, 100)
+    const x = clamp(hit.point.x + this.half, 0, this.size)
+    const y = clamp(hit.point.z + this.half, 0, this.size)
     const width = terrainAtlas.width
     const height = terrainAtlas.height
-    const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
-    const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
+    const ix = clamp(Math.floor((x / this.size) * width), 0, width - 1)
+    const iy = clamp(Math.floor((y / this.size) * height), 0, height - 1)
     if (!this.isRevealedAt(x, y)) {
       this.callbacks.onHover?.(null)
       return undefined
@@ -4365,7 +4514,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     const vector = new THREE.Vector3()
     this.callbacks.onProject?.('__frame__', 0, 0, false)
     for (const item of this.overlayItems.values()) {
-      const [worldX, worldZ] = mapToWorld(item.x, item.y)
+      const [worldX, worldZ] = this.mapToWorld(item.x, item.y)
       const worldY = this.surfaceAtMap(item.x, item.y) + (item.lift ?? 1.1)
       vector.set(worldX, worldY, worldZ).project(this.camera)
       const visible =
@@ -4474,6 +4623,7 @@ export function densify(points: readonly [number, number][], spacing: number): [
 }
 
 function appendRibbon(
+  worldHalf: number,
   positions: number[],
   indices: number[],
   points: readonly [number, number][],
@@ -4513,7 +4663,8 @@ function appendRibbon(
     const ny = tx
     const leftOffset = lateralOffset - half
     const rightOffset = lateralOffset + half
-    const [worldX, worldZ] = mapToWorld(x, y)
+    const worldX = x - worldHalf
+    const worldZ = y - worldHalf
     let leftY: number
     let rightY: number
     if (drapeEdges && !overrideHeights) {

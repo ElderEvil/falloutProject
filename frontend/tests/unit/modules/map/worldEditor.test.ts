@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { createValidator, limit, parseProject } from '@/modules/map/dev/editor/world'
+import { chunkGrid, createValidator, limit, parseProject } from '@/modules/map/dev/editor/world'
 import { terrainAtlas as atlas, waterBytes } from '@/modules/map/dev/terrainFixture'
 
 const item = { kind: 'pier' as const, x: 10, y: 15, rotation: 0.1, scale: 1 }
@@ -16,8 +16,28 @@ describe('world editor', () => {
       seed: file.seed,
       checksum: file.checksum,
       placementChecksum: file.placementChecksum,
+      expansions: [],
       scenery: [item],
     })
+  })
+  it('keeps the chunk recipe of a grown world and allows assets on its new land', () => {
+    const grown = { ...file, size: 133.333, expansions: ['3,1', '-1,0:red-mesas'] }
+    const scenery = [{ ...item, x: 120 }]
+    expect(parseProject(JSON.stringify({ ...grown, scenery }))).toMatchObject({
+      expansions: grown.expansions,
+      scenery,
+    })
+    expect(() => parseProject(JSON.stringify({ ...file, scenery }))).toThrow(/Invalid asset/)
+    expect(() => parseProject(JSON.stringify({ ...grown, expansions: ['3,1;ls'] }))).toThrow(
+      /atlas/
+    )
+  })
+  it('offers only the empty chunks that touch the map', () => {
+    const open = chunkGrid(undefined)
+      .flat()
+      .filter((cell) => cell.open)
+    expect(open).toHaveLength(12)
+    expect(open.some(({ x, y }) => x === -1 && y === -1)).toBe(false)
   })
   it.each([
     { version: 2 },
@@ -63,4 +83,18 @@ describe('world editor', () => {
     expect(check({ ...clear }, [clear])).toMatch(/Overlaps/)
     expect(createValidator([clear])(clear, [])).toMatch(/Overlaps/)
   })
+})
+
+it('restores an oversized draft from the active recipe and authored scenery', async () => {
+  const { saveDraft, restoreDraft } = await import('@/modules/map/dev/editor/draft')
+  const world = { ...atlas, expansions: ['3,1'], elevation: 'x'.repeat(6_000_000) }
+  const stored = saveDraft(world, [item])
+  expect(stored.length).toBeLessThan(1000)
+  const restored = await restoreDraft(stored, async (seed, expansions) => {
+    expect(seed).toBe(atlas.seed)
+    expect(expansions).toEqual(world.expansions)
+    return world
+  })
+  expect(restored.scenery).toEqual([item])
+  expect(restored.elevation.length).toBe(world.elevation.length)
 })

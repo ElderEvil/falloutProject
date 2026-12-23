@@ -29,6 +29,7 @@ import DwellerPortrait from './DwellerPortrait.vue'
 import VaultActor from './VaultActor.vue'
 import { dwellerRigModel } from '../models/dwellerRig'
 import { roomWeapon } from '@/modules/combat/models/playback'
+import { incidentPanicClip, isIncidentPanicClip } from '../models/roomMotion'
 import { vaultPetHeight, vaultPet } from '@/modules/pets/models/pet'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip'
@@ -184,10 +185,14 @@ function defenderRank(index: number) {
 }
 function defenderAction(index: number) {
   const dweller = roomDwellers.value[index]
+  if (dweller?.status === 'dead') return { clip: 'deathWasteland' }
   if (firefighting.value) {
-    return dweller?.is_pregnant ? { clip: 'incidentPregnantRun' } : { clip: 'extinguish' }
+    return { clip: incidentPanicClip(dweller) ?? 'extinguish' }
   }
   if (intrusion.value) {
+    const panic = incidentPanicClip(dweller)
+    // Children and teens never join the backend defense; they flee instead.
+    if (panic === 'incidentChildRun') return { clip: panic }
     const action = exchangeAction(
       step.value,
       defenderRank(index),
@@ -195,7 +200,7 @@ function defenderAction(index: number) {
       roomDwellers.value.length,
       remaining.value
     )
-    if (dweller?.is_pregnant && action.clip === 'idle') return { clip: 'incidentPregnantRun' }
+    if (panic && action.clip === 'idle') return { clip: panic }
     return action
   }
   const reaction = dweller && reactionClip(dweller.id)
@@ -205,13 +210,19 @@ function defenderAction(index: number) {
 function defenderWeapon(index: number) {
   const dweller = roomDwellers.value[index]
   if (!dweller) return undefined
-  if (defenderAction(index).clip === 'incidentPregnantRun') return undefined
+  const clip = defenderAction(index).clip
+  if (isIncidentPanicClip(clip) || clip === 'deathWasteland') return undefined
   const weapon = roomWeapon(dweller)
   if (!intrusion.value && weapon === 'none') return undefined
   return weapon
 }
 function petClip(index: number) {
-  if (firefighting.value || (!fighting.value && outcome.value === 'defeat')) return 'Stand_Sad'
+  if (
+    firefighting.value ||
+    (!fighting.value && outcome.value === 'defeat') ||
+    roomDwellers.value[index]?.status === 'dead'
+  )
+    return 'Stand_Sad'
   if (intrusion.value)
     return defenderAction(index).clip === 'attack' ? 'Fight_Attack' : 'Fight_Stand'
 }

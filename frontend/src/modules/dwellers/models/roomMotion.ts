@@ -2,13 +2,21 @@ import type { Expression } from '@fallout/rigby2d/renderer'
 import {
   getHappinessLevel,
   getHealthPercentage,
+  isMature,
   isSeverelyIrradiated,
   NEEDS_CARE_HEALTH_PERCENT,
+  type DwellerShort,
 } from './dweller'
 
 export function faceFor(clip: string, happiness?: number, defending = false): Expression {
   if (clip === 'victory') return 'smile'
-  if (clip === 'awkward' || clip === 'defeat' || clip === 'extinguish' || clip.startsWith('hit'))
+  if (
+    clip === 'awkward' ||
+    clip === 'defeat' ||
+    clip === 'extinguish' ||
+    clip.startsWith('hit') ||
+    clip.startsWith('death')
+  )
     return 'sad'
   if (defending) return 'normal'
   if (
@@ -33,6 +41,22 @@ export function faceFor(clip: string, happiness?: number, defending = false): Ex
   if (clip !== 'idle' && clip !== 'walk' && clip !== 'talk') return 'normal'
   const mood = getHappinessLevel(happiness)
   return mood === 'high' ? 'smile' : mood === 'medium' ? 'normal' : 'sad'
+}
+
+export type IncidentPanicDweller = Pick<DwellerShort, 'age_group' | 'is_pregnant'>
+
+/**
+ * Incident panic sprint for residents who cannot fight: children and teens
+ * never respond to combat, and pregnant responders flee when not striking.
+ */
+export function incidentPanicClip(dweller?: IncidentPanicDweller | null): string | undefined {
+  if (!dweller) return undefined
+  if (!isMature(dweller)) return 'incidentChildRun'
+  return dweller.is_pregnant ? 'incidentPregnantRun' : undefined
+}
+
+export function isIncidentPanicClip(clip: string | undefined): boolean {
+  return clip === 'incidentChildRun' || clip === 'incidentPregnantRun'
 }
 
 export type LocomotionClip = 'walk' | 'walkHappy' | 'walkUnhappy' | 'walkPoisoned' | 'walkCrippled'

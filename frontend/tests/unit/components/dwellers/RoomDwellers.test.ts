@@ -508,6 +508,57 @@ it('panics without a weapon during a raid when a pregnant resident cannot fight'
   expect(actor.props('weapon')).toBeUndefined()
 })
 
+it.each(['child', 'teen'] as const)(
+  'panics without a weapon during a raid when a %s resident cannot fight',
+  (age_group) => {
+    setFilteredDwellers([{ ...alice, age_group, weapon_type: 'gun' }])
+    const room = mountRoom({ incident: raid, roomX: 0, shaftX: 6 })
+    const actor = room.get('.dweller-avatar').getComponent(VaultActor)
+    expect(actor.props('clip')).toBe('incidentChildRun')
+    expect(actor.props('weapon')).toBeUndefined()
+  }
+)
+
+it('panics youth during fire instead of extinguishing and keeps adults on the hose', () => {
+  setFilteredDwellers([
+    { ...alice, id: 'd1', age_group: 'child' },
+    { ...alice, id: 'd2', first_name: 'Bob', last_name: 'Jones', age_group: 'adult' },
+  ])
+  const room = mountRoom({
+    incident: {
+      ...raid,
+      type: 'fire',
+      progress: { current: 0, target: 100, label: 'Containment' },
+    },
+    roomX: 0,
+    shaftX: 6,
+  })
+  const youth = room.get('[data-dweller-id="d1"]').getComponent(VaultActor)
+  const adult = room.get('[data-dweller-id="d2"]').getComponent(VaultActor)
+  expect(youth.props('clip')).toBe('incidentChildRun')
+  expect(youth.props('weapon')).toBeUndefined()
+  expect(adult.props('clip')).toBe('extinguish')
+})
+
+it('holds the death pose without a weapon for a dead resident', () => {
+  setFilteredDwellers([
+    {
+      ...alice,
+      rarity: 'common',
+      age_group: 'adult',
+      status: 'dead',
+      health: 0,
+      weapon_type: 'gun',
+    },
+  ])
+  const room = mountRoom({
+    room: { name: 'Diner', category: 'production', ability: 'agility' },
+  })
+  const actor = room.get('.dweller-avatar').getComponent(VaultActor)
+  expect(actor.props('clip')).toBe('deathWasteland')
+  expect(actor.props('weapon')).toBeUndefined()
+})
+
 it('cancels a shot when the front raider falls before contact', async () => {
   vi.useFakeTimers()
   try {

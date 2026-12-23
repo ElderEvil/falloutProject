@@ -34,6 +34,7 @@ import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
 import { vaultPetHeight } from '@/modules/pets/models/pet'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import { invaderKeys } from '@/modules/dwellers/models/roomIncident'
+import { incidentPanicClip, isIncidentPanicClip } from '@/modules/dwellers/models/roomMotion'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
 import {
@@ -464,8 +465,10 @@ const actorStyle = (responder: IncidentParticipant) => ({
   ),
 })
 function responderClip(responder: IncidentParticipant) {
-  if (isFire.value)
-    return responder.dweller?.is_pregnant ? 'incidentPregnantRun' : 'incidentExtinguish'
+  if (responder.dweller && displayedHealth(responder.dweller) <= 0) return 'deathWasteland'
+  const panic = incidentPanicClip(responder.dweller)
+  if (isFire.value) return panic ?? 'incidentExtinguish'
+  if (panic === 'incidentChildRun') return panic
   const clip = combatActorClip(
     activeAction.value,
     combatPhase.value,
@@ -473,12 +476,13 @@ function responderClip(responder: IncidentParticipant) {
     false,
     responder.dweller ? roomWeapon(responder.dweller) : undefined
   )
-  if (responder.dweller?.is_pregnant && clip === 'idle') return 'incidentPregnantRun'
+  if (panic && clip === 'idle') return panic
   return clip
 }
 function responderWeapon(responder: IncidentParticipant) {
   if (isFire.value || !responder.dweller || !dwellerRigModel(responder.dweller)) return undefined
-  if (responderClip(responder) === 'incidentPregnantRun') return undefined
+  const clip = responderClip(responder)
+  if (isIncidentPanicClip(clip) || clip === 'deathWasteland') return undefined
   return roomWeapon(responder.dweller)
 }
 </script>

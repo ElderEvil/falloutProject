@@ -573,6 +573,51 @@ it('plays the panic sprint for a pregnant responder without holding a weapon', (
   expect(raidScene.getComponent(VaultActor).props('weapon')).toBeUndefined()
 })
 
+it('holds the fallen pose without a weapon when a responder reaches zero HP', async () => {
+  vi.useFakeTimers()
+  try {
+    const wrapper = mountScene({
+      dwellers: [dweller({ health: 100, max_health: 100, weapon_type: 'gun' })],
+    })
+    expect(wrapper.getComponent(VaultActor).props('clip')).toBe('idle')
+    await wrapper.setProps({
+      incident: incident({
+        events: [
+          {
+            id: 'fatal-hit',
+            kind: 'hit',
+            message: 'Fatal hit',
+            data: null,
+            action: {
+              actor_id: 'threat',
+              effect: 'strike',
+              skill: null,
+              targets: [
+                {
+                  target_id: 'd1',
+                  damage: 100,
+                  health_before: 100,
+                  health_after: 0,
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    })
+    await vi.advanceTimersByTimeAsync(150)
+    await nextTick()
+    const actor = wrapper.getComponent(VaultActor)
+    expect(actor.props('clip')).toBe('deathWasteland')
+    expect(actor.props('weapon')).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(400)
+    await nextTick()
+    expect(wrapper.getComponent(VaultActor).props('clip')).toBe('deathWasteland')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('shows a pregnant responder’s real strike and weapon when she participates', async () => {
   const wrapper = mountScene({
     dwellers: [dweller({ is_pregnant: true, weapon_type: 'gun' })],

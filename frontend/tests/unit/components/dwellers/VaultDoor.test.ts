@@ -30,7 +30,7 @@ describe('VaultDoor', () => {
     expect(wrapper.findComponent(VaultActor).props('model')).toBe(dwellerRigModel(explorer))
     expect(anchor.find('canvas[data-body]').exists()).toBe(true)
     expect(anchor.find('img').exists()).toBe(true)
-    expect(anchor.classes()).toContain('invisible')
+    expect(anchor.attributes('aria-hidden')).toBe('true')
   })
 
   it('keeps a static anchor for a non-human explorer', () => {

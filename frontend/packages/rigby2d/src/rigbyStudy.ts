@@ -134,7 +134,7 @@ export function bodySex(body: StudyBody): 'm' | 'w' {
 
 export type ModularBody = AssembledBody | 'snip-snip'
 export type StudyBody = ModularBody | 'lucy' | 'butch' | 'male' | 'female'
-export type StudyClip = Exclude<EquipmentClip, 'special'>
+export type StudyClip = EquipmentClip
 export type { StudyWeapon } from './studyWeapons'
 export type StudyHat = 'none' | 'fedora' | 'cowboy'
 type Rect = readonly [number, number, number, number]

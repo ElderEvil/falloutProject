@@ -257,9 +257,13 @@ Options:
    `avatarMotion.json`, exposed as opt-in Flavor motions in the motion lab (`?clip=`) and kept out
    of live production rigs. Wiring the flavor actors into gameplay is still open; the 3D
    `ANI_Truck_*` body clips remain metadata-only.
-6. **Full controller states:** 18 controller states are now mapped, including `CombatSpecial`;
-   production uses a subset. Expose the remaining states in the motion lab and use the controller
-   event tables for audio/action timing.
+6. **Full controller states (complete):** `sourceMotion` maps all 244 extracted clips,
+   including all 65 work loops and 10 streamed flavor clips, and the motion lab exposes the base
+   toggles, Work motion (65 loops), Challenge motion (12 states), attack/reaction/flavor selects
+   and a State motion selector for the remaining status walks, weapon locomotion, incident,
+   level-up, Nuka rush, hang and kiss states. The state panel shows each clip's controller events
+   and their timed cues; tool props follow the work clips through `toolMetadata.json`. Further
+   optional audio synchronisation remains under item 5 below.
 
 ## Follow-up option 5 — remaining game surfaces and actors
 

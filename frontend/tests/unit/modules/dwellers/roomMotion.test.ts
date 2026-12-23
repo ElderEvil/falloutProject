@@ -1,4 +1,17 @@
-import { equipmentClip } from '@fallout/rigby2d/motion'
+import {
+  challengeClips,
+  equipmentClip,
+  isSourceClip,
+  standardClips,
+  sourceClips,
+  flavorClips,
+  reactions,
+  weaponKicks,
+  meleeAttacks,
+  specialistFamilies,
+  stateClips,
+  workClips,
+} from '@fallout/rigby2d/motion'
 import { muzzlePoint } from '@fallout/rigby2d/weapons'
 import { expect, it } from 'vitest'
 import { Pose } from '@fallout/rigby2d'
@@ -42,6 +55,50 @@ it.each(['Piper', 'Butch'])(
     }
   }
 )
+
+it('exposes every extracted work, challenge and remaining state clip to the lab', () => {
+  expect(workClips).toHaveLength(65)
+  expect(challengeClips).toHaveLength(12)
+  expect(workClips).toEqual(
+    expect.arrayContaining(['work', 'workWater', 'workButcher', 'workSitWriting', 'workDrinking'])
+  )
+  expect(challengeClips).toEqual(
+    expect.arrayContaining(['challengeIdle', 'challengeHacking', 'challengePickAxe'])
+  )
+  expect(stateClips).toEqual(
+    expect.arrayContaining([
+      'incidentRun',
+      'walkHappy',
+      'walkCrippled',
+      'levelUp',
+      'nukaRush',
+      'hangLeft',
+      'kiss',
+      'idleGun',
+    ])
+  )
+  const exposed = new Set([...workClips, ...challengeClips, ...stateClips])
+  expect(exposed.has('special')).toBe(true)
+  expect(exposed.has('attack')).toBe(false)
+  expect(exposed.has('work')).toBe(true)
+  expect(exposed.size).toBe(workClips.length + challengeClips.length + stateClips.length)
+  expect([...exposed].every(isSourceClip)).toBe(true)
+
+  const selectable = new Set([
+    ...exposed,
+    ...standardClips,
+    ...flavorClips,
+    ...reactions,
+    ...meleeAttacks,
+    'kick',
+    ...weaponKicks,
+    equipmentClip('attack', 'pistol'),
+    equipmentClip('attack', 'fatMan'),
+    ...specialistFamilies.map((family) => equipmentClip('attack', 'none', family)),
+  ])
+  expect(sourceClips).toHaveLength(244)
+  expect(selectable).toEqual(new Set(sourceClips))
+})
 
 it.each([
   ['cook', 'workButcher'],

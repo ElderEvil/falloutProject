@@ -121,10 +121,6 @@ watchEffect(() => {
           undefined,
           props.flavor
         )
-    if (humanoid) {
-      original.slots.find((slot) => slot.name === 'weapon')!.attachment =
-        props.weapon === 'none' ? null : props.weapon
-    }
     const { skeleton } = readSkeletonJson(
       JSON.parse(JSON.stringify(writeSkeletonJson(original).json))
     )
@@ -182,6 +178,11 @@ watchEffect(() => {
     const floor =
       props.mode === 'crowd' ? height - (Math.floor(actorIndex / columns) + 1) * 132 : 72
     pose.reset(skeleton)
+    // Apply equipment first so the clip can stow it while hands are busy.
+    if (humanoid) {
+      const weapon = skeleton.slots.findIndex((slot) => slot.name === 'weapon')
+      pose.attachment[weapon] = props.weapon === 'none' ? null : props.weapon
+    }
     const animationName = props.petClip ?? props.clip
     const animation = skeleton.animations.find((a) => a.name === animationName)!
     const phase = animationName.startsWith('dead')
@@ -193,8 +194,6 @@ watchEffect(() => {
     root.y = floor
     root.scale_x = scale * (props.mirrored ? -1 : 1)
     root.scale_y = scale
-    const slot = (name: string) => skeleton.slots.findIndex((s) => s.name === name)
-    if (humanoid) pose.attachment[slot('weapon')] = props.weapon === 'none' ? null : props.weapon
     pose.updateWorld(skeleton)
     if (detail) {
       const head = pose.world[skeleton.bones.findIndex((b) => b.name === 'head')]

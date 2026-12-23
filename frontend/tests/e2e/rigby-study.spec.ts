@@ -1,5 +1,10 @@
+import catalog from '../../packages/rigby2d/assets/rigby/characters.json' with { type: 'json' }
 import { hairDyes } from '../../packages/rigby2d/src/hair'
 import { test, expect, type Page } from '@playwright/test'
+
+const roster = [...Object.values(catalog.characters).map(({ name }) => name), 'Snip Snip'].sort(
+  (a, b) => a.localeCompare(b)
+)
 
 async function chooseMotion(page: Page, label: string, option: string) {
   await page.getByRole('combobox', { name: label, exact: true }).click()
@@ -205,6 +210,60 @@ test('plays mapped work, dance, reaction and armed-run source clips', async ({ p
   await expect(page.getByText('FightBaseball2 →')).toBeVisible()
 })
 
+test('previews representative work, challenge and state motions', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-motion-lab?dweller=piper&clip=workWater')
+  await expect(page.getByTestId('rigby-stage')).toHaveAttribute('data-ready', 'true')
+  await expect(page.getByText('WorkingWater →')).toBeVisible()
+  const art = page.getByLabel('Animated dwellers rendered by Rigby2D')
+  const frame = () => art.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+  const start = await frame()
+  await chooseMotion(page, 'Work motion', 'WorkingButcher')
+  await expect(page.getByText('WorkingButcher →')).toBeVisible()
+  await page.locator('[data-slot="slider"]').click()
+  expect(await frame()).not.toBe(start)
+  await page.getByRole('button', { name: 'Challenge', exact: true }).click()
+  await expect(page.getByText('ChallengeIdle →')).toBeVisible()
+  await chooseMotion(page, 'Challenge motion', 'ChallengeHacking')
+  await expect(page.getByText('ChallengeHacking →')).toBeVisible()
+  await chooseMotion(page, 'State motion', 'IncidentRun')
+  await expect(page.getByText('IncidentRun →')).toBeVisible()
+  await chooseMotion(page, 'State motion', 'WalkingHappy')
+  await expect(page.getByText('WalkingHappy →')).toBeVisible()
+  await chooseMotion(page, 'State motion', 'CombatSpecial')
+  await expect(page.getByText('CombatSpecial →')).toBeVisible()
+})
+
+test('stows weapons during work and restores them after work', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-motion-lab?dweller=piper&clip=workDrinking')
+  await expect(page.getByTestId('rigby-stage')).toHaveAttribute('data-ready', 'true')
+  const frame = () =>
+    page
+      .getByLabel('Animated dwellers rendered by Rigby2D')
+      .evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+  const drinking = await frame()
+  await chooseMotion(page, 'Weapon', 'Fat Man')
+  expect((await frame()) === drinking).toBe(true)
+  await page.getByRole('button', { name: 'Idle', exact: true }).click()
+  const armed = await frame()
+  await chooseMotion(page, 'Weapon', 'Unarmed')
+  expect(await frame()).not.toBe(armed)
+})
+
+test('Snip Snip handles unsupported URL and character switch motions', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-motion-lab?dweller=snip-snip&clip=workDrinking')
+  await expect(page.getByTestId('rigby-stage')).toHaveAttribute('data-ready', 'true')
+  await chooseMotion(page, 'Character', 'Piper')
+  await page.getByRole('button', { name: 'Challenge', exact: true }).click()
+  await chooseMotion(page, 'Character', 'Snip Snip')
+  await expect(page.getByRole('button', { name: 'Saw arm' })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
 test('selects every rig from one character list', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/dev/dweller-motion-lab?dweller=female')
@@ -213,7 +272,7 @@ test('selects every rig from one character list', async ({ page }) => {
   await expect(page.getByRole('combobox', { name: 'Character' })).toContainText('Piper')
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeVisible()
   await page.getByRole('combobox', { name: 'Character' }).click()
-  await expect(page.getByRole('option')).toHaveCount(109)
+  await expect(page.getByRole('option')).toHaveText(roster)
   await expect(page.getByRole('option', { name: /· card/ })).toHaveCount(0)
   await expect(page.getByText(/^(Equipment|Portraits|Male|Female|Legendary cards)$/)).toHaveCount(0)
   await page.getByRole('option', { name: 'Amata', exact: true }).click()
@@ -238,10 +297,11 @@ test('Wilzig’s old card link opens his modular outfit and wraps to the first d
   const character = page.getByRole('combobox', { name: 'Character' })
   await expect(character).toHaveText('Wilzig')
   await expect(page.getByRole('combobox', { name: 'Outfit', exact: true })).toBeVisible()
+  await chooseMotion(page, 'Character', roster.at(-1)!)
   await page.getByRole('button', { name: 'Next', exact: true }).click()
-  await expect(character).toHaveText('76 Overseer')
+  await expect(character).toHaveText(roster[0]!)
   await page.getByRole('button', { name: 'Previous', exact: true }).click()
-  await expect(character).toHaveText('Wilzig')
+  await expect(character).toHaveText(roster.at(-1)!)
 })
 
 test('legendary dwellers play the full source clip set', async ({ page }) => {

@@ -54,10 +54,10 @@ it('renders child and teen rigs from the youth recipes', () => {
   }
 })
 
-it('loads the work-tool atlas for humanoid rigs', () => {
+it('keeps work slots without requiring tools for the first frame', () => {
   animateVaultActor(canvas(), 'piper', () => ({ clip: 'workWater', speed: 1 }))
   const rig = animateRig.mock.lastCall?.[1]
-  expect(rig.pages).toContain('tools.webp')
+  expect(rig.pages).not.toContain('tools.webp')
   expect(rig.skeleton.slots.some((slot: { name: string }) => slot.name === 'workToolRight')).toBe(
     true
   )

@@ -1172,7 +1172,7 @@ it('matches Piper’s prefab hip spacing and walking arm swing', () => {
 })
 
 it.each(ASSEMBLED_IDS)('preserves the overlapping leg artwork and draw order on %s', (id) => {
-  const rig = createStudySkeleton(id)
+  const rig = createStudySkeleton(id, false, undefined, undefined, 'setup')
   const order = rig.slots.map((s) => s.name)
   for (const side of ['front', 'back']) {
     const thigh = ASSEMBLED.characters[id].bindings[side === 'front' ? 'thigh' : 'backThigh']!
@@ -1234,7 +1234,7 @@ it.each(['piper', 'maximus'] as const)(
 it.each(ASSEMBLED_IDS)(
   'binds the two sides of the assembled outfit to distinct source mesh regions for %s',
   (id) => {
-    const skeleton = createStudySkeleton(id)
+    const skeleton = createStudySkeleton(id, false, undefined, undefined, 'setup')
     const pose = new Pose(skeleton)
     pose.reset(skeleton)
     for (const joint of ['Arm', 'Forearm', 'Hand', 'Thigh', 'Shin', 'Foot']) {
@@ -1313,14 +1313,19 @@ it.each(ASSEMBLED_IDS)(
     }
     for (const outfit of Object.keys(ASSEMBLED.outfits)) {
       if (!Object.hasOwn(ASSEMBLED.wardrobe, `${body}-${outfit}`)) continue
-      const rig = createStudySkeleton(body, false, {
-        outfit,
-        expression: 'angry',
-        headwear: 'military_cap',
-      })
-      // The shared skeleton test round-trips every clip once per body.
-      // Only the skin and setup pose need to round-trip for each outfit.
-      rig.animations.length = 0
+      const rig = createStudySkeleton(
+        body,
+        false,
+        {
+          outfit,
+          expression: 'angry',
+          headwear: 'military_cap',
+        },
+        undefined,
+        'setup'
+      )
+      // Clip round-trips are covered once per body above.
+      expect(rig.animations).toHaveLength(0)
       const { json, warnings } = writeSkeletonJson(rig)
       expect(warnings).toEqual([])
       const { skeleton } = readSkeletonJson(json)

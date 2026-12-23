@@ -193,6 +193,19 @@ The selected motion is included in the exported JSON.
 
 After rebuilding faces, run `node scripts/build-barbershop-dyes.mjs` from `frontend/` to refresh the dyed layers.
 
+### Ghouls, super mutants and synths
+
+`race-*.webp` and `races.json` hold the non-human bodies, exposed as `@fallout/rigby2d/races`. Each one is
+cut from its game portrait into the same named layers as a human. Rebuild them from the repository root:
+
+```bash
+uv run scripts/race_rigs/draw.py        # portraits -> scripts/race_rigs/layers (not committed)
+uv run scripts/build_race_rigs.py       # layers -> race sheets and races.json
+```
+
+Race proportions exist only in the resting pose. Clips are offsets from that pose, so every body reuses the
+human timelines. Legs keep human length so the feet meet the floor; arms, neck and shoulders follow the portrait.
+
 ### Work-tool attachment metadata
 
 `scripts/extract_tool_metadata.py` reads the APK `DwellerTool`, `DwellerToolList` (`tool_list`) and

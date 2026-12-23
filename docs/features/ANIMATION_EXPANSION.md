@@ -199,8 +199,11 @@ Options:
    headwear, expressions and color masks are still lab-only.
 5. **Generic random dwellers:** the 20 generic and 27 quest presets are assembled, and ordinary
    adult human/synth dwellers now get a stable id-hashed generic preset across rooms, incidents,
-   arena and exploration; named rare/quest templates keep their exact preset. Non-human races,
-   children and teens stay on the portrait fallback.
+   arena and exploration; named rare/quest templates keep their exact preset. Ghouls, super
+   mutants and Gen 1/2 synths use layered rigs cut from their own portraits (34 bodies, `races.json`),
+   play the same shared clips, and keep their portrait's clothes instead of the equipped outfit.
+   Gen 3 synths keep a human rig in the game so their identity stays hidden; their own layers are
+   lab-only. Non-human children stay on the portrait fallback.
 6. **Snip Snip and large headgear (complete):** the robot rig exposes both tool toggles as
    `robotTools` props on `VaultActor` / `animateVaultActor`, defaulting to both shown. The two
    `DwellerLargeHeadgear` pieces resolve from their source outfits — `mitre` for the bishop outfit

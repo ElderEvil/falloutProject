@@ -48,6 +48,7 @@ import {
   type PetSpecies,
   type PetLook,
 } from '@fallout/rigby2d/pets'
+import { RACE_IDS } from '@fallout/rigby2d/races'
 import { cast } from '@fallout/rigby2d/cast'
 import {
   challengeClips,
@@ -91,6 +92,7 @@ const pet = computed<PetLook | undefined>(() =>
 )
 const roster: { id: ModularBody; name: string }[] = [
   ...ASSEMBLED_IDS.map((id) => ({ id, name: ASSEMBLED.characters[id].name })),
+  ...RACE_IDS.map((id) => ({ id, name: id.replaceAll('-', ' ') })),
   { id: 'snip-snip', name: 'Snip Snip' },
 ]
 roster.sort((a, b) => a.name.localeCompare(b.name))
@@ -103,7 +105,12 @@ const alias = card
     ? params.get('cast')
     : requested
 const dweller = alias === 'butch' ? 'butch-modular' : alias === 'lucy' ? 'lucy-maclean' : alias
-const character = ref<ModularBody>(roster.find((member) => member.id === dweller)?.id ?? 'piper')
+const rosterId = (value: unknown) => roster.find((member) => member.id === value)?.id
+const character = ref<ModularBody>(rosterId(dweller) ?? 'piper')
+function selectCharacter(value: unknown) {
+  const id = rosterId(value)
+  if (id) character.value = id
+}
 const index = computed(() => roster.findIndex((member) => member.id === character.value))
 function stepCharacter(delta: number) {
   character.value = roster[(index.value + delta + roster.length) % roster.length]!.id
@@ -745,15 +752,7 @@ function reloadRig() {
         <template v-else>
           <div class="flex flex-col gap-3">
             <label for="character-select" class="text-lg font-bold">Character</label>
-            <Select
-              :model-value="character"
-              @update:model-value="
-                (v) => {
-                  if (typeof v === 'string' && (v === 'snip-snip' || isAssembledBody(v)))
-                    character = v
-                }
-              "
-            >
+            <Select :model-value="character" @update:model-value="selectCharacter">
               <SelectTrigger class="w-full" id="character-select" aria-label="Character"
                 ><SelectValue
               /></SelectTrigger>
@@ -787,7 +786,7 @@ function reloadRig() {
           </div>
           <template v-else>
             <div
-              v-for="control in controls"
+              v-for="control in assembledMeta ? controls : []"
               v-show="control.key !== 'headwear' || appearance.outfit !== 'pregnant'"
               :key="control.key"
               class="flex flex-col gap-2"
@@ -847,7 +846,7 @@ function reloadRig() {
                 ></Select
               >
             </div>
-            <div class="flex flex-col gap-2">
+            <div v-if="assembledMeta" class="flex flex-col gap-2">
               <label
                 id="tool-label"
                 for="tool-select"

@@ -604,6 +604,7 @@ async function handleRegenerate(): Promise<void> {
   <section class="barbershop-panel flex flex-col gap-4" aria-label="Barbershop appearance studio">
     <RoomPreviewSection
       :room-name="room.name"
+      :room-tier="room.tier"
       :image-url="room.image_url ?? null"
       :room-image-url="roomImageUrl ?? null"
       :room-units="room.size ?? room.size_min ?? 3"

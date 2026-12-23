@@ -297,3 +297,17 @@ test('flying pets hover beside the owner instead of standing on the floor', asyn
   const fallbackBottom = await pet.evaluate((el) => el.getBoundingClientRect().bottom)
   expect(fallbackBottom).toBeCloseTo(geometry.bottom, 1)
 })
+
+test('missing room art leaves names and workers unobstructed', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.goto('/tests/e2e/fixtures/room-preview.html?full=1')
+  const notice = page.getByText('No Image Available', { exact: true })
+  await expect(notice).toBeVisible()
+  const bottom = await notice.evaluate((el) => el.getBoundingClientRect().bottom)
+  const badges = page.locator('.dweller-name-badge')
+  await expect(badges).toHaveCount(6)
+  const top = await badges.evaluateAll((names) =>
+    Math.min(...names.map((name) => name.getBoundingClientRect().top))
+  )
+  expect(bottom).toBeLessThanOrEqual(top)
+})

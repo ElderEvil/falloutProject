@@ -33,7 +33,7 @@ describe('VaultDoor', () => {
     expect(anchor.attributes('aria-hidden')).toBe('true')
   })
 
-  it('keeps a static anchor for a non-human explorer', () => {
+  it('animates a non-human explorer over the portrait anchor', () => {
     const explorer = makeDweller({
       id: 'explorer-2',
       first_name: 'Ghoul',
@@ -44,8 +44,8 @@ describe('VaultDoor', () => {
     const wrapper = mount(VaultDoor, { props: { explorers: [explorer] } })
     const anchor = wrapper.get('[data-explorer="explorer-2"]')
 
-    expect(wrapper.findComponent(VaultActor).props('model')).toBeUndefined()
-    expect(anchor.find('canvas').exists()).toBe(false)
+    expect(wrapper.findComponent(VaultActor).props('model')).toBe('ghoul-female-sane')
+    expect(anchor.find('canvas').exists()).toBe(true)
     expect(anchor.find('img').exists()).toBe(true)
   })
 })

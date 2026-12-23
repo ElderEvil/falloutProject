@@ -817,9 +817,6 @@
       "home-import-outline": {
         "body": "<path fill=\"currentColor\" d=\"m15 13l-4 4v-3H2v-2h9V9zM5 20v-4h2v2h10v-7.81l-5-4.5L7.21 10H4.22L12 3l10 9h-3v8z\"/>"
       },
-      "home-variant-outline": {
-        "body": "<path fill=\"currentColor\" d=\"M9 13h6v6h3v-9l-6-4.5L6 10v9h3zm-5 8V9l8-6l8 6v12z\"/>"
-      },
       "hospital-building": {
         "body": "<path fill=\"currentColor\" d=\"M2 22V7a1 1 0 0 1 1-1h4V2h10v4h4a1 1 0 0 1 1 1v15h-8v-5h-4v5zM9 4v6h2V8h2v2h2V4h-2v2h-2V4zM4 20h4v-3H4zm0-5h4v-3H4zm12 5h4v-3h-4zm0-5h4v-3h-4zm-6 0h4v-3h-4z\"/>"
       },

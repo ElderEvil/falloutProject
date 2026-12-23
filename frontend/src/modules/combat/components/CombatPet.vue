@@ -31,6 +31,7 @@ const props = defineProps<{
   facing: 'left' | 'right'
   ownerId?: string
   ownerDown?: boolean
+  roomWalk?: boolean
   roomOwnerScale?: number
   arena?: boolean
   incident?: boolean
@@ -191,7 +192,7 @@ const { url, onError } = useFallbackImage(() => [getStaticImageUrl(props.pet.ima
       <VaultActor
         v-if="model"
         :model="model"
-        :clip="clip"
+        :clip="roomWalk ? undefined : clip"
         :facing="facing"
         :label="label"
         variant="fill"

@@ -24,7 +24,14 @@ interface Controls {
   debug?: Ref<boolean>
 }
 
-type RoomPose = { clip: string; facing: 'left' | 'right' }
+export interface RoomPose {
+  clip?: string
+  activity: string
+  ambient?: string
+  slot: number
+  adultHeight: number
+  style: Record<string, string>
+}
 
 export const vaultMotion: InjectionKey<{
   roomPoses?: Map<string, (id: string) => RoomPose | undefined>

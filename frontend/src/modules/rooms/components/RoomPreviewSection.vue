@@ -2,6 +2,7 @@
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import {
+  getDwellerFigureScale,
   isApprentice,
   orderRoomDwellers,
   type DwellerShort,
@@ -90,21 +91,40 @@ const { clipFor: reactionClip } = useDwellerReactions(
 const slotClip = (dweller: DwellerShort | null | undefined, fallback: string) =>
   (dweller && reactionClip(dweller.id)) || fallback
 const motion = inject(vaultMotion, null)
+function poseFor(resident?: DwellerShort) {
+  if (props.selectionMode || !resident?.room_id) return
+  return motion?.roomPoses?.get(resident.room_id)?.(resident.id)
+}
+const liveBand = computed(() => {
+  const pose = poseFor(workerDwellers.value[0] ?? apprentice.value)
+  if (!pose) return undefined
+  return {
+    '--tallest': Math.max(1, ...orderedDwellers.value.map(getDwellerFigureScale)),
+    '--adult-height': `${pose.adultHeight * 100}%`,
+    '--slot-count':
+      props.dwellerCapacity +
+      Number(props.showApprenticeSlot) +
+      Number(props.clientSlot !== undefined),
+  }
+})
 function slotMotion(resident?: DwellerShort, slot?: number) {
-  const pose = resident?.room_id
-    ? motion?.roomPoses?.get(resident.room_id)?.(resident.id)
-    : undefined
+  const pose = poseFor(resident)
+  if (pose && resident)
+    return {
+      pose,
+      roomTier: props.roomTier,
+      roomSize: props.roomUnits,
+      clip: reactionClip(resident.id) || pose.clip,
+    }
   const resting = slot === undefined || (resident?.status === 'idle' && !props.selectionMode)
-  const clip =
-    pose?.clip ??
-    (resting
-      ? 'idle'
-      : roomWorkClip(props.roomName, 'idle', {
-          tier: props.roomTier,
-          size: props.roomUnits,
-          slot,
-        }))
-  return { clip: slotClip(resident, clip), facing: pose?.facing }
+  const clip = resting
+    ? 'idle'
+    : roomWorkClip(props.roomName, 'idle', {
+        tier: props.roomTier,
+        size: props.roomUnits,
+        slot,
+      })
+  return { clip: slotClip(resident, clip) }
 }
 const emptyDwellerSilhouetteUrl = getStaticImageUrl(
   '/static/dweller_images/base/FOS_Dw_Default_Human_Male.webp'
@@ -185,7 +205,10 @@ onMounted(() => {
             @load="rememberImageAspect"
             @error="imageFailed"
           />
-          <div class="room-image-placeholder" :class="{ 'has-image': imageReady }">
+          <div
+            class="room-image-placeholder"
+            :class="{ 'has-image': imageReady, 'living-scene': liveBand }"
+          >
             <p
               v-if="!sceneImageUrl"
               class="absolute inset-x-1 top-1 flex items-center justify-center gap-1 text-xs text-theme-primary/70"
@@ -198,6 +221,7 @@ onMounted(() => {
               v-if="previewReady"
               class="dweller-sprites-overlay"
               :style="{
+                ...liveBand,
                 '--dweller-silhouette': emptyDwellerSilhouetteUrl
                   ? `url('${emptyDwellerSilhouetteUrl}')`
                   : 'none',
@@ -394,7 +418,7 @@ onMounted(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 1.25rem;
+  padding: 0;
   background: var(--color-surface-sunken);
 }
 
@@ -415,6 +439,19 @@ onMounted(() => {
   height: 44.6%;
   align-items: flex-end;
   justify-content: space-evenly;
+}
+
+.living-scene {
+  container-type: inline-size;
+}
+
+.living-scene .dweller-sprites-overlay {
+  /* Leave space for the badge above tall figures and a lane for each button. */
+  height: min(
+    var(--adult-height),
+    calc((94% - 16px) / var(--tallest)),
+    calc((100cqw - 16px) * 1.45 / var(--slot-count))
+  );
 }
 
 /* Short landscape: the scene is context, not the main control surface. Keep a

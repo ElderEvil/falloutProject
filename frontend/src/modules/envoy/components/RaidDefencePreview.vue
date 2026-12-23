@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { watch } from 'vue'
 import { storeToRefs } from 'pinia'
+import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { raidXpTerms } from '../models/envoy'
+import { raidRigModel } from '../models/raidActors'
 import { useEnvoyStore } from '../stores/envoy'
 
 const store = useEnvoyStore()
@@ -48,7 +51,25 @@ watch(
             :key="guard.dweller_id"
             class="flex items-center justify-between gap-3 border-l-2 border-theme-primary/50 bg-theme-primary/5 px-3 py-2"
           >
-            <span class="break-all">{{ guard.name }}</span>
+            <div class="flex min-w-0 items-center gap-2">
+              <div
+                v-bind="{ 'data-guard-actor': guard.dweller_id }"
+                class="relative h-12 w-10 shrink-0"
+              >
+                <VaultActor
+                  :model="raidRigModel({ id: guard.dweller_id, name: guard.name })"
+                  clip="idle"
+                  facing="right"
+                  :label="guard.name"
+                  variant="fill"
+                >
+                  <div class="flex size-full items-center justify-center" aria-hidden="true">
+                    <Icon icon="lucide:user-round" class="size-8 text-theme-primary/50" />
+                  </div>
+                </VaultActor>
+              </div>
+              <span class="break-all">{{ guard.name }}</span>
+            </div>
             <span class="shrink-0 font-bold tabular-nums">{{ guard.power }} power</span>
           </li>
         </ul>

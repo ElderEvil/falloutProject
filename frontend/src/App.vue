@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 import DefaultLayout from '@/modules/vault/components/shell/DefaultLayout.vue'
 import { Toaster } from '@/core/components/ui/toast'
 import GaryOverlay from '@/core/components/easter-eggs/GaryOverlay.vue'
-import FakeCrashOverlay from '@/core/components/easter-eggs/FakeCrashOverlay.vue'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { useTheme } from '@/core/composables/useTheme'
 import { useBadgeStyle } from '@/core/composables/useBadgeStyle'
@@ -24,6 +23,9 @@ import { useSound } from '@/core/composables/useSound'
 
 // Kept out of the initial payload: the changelog only ever appears when a new
 // version is detected, so its chunk must not be preloaded on every boot.
+const FakeCrashOverlay = defineAsyncComponent(
+  () => import('@/core/components/easter-eggs/FakeCrashOverlay.vue')
+)
 const ChangelogModal = defineAsyncComponent(
   () => import('@/modules/profile/components/ChangelogModal.vue')
 )
@@ -225,6 +227,6 @@ provide('availableThemes', availableThemes)
 
     <!-- Easter Egg Overlays -->
     <GaryOverlay :show="isGaryMode" />
-    <FakeCrashOverlay :show="isCrashing" @complete="resetCrash" />
+    <FakeCrashOverlay v-if="isCrashing" :show="isCrashing" @complete="resetCrash" />
   </div>
 </template>

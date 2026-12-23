@@ -259,7 +259,9 @@ const showDoor = computed(
   () => livingVault.value && props.room?.name.trim().toLowerCase() === 'vault door'
 )
 const explorers = computed(() =>
-  (props.residents ?? roster.value).filter((d) => d.status === 'exploring')
+  (props.residents ?? roster.value).filter(
+    (d) => d.status === 'exploring' || (!d.room_id && d.id === motion?.grantedExitId?.value)
+  )
 )
 function activity(dweller: DwellerShort) {
   const room = props.room

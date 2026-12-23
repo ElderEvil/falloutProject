@@ -24,6 +24,7 @@ interface Controls {
 }
 
 export const vaultMotion: InjectionKey<{
+  grantedExitId?: Ref<string | null>
   enabled: Ref<boolean>
   paused: Ref<boolean>
   speed: Ref<number>
@@ -53,7 +54,7 @@ export function useDwellerTravel(
   const hidden = ref(false)
   const paused = computed(() => hidden.value || !!controls.paused?.value)
   const speed = controls.speed ?? ref(1)
-  provide(vaultMotion, { enabled, paused, speed })
+  provide(vaultMotion, { enabled, paused, speed, grantedExitId: controls.grantedExitId })
   const walks = new Map<string, () => void>()
   const animations = new Set<Animation>()
   const stopAll = () => [...walks.values()].forEach((stop) => stop())
@@ -127,7 +128,7 @@ export function useDwellerTravel(
           const inner =
             threshold &&
             new DOMRect(threshold.right + 50, threshold.top, threshold.width, threshold.height)
-          const start = returning ? threshold : (startBox ?? inner)
+          const start = returning ? threshold : removed && !was ? inner : (startBox ?? inner)
           const end = removed ? threshold : (endBox ?? (leaving ? threshold : inner))
           if (!start || !end) return
           walk(id, traveller, start, end, to, door, leaving, sourceRoom, removed)

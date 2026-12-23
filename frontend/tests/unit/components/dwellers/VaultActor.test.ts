@@ -139,6 +139,29 @@ describe('VaultActor', () => {
     expect(stop).toHaveBeenCalled()
   })
 
+  it('can start travel from a room that never entered the viewport', async () => {
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class extends VisibleObserver {
+        observe() {}
+      }
+    )
+    const wrapper = mountActor({ provideMotion: true })
+    await settle()
+    expect(animateVaultActor).not.toHaveBeenCalled()
+    const source = wrapper.get('canvas').element as HTMLCanvasElement
+    const render = travelRenderers.get(source)!
+    wrapper.unmount()
+    const dispose = render(document.createElement('canvas'), {
+      stride: 1,
+      running: false,
+      evict: true,
+    })
+    await settle()
+    expect(animateVaultActor.mock.lastCall![2]().clip).toBe('walkEvict')
+    dispose?.()
+  })
+
   it('uses the evict walk and a sad face for a departing travel copy', async () => {
     const wrapper = mountActor({ provideMotion: true, clip: 'idle' })
     await settle()

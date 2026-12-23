@@ -1,8 +1,14 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { vaultPet, vaultPetHeight } from '@/modules/pets/models/pet'
+import VaultActor from './VaultActor.vue'
 import { getDwellerFigureScale, type DwellerShort } from '../models/dweller'
 import DwellerFigure from './DwellerFigure.vue'
 
-defineProps<{ explorers: DwellerShort[] }>()
+const props = defineProps<{ explorers: DwellerShort[] }>()
+const travellers = computed(() =>
+  props.explorers.map((d) => ({ d, pet: d.pet && vaultPet(d.pet) }))
+)
 </script>
 
 <template>
@@ -35,25 +41,30 @@ defineProps<{ explorers: DwellerShort[] }>()
         </g>
       </svg>
     </div>
-    <!-- Returning explorers stay in the layout at the door; the travel ghost
-         copies this rig canvas while crossing the vault. -->
+    <!-- Stage returning explorers and unassigned departures at the door. -->
     <div
-      v-for="d in explorers"
+      v-for="{ d, pet } in travellers"
       :key="d.id"
       v-bind="{ 'data-explorer': d.id }"
-      :style="{ '--figure-scale': getDwellerFigureScale(d) }"
+      :style="{
+        '--figure-scale': getDwellerFigureScale(d),
+        '--pet-width': pet ? `${vaultPetHeight(pet.species) * 200}%` : undefined,
+      }"
       class="invisible absolute bottom-[5px] left-0 h-[calc(var(--adult-height)*var(--figure-scale))] aspect-[1/2]"
       aria-hidden="true"
     >
-      <DwellerFigure
-        :resident="d"
-        :thumbnail-url="d.thumbnail_url"
-        alt=""
-        class="size-full"
-        full-figure
-        image-class="size-full"
-        fallback-class="size-10 text-theme-primary"
-      />
+      <div class="dweller-figure relative size-full">
+        <DwellerFigure
+          :resident="d"
+          :thumbnail-url="d.thumbnail_url"
+          alt=""
+          class="size-full"
+          full-figure
+          image-class="size-full"
+          fallback-class="size-10 text-theme-primary"
+        />
+        <VaultActor v-if="pet" :model="pet" />
+      </div>
     </div>
     <slot />
   </div>

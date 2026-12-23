@@ -155,7 +155,7 @@ watch(
     cleanup
   ) => {
     const { model, appearance } = props
-    if (!target || !shown || !model || reduced || !active) {
+    if (!target || !model || reduced || !active) {
       ready.value = false
       return
     }
@@ -223,7 +223,6 @@ watch(
       return { speed: frameSpeed, clip }
     }
     try {
-      const loading = import('../models/vaultRenderer')
       const withExpression = (playback: PlaybackState, moodClip = playback.clip) =>
         typeof model === 'string'
           ? {
@@ -236,9 +235,11 @@ watch(
         let disposed = false
         let stopWalk: (() => void) | undefined
         const startWalk = async () => {
-          const renderer = await loading
+          const renderer = await import('../models/vaultRenderer')
           if (disposed) return
-          const fallback = copy.previousElementSibling
+          const fallback = copy.parentElement?.querySelector(
+            pet ? '.dweller-pet' : '.portrait-clip-all, .portrait-fallback'
+          )
           const walk = locomotionClip(props)
           const transfer = pet
             ? renderer.petClipKey(pet.species, running ? 'Run' : 'Walk')
@@ -257,9 +258,8 @@ watch(
                 running ? walk : clip
               ),
             (painted) => {
-              if (!fallback?.matches('.portrait-clip-all, .portrait-fallback, .dweller-pet')) return
               copy.classList.toggle('invisible', !painted)
-              fallback.classList.toggle('invisible', painted)
+              fallback?.classList.toggle('invisible', painted)
             },
             weapon,
             portraitUrl,
@@ -276,7 +276,12 @@ watch(
           stopWalk?.()
         }
       })
-      const { animateVaultActor } = await loading
+      // Offscreen rooms can launch a visible traveller without rendering the room.
+      if (!shown) {
+        ready.value = false
+        return
+      }
+      const { animateVaultActor } = await import('../models/vaultRenderer')
       if (cancelled) return
       stop = animateVaultActor(
         target,

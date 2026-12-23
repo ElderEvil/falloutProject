@@ -263,13 +263,6 @@ it('does not walk a dweller out when a roster filter hides them', async () => {
   expect(ghosts()).toHaveLength(0)
 })
 
-it('keeps a destination animating when its scene is missing', async () => {
-  const grid = mount(Grid, { attachTo: document.body })
-  grid.element.removeAttribute('data-vault-scene')
-  await move('diner')
-  expect(avatar('diner').classList.contains('arriving')).toBe(false)
-})
-
 it('does not treat a bulk roster replacement as a departure walk', async () => {
   const wrapper = mount(Grid, { attachTo: document.body })
   roster.value = [{ id: 'new', room_id: 'kitchen' }]

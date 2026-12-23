@@ -3,6 +3,7 @@ import { createAxiosMock, createIconifyMock, createToastMock } from '../helpers/
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 import axios from '@/core/plugins/axios'
+import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useExitRequestStore } from '@/modules/dwellers/stores/exitRequests'
 import ExitRequestModal from '@/modules/dwellers/components/modals/ExitRequestModal.vue'
 
@@ -18,8 +19,9 @@ vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<div class="mock-icon" :data-icon="icon"></div>' })
 )
 
+const vault = vi.hoisted(() => ({ activeVaultId: 'vault-1' }))
 vi.mock('@/modules/vault/stores/vault', () => ({
-  useVaultStore: () => ({ activeVaultId: 'vault-1' }),
+  useVaultStore: () => vault,
 }))
 
 const pendingRequest = {
@@ -32,6 +34,7 @@ const pendingRequest = {
 
 describe('useExitRequestStore', () => {
   beforeEach(() => {
+    vault.activeVaultId = 'vault-1'
     setActivePinia(createPinia())
     vi.clearAllMocks()
   })
@@ -57,6 +60,17 @@ describe('useExitRequestStore', () => {
     expect(toastMock.error).toHaveBeenCalledWith(
       expect.stringContaining('Failed to load exit requests')
     )
+  })
+
+  it.each(['vault', 'account'])('discards a grant after switching %s', async (context) => {
+    const store = useExitRequestStore()
+    vi.mocked(axios.post).mockResolvedValue({ data: pendingRequest })
+    const grant = store.grant(pendingRequest.dweller_id)
+    if (context === 'vault') vault.activeVaultId = 'vault-2'
+    else useAuthStore().sessionGeneration++
+    expect(await grant).toBe(false)
+    expect(axios.get).not.toHaveBeenCalled()
+    expect(toastMock.warning).not.toHaveBeenCalled()
   })
 
   it('grants an exit request and removes the dweller from the pending list', async () => {
@@ -116,6 +130,7 @@ const mountModal = () =>
 
 describe('ExitRequestModal', () => {
   beforeEach(() => {
+    vault.activeVaultId = 'vault-1'
     setActivePinia(createPinia())
     vi.clearAllMocks()
     localStorage.clear()

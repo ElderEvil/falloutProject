@@ -654,6 +654,20 @@ test('raider braces for a blast and reacts on impact', async ({ page }) => {
   }
 })
 
+test('arena distinguishes a narrow Gauss slug from a round Assaultron discharge', async ({
+  page,
+}) => {
+  for (const effect of ['gauss', 'discharge']) {
+    await page.goto(
+      `/tests/e2e/fixtures/arena-ring.html?mode=duel&live&pet-attack&effect=${effect}&phase=prepare`
+    )
+    const tracer = page.locator(`.arena-tracer--${effect}`)
+    const ratio = await tracer.evaluate((node) => node.clientWidth / node.clientHeight)
+    if (effect === 'gauss') expect(ratio).toBeGreaterThan(2)
+    else expect(ratio).toBeCloseTo(1)
+  }
+})
+
 test('a plasma bolt travels toward the opponent before the skill hits', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   await page.goto(

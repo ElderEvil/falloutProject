@@ -145,13 +145,13 @@ const claw = props.actor.querySelector('[data-creature]') && melee
         </g>
         <g v-else-if="kind === 'arc'" class="glow text-warning">
           <path
-            :d="`M-${length} 12Q-${length / 2} -24 0 0`"
+            :d="`M-${length} 0Q-${length / 2} -24 0 0`"
             fill="none"
             stroke="currentColor"
             stroke-width="2"
             stroke-dasharray="5 5"
           />
-          <circle :cx="-length" cy="12" r="4" fill="white" />
+          <circle :cx="-length" cy="0" r="4" fill="white" />
         </g>
         <g v-else-if="kind === 'missile'" class="glow text-warning">
           <path

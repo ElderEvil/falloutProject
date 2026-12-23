@@ -608,6 +608,12 @@ const actionFor = (fighter: ArenaFighter) => {
     0 0 4px white,
     0 0 12px var(--color-info);
 }
+.arena-tracer--gauss {
+  width: 1.125rem;
+  height: 0.25rem;
+  border-radius: 2px;
+  background: white;
+}
 .arena-tracer--railway {
   border-radius: 2px;
   box-shadow: 0 0 8px var(--color-warning);

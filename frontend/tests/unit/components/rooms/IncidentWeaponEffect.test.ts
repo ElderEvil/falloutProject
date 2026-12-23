@@ -37,6 +37,15 @@ describe('IncidentWeaponEffect family shapes', () => {
     expect(wrapper.find(marker).exists()).toBe(true)
   })
 
+  it('starts the Fat Man trail and shell at the tracked muzzle', () => {
+    const arc = mountEffect('arc')
+    const shell = arc.get('circle[r="4"]')
+    expect(shell.attributes('cy')).toBe('0')
+    expect(arc.get('path[stroke-dasharray="5 5"]').attributes('d')).toContain(
+      `M${shell.attributes('cx')} 0Q`
+    )
+  })
+
   it('keeps the shared blast payload on arc and missile targets', () => {
     for (const effect of ['arc', 'missile'] as const) {
       const wrapper = mountEffect(effect)

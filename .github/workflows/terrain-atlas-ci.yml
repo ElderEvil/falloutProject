@@ -37,5 +37,11 @@ jobs:
           enable-cache: true
           cache-dependency-glob: packages/terrain-atlas/uv.lock
 
+      - name: Check the Rust core
+        working-directory: packages/terrain-atlas
+        run: |
+          cargo fmt --check
+          uv run --locked cargo clippy --locked --release -- -D warnings
+
       - name: Run tests
         run: uv run --project packages/terrain-atlas pytest packages/terrain-atlas/tests

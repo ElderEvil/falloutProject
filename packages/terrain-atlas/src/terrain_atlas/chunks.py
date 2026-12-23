@@ -17,6 +17,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from terrain_atlas import _core
 from terrain_atlas import generator as g
 
 ATLAS_CHUNKS = 3
@@ -296,32 +297,8 @@ def _blend_from_seam(
     """
     n, size = win.n, win.size
     points = [(cell % size, cell // size, value) for cell, value in zip(seam, values, strict=True)]
-    channels = range(len(values[0]))
-    result = {}
-    for y in range(n, 2 * n):
-        for x in range(n, 2 * n):
-            nearest = min((px - x) ** 2 + (py - y) ** 2 for px, py, _ in points)
-            depth = math.sqrt(nearest)
-            if noise:
-                u, v = ((win.origin[0] * n + x) / n, (win.origin[1] * n + y) / n)
-                depth = 1.0 + (depth - 1.0) * math.exp(4.0 * (noise.fbm(u * 3.5, v * 3.5, 3) - 0.5))
-            if depth >= reach:
-                continue
-            total = 0.0
-            sums = [0.0] * len(values[0])
-            limit = nearest * 36.0  # further points weigh under half a percent each
-            for px, py, value in points:
-                square = (px - x) ** 2 + (py - y) ** 2
-                if square > limit:
-                    continue
-                # Measured from near the shared border, so a seam cell dominates its direct neighbour.
-                weight = (math.sqrt(square) - 0.7) ** -3
-                total += weight
-                for c in channels:
-                    sums[c] += value[c] * weight
-            fade = 1.0 - g._smoothstep(1.0, reach, depth)
-            result[y * size + x] = (fade, tuple(value / total for value in sums))
-    return result
+    blend = _core.blend_from_seam(points, n, win.origin, reach, noise)
+    return {y * size + x: (fade, tuple(blended)) for x, y, fade, blended in blend}
 
 
 def _shape_land(
@@ -335,7 +312,7 @@ def _shape_land(
 
     def raw(cell: int, params: tuple[float, ...]) -> float:
         sx, sy = (ox + cell % size) * scale, (oy + cell // size) * scale
-        return g._raw_elevation(noise, sx, sy, *params[:3])
+        return noise.raw_elevation(sx, sy, *params[:3])
 
     seam = _seam(win)
     values = []

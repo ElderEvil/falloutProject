@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 from dataclasses import asdict
+from itertools import pairwise
 from typing import TYPE_CHECKING, cast
 
 from sqlalchemy.exc import IntegrityError
@@ -44,6 +45,7 @@ from app.services.map.world_generation import (
     snapshot_checksum,
 )
 from app.utils.exceptions import ResourceConflictException, ValidationException, ensure_found
+from app.utils.road_routes import line_clear
 
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -80,6 +82,13 @@ def road_plan(snapshot: WorldSnapshot) -> RoadPlan | None:
         return [(a["coord_x"], a["coord_y"]) for a in snapshot.anchors if a["id"].startswith(f"place:{role}:")]
 
     return RoadPlan(elevation=snapshot.elevation, hubs=points("hub"), stops=points("stop"))
+
+
+def _require_generated(generator_version: int) -> None:
+    if generator_version > GENERATED_VERSIONS:
+        raise ResourceConflictException(
+            f"World v{generator_version} is imported: its land and roads match its picture and are never redrawn"
+        )
 
 
 def _sealed_roads(roads: WorldRoadsRead) -> dict:
@@ -120,8 +129,6 @@ class WorldSnapshotService:
         """
         if generator_version < 2:
             raise ValidationException("Only a v2 or later world is built explicitly; v1 generates on first read")
-        if generator_version > GENERATED_VERSIONS:
-            raise ValidationException(f"World v{generator_version} is imported, not built")
         places = [
             (f"{_road_role(p)}:{p.id}", p.coord_x, p.coord_y) for p in await location_crud.list_registry(db_session)
         ]
@@ -171,8 +178,12 @@ class WorldSnapshotService:
                 segments=[WorldRoadRead(id=r.id, kind=r.kind, points=r.points) for r in data.roads],
             )
         )
-        stored = await self._store_transaction(db_session, recipe, self._row(recipe, world, checksum, roads))
-        if (stored.recipe_fingerprint, stored.snapshot_checksum) != (data.checksum, checksum):
+        candidate = self._row(recipe, world, checksum, roads)
+        for road in data.roads:
+            if road.kind != "railroad" and not all(line_clear(candidate, a, b) for a, b in pairwise(road.points)):
+                raise ValidationException(f"Road {road.id} crosses water or mountains")
+        stored = await self._store_transaction(db_session, candidate)
+        if (stored.recipe_fingerprint, stored.snapshot_checksum, stored.roads) != (data.checksum, checksum, roads):
             raise ResourceConflictException(f"World v{generator_version} already holds a different world")
         return stored
 
@@ -180,8 +191,10 @@ class WorldSnapshotService:
         self, db_session: AsyncSession, *, refresh: bool = False, generator_version: int | None = None
     ) -> WorldRoadConnectionsResult:
         """Add public-place access roads atomically; preserve the existing network."""
+        generator_version = generator_version or active_version()
+        _require_generated(generator_version)
         snapshot = await snapshot_crud.get_version(
-            db_session, world_id=WORLD_ID, generator_version=generator_version or active_version(), for_update=True
+            db_session, world_id=WORLD_ID, generator_version=generator_version, for_update=True
         )
         if snapshot is None or snapshot.roads is None:
             raise ResourceConflictException("Generate the shared road network first")
@@ -280,6 +293,7 @@ class WorldSnapshotService:
     ) -> WorldSnapshot:
         """Own one locked, atomic road-payload write; existing geography is untouched."""
         generator_version = generator_version or active_version()
+        _require_generated(generator_version)
         snapshot = await snapshot_crud.get_version(
             db_session, world_id=world_id, generator_version=generator_version, for_update=True
         )
@@ -298,8 +312,6 @@ class WorldSnapshotService:
                 return snapshot
             if not upgrade:
                 raise ResourceConflictException("An older road recipe exists; rerun with --upgrade")
-            if generator_version > GENERATED_VERSIONS:
-                raise ResourceConflictException("An imported world's roads are part of its picture; import it again")
         snapshot.roads = self._roads(snapshot)
         db_session.add(snapshot)
         await db_session.commit()
@@ -326,11 +338,12 @@ class WorldSnapshotService:
         if existing is not None:
             return existing
 
+        _require_generated(recipe.generator_version)
         # Terrain generation and road routing are seconds of pure CPU; running
         # them inline would stall every other request on this worker.
         world = await asyncio.to_thread(generate_world, recipe)
         snapshot = await asyncio.to_thread(self._to_model, recipe, world)
-        stored = await self._store_transaction(db_session, recipe, snapshot)
+        stored = await self._store_transaction(db_session, snapshot)
         if stored is snapshot:
             logger.info(
                 "Generated world snapshot %s v%s (fingerprint=%s)",
@@ -341,10 +354,10 @@ class WorldSnapshotService:
         return stored
 
     @staticmethod
-    async def _store_transaction(
-        db_session: AsyncSession, recipe: WorldRecipe, snapshot: WorldSnapshot
-    ) -> WorldSnapshot:
+    async def _store_transaction(db_session: AsyncSession, snapshot: WorldSnapshot) -> WorldSnapshot:
         """Persist and commit a new world version, or return the row that already holds it."""
+        # A rollback expires the row, so remember what to look for.
+        world_id, generator_version = snapshot.world_id, snapshot.generator_version
         try:
             await snapshot_crud.create(db_session, snapshot=snapshot)
             await db_session.commit()
@@ -352,9 +365,7 @@ class WorldSnapshotService:
             # Lost a creation race: another writer persisted this version first.
             # The unique constraint kept it to one row; return the winner.
             await db_session.rollback()
-            winner = await snapshot_crud.get_version(
-                db_session, world_id=recipe.world_id, generator_version=recipe.generator_version
-            )
+            winner = await snapshot_crud.get_version(db_session, world_id=world_id, generator_version=generator_version)
             if winner is None:
                 raise
             return winner

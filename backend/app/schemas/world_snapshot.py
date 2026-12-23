@@ -82,7 +82,7 @@ class WorldSnapshotRead(SQLModel):
 
 
 class WorldImportRoad(SQLModel):
-    id: str
+    id: Annotated[str, Field(min_length=1)]
     kind: Literal["highway", "country", "railroad"]
     points: Annotated[list[tuple[RoadCoordinate, RoadCoordinate]], Field(min_length=2)]
 
@@ -90,8 +90,8 @@ class WorldImportRoad(SQLModel):
 class WorldImport(SQLModel):
     """A world drawn by packages/terrain-atlas, as its ``game_world`` writes it."""
 
-    seed: Annotated[str, Field(max_length=64)]
-    checksum: Annotated[str, Field(max_length=64)]
+    seed: Annotated[str, Field(min_length=1, max_length=64)]
+    checksum: Annotated[str, Field(min_length=1, max_length=64)]
     width: Annotated[int, Field(gt=0)]
     height: Annotated[int, Field(gt=0)]
     terrain: list[str]
@@ -100,7 +100,11 @@ class WorldImport(SQLModel):
     roads: list[WorldImportRoad]
 
     @model_validator(mode="after")
-    def _layers_cover_the_grid(self) -> WorldImport:
+    def _is_drawable(self) -> WorldImport:
+        if self.width != self.height:
+            raise ValueError("The map only draws square worlds")
         if not len(self.terrain) == len(self.elevation) == self.width * self.height:
             raise ValueError("Terrain and elevation need one value per map tile")
+        if len({road.id for road in self.roads}) != len(self.roads):
+            raise ValueError("Road ids must be unique")
         return self

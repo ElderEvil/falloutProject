@@ -11,7 +11,13 @@ import heapq
 from collections import Counter
 from typing import Any
 
-ROAD_KINDS = {"highway": "highway", "regional": "highway", "local": "country", "trail": "country"}
+ROAD_KINDS = {
+    "highway": "highway",
+    "regional": "highway",
+    "local": "country",
+    "trail": "country",
+    "rail": "railroad",
+}
 TILES_PER_CHUNK = 27  # close to the game's 80 tiles across the first three chunks
 TERRAIN = {
     "alpine": "mountains",

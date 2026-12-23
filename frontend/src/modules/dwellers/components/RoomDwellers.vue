@@ -4,7 +4,7 @@ import { useRoomExchange } from '../composables/useRoomExchange'
 import { useSound } from '@/core/composables/useSound'
 import { Icon } from '@iconify/vue/offline'
 import { RouterLink } from 'vue-router'
-import { isStorageRoom } from '@/modules/rooms/models/roomParts'
+import { isBarbershop, isStorageRoom, isThemeWorkshop } from '@/modules/rooms/models/roomParts'
 import type { Room } from '@/modules/rooms/models/room'
 import type { DwellerShort } from '../models/dweller'
 import {
@@ -270,7 +270,13 @@ function activity(dweller: DwellerShort) {
     return roomDwellers.value[index + 1] ? 'speaker' : 'rest'
   }
   if (dweller.status === 'idle') return 'look'
-  if (room.category === 'crafting' || isStorageRoom(room)) return 'glint'
+  if (
+    room.category === 'crafting' ||
+    isThemeWorkshop(room) ||
+    isBarbershop(room) ||
+    isStorageRoom(room)
+  )
+    return 'glint'
   if (room.category === 'production') {
     switch (room.ability) {
       case 'strength':
@@ -310,6 +316,11 @@ function wanderSeed(id: string) {
   let seed = 0
   for (const char of id) seed = (seed * 31 + char.charCodeAt(0)) >>> 0
   return seed
+}
+
+function roomSlot(dweller: DwellerShort) {
+  const workers = roomDwellers.value.filter((resident) => !isApprentice(resident))
+  return Math.max(0, workers.indexOf(dweller))
 }
 
 // Neighbours in the living quarters share a clock and take opposite roles.
@@ -618,6 +629,9 @@ const handleDragEnd = () => {
                   :pregnant="dweller.is_pregnant"
                   :outfit="dweller.outfit_name"
                   :room-name="room?.name"
+                  :room-tier="room?.tier"
+                  :room-size="room?.size ?? room?.size_min"
+                  :room-slot="roomSlot(dweller)"
                   :fighting="fighting"
                   v-bind="defenderAction(index)"
                   :weapon="defenderWeapon(index)"

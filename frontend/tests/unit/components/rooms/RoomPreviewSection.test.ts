@@ -207,22 +207,46 @@ describe('RoomPreviewSection unassign affordance (issue #1083)', () => {
 })
 
 describe('RoomPreviewSection room work clips', () => {
+  const worker = {
+    ...dweller('d1', 'Ada'),
+    age_group: 'adult',
+    gender: 'female',
+    rarity: 'common',
+    level: 5,
+    health: 80,
+    max_health: 100,
+    radiation: 0,
+    happiness: 90,
+    status: 'working',
+    room_id: 'room-1',
+  }
+
   it('passes the room-specific work clip through to the rig actor', () => {
-    const worker = {
-      ...dweller('d1', 'Ada'),
-      age_group: 'adult',
-      gender: 'female',
-      rarity: 'common',
-      level: 5,
-      health: 80,
-      max_health: 100,
-      radiation: 0,
-      happiness: 90,
-      status: 'working',
-      room_id: 'room-1',
-    }
     const wrapper = mountPreview({ roomName: 'Diner', assignedDwellers: [worker] })
-    expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workButcher')
+    expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workCleaning')
+  })
+
+  it('passes distinct APK slot clips for the room footprint and tier', () => {
+    const wrapper = mountPreview({
+      roomName: 'Diner',
+      roomUnits: 6,
+      roomTier: 1,
+      dwellerCapacity: 2,
+      assignedDwellers: [worker, { ...worker, id: 'd2', first_name: 'Grace' }],
+    })
+    expect(wrapper.findAllComponents(VaultActor).map((actor) => actor.props('clip'))).toEqual([
+      'workCleaning',
+      'workSitDrinking',
+    ])
+
+    const upgraded = mountPreview({
+      roomName: 'Diner',
+      roomUnits: 9,
+      roomTier: 1,
+      dwellerCapacity: 1,
+      assignedDwellers: [worker],
+    })
+    expect(upgraded.getComponent(VaultActor).props('clip')).toBe('workButcher')
   })
 })
 
@@ -245,7 +269,7 @@ describe('RoomPreviewSection event reactions', () => {
     vi.useFakeTimers()
     try {
       const wrapper = mountPreview({ roomName: 'Diner', assignedDwellers: [worker] })
-      expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workButcher')
+      expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workCleaning')
 
       await wrapper.setProps({ assignedDwellers: [{ ...worker, level: 6 }] })
       await nextTick()
@@ -253,7 +277,7 @@ describe('RoomPreviewSection event reactions', () => {
 
       vi.advanceTimersByTime(1600)
       await nextTick()
-      expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workButcher')
+      expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workCleaning')
     } finally {
       vi.useRealTimers()
     }
@@ -266,7 +290,7 @@ describe('RoomPreviewSection event reactions', () => {
       rushed: true,
       rushOutcome: 'success',
     })
-    expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workButcher')
+    expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workCleaning')
   })
 
   it.each([
@@ -278,7 +302,7 @@ describe('RoomPreviewSection event reactions', () => {
       vi.useFakeTimers()
       try {
         const wrapper = mountPreview({ roomName: 'Diner', assignedDwellers: [worker] })
-        expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workButcher')
+        expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workCleaning')
 
         await wrapper.setProps({ rushed: true, rushOutcome: outcome })
         await nextTick()
@@ -286,7 +310,7 @@ describe('RoomPreviewSection event reactions', () => {
 
         vi.advanceTimersByTime(duration)
         await nextTick()
-        expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workButcher')
+        expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workCleaning')
       } finally {
         vi.useRealTimers()
       }

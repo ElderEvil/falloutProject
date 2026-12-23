@@ -232,12 +232,19 @@ The complete clip library has 244 clips per gender across these families:
 
 Options:
 
-1. **Room activity to rig clips:** production room slots map most production rooms to work
-   clips (`workLever`, `workWater`, `workButcher`, `workHarvest`, `workChemistry`, `workMusic`,
-   `workOutfitTailoring`, `workInventory`, etc.) and draw the source work tools from
-   `toolMetadata.json` with the extracted hand anchors, grips, rotations and hand poses.
-   Remaining room-specific clip coverage such as bartending/eating/computer typing still reuses
-   the nearest shared work loop; keep the CSS activity accents as overlays.
+1. **Room activity to rig clips (complete for APK rooms):** `roomWorkClips.json` maps all
+   22 rooms with `RoomDwellerPosition` data — production, training, crafting, storage,
+   Barbershop, Lounge and Game room — by merged footprint, upgrade tier and ordered worker
+   slot. It is extracted by `scripts/extract_room_work_clips.py` from the APK room section
+   prefabs, and `roomWorkClip`/`roomClip` pick each dweller's tier/size/slot clip
+   deterministically (for example Diner shifts through cleaning, sit-writing, inventory,
+   cooking and butchering as the room grows and upgrades; power, water, science, lounge and
+   workshop behaviors use their authored controls/computer/pipes/bartender/singing states).
+   Slots draw the source work tools from `toolMetadata.json` with the extracted hand anchors,
+   grips, rotations and hand poses. `BuildingGun` is substituted with `workInventory` in
+   fixed room slots because it travels between stations; rooms without APK position data
+   (Arena, Response Station, Living Quarters social beats) keep their previous fallbacks and
+   the CSS activity accents stay as overlays.
 2. **Weapon-aware combat:** `studyWeapons.ts` defines 12 firearms (pistol, revolver, scoped
    revolver, laser pistol, alien blaster; hunting/assault/sniper/shotgun/combat shotgun/lever-action/
    laser rifle) plus 7 melee weapons (bat, cleaver, sword, pipe, pickaxe, fire hydrant bat, kitchen

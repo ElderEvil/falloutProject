@@ -762,6 +762,81 @@ test('the insect gait follows the lab playback controls', async ({ page }) => {
   await expect.poll(moving).toBe(6)
 })
 
+test('room details preserve grid workstation directions, heights and worker actions', async ({
+  page,
+}) => {
+  await openVault(page)
+  const room = page.locator('.room-content').filter({ hasText: 'Diner' }).first()
+  const grid = room.locator('[data-dweller-id]')
+  await expect(room.locator('canvas[data-body]:visible')).toHaveCount(3, { timeout: 15000 })
+  const work = await grid.evaluateAll((avatars) =>
+    avatars.map((el) => ({
+      ratio: el.clientHeight / el.parentElement!.clientHeight,
+      height: el.getBoundingClientRect().height,
+      face: Number(getComputedStyle(el).getPropertyValue('--wander-face')),
+    }))
+  )
+  expect(work.some((w) => w.face < 0)).toBe(true)
+  await room.click({ position: { x: 10, y: 10 } })
+  const actors = page.locator('.room-image-frame canvas[data-body]:visible')
+  await expect(actors).toHaveCount(3, { timeout: 15000 })
+  // Weapon and pose padding changes the canvas transform, not the figure's standing height.
+  const detail = await actors.evaluateAll((nodes) =>
+    nodes.map((el) => ({
+      ratio: el.clientHeight / el.closest('.room-image-frame')!.clientHeight,
+      height: el.clientHeight,
+      face: Number(getComputedStyle(el).getPropertyValue('--wander-face')),
+    }))
+  )
+  expect(detail.map((d) => d.face)).toEqual(work.map((w) => w.face))
+  for (const [i, actor] of detail.entries()) {
+    expect(Math.abs(actor.ratio - work[i]!.ratio)).toBeLessThan(0.02)
+  }
+  const worker = actors.nth(1)
+  const seek = (progress: number) =>
+    worker.evaluate((el, phase) => {
+      const walker = el.closest('.scene-walker')!
+      for (const animation of walker.getAnimations({ subtree: true })) {
+        const timing = animation.effect!.getComputedTiming()
+        animation.currentTime = timing.delay + Number(timing.duration) * (1 + phase)
+      }
+      return walker.getBoundingClientRect().left
+    }, progress)
+  const start = await seek(0)
+  const walking = await seek(0.18)
+  expect(walking).toBeLessThan(start)
+  await expect(worker).toHaveAttribute('data-clip', /^walk/)
+  expect(await seek(0.45)).toBeLessThan(walking)
+  await expect(worker).toHaveAttribute('data-clip', 'workSitDrinking')
+  const pet = page.locator('.room-image-frame canvas[data-pet="dog"]')
+  await expect(pet).toBeVisible()
+  expect((await pet.evaluate((el) => el.clientHeight)) / detail[1]!.height).toBeCloseTo(0.65, 1)
+  for (const [i, actor] of detail.entries()) {
+    expect(actor.height / detail[1]!.height).toBeCloseTo(work[i]!.height / work[1]!.height, 1)
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect
+    .poll(() =>
+      actors.evaluateAll(
+        (nodes) =>
+          nodes.length === 3 &&
+          nodes.every((el) => {
+            const frame = el.closest('.room-image-frame')!.getBoundingClientRect()
+            const slot = el.closest('.dweller-sprite-slot')!
+            const figure = slot.querySelector('.scene-dweller')!.getBoundingClientRect()
+            const badge = slot.querySelector('.dweller-name-badge')!.getBoundingClientRect()
+            return (
+              badge.top >= frame.top &&
+              badge.bottom <= figure.top + 1 &&
+              figure.left >= frame.left &&
+              figure.right <= frame.right
+            )
+          })
+      )
+    )
+    .toBe(true)
+})
+
 test('the vault grid suspends behind room details and resumes on close', async ({ page }) => {
   // Exercise portrait alignment even after the last resident gained an animated rig.
   await page.route('**/race-supermutant.webp*', (route) =>

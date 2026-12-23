@@ -29,6 +29,9 @@ export function getRoomDetailScene(room: SceneRoom | null): string | null {
 
 /** Smaller, content-addressed variants for the grid; detail views keep the source artwork. */
 export function getRoomGridScene(room: SceneRoom & Pick<Room, 'image_url'>): string | null {
-  const source = getRoomDetailScene(room) ?? room.image_url
+  return gridSceneForSource(getRoomDetailScene(room) ?? room.image_url)
+}
+
+export function gridSceneForSource(source?: string | null): string | null {
   return source ? ((gridImages as Record<string, string>)[source] ?? null) : null
 }

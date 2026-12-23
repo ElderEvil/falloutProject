@@ -27,6 +27,12 @@ const mountPreview = (props: Record<string, unknown> = {}) =>
   mount(RoomPreviewSection, { props: { ...baseProps, ...props } })
 
 describe('RoomPreviewSection image aspect', () => {
+  it('retains the grid artwork when the full-size scene fails', async () => {
+    const wrapper = mountPreview({ imageUrl: '/static/room_images/FOS Diner 1-2.png' })
+    await wrapper.get('img.room-image').trigger('error')
+    expect(wrapper.get('img.room-image').attributes('src')).toMatch(/^\/assets\/room-grid\//)
+  })
+
   it('waits for the room image aspect before rendering the sprite overlay', async () => {
     const wrapper = mountPreview({ imageUrl: '/static/room_images/wide-room.png' })
 
@@ -189,10 +195,11 @@ describe('RoomPreviewSection unassign affordance (issue #1083)', () => {
     expect(wrapper.get('.dweller-name-badge').attributes('title')).toBe('Ada Lovelace')
   })
 
-  it('scales portraits by age and race like the arena', () => {
+  it('uses the vault grid standing heights for children, teens and mutants', () => {
     const wrapper = mountPreview({
-      dwellerCapacity: 3,
+      dwellerCapacity: 4,
       assignedDwellers: [
+        { ...dweller('teen', 'Tess'), age_group: 'teen' },
         { ...dweller('adult', 'Ann'), age_group: 'adult' },
         { ...dweller('child', 'Cal'), age_group: 'child' },
         { ...dweller('mutant', 'Max'), visual_attributes: { race: 'super_mutant' } },
@@ -201,8 +208,9 @@ describe('RoomPreviewSection unassign affordance (issue #1083)', () => {
 
     const styles = wrapper.findAll('.scene-dweller').map((node) => node.attributes('style'))
     expect(styles[0]).toContain('--dweller-body-scale: 1')
-    expect(styles[1]).toContain('--dweller-body-scale: 0.8')
+    expect(styles[1]).toContain('--dweller-body-scale: 0.6')
     expect(styles[2]).toContain('--dweller-body-scale: 1.18')
+    expect(styles[3]).toContain('--dweller-body-scale: 0.85')
   })
 })
 
@@ -220,6 +228,14 @@ describe('RoomPreviewSection room work clips', () => {
     status: 'working',
     room_id: 'room-1',
   }
+
+  it('keeps idle residents off work loops and preserves their mood', () => {
+    const wrapper = mountPreview({
+      roomName: 'Diner',
+      assignedDwellers: [{ ...worker, status: 'idle' }],
+    })
+    expect(wrapper.getComponent(VaultActor).props()).toMatchObject({ clip: 'idle', happiness: 90 })
+  })
 
   it('passes the room-specific work clip through to the rig actor', () => {
     const wrapper = mountPreview({ roomName: 'Diner', assignedDwellers: [worker] })

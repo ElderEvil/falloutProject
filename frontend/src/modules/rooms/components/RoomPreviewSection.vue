@@ -1,19 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, inject, onMounted, ref, watch } from 'vue'
+import { useElementSize } from '@vueuse/core'
 import { Icon } from '@iconify/vue/offline'
 import {
+  getDwellerFigureScale,
   isApprentice,
   orderRoomDwellers,
   type DwellerShort,
 } from '@/modules/dwellers/models/dweller'
 import { getRoomImageUrl, getStaticImageUrl } from '@/core/utils/image'
+import { vaultMotion } from '@/modules/dwellers/composables/useDwellerTravel'
 import { roomWorkClip } from '@/modules/dwellers/models/roomMotion'
 import {
   useDwellerReactions,
   type RushOutcome,
 } from '@/modules/dwellers/composables/useDwellerReactions'
 import { useFallbackImage } from '../composables/useFallbackImage'
-import { RESPONSE_DETAIL_SCENES } from '../models/roomScenes'
+import { gridSceneForSource, RESPONSE_DETAIL_SCENES } from '../models/roomScenes'
 import type { RoomStyleValue } from '../models/room'
 import RoomThemeSelector from './RoomThemeSelector.vue'
 import RoomDwellerSlot from './RoomDwellerSlot.vue'
@@ -62,6 +65,7 @@ const emit = defineEmits<{
 const { url: sceneImageUrl, onError: imageFailed } = useFallbackImage(() => [
   props.roomImageUrl,
   getRoomImageUrl(props.imageUrl),
+  gridSceneForSource(props.roomImageUrl) ?? gridSceneForSource(props.imageUrl),
 ])
 const sceneSizeClass = computed(() => {
   if (props.roomUnits <= 1) return 'room-scene--compact'
@@ -87,6 +91,45 @@ const { clipFor: reactionClip } = useDwellerReactions(
 )
 const slotClip = (dweller: DwellerShort | null | undefined, fallback: string) =>
   (dweller && reactionClip(dweller.id)) || fallback
+const motion = inject(vaultMotion, null)
+function poseFor(resident?: DwellerShort) {
+  if (props.selectionMode || !resident?.room_id) return
+  return motion?.roomPoses?.get(resident.room_id)?.(resident.id)
+}
+const sceneFrame = ref<HTMLElement | null>(null)
+const { width: frameWidth } = useElementSize(sceneFrame)
+const liveBand = computed(() => {
+  const pose = poseFor(workerDwellers.value[0] ?? apprentice.value)
+  if (!pose) return undefined
+  return {
+    '--frame-width': `${frameWidth.value}px`,
+    '--tallest': Math.max(1, ...orderedDwellers.value.map(getDwellerFigureScale)),
+    '--adult-height': `${pose.adultHeight * 100}%`,
+    '--slot-count':
+      props.dwellerCapacity +
+      Number(props.showApprenticeSlot) +
+      Number(props.clientSlot !== undefined),
+  }
+})
+function slotMotion(resident?: DwellerShort, slot?: number) {
+  const pose = poseFor(resident)
+  if (pose && resident)
+    return {
+      pose,
+      roomTier: props.roomTier,
+      roomSize: props.roomUnits,
+      clip: reactionClip(resident.id) || pose.clip,
+    }
+  const resting = slot === undefined || (resident?.status === 'idle' && !props.selectionMode)
+  const clip = resting
+    ? 'idle'
+    : roomWorkClip(props.roomName, 'idle', {
+        tier: props.roomTier,
+        size: props.roomUnits,
+        slot,
+      })
+  return { clip: slotClip(resident, clip) }
+}
 const emptyDwellerSilhouetteUrl = getStaticImageUrl(
   '/static/dweller_images/base/FOS_Dw_Default_Human_Male.webp'
 )
@@ -152,6 +195,7 @@ onMounted(() => {
     <div class="preview-container">
       <div class="room-image-container">
         <div
+          ref="sceneFrame"
           class="room-image-frame"
           :class="{ 'has-image': imageReady }"
           :style="{ '--room-image-aspect': imageAspect }"
@@ -166,7 +210,10 @@ onMounted(() => {
             @load="rememberImageAspect"
             @error="imageFailed"
           />
-          <div class="room-image-placeholder" :class="{ 'has-image': imageReady }">
+          <div
+            class="room-image-placeholder"
+            :class="{ 'has-image': imageReady, 'living-scene': liveBand }"
+          >
             <p
               v-if="!sceneImageUrl"
               class="absolute inset-x-1 top-1 flex items-center justify-center gap-1 text-xs text-theme-primary/70"
@@ -179,6 +226,7 @@ onMounted(() => {
               v-if="previewReady"
               class="dweller-sprites-overlay"
               :style="{
+                ...liveBand,
                 '--dweller-silhouette': emptyDwellerSilhouetteUrl
                   ? `url('${emptyDwellerSilhouetteUrl}')`
                   : 'none',
@@ -191,16 +239,7 @@ onMounted(() => {
                 :assign-enabled="assignEnabled"
                 :selection-mode="selectionMode"
                 :room-name="roomName"
-                :clip="
-                  slotClip(
-                    workerDwellers[slot - 1],
-                    roomWorkClip(roomName, 'idle', {
-                      tier: roomTier,
-                      size: roomUnits,
-                      slot: slot - 1,
-                    })
-                  )
-                "
+                v-bind="slotMotion(workerDwellers[slot - 1], slot - 1)"
                 :slot-id="slotIdPrefix ? `${slotIdPrefix}-worker-${slot}` : undefined"
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"
@@ -210,7 +249,7 @@ onMounted(() => {
                 v-if="showApprenticeSlot"
                 kind="apprentice"
                 :dweller="apprentice ?? null"
-                :clip="slotClip(apprentice, 'idle')"
+                v-bind="slotMotion(apprentice)"
                 :assign-enabled="assignEnabled"
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"
@@ -384,7 +423,7 @@ onMounted(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 1.25rem;
+  padding: 0;
   background: var(--color-surface-sunken);
 }
 
@@ -405,6 +444,15 @@ onMounted(() => {
   height: 44.6%;
   align-items: flex-end;
   justify-content: space-evenly;
+}
+
+.living-scene .dweller-sprites-overlay {
+  /* Leave space for the badge above tall figures and a lane for each button. */
+  height: min(
+    var(--adult-height),
+    calc((94% - 16px) / var(--tallest)),
+    calc((var(--frame-width) - 16px) * 1.45 / var(--slot-count))
+  );
 }
 
 /* Short landscape: the scene is context, not the main control surface. Keep a

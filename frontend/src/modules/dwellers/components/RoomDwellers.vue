@@ -350,6 +350,8 @@ function wanderStride(spanPx: number, duration: number) {
 }
 
 type WanderBounds = {
+  routeShare: number
+  adultHeight: number
   facing: number
   span: number
   stride: number
@@ -452,11 +454,48 @@ function measureWander() {
             height: `${el.offsetHeight * (planter ? 0.11 : 0.5)}px`,
           }
         : undefined
-    next[dweller.id] = { facing: out, span, stride: wanderStride(span, duration), anchor, station }
+    next[dweller.id] = {
+      routeShare: span / width,
+      adultHeight: el.offsetHeight / (host.clientHeight || 1) / getDwellerFigureScale(dweller),
+      facing: out,
+      span,
+      stride: wanderStride(span, duration),
+      anchor,
+      station,
+    }
   }
   for (const key of Object.keys(wanderBounds)) if (!(key in next)) delete wanderBounds[key]
   Object.assign(wanderBounds, next)
 }
+
+// The detail scene scales the same route to its own floor and keeps the grid cadence.
+watch(
+  () => props.roomId,
+  (roomId, _, cleanup) => {
+    const poses = motion?.roomPoses
+    if (!poses) return
+    poses.set(roomId, (id) => {
+      const index = roomDwellers.value.findIndex((d) => d.id === id)
+      const resident = roomDwellers.value[index]
+      if (!resident || !livingVault.value) return
+      const bounds = wanderBounds[id]
+      if (!bounds) return
+      const style = wanderStyle(resident)
+      delete style['--wander-span']
+      style['--route-share'] = String(bounds.routeShare)
+      return {
+        clip: defenderAction(index).clip,
+        activity: activity(resident),
+        ambient: conversation.value.get(id),
+        slot: roomSlot(resident),
+        adultHeight: bounds.adultHeight,
+        style,
+      }
+    })
+    cleanup(() => poses.delete(roomId))
+  },
+  { immediate: true }
+)
 
 function observeBand() {
   bandObserver?.disconnect()
@@ -1213,36 +1252,6 @@ const handleDragEnd = () => {
   }
 }
 
-@keyframes dweller-wander {
-  0%,
-  10% {
-    translate: 0;
-  }
-  30%,
-  70% {
-    translate: var(--wander-span) 0;
-  }
-  90%,
-  100% {
-    translate: 0;
-  }
-}
-
-@keyframes dweller-face {
-  0%,
-  69.9% {
-    scale: var(--wander-face) 1;
-  }
-  70%,
-  89.9% {
-    scale: calc(var(--wander-face) * -1) 1;
-  }
-  90%,
-  100% {
-    scale: var(--wander-face) 1;
-  }
-}
-
 .dweller-avatar {
   position: relative;
   flex: 0 1 40px;
@@ -1326,5 +1335,38 @@ const handleDragEnd = () => {
   outline: 2px solid var(--color-theme-primary);
   outline-offset: 2px;
   box-shadow: 0 0 12px var(--color-theme-glow);
+}
+</style>
+
+<style>
+/* Both the vault and room details use these phases to select clips in VaultActor. */
+@keyframes dweller-wander {
+  0%,
+  10% {
+    translate: 0;
+  }
+  30%,
+  70% {
+    translate: var(--wander-span) 0;
+  }
+  90%,
+  100% {
+    translate: 0;
+  }
+}
+
+@keyframes dweller-face {
+  0%,
+  69.9% {
+    scale: var(--wander-face) 1;
+  }
+  70%,
+  89.9% {
+    scale: calc(var(--wander-face) * -1) 1;
+  }
+  90%,
+  100% {
+    scale: var(--wander-face) 1;
+  }
 }
 </style>

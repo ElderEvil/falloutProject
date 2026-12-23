@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import type { RoomPose } from '@/modules/dwellers/composables/useDwellerTravel'
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import {
   getAbilityConfig,
   getDwellerDisplayName,
-  getDwellerPortraitScale,
+  getDwellerFigureScale,
   type DwellerShort,
 } from '@/modules/dwellers/models/dweller'
 import { getStaticImageUrl } from '@/core/utils/image'
@@ -24,9 +25,19 @@ const props = withDefaults(
     selectionMode?: boolean
     slotId?: string
     roomName?: string
+    pose?: RoomPose
+    roomSize?: number
+    roomTier?: number
     clip?: string
+    facing?: 'left' | 'right'
   }>(),
-  { kind: 'worker', assignEnabled: true, selectionMode: false, roomName: 'room', clip: 'idle' }
+  {
+    kind: 'worker',
+    assignEnabled: true,
+    selectionMode: false,
+    roomName: 'room',
+    facing: 'right',
+  }
 )
 const emit = defineEmits<{ activate: [id: string]; unassign: [id: string]; assign: [] }>()
 const name = computed(() => getDwellerDisplayName(props.dweller))
@@ -70,36 +81,75 @@ const activate = () => {
       'selection-slot': selectionMode,
     }"
   >
-    <div class="scene-occupant min-w-0 [&>.combat-pet]:z-2">
-      <DwellerNameBadge v-if="dweller" :name="dweller.first_name" :full-name="name" />
+    <div class="scene-occupant min-w-0 [&_.combat-pet]:z-2">
+      <DwellerNameBadge
+        v-if="dweller"
+        :style="pose ? { bottom: `${getDwellerFigureScale(dweller) * 100}%` } : undefined"
+        :name="dweller.first_name"
+        :full-name="name"
+      />
       <span v-else-if="selectionMode" class="h-4" aria-hidden="true" />
-      <!-- @vue-ignore -->
-      <Button
-        v-if="dweller || assignEnabled"
-        type="button"
-        variant="ghost"
-        :id="slotId"
-        class="placeholder-dweller"
-        :disabled="selectionMode && !assignEnabled"
-        :class="dweller ? 'scene-dweller' : ['empty scene-empty-slot', `scene-empty-${kind}`]"
-        :style="dweller ? { '--dweller-body-scale': getDwellerPortraitScale(dweller) } : undefined"
-        :aria-label="buttonLabel"
-        @click="activate"
+      <div
+        :class="pose ? 'scene-walker' : 'contents'"
+        :style="pose?.style"
+        v-bind="{ 'data-activity': pose?.activity, 'data-ambient': pose?.ambient }"
       >
-        <template v-if="dweller && dwellerRigModel(dweller)">
-          <VaultActor
-            :model="dwellerRigModel(dweller)"
-            :portrait-url="dweller.thumbnail_url"
-            :appearance="dweller.visual_attributes"
-            :pregnant="dweller.is_pregnant"
-            :outfit="dweller.outfit_name"
-            :weapon="residentWeapon(dweller)"
-            :clip="clip"
-            facing="right"
-            :label="name"
-            variant="fill"
+        <div :class="pose ? 'scene-figure' : 'contents'">
+          <!-- @vue-ignore -->
+          <Button
+            v-if="dweller || assignEnabled"
+            type="button"
+            variant="ghost"
+            :id="slotId"
+            class="placeholder-dweller"
+            :disabled="selectionMode && !assignEnabled"
+            :class="dweller ? 'scene-dweller' : ['empty scene-empty-slot', `scene-empty-${kind}`]"
+            :style="
+              dweller ? { '--dweller-body-scale': getDwellerFigureScale(dweller) } : undefined
+            "
+            :aria-label="buttonLabel"
+            @click="activate"
           >
+            <template v-if="dweller && dwellerRigModel(dweller)">
+              <VaultActor
+                :model="dwellerRigModel(dweller)"
+                :portrait-url="dweller.thumbnail_url"
+                :appearance="dweller.visual_attributes"
+                :happiness="dweller.happiness"
+                :pregnant="dweller.is_pregnant"
+                :outfit="dweller.outfit_name"
+                :weapon="residentWeapon(dweller)"
+                :clip="pose ? clip : (clip ?? 'idle')"
+                :health="dweller.health"
+                :max-health="dweller.max_health"
+                :radiation="dweller.radiation"
+                :room-name="roomName"
+                :room-size="roomSize"
+                :room-tier="roomTier"
+                :room-slot="pose?.slot"
+                :facing="facing"
+                :label="name"
+                variant="fill"
+              >
+                <DwellerPortrait
+                  :thumbnail-url="dweller.thumbnail_url"
+                  :alt="name"
+                  image-class="scene-dweller-portrait h-full w-full"
+                  full-figure
+                  prefer-thumbnail
+                  :zoom="false"
+                >
+                  <template #fallback
+                    ><Icon
+                      icon="lucide:person-standing"
+                      class="scene-dweller-icon text-theme-primary"
+                      :ariaHidden="true"
+                  /></template>
+                </DwellerPortrait>
+              </VaultActor>
+            </template>
             <DwellerPortrait
+              v-else-if="dweller"
               :thumbnail-url="dweller.thumbnail_url"
               :alt="name"
               image-class="scene-dweller-portrait h-full w-full"
@@ -114,61 +164,51 @@ const activate = () => {
                   :ariaHidden="true"
               /></template>
             </DwellerPortrait>
-          </VaultActor>
-        </template>
-        <DwellerPortrait
-          v-else-if="dweller"
-          :thumbnail-url="dweller.thumbnail_url"
-          :alt="name"
-          image-class="scene-dweller-portrait h-full w-full"
-          full-figure
-          prefer-thumbnail
-          :zoom="false"
-        >
-          <template #fallback
-            ><Icon
-              icon="lucide:person-standing"
-              class="scene-dweller-icon text-theme-primary"
-              :ariaHidden="true"
-          /></template>
-        </DwellerPortrait>
-        <template v-else>
-          <span
-            class="empty-dweller-silhouette"
-            :class="{ 'empty-dweller-silhouette--apprentice': kind === 'apprentice' }"
-            :style="
-              kind === 'apprentice'
-                ? { '--dweller-silhouette': teenSilhouette ? `url('${teenSilhouette}')` : 'none' }
-                : undefined
-            "
-            aria-hidden="true"
+            <template v-else>
+              <span
+                class="empty-dweller-silhouette"
+                :class="{ 'empty-dweller-silhouette--apprentice': kind === 'apprentice' }"
+                :style="
+                  kind === 'apprentice'
+                    ? {
+                        '--dweller-silhouette': teenSilhouette
+                          ? `url('${teenSilhouette}')`
+                          : 'none',
+                      }
+                    : undefined
+                "
+                aria-hidden="true"
+              />
+              <span v-if="kind !== 'apprentice'" class="empty-dweller-plus" aria-hidden="true"
+                ><Icon icon="mdi:plus"
+              /></span>
+              <span v-if="selectionMode" class="sr-only">Add {{ kind }}</span>
+            </template>
+            <span
+              v-if="kind === 'apprentice'"
+              class="apprentice-marker"
+              role="img"
+              :aria-label="
+                dweller ? `Apprentice training ${dweller.apprentice_stat}` : 'Apprentice slot'
+              "
+            >
+              <Icon icon="mdi:school-outline" />{{ dweller ? stat : '+' }}
+            </span>
+          </Button>
+          <div v-else class="placeholder-dweller empty scene-empty-slot" aria-hidden="true">
+            <span class="empty-dweller-silhouette" />
+          </div>
+          <CombatPet
+            v-if="dweller?.pet"
+            :pet="dweller.pet"
+            :room-walk="!!pose && !clip"
+            :owner-name="name"
+            :room-owner-scale="pose ? getDwellerFigureScale(dweller) : undefined"
+            :owner-id="dweller.id"
+            :facing="facing"
           />
-          <span v-if="kind !== 'apprentice'" class="empty-dweller-plus" aria-hidden="true"
-            ><Icon icon="mdi:plus"
-          /></span>
-          <span v-if="selectionMode" class="sr-only">Add {{ kind }}</span>
-        </template>
-        <span
-          v-if="kind === 'apprentice'"
-          class="apprentice-marker"
-          role="img"
-          :aria-label="
-            dweller ? `Apprentice training ${dweller.apprentice_stat}` : 'Apprentice slot'
-          "
-        >
-          <Icon icon="mdi:school-outline" />{{ dweller ? stat : '+' }}
-        </span>
-      </Button>
-      <div v-else class="placeholder-dweller empty scene-empty-slot" aria-hidden="true">
-        <span class="empty-dweller-silhouette" />
+        </div>
       </div>
-      <CombatPet
-        v-if="dweller?.pet"
-        :pet="dweller.pet"
-        :owner-name="name"
-        :owner-id="dweller.id"
-        facing="right"
-      />
       <span
         v-if="selectionMode || kind === 'client'"
         class="slot-role"
@@ -195,6 +235,48 @@ const activate = () => {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.scene-occupant:has(.scene-walker) .dweller-name-badge {
+  position: absolute;
+  max-width: calc(var(--frame-width) / var(--slot-count) - 8px);
+}
+
+.scene-walker,
+.scene-figure {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  height: 100%;
+}
+
+.scene-walker {
+  --wander-span: calc(
+    var(--wander-face) *
+      min(
+        var(--frame-width) * var(--route-share),
+        max(0px, (var(--frame-width) / var(--slot-count) - 100%) / 2)
+      )
+  );
+  animation: dweller-wander calc(var(--wander-duration) / var(--speed)) ease-in-out
+    calc(var(--wander-delay) / var(--speed)) infinite var(--play);
+}
+
+.scene-figure {
+  animation: dweller-face calc(var(--wander-duration) / var(--speed)) steps(1, end)
+    calc(var(--wander-delay) / var(--speed)) infinite var(--play);
+}
+
+.dweller-sprite-slot:is(:hover, :focus-within) :is(.scene-walker, .scene-figure) {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-walker,
+  .scene-figure {
+    animation: none;
+  }
 }
 
 /* The preview band owns this slot's height; the slot only fills it. */
@@ -339,7 +421,7 @@ const activate = () => {
 /* Stock 150×300 thumbnails include 8–21 transparent rows below the boots.
    Shift the wrapper so its overflow clip never trims the shoes. */
 .scene-dweller :deep(.portrait-clip-all:has(> .scene-dweller-portrait[width='150'])) {
-  translate: 0 4%;
+  translate: 0 4.8%;
 }
 
 .scene-dweller :deep(.scene-dweller-portrait),

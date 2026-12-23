@@ -4,6 +4,7 @@ import {
   onScopeDispose,
   provide,
   ref,
+  shallowReactive,
   watch,
   type InjectionKey,
   type Ref,
@@ -23,7 +24,17 @@ interface Controls {
   debug?: Ref<boolean>
 }
 
+export interface RoomPose {
+  clip?: string
+  activity: string
+  ambient?: string
+  slot: number
+  adultHeight: number
+  style: Record<string, string>
+}
+
 export const vaultMotion: InjectionKey<{
+  roomPoses?: Map<string, (id: string) => RoomPose | undefined>
   grantedExitId?: Ref<string | null>
   enabled: Ref<boolean>
   paused: Ref<boolean>
@@ -54,7 +65,13 @@ export function useDwellerTravel(
   const hidden = ref(false)
   const paused = computed(() => hidden.value || !!controls.paused?.value)
   const speed = controls.speed ?? ref(1)
-  provide(vaultMotion, { enabled, paused, speed, grantedExitId: controls.grantedExitId })
+  provide(vaultMotion, {
+    enabled,
+    paused,
+    speed,
+    grantedExitId: controls.grantedExitId,
+    roomPoses: shallowReactive(new Map()),
+  })
   const walks = new Map<string, () => void>()
   const animations = new Set<Animation>()
   const stopAll = () => [...walks.values()].forEach((stop) => stop())

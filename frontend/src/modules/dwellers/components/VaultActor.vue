@@ -168,7 +168,8 @@ watch(
       cancelled = true
       stop?.()
     })
-    const owner = target.closest<HTMLElement>('.dweller-avatar') ?? target.parentElement!
+    const owner =
+      target.closest<HTMLElement>('.dweller-avatar, .scene-walker') ?? target.parentElement!
     const pet = typeof model !== 'string' && !isRaiderLook(model) ? model : undefined
     const creature = typeof model === 'string' && isCreatureRigKey(model) ? model : undefined
     const pace = () => (motion?.paused.value ? 0 : (motion?.speed.value ?? 1))

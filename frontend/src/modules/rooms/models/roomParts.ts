@@ -45,8 +45,8 @@ export function isCorridor(room: Pick<Room, 'name'> | null): boolean {
 }
 
 /** The Barbershop is matched by exact name, mirroring the backend predicate (not its `misc.` category). */
-export function isBarbershop(room: Room | null): boolean {
-  return room?.name.toLowerCase() === 'barbershop'
+export function isBarbershop(room: Pick<Room, 'name'> | null): boolean {
+  return room?.name.trim().toLowerCase() === 'barbershop'
 }
 
 export function isOverseersOffice(room: Room | null): boolean {
@@ -96,7 +96,7 @@ export function isCraftingRoom(room: Room | null): boolean {
   return room?.category.toLowerCase() === 'crafting'
 }
 
-export function isThemeWorkshop(room: Room | null): boolean {
+export function isThemeWorkshop(room: Pick<Room, 'category'> | null): boolean {
   return room?.category.toLowerCase() === 'theme'
 }
 

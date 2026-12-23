@@ -30,10 +30,14 @@ sets facing and travel. `roomMotion.ts` selects clips from the CSS animation pha
 its walk intervals (10–30% and 70–90%) aligned with the wander, stride and facing keyframes.
 The middle 40% is for stationary activity. A tight slot can skip walking entirely.
 
-- Power workers alternate controls and maintenance. Science Lab workers perform chemistry
-  tasks, and Medbay workers use a computer. Storage workers carry boxes.
-- Dwellers prepare food in diners, harvest crops in gardens and operate water equipment
-  in treatment rooms. Room previews use the same work clips as the grid.
+- Work loops come from `roomWorkClips.json`, extracted from the APK's `RoomDwellerPosition`
+  components and keyed by room, merged width, tier and ordered worker slot. Power rooms split
+  their crew across computer, inventory, pipe, button and lever jobs; Diner adds cleaning,
+  sit-writing, serving, drinking and butchering as it grows; Medbay, Science Lab, water,
+  garden, storage, workshop, Lounge, Game room and training rooms use their authored work
+  states (bartending, singing, boxing, treadmill, teaching, cards, hammering and so on).
+- Room previews use the same slot clip table as the grid; each slot receives its own
+  footprint/tier work animation.
 - Room walks and transfers show severe radiation first, then health below 50%, then
   high happiness. Pets keep their own gait while following the dweller.
 - Pairs in living quarters face each other, trade speaking turns, then sit or doze.
@@ -45,8 +49,8 @@ The middle 40% is for stationary activity. A tight slot can skip walking entirel
   Dogs and cats share the arena frame proportions for movement and combat.
   Walls, pets and adjacent workers limit travel, so a worker may face a distant machine
   and use a local panel instead of reaching it.
-- Training uses the room's SPECIAL ability to select lifting, shadowboxing, teaching,
-  running, dancing or conversation.
+- Training room activities still choose the CSS station and wander role, while the rig work
+  clip comes from the room's footprint/tier slot table.
 - Fire interrupts work with a two-handed extinguisher and a crouching pet. Intruders still trigger
   combat. Victory and defeat briefly override the normal routine.
 - Cats and dogs follow their owner and cycle through species-specific idle clips.

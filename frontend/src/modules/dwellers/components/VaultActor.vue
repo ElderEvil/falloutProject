@@ -28,6 +28,9 @@ const props = defineProps<{
   pregnant?: boolean
   outfit?: string | null
   roomName?: string
+  roomTier?: number
+  roomSize?: number
+  roomSlot?: number
   portraitUrl?: string | null
   appearance?: RigAppearance | null
   weapon?: StudyWeapon
@@ -209,7 +212,8 @@ watch(
         wander?.playState === 'running' && stride > 0,
         owner.dataset.ambient,
         props,
-        props.roomName
+        props.roomName,
+        { tier: props.roomTier, size: props.roomSize, slot: props.roomSlot }
       )
       const walking = action.startsWith('walk')
       const clip = pet ? companionClip(pet.species, action, phase, cycle) : action

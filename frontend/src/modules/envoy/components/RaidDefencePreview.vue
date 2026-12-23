@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
+import DwellerFigure from '@/modules/dwellers/components/DwellerFigure.vue'
+import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { raidXpTerms } from '../models/envoy'
 import { raidRigModel } from '../models/raidActors'
@@ -10,6 +12,17 @@ import { useEnvoyStore } from '../stores/envoy'
 
 const store = useEnvoyStore()
 const { defence, defenceLoading, defenceError } = storeToRefs(store)
+
+const roster = useDwellerFilterStore()
+const guards = computed(() =>
+  (defence.value?.guards ?? []).map((guard) => ({
+    ...guard,
+    resident:
+      roster.allDwellers.find((d) => d.id === guard.dweller_id) ??
+      roster.dwellers.find((d) => d.id === guard.dweller_id) ??
+      roster.detailedDwellers[guard.dweller_id],
+  }))
+)
 
 // A departure or return can change the guard roster. Reuse the relay's existing sweep.
 watch(
@@ -47,16 +60,26 @@ watch(
         </div>
         <ul class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           <li
-            v-for="guard in defence.guards"
+            v-for="guard in guards"
             :key="guard.dweller_id"
             class="flex items-center justify-between gap-3 border-l-2 border-theme-primary/50 bg-theme-primary/5 px-3 py-2"
           >
             <div class="flex min-w-0 items-center gap-2">
               <div
                 v-bind="{ 'data-guard-actor': guard.dweller_id }"
-                class="relative h-12 w-10 shrink-0"
+                class="relative size-12 shrink-0"
               >
+                <DwellerFigure
+                  v-if="guard.resident"
+                  :resident="guard.resident"
+                  clip="idle"
+                  class="size-full"
+                  :label="guard.name"
+                  :alt="guard.name"
+                  image-class="size-full object-contain"
+                />
                 <VaultActor
+                  v-else
                   :model="raidRigModel({ id: guard.dweller_id, name: guard.name })"
                   clip="idle"
                   facing="right"

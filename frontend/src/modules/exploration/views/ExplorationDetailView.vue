@@ -7,7 +7,7 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { getDwellerDisplayName } from '@/modules/dwellers/models/dweller'
 import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
-import { roomWeapon } from '@/modules/combat/models/playback'
+import { residentWeapon } from '@/modules/combat/models/playback'
 import { usePolling } from '@/core/composables/usePolling'
 import { useSidePanel } from '@/core/composables/useSidePanel'
 import { useSound } from '@/core/composables/useSound'
@@ -96,17 +96,7 @@ const dwellerOutfitName = computed(() => {
 })
 const dwellerWeapon = computed(() => {
   const current = dweller.value
-  const weapon =
-    current && 'weapon_type' in current
-      ? roomWeapon(current)
-      : detailedDweller.value?.weapon
-        ? roomWeapon({
-            weapon_type: detailedDweller.value.weapon.weapon_type,
-            weapon_subtype: detailedDweller.value.weapon.weapon_subtype,
-            weapon_family: detailedDweller.value.weapon.name,
-          })
-        : undefined
-  return weapon === 'none' ? undefined : weapon
+  return residentWeapon(current && 'weapon_type' in current ? current : detailedDweller.value)
 })
 
 const dwellerImageUrl = computed(() => {

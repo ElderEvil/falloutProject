@@ -95,7 +95,7 @@ class CRUDBase[ModelType: SQLModel, CreateSchemaType: (SQLModel | None), UpdateS
                 # Standalone semantics: undo our own work before surfacing the conflict.
                 await db_session.rollback()
             identifier = getattr(obj_in, "name", self.model.__name__)
-            raise ResourceAlreadyExistsException(self.model, identifier, headers={"detail": str(e)}) from e
+            raise ResourceAlreadyExistsException(self.model, identifier) from e
         if not commit:
             # The caller owns the transaction; flush already populated defaults.
             return db_obj
@@ -111,7 +111,7 @@ class CRUDBase[ModelType: SQLModel, CreateSchemaType: (SQLModel | None), UpdateS
         except IntegrityError as e:
             await db_session.rollback()
             identifier = getattr(objs_in[0], "name", self.model.__name__)
-            raise ResourceAlreadyExistsException(self.model, identifier, headers={"detail": str(e)}) from e
+            raise ResourceAlreadyExistsException(self.model, identifier) from e
         return db_objs
 
     async def update(

@@ -5,7 +5,7 @@ A create schema without a ``name`` field must still raise ``ResourceAlreadyExist
 """
 
 import pytest
-from sqlalchemy.exc import InvalidRequestError, PendingRollbackError
+from sqlalchemy.exc import IntegrityError, InvalidRequestError, PendingRollbackError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
@@ -108,3 +108,21 @@ async def test_create_all_duplicate_without_name_field_raises_conflict(
         await crud.conversation.create_all(db_session=async_session, objs_in=[conversation_in])
 
     assert "Conversation" in exc_info.value.detail
+
+
+async def test_conflict_response_does_not_expose_the_database_error(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller
+) -> None:
+    """The driver error carries the SQL and its parameters, so it must never reach the client."""
+    conversation_in = await _conversation_in(async_session, vault, dweller)
+    await crud.conversation.create(db_session=async_session, obj_in=conversation_in)
+
+    with pytest.raises(ResourceAlreadyExistsException) as single:
+        await crud.conversation.create(db_session=async_session, obj_in=conversation_in)
+    with pytest.raises(ResourceAlreadyExistsException) as bulk:
+        await crud.conversation.create_all(db_session=async_session, objs_in=[conversation_in])
+
+    assert single.value.headers is None
+    assert bulk.value.headers is None
+    # The cause stays attached for server-side logs.
+    assert isinstance(single.value.__cause__, IntegrityError)

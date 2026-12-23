@@ -48,6 +48,7 @@ import {
   type PetSpecies,
   type PetLook,
 } from '@fallout/rigby2d/pets'
+import { RACE_IDS } from '@fallout/rigby2d/races'
 import { cast } from '@fallout/rigby2d/cast'
 import {
   challengeClips,
@@ -91,6 +92,7 @@ const pet = computed<PetLook | undefined>(() =>
 )
 const roster: { id: ModularBody; name: string }[] = [
   ...ASSEMBLED_IDS.map((id) => ({ id, name: ASSEMBLED.characters[id].name })),
+  ...RACE_IDS.map((id) => ({ id, name: id.replaceAll('-', ' ') })),
   { id: 'snip-snip', name: 'Snip Snip' },
 ]
 roster.sort((a, b) => a.name.localeCompare(b.name))

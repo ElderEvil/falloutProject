@@ -6,6 +6,7 @@ import {
   dwellerRigModel,
   genericRigModel,
   isGenericRigModel,
+  raceRigModel,
 } from '@/modules/dwellers/models/dwellerRig'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 
@@ -62,7 +63,7 @@ describe('generic dweller rigs', () => {
     ).toBe(genericRigModel(dweller().id, 'male'))
   })
 
-  it('maps human children and teens to child/teen rigs and leaves non-humans on the fallback', () => {
+  it('maps human children and teens to child/teen rigs and leaves non-human ones on the fallback', () => {
     expect(dwellerRigModel(null)).toBeUndefined()
     expect(dwellerRigModel(dweller({ age_group: 'child', gender: 'male' }))).toBe('child-male')
     expect(dwellerRigModel(dweller({ age_group: 'child', gender: 'female' }))).toBe('child-female')
@@ -70,13 +71,6 @@ describe('generic dweller rigs', () => {
     expect(dwellerRigModel(dweller({ age_group: 'teen', gender: 'female' }))).toBe('teen-female')
     expect(
       dwellerRigModel(dweller({ age_group: 'child', visual_attributes: { race: 'ghoul' } }))
-    ).toBeUndefined()
-    expect(dwellerRigModel(dweller({ visual_attributes: { race: 'ghoul' } }))).toBeUndefined()
-    expect(
-      dwellerRigModel(dweller({ visual_attributes: { race: 'super_mutant' } }))
-    ).toBeUndefined()
-    expect(
-      dwellerRigModel(dweller({ visual_attributes: { race: 'synth', state_of_being: 'gen_1' } }))
     ).toBeUndefined()
   })
 })
@@ -103,7 +97,7 @@ describe('named and arena rig models', () => {
       genericRigModel(id, 'female')
     )
     expect(arenaRigModel({ id, name: 'Bob', gender: 'male' })).toBe(genericRigModel(id, 'male'))
-    expect(arenaRigModel({ id, name: 'Ghoul', race: 'ghoul' })).toBeUndefined()
+    expect(arenaRigModel({ id, name: 'Ghoul', race: 'ghoul' })).toBe('ghoul-male-sane')
     expect(arenaRigModel({ id, name: 'Kid', age_group: 'child', gender: 'female' })).toBe(
       'child-female'
     )
@@ -135,4 +129,44 @@ it('uses saved tone aliases and preserves named identities', () => {
   expect(
     dwellerRigModel(dweller({ first_name: 'Frank', last_name: 'Blitzer', visual_attributes }))
   ).toBe('Frank Blitzer')
+})
+
+describe('raceRigModel', () => {
+  const person = (race: string, state?: string, extra: object = {}) => ({
+    id: 'd1',
+    gender: 'male',
+    visual_attributes: { race, state_of_being: state },
+    ...extra,
+  })
+  const portrait = (file: string) => ({ image_url: `/static/dweller_images/base/${file}.webp` })
+
+  it.each([
+    [person('ghoul', 'feral'), 'ghoul-male-feral'],
+    [person('ghoul', undefined, { gender: 'female' }), 'ghoul-female-sane'],
+    [person('super_mutant', 'behemoth'), 'supermutant-male-behemoth'],
+    [person('synth', 'gen_1', { gender: 'female' }), 'synth-gen1'],
+    [person('synth', 'gen_2', { gender: 'female' }), 'synth-female-gen2'],
+  ])('falls back to race, state and gender (%#)', (dweller, model) => {
+    expect(dwellerRigModel(dweller)).toBe(model)
+  })
+
+  it('matches the stock portrait shown beside the actor', () => {
+    const alt = portrait('FOS_Dw_Default_SuperMutant_Male_Mild_Alt')
+    expect(dwellerRigModel(person('super_mutant', 'mild', alt))).toBe('supermutant-male-mild-alt')
+  })
+
+  it('never reveals a synth that passes as human', () => {
+    const drawn = portrait('FOS_Dw_Default_Synth_Male_Gen3')
+    for (const state of ['gen_3', undefined]) {
+      expect(raceRigModel(person('synth', state, drawn))).toBeUndefined()
+      expect(isGenericRigModel(dwellerRigModel(person('synth', state, drawn))!)).toBe(true)
+    }
+  })
+
+  it('keeps named presets, children and humans on their own rigs', () => {
+    const named = person('ghoul', 'sane', { first_name: 'The', last_name: 'Ghoul' })
+    expect(dwellerRigModel({ ...named, rarity: 'legendary' })).toBe('the ghoul')
+    expect(dwellerRigModel(person('ghoul', 'sane', { age_group: 'child' }))).toBeUndefined()
+    expect(raceRigModel(person('human'))).toBeUndefined()
+  })
 })

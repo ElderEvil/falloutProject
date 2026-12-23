@@ -218,6 +218,33 @@ export interface RigDweller extends PortraitIdentity {
   } | null
 }
 
+const RACE_STATES: Readonly<Record<string, { name: string; states: readonly string[] }>> = {
+  ghoul: { name: 'ghoul', states: ['sane', 'wild', 'feral'] },
+  super_mutant: { name: 'supermutant', states: ['average', 'mild', 'behemoth'] },
+  synth: { name: 'synth', states: ['gen2', 'gen1'] },
+}
+
+/**
+ * Rig for a visibly non-human adult. The stock portrait decides, so the actor matches the picture
+ * beside it; custom portraits fall back to race, state and gender. Gen 3 synths never get one:
+ * their rig would reveal them.
+ */
+export function raceRigModel(
+  person: Pick<RigDweller, 'gender' | 'visual_attributes' | keyof PortraitIdentity>
+): string | undefined {
+  const race = RACE_STATES[person.visual_attributes?.race ?? '']
+  if (!race || passesAsHuman(person)) return undefined
+  const portrait = /FOS_Dw_Default_((?:Ghoul|SuperMutant|Synth)_\w+)\./.exec(
+    person.thumbnail_url ?? person.image_url ?? ''
+  )?.[1]
+  const drawn = portrait?.toLowerCase().replaceAll('_', '-')
+  if (drawn?.startsWith(race.name) && !drawn.includes('gen3')) return drawn
+  const saved = person.visual_attributes?.state_of_being?.replace('gen_', 'gen') ?? ''
+  const state = race.states.includes(saved) ? saved : race.states[0]
+  if (state === 'gen1') return 'synth-gen1'
+  return `${race.name}-${person.gender?.toLowerCase() === 'female' ? 'female' : 'male'}-${state}`
+}
+
 export function dwellerRigModel(dweller: RigDweller | null | undefined): string | undefined {
   if (!dweller) return undefined
   const age = dweller.age_group ?? 'adult'
@@ -225,6 +252,8 @@ export function dwellerRigModel(dweller: RigDweller | null | undefined): string 
     return passesAsHuman(dweller) ? youthRigModel(age, dweller.gender) : undefined
   }
   if (!['adult', 'elder'].includes(age)) return undefined
+  const race = raceRigModel(dweller)
+  if (race && !isNamedRig(getDwellerDisplayName(dweller))) return race
   if (dweller.rarity === 'legendary') {
     return getDwellerDisplayName(dweller).trim().toLowerCase() || undefined
   }
@@ -304,7 +333,8 @@ export function arenaRigModel(
       : undefined
   }
   if (!['adult', 'elder'].includes(age)) return undefined
-  if (!passesAsHuman({ visual_attributes: { race: fighter.race } })) return undefined
   if (isNamedRig(fighter.name)) return fighter.name
+  const race = raceRigModel({ ...fighter, visual_attributes: { race: fighter.race } })
+  if (race) return race
   return genericRigModel(fighter.id, fighter.gender, appearance?.skin_tone ?? portraitTone(fighter))
 }

@@ -16,6 +16,7 @@
     "./pets": "./src/petRig.ts",
     "./hair": "./src/hair.ts",
     "./dyes": "./assets/rigby/dyes.json",
+    "./races": "./src/raceRig.ts",
     "./creatures": "./src/creatureRig.ts",
     "./pet-looks": "./assets/pets/petLooks.json"
   }

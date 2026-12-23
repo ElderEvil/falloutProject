@@ -3,10 +3,7 @@ name: Frontend CI
 on:
   push:
     branches: [ master ]
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/frontend-ci.yml'
-      - '.github/actions/frontend-setup/**'
+    # The automatic release gate requires both suites on the same master SHA.
   pull_request:
     paths:
       - 'frontend/**'

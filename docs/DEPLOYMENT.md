@@ -671,6 +671,26 @@ created accidentally, delete it, land a real commit on `master` through the norm
 the entire release workflow, including `build-images`, to finish before deploying. Deploy only from a
 tag whose backend and frontend images exist; the workflow checks this.
 
+### Optional automatic production deployment
+
+The repository Actions variable `AUTO_DEPLOY_PRODUCTION` defaults to off. Set it to
+`true` to enable deployment for new semantic releases from pushes to master. Remove
+it or set it to `false` before maintenance or rollback. Check for in-flight runs
+before intervening. Changing the variable does not stop an active rollout.
+
+Both test suites run on every master push. The release waits for their success,
+Repository Checks for that push SHA and both versioned images. Desktop and Android
+packaging run independently. Missing results time out after 30 minutes. Failed or
+cancelled checks block deployment. Manually dispatched releases remain manual.
+
+Inside the production lock the workflow verifies the release parent, current master,
+and a single older release across three ready workloads. Hotfixes, mixed versions,
+and changes under `backend/app/alembic`, `backend/alembic.ini` or `deployment/` since
+the running tag require manual review. Use **Deploy to Hetzner k3s** for these
+cases, including any migration or maintenance cutover. Automatic runs skip the
+migration job and use the existing rollout, health checks and smoke tests. If a
+check fails after rollout, inspect the logs and use the manual rollback procedure.
+
 ### Branch protection and release writes
 
 `master` protection applies to administrators; force pushes and branch deletion are disabled.

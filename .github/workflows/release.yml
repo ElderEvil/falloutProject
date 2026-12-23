@@ -110,6 +110,9 @@ jobs:
         # commit-analyzer / release-notes-generator plugins.
         run: npm install --no-save --no-package-lock --no-audit --no-fund semantic-release@25.0.9 @semantic-release/changelog@7.0.0 @semantic-release/exec@7.1.0 @semantic-release/git@11.0.1 conventional-changelog-conventionalcommits@8.0.0
 
+      - name: Test automatic deployment guard
+        run: bash scripts/tests/auto-deploy.sh
+
       - name: Test release selection
         run: node --test scripts/tests/manual-release.test.mjs
 
@@ -175,3 +178,40 @@ jobs:
     secrets: inherit
     permissions:
       contents: write
+
+  verify-production:
+    name: Wait for master checks
+    needs: [release, build-images]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.AUTO_DEPLOY_PRODUCTION == 'true' && needs.release.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+    steps:
+      - name: Require successful push workflows for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for workflow in frontend-ci backend-ci repository-checks; do
+            while true; do
+              result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow.yml/runs?branch=master&event=push&head_sha=$GITHUB_SHA&per_page=1" \
+                --jq '.workflow_runs[0].conclusion // "pending"')
+              case "$result" in
+                success) echo "$workflow passed"; break ;;
+                pending) sleep 15 ;;
+                *) echo "::error::$workflow returned $result"; exit 1 ;;
+              esac
+            done
+          done
+
+  auto-deploy:
+    needs: [release, verify-production]
+    if: vars.AUTO_DEPLOY_PRODUCTION == 'true'
+    uses: ./.github/workflows/deploy-hetzner.yml
+    with:
+      image_tag: ${{ needs.release.outputs.release_tag }}
+      automatic: true
+      run_migrations: false
+    secrets: inherit
+    permissions:
+      contents: read

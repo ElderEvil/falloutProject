@@ -296,7 +296,8 @@ function direction(dweller: DwellerShort, seed: number) {
 
 function wanderStride(spanPx: number, duration: number) {
   const speedPx = spanPx / (duration * 0.2)
-  return speedPx < 6 ? 0 : Math.max(0.2, Math.min(0.9, speedPx / 55))
+  // A crowded room still gets a short shuffle; only a fully blocked slot stays planted.
+  return speedPx < 1.5 ? 0 : Math.max(0.2, Math.min(0.9, speedPx / 55))
 }
 
 type WanderBounds = {

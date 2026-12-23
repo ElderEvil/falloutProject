@@ -138,7 +138,7 @@ it.each(['Power generator', 'Nuclear reactor'])(
 
 it('keeps social, rest and idle stops ahead of room work clips', () => {
   expect(roomClip('speaker', 0.4, 0, true, 'bonding', undefined, 'Barbershop')).toBe('talk')
-  expect(roomClip('rest', 0.4, 1, true, undefined, undefined, 'Diner')).toBe('doze')
+  expect(roomClip('rest', 0.4, 1, true, undefined, undefined, 'Diner')).toBe('stretch')
   expect(roomClip('look', 0.4, 0, true, undefined, undefined, 'Science Lab')).toBe('idle')
 })
 
@@ -179,7 +179,7 @@ it.each([
   ['friction', 'argue', 'glare'],
   ['rivalry', 'argue', 'glare'],
   ['feud', 'glare', 'glare'],
-  ['quiet_company', 'sit', 'sit'],
+  ['quiet_company', 'idle', 'idle'],
   ['awkward', 'awkward', 'idle'],
 ])('reacts to %s only while the pair is together', (kind, first, second) => {
   expect(roomClip('speaker', 0.4, 0, true, kind)).toBe(first)

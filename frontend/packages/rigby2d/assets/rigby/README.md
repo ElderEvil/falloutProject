@@ -195,16 +195,18 @@ After rebuilding faces, run `node scripts/build-barbershop-dyes.mjs` from `front
 
 ### Ghouls, super mutants and synths
 
-`race-*.webp` and `races.json` hold the non-human bodies, exposed as `@fallout/rigby2d/races`. Each one is
-cut from its game portrait into the same named layers as a human. Rebuild them from the repository root:
+`race-*.webp` and `races.json` hold the non-human bodies, exposed as `@fallout/rigby2d/races`. They are the
+original dweller pieces with another skin: the game's own ghoul mask, feral ghoul, Gen 1 and Gen 2 synth art, and
+its own expressions, hair, hats and outfits. The game has no super mutants, so theirs is the same art in green with
+a heavier head, plus thicker parts at runtime (`bulk`). Rebuild from the repository root with the APK bundle:
 
 ```bash
-uv run scripts/race_rigs/draw.py        # portraits -> scripts/race_rigs/layers (not committed)
-uv run scripts/build_race_rigs.py       # layers -> race sheets and races.json
+uv run --with UnityPy --with pillow --with numpy python scripts/build_race_rigs.py
 ```
 
-Race proportions exist only in the resting pose. Clips are offsets from that pose, so every body reuses the
-human timelines. Legs keep human length so the feet meet the floor; arms, neck and shoulders follow the portrait.
+Each race page holds its heads, default clothes and only those wardrobe pieces that show skin. Everything else comes
+from the shared outfit pages. `race-<race>-<tone>.webp` repaints a whole page in the same layout, so changing skin
+tone only swaps the picture. Gen 3 synths have no art here: they wear ordinary human bodies.
 
 ### Work-tool attachment metadata
 

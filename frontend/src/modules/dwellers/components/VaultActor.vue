@@ -146,6 +146,7 @@ watch(
     () => props.appearance?.hair_style,
     () => props.appearance?.facial_hair,
     () => props.appearance?.headgear,
+    () => props.appearance?.skin_tone,
     () => props.robotTools?.left,
     () => props.robotTools?.saw,
   ],

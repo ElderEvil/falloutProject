@@ -48,7 +48,7 @@ import {
   type PetSpecies,
   type PetLook,
 } from '@fallout/rigby2d/pets'
-import { RACE_IDS } from '@fallout/rigby2d/races'
+import { isRaceBody, RACE_DONORS, RACE_IDS, RACES } from '@fallout/rigby2d/races'
 import { cast } from '@fallout/rigby2d/cast'
 import {
   challengeClips,
@@ -92,7 +92,7 @@ const pet = computed<PetLook | undefined>(() =>
 )
 const roster: { id: ModularBody; name: string }[] = [
   ...ASSEMBLED_IDS.map((id) => ({ id, name: ASSEMBLED.characters[id].name })),
-  ...RACE_IDS.map((id) => ({ id, name: id.replaceAll('-', ' ') })),
+  ...RACE_IDS.map((id) => ({ id, name: RACES[id].name })),
   { id: 'snip-snip', name: 'Snip Snip' },
 ]
 roster.sort((a, b) => a.name.localeCompare(b.name))
@@ -117,9 +117,10 @@ function stepCharacter(delta: number) {
 }
 const robot = computed(() => character.value === 'snip-snip')
 const tools = ref({ left: true, saw: true })
-const assembledMeta = computed(() =>
-  isAssembledBody(character.value) ? ASSEMBLED.characters[character.value] : undefined
-)
+const assembledMeta = computed(() => {
+  if (isRaceBody(character.value)) return { ...RACES[character.value], expression: 'normal' }
+  return isAssembledBody(character.value) ? ASSEMBLED.characters[character.value] : undefined
+})
 const weapon = ref<StudyWeapon>('none')
 const tool = ref('none')
 const toolChoices = {
@@ -208,8 +209,11 @@ const look = computed(() =>
 )
 const outfitChoices = computed(() => {
   const available: Record<string, string> = {}
+  const wearer = isRaceBody(character.value)
+    ? RACE_DONORS[RACES[character.value].sex]
+    : character.value
   for (const [outfit, label] of Object.entries(ASSEMBLED.outfits)) {
-    if (Object.hasOwn(ASSEMBLED.wardrobe, `${character.value}-${outfit}`)) available[outfit] = label
+    if (Object.hasOwn(ASSEMBLED.wardrobe, `${wearer}-${outfit}`)) available[outfit] = label
   }
   return { original: 'Original outfit', ...available }
 })

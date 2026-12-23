@@ -20,6 +20,7 @@ import {
   type StudyLook,
   type StudyWeapon,
 } from '@fallout/rigby2d/dwellers'
+import { layoutPage } from '@fallout/rigby2d/races'
 import type { RobotTools } from '@fallout/rigby2d/cast'
 import { petRig, type PetLook } from '@fallout/rigby2d/pets'
 import type { SourceClip } from '@fallout/rigby2d/motion'
@@ -71,7 +72,9 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 onMounted(async () => {
   try {
     const entries = await Promise.all(
-      Object.entries(ATLAS_IMAGES).map(async ([name, url]) => [name, await loadImage(url)] as const)
+      Object.entries(ATLAS_IMAGES)
+        .filter(([name]) => name === layoutPage(name))
+        .map(async ([name, url]) => [name, await loadImage(url)] as const)
     )
     if (disposed || !canvas.value) return
     gl = canvas.value.getContext('webgl', {

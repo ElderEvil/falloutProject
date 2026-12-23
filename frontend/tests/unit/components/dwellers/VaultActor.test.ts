@@ -251,6 +251,24 @@ it('passes persisted headgear updates to the renderer', async () => {
   wrapper.unmount()
 })
 
+it('redraws when a dweller already on screen changes skin tone', async () => {
+  const wrapper = mount(VaultActor, {
+    attachTo: document.body,
+    props: { model: 'ghoul-male-sane', appearance: { skin_tone: 'Ashen' } },
+    slots: { default: 'Portrait' },
+    global: {
+      provide: { [vaultMotion]: { enabled: ref(true), paused: ref(false), speed: ref(1) } },
+    },
+  })
+  await settle()
+  expect(animateVaultActor.mock.calls[0]![9]).toMatchObject({ skin_tone: 'Ashen' })
+  await wrapper.setProps({ appearance: { skin_tone: 'Glowing' } })
+  await settle()
+  expect(animateVaultActor).toHaveBeenCalledTimes(2)
+  expect(animateVaultActor.mock.calls[1]![9]).toMatchObject({ skin_tone: 'Glowing' })
+  wrapper.unmount()
+})
+
 it('keeps the last visible frame while the same actor equips a weapon', async () => {
   const wrapper = mount(VaultActor, {
     attachTo: document.body,

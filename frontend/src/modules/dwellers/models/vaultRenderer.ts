@@ -175,29 +175,31 @@ export function animateVaultActor(
   const ordinary = typeof model === 'string' && isGenericRigModel(model)
   const race = body && isRaceBody(body) ? RACES[body] : undefined
   const character = body && isAssembledBody(body) ? ASSEMBLED.characters[body] : undefined
+  const sheet = body && isRaceBody(body) ? racePage(body, appearance?.skin_tone) : undefined
   const traits =
     ordinary && character ? ordinaryHair(character.sex, appearance, portraitUrl) : undefined
-  const cut = traits ? traits.cut : portraitCut(portraitUrl)
+  const cut = traits ? traits.cut : race ? undefined : portraitCut(portraitUrl)
   const dye = traits ? traits.dye : character ? portraitDye(portraitUrl) : undefined
-  const maternity = pregnant && character?.sex === 'female'
+  const maternity = pregnant && (character ?? race)?.sex === 'female'
   const rigOutfit = maternity
     ? 'pregnant'
     : character
       ? (rigOutfitForName(outfitName) ??
         (ordinary || !outfitName?.trim() ? 'Vault33Suit_{sex}' : undefined))
-      : undefined
+      : // Without an equipped outfit a race keeps the clothes of its state of being.
+        race && rigOutfitForName(outfitName)
   const armored = character?.outfit?.endsWith('/power_armor.png')
   const headwear = maternity ? 'none' : (rigHeadgearForName(appearance?.headgear) ?? 'none')
   const sealedHeadwear = rigHeadgearCoversFace(headwear)
   const look =
-    character && (cut || rigOutfit || headwear !== 'none')
+    (character || race) && (cut || rigOutfit || headwear !== 'none')
       ? {
           hair: sealedHeadwear ? 'none' : (cut ?? 'none'),
           hairSource: traits?.hairSource,
           facialHair: sealedHeadwear ? null : traits ? (traits.facialHair ?? null) : undefined,
           headwear,
           outfit: rigOutfit ?? 'original',
-          expression: character.expression,
+          expression: character?.expression ?? 'normal',
         }
       : undefined
   const skeleton = creature
@@ -211,17 +213,10 @@ export function animateVaultActor(
     ? []
     : raider
       ? raiderAtlasPages(model)
-      : [
-          robot
-            ? 'cast.webp'
-            : body && isRaceBody(body)
-              ? racePage(body)
-              : body
-                ? 'characters.webp'
-                : 'pets.webp',
-        ]
+      : [robot ? 'cast.webp' : (sheet ?? (body ? 'characters.webp' : 'pets.webp'))]
   if (look) {
-    pages.push('faces.webp')
+    if (!race) pages.push('faces.webp')
+    else if (headwear !== 'none') pages.push('race-hats.webp')
     // The assembled slots account for maternity, built-in beards and helmet coverage.
     if (skeleton.slots.some(({ name }) => name === 'hair' || name === 'features'))
       pages.push('raider-hair.webp')
@@ -233,17 +228,7 @@ export function animateVaultActor(
   const images = creature
     ? { [creatureImageName(creature)]: creatureTextureUrl(creature) ?? '' }
     : undefined
-  // A human stands 2.2 pelvis heights tall in a 390 unit frame. Fit every race to the same frame;
-  // getDwellerFigureScale already sets how tall each one stands.
-  const height = creature
-    ? creatureHeight(creature)
-    : race
-      ? (390 * race.crown) / 2.2
-      : robot
-        ? 300
-        : body || raider
-          ? 390
-          : 460
+  const height = creature ? creatureHeight(creature) : robot ? 300 : body || raider ? 390 : 460
   const framing = creature ? creatureFraming(creature) : undefined
   const hand = skeleton.slots.find((slot) => slot.name === 'weapon')
   const equipped = hand && weapon

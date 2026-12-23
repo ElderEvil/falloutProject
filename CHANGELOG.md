@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.190.0 (2026-12-23)
+
+### Features
+
+* **map:** store generated worlds as inactive world versions ([#2067](https://github.com/ElderEvil/falloutProject/issues/2067)) 4f94be4
+
 ## 3.189.0 (2026-12-23)
 
 ### Features

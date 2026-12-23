@@ -30,7 +30,23 @@ const unit = Math.max(0.5, Math.min(source.height, target.height) / 100)
 const x = target.left - bounds.left + target.width / 2 - direction * unit * 9
 const y = target.top - bounds.top + target.height * 0.51
 const origin = shallowRef(roomMuzzle(gun, bounds, direction))
-if (!props.still && gun && ['beam', 'flame', 'shot', 'burst', 'scatter'].includes(kind)) {
+if (
+  !props.still &&
+  gun &&
+  [
+    'beam',
+    'flame',
+    'shot',
+    'burst',
+    'scatter',
+    'gauss',
+    'railway',
+    'dart',
+    'discharge',
+    'arc',
+    'missile',
+  ].includes(kind)
+) {
   useRafFn(() => {
     const muzzle = roomMuzzle(gun, props.lanes.getBoundingClientRect(), direction)
     if (muzzle) origin.value = muzzle
@@ -87,6 +103,65 @@ const claw = props.actor.querySelector('[data-creature]') && melee
             stroke-width="1.5"
           />
         </g>
+        <g v-else-if="kind === 'gauss'" class="text-info glow">
+          <path :d="`M-${length} 0H0`" stroke="currentColor" stroke-width="3" />
+          <path :d="`M-${length} 0H0`" stroke="white" stroke-width="1" />
+          <circle :cx="-length" r="5" fill="none" stroke="currentColor" stroke-width="2" />
+          <circle r="4" fill="white" />
+        </g>
+        <g v-else-if="kind === 'railway'" class="glow">
+          <path
+            :d="`M-${length} 0H0`"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-dasharray="10 4"
+          />
+          <path d="M-15 -5 -1 0 -15 5 -9 0Z" fill="white" />
+        </g>
+        <g v-else-if="kind === 'dart'" class="glow">
+          <path
+            :d="`M-${length} 0H0`"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-dasharray="3 5"
+          />
+          <path d="M-10 -3 2 0 -10 3 -6 0Z" fill="white" />
+        </g>
+        <g v-else-if="kind === 'discharge'" class="text-info glow">
+          <path
+            :d="`M-${length} 0H0`"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-dasharray="12 4"
+          />
+          <circle :cx="-length" r="9" fill="none" stroke="currentColor" stroke-width="2" />
+          <circle r="5" fill="white" />
+          <path
+            d="M-18 -10 -8 -3 2 -11 12 -4 M-16 10 -6 4 4 11 14 5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+          />
+        </g>
+        <g v-else-if="kind === 'arc'" class="glow text-warning">
+          <path
+            :d="`M-${length} 12Q-${length / 2} -24 0 0`"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-dasharray="5 5"
+          />
+          <circle :cx="-length" cy="12" r="4" fill="white" />
+        </g>
+        <g v-else-if="kind === 'missile'" class="glow text-warning">
+          <path
+            :d="`M-${length} 0H0`"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-dasharray="14 6"
+          />
+          <path d="M-24 -5 -4 0 -24 5 -14 0Z" fill="white" />
+        </g>
         <g
           v-else-if="kind === 'flame'"
           :transform="`scale(${length / 100} 1)`"
@@ -139,8 +214,19 @@ const claw = props.actor.querySelector('[data-creature]') && melee
         <path d="M-39 -30Q26 -19 4 23Q14 -12 -39 -30" fill="white" />
         <path d="M-18 -28Q20 -14 11 10Q16 -12 -18 -28" />
       </g>
+      <g v-else-if="kind === 'chop'" class="text-warning glow">
+        <path d="M-8 -32 6 -12 -2 0 10 10 -4 6 -14 28 -20 10Z" fill="white" />
+        <path d="M-26 4H14" stroke="currentColor" stroke-width="2" />
+      </g>
+      <g v-else-if="kind === 'ripper'" class="ripper-cut text-info glow">
+        <path d="M-24 -10 12 8M-20 -16 16 2M-16 -22 20 -4" stroke="currentColor" stroke-width="2" />
+        <path d="M12 8 20 4 18 12 10 16Z" fill="white" />
+      </g>
       <path v-else-if="kind === 'thrust'" d="M-38 -1L-6 -4 -11 -9 9 0 -11 9 -6 3Z" fill="white" />
-      <g v-else-if="kind === 'blast'" class="glow text-warning bloom">
+      <g
+        v-else-if="kind === 'blast' || kind === 'arc' || kind === 'missile'"
+        class="glow text-warning bloom"
+      >
         <path
           d="M-32 -16L-12 -13 -9 -30 1 -15 24 -26 16 -8 33 -3 16 7 23 23 4 16 -9 29 -14 12 -29 16 -20 0Z"
         />
@@ -230,6 +316,14 @@ const claw = props.actor.querySelector('[data-creature]') && melee
   }
   .blade {
     animation: cut 160ms ease-out both;
+  }
+  .ripper-cut {
+    animation: ripper-vibrate 80ms steps(2) infinite;
+  }
+}
+@keyframes ripper-vibrate {
+  50% {
+    transform: translateX(1.5px);
   }
 }
 @keyframes cut {

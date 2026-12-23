@@ -235,7 +235,18 @@ export function playArenaMotion(
     const skill = action.skill ? action.skill_icon : null
     const projectile =
       skill === 'energy-pistol' ||
-      (skill !== 'energy-rifle' && ['pulse', 'blast', 'debris'].includes(action.effect))
+      (skill !== 'energy-rifle' &&
+        [
+          'pulse',
+          'blast',
+          'debris',
+          'gauss',
+          'railway',
+          'dart',
+          'discharge',
+          'arc',
+          'missile',
+        ].includes(action.effect))
     if (!tracer || melee || preparing !== projectile) return
     const startX = actor.x + direction * actor.height * 0.22
     const startY = actor.feet - actor.height * 0.48
@@ -246,9 +257,12 @@ export function playArenaMotion(
     if (projectile) {
       // The bolt arrives on the same beat as damage, sound and the hit pose.
       const rise =
-        action.effect === 'pulse' || skill === 'energy-pistol'
-          ? 0
-          : Math.min(32, Math.abs(x) * 0.12)
+        action.effect === 'arc'
+          ? Math.min(48, Math.abs(x) * 0.22)
+          : ['pulse', 'missile', 'gauss', 'railway', 'dart', 'discharge'].includes(action.effect) ||
+              skill === 'energy-pistol'
+            ? 0
+            : Math.min(32, Math.abs(x) * 0.12)
       animations.push(
         tracer.animate(
           [

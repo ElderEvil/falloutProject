@@ -252,9 +252,12 @@ Options:
    revolver, laser pistol, alien blaster; hunting/assault/sniper/shotgun/combat shotgun/lever-action/
    laser rifle) plus 7 melee weapons (bat, cleaver, sword, pipe, pickaxe, fire hydrant bat, kitchen
    knife). Raider and dweller combat now map equipped weapons to dedicated melee/specialist attacks,
-   combo variants, reactions, weapon kicks and armed locomotion. Remaining controller states are
-   extracted too: unarmed/incident fight idles, generic/extra work loops, and the woman-only
-   unhappy walk; duplicate state aliases reuse their existing clips.
+   combo variants, reactions, weapon kicks and armed locomotion; every catalog family exception in
+   [`COMBAT_ANIMATION_MATRIX.md`](../frontend/COMBAT_ANIMATION_MATRIX.md) (pickaxe, ripper, gauss,
+   railway, tranq, assaultron head, Fat Man/missile, plasma/alien/pulse, etc.) has its own effect
+   profile. Remaining controller states are extracted too: unarmed/incident fight idles,
+   generic/extra work loops, and the woman-only unhappy walk; duplicate state aliases reuse their
+   existing clips.
 3. **Locomotion states (partial):** room walks and transfers use `walk_happy`, `walk_unhappy`,
    `walk_crippled` and `walk_poisoned`; granted exit requests walk out through the vault door with
    `walk_evict`. `walk_concussed`, `run_evict` and `idle_evict` stay motion-lab-only because no

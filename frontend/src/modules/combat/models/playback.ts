@@ -48,7 +48,7 @@ export interface PlayingCombatAction extends CombatPlaybackEvent {
 export type { CombatBeat }
 export const combatBeat: InjectionKey<() => CombatBeat | undefined> = Symbol('combatBeat')
 export const isMeleeEffect = (effect: CombatEffect) =>
-  ['strike', 'thrust', 'punch', 'sweep'].includes(effect)
+  ['strike', 'thrust', 'punch', 'sweep', 'chop', 'ripper'].includes(effect)
 // Three fighter heights per second. A short step can fit inside the windup.
 export function approachMs(distance: number, height: number, windup: number) {
   const ms = height > 0 ? Math.ceil((Math.abs(distance) * 1000) / (3 * height)) : 0
@@ -73,9 +73,18 @@ export function combatImpactSound(action: CombatAction): SoundKey {
       return 'combatLaser'
     case 'pulse':
       return 'combatPlasma'
+    case 'gauss':
+      return 'combatLaser'
+    case 'railway':
+    case 'dart':
+      return 'combatGun'
+    case 'discharge':
+      return 'combatPlasma'
     case 'flame':
       return 'combatFlamer'
     case 'blast':
+    case 'arc':
+    case 'missile':
       return 'combatExplosion'
     case 'debris':
       return 'combatJunkJet'
@@ -97,6 +106,8 @@ const familyWeapons = new Map<string, StudyWeapon>([
   ['lever-action rifle', 'leverAction'],
   ['butcher knife', 'cleaver'],
   ['kitchen knife', 'knife'],
+  ['ripper', 'knife'],
+  ['surgical ripper', 'knife'],
   ['pool cue', 'pipe'],
   ['pickaxe', 'pickaxe'],
   ['fire hydrant bat', 'hydrant'],
@@ -182,13 +193,23 @@ function targetClip(
   if (!action || !phase || !action.targets.some((target) => target.target_id === fighterId))
     return undefined
   const { effect, skill_icon: icon } = action
-  if (phase === 'prepare') return effect === 'blast' || effect === 'flame' ? 'cower' : undefined
+  if (phase === 'prepare')
+    return effect === 'blast' || effect === 'arc' || effect === 'missile' || effect === 'flame'
+      ? 'cower'
+      : undefined
   if (weapon && isMeleeWeapon(weapon)) return meleeReactionClip(meleeFamilies[weapon])
   if (effect === 'punch' || icon === 'unarmed') return 'hit'
-  if (icon?.startsWith('melee-')) return 'hitMelee'
+  if (icon?.startsWith('melee-') || effect === 'chop' || effect === 'ripper') return 'hitMelee'
   if (icon === 'gun-pistol' || icon === 'energy-pistol') return 'hitGun'
   if (icon) return 'hitRifle'
-  if (effect === 'shot' || effect === 'pulse') return 'hitGun'
+  if (
+    effect === 'shot' ||
+    effect === 'pulse' ||
+    effect === 'gauss' ||
+    effect === 'dart' ||
+    effect === 'discharge'
+  )
+    return 'hitGun'
   if (effect === 'strike' || effect === 'thrust' || effect === 'sweep') return 'hitMelee'
   return 'hitRifle'
 }
@@ -216,11 +237,18 @@ export function combatActorClip(
     )
       return 'kick'
     if (effect === 'punch' || icon === 'unarmed') return 'attack'
+    if (effect === 'chop') return meleeAttackClip('Pickaxe', strike)
+    if (effect === 'ripper') return meleeAttackClip('Knife', strike)
     if (weapon && isMeleeWeapon(weapon)) return meleeAttackClip(meleeFamilies[weapon], strike)
     if (icon === 'melee-edged') return meleeAttackClip('Sword', strike)
     if (icon === 'melee-pointed') return meleeAttackClip('Knife', strike)
     if (icon === 'melee-blunt') return meleeAttackClip('Bat', strike)
     if (effect === 'debris') return 'attackJunkJet'
+    if (effect === 'gauss') return icon === 'gun-rifle' ? 'attackRifle' : 'attackGun'
+    if (effect === 'railway') return 'attackRifle'
+    if (effect === 'dart') return 'attackGun'
+    if (effect === 'discharge') return 'attackInstitutePistol'
+    if (effect === 'arc' || effect === 'missile') return 'attackMissile'
     if (icon === 'heavy-automatic') return effect === 'beam' ? 'attackGatlin' : 'attackMinigun'
     if (icon === 'heavy-flamer' || effect === 'flame') return 'attackFlamer'
     if (icon === 'heavy-explosive' || effect === 'blast') return 'attackMissile'

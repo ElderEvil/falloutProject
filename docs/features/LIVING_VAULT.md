@@ -34,6 +34,8 @@ The middle 40% is for stationary activity. A tight slot can skip walking entirel
   tasks, and Medbay workers use a computer. Storage workers carry boxes.
 - Dwellers prepare food in diners, harvest crops in gardens and operate water equipment
   in treatment rooms. Room previews use the same work clips as the grid.
+- Letting a dweller go through an exit request walks their rig out through the vault door
+  with `walkEvict` when the living vault is on; their pet follows with its walk loop.
 - Room walks and transfers show severe radiation first, then health below 50%, then
   high happiness. Pets keep their own gait while following the dweller.
 - Pairs in living quarters face each other, trade speaking turns, then sit or doze.

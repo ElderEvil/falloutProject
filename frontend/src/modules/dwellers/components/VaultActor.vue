@@ -229,14 +229,16 @@ watch(
               expression: faceFor(moodClip, props.happiness, props.fighting),
             }
           : playback
-      travelRenderers.set(target, (copy, { stride, running }) => {
+      travelRenderers.set(target, (copy, { stride, running, evict }) => {
         const walk = locomotionClip(props)
         const transfer = pet
           ? renderer.petClipKey(pet.species, running ? 'Run' : 'Walk')
           : running || creature
             ? 'run'
-            : walk
-        const clip = running ? transfer : (props.clip ?? transfer)
+            : evict
+              ? 'walkEvict'
+              : walk
+        const clip = running || evict ? transfer : (props.clip ?? transfer)
         return animateVaultActor(
           copy,
           model,

@@ -34,7 +34,7 @@ export const travelRenderers = new WeakMap<
   HTMLCanvasElement,
   (
     copy: HTMLCanvasElement,
-    options: { stride: number; running: boolean }
+    options: { stride: number; running: boolean; evict?: boolean }
   ) => (() => void) | undefined
 >()
 
@@ -90,13 +90,18 @@ export function useDwellerTravel(
       cleanup(() => {
         stale = true
       })
+      const dropped = [...before.keys()].filter((id) => !rooms.has(id))
       for (const [id, was] of before) {
         const room = rooms.get(id)
+        const removed = !rooms.has(id)
         if (room === was) continue
         walks.get(id)?.()
-        if (!rooms.has(id)) continue
-        const leaving = room === outside
-        const returning = was === outside
+        // A single dweller leaving the roster is a vault departure (for example a
+        // granted exit request). Bulk roster replacement or a vault with nobody
+        // left should not look like a walk to the door.
+        if (removed && (dropped.length !== 1 || rooms.size === 0)) continue
+        const leaving = removed || room === outside
+        const returning = !removed && was === outside
         if (!leaving && !returning && (!room || !was)) continue
         const door =
           leaving || returning ? document.querySelector<HTMLElement>('[data-vault-door]') : null
@@ -109,7 +114,7 @@ export function useDwellerTravel(
         const sourceRoom = roomBox(from)
         void nextTick(() => {
           if (stale || !enabled.value) return
-          const to = avatarOf(id)
+          const to = removed ? null : avatarOf(id)
           const traveller = (returning ? to : from) ?? source ?? explorerOf(id)
           if (!traveller || (!to && !door)) return
           to?.classList.add('arriving')
@@ -121,9 +126,9 @@ export function useDwellerTravel(
             threshold &&
             new DOMRect(threshold.right + 50, threshold.top, threshold.width, threshold.height)
           const start = returning ? threshold : (startBox ?? inner)
-          const end = endBox ?? (leaving ? threshold : inner)
+          const end = removed ? threshold : (endBox ?? (leaving ? threshold : inner))
           if (!start || !end) return
-          walk(id, traveller, start, end, to, door, leaving, sourceRoom)
+          walk(id, traveller, start, end, to, door, leaving, sourceRoom, removed)
         })
       }
     }
@@ -137,7 +142,8 @@ export function useDwellerTravel(
     to: HTMLElement | null,
     door: HTMLElement | null,
     leaving: boolean,
-    sourceRoom?: DOMRect
+    sourceRoom?: DOMRect,
+    evict = false
   ) {
     // The walk lives in the grid's stacking context, so modals and the control bar paint over it.
     const scene = (to ?? door)?.closest<HTMLElement>('[data-vault-scene]')
@@ -156,7 +162,7 @@ export function useDwellerTravel(
       // cloneNode leaves the bitmap blank. Keep a frame while the walk loads.
       copy.classList.remove('invisible')
       copy.getContext('2d')?.drawImage(source, 0, 0)
-      const dispose = travelRenderers.get(source)?.(copy, { stride, running })
+      const dispose = travelRenderers.get(source)?.(copy, { stride, running, evict })
       if (dispose) stopActors.push(dispose)
     })
     const sceneOrigin = () => {

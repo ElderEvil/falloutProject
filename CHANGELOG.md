@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.192.1 (2026-12-23)
+
+### Bug Fixes
+
+* **dwellers:** keep motion lab controls visible on narrow screens ([#2071](https://github.com/ElderEvil/falloutProject/issues/2071)) 4fcc567
+
 ## 3.192.0 (2026-12-23)
 
 ### Features

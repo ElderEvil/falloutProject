@@ -11,14 +11,14 @@ const {
   dwellers,
   fetchVaultPregnancies,
   deliverBaby,
-  fetchDwellersByVault,
+  refreshDwellerProjections,
 } = vi.hoisted(() => ({
   activePregnancies: [] as Record<string, unknown>[],
   allDwellers: [] as Record<string, unknown>[],
   dwellers: [] as Record<string, unknown>[],
   fetchVaultPregnancies: vi.fn(),
   deliverBaby: vi.fn(),
-  fetchDwellersByVault: vi.fn(),
+  refreshDwellerProjections: vi.fn(),
 }))
 
 vi.mock('@/modules/social/stores/pregnancy', () => ({
@@ -36,7 +36,7 @@ vi.mock('@/modules/dwellers/stores/dweller', () => ({
     filter: {
       allDwellers,
       dwellers,
-      fetchDwellersByVault,
+      refreshDwellerProjections,
     },
   }),
 }))
@@ -52,8 +52,9 @@ vi.mock('@/core/composables/usePolling', () => ({
 vi.mock('@/modules/social/components/pregnancy/PregnancyCard.vue', () => ({
   default: {
     name: 'PregnancyCard',
-    template: '<div class="pregnancy-card-stub" />',
+    template: '<button class="deliver" @click="$emit(\'deliver\')" />',
     props: ['pregnancy', 'mother', 'father', 'isDelivering'],
+    emits: ['deliver', 'recheck'],
   },
 }))
 
@@ -70,7 +71,7 @@ describe('PregnancyTracker', () => {
     dwellers.length = 0
     fetchVaultPregnancies.mockReset()
     deliverBaby.mockReset()
-    fetchDwellersByVault.mockReset()
+    refreshDwellerProjections.mockReset()
   })
 
   it('resolves parent dwellers from allDwellers and passes objects to PregnancyCard', async () => {
@@ -126,6 +127,36 @@ describe('PregnancyTracker', () => {
 
     expect(fetchVaultPregnancies).toHaveBeenCalledWith('v1')
   })
+
+  it.each([false, true])(
+    'refreshes rosters only for the delivering vault (switched %s)',
+    async (switched) => {
+      activePregnancies.push({
+        id: 'p1',
+        mother_id: 'm1',
+        father_id: 'f1',
+        status: 'pregnant',
+        progress_percentage: 100,
+        time_remaining_seconds: 0,
+        is_due: true,
+      })
+      fetchVaultPregnancies.mockResolvedValue(undefined)
+      deliverBaby.mockImplementation(async () => {
+        if (switched) await wrapper.setProps({ vaultId: 'v2' })
+        return { pregnancy_id: 'p1', children: [], message: 'Delivered' }
+      })
+      refreshDwellerProjections.mockResolvedValue(undefined)
+
+      const wrapper = mountTracker()
+      await flushPromises()
+      await wrapper.get('.deliver').trigger('click')
+      await flushPromises()
+
+      expect(deliverBaby).toHaveBeenCalledWith('p1')
+      expect(refreshDwellerProjections.mock.calls).toEqual(switched ? [] : [['v1']])
+      expect(wrapper.emitted('delivered')?.length ?? 0).toBe(switched ? 0 : 1)
+    }
+  )
 
   it('passes undefined parents when dwellers are not loaded yet', async () => {
     activePregnancies.push({

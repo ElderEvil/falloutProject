@@ -96,6 +96,7 @@ const status = (overrides: Partial<BarbershopStatus> = {}): BarbershopStatus => 
   fee: 350,
   skin_fee: 200,
   hair_fee: 150,
+  dye_surcharge: 150,
   vault_caps: 1000,
   skin_tones: ['Pale', 'Tan', 'Brown', 'Ebony'],
   hair_colors: ['blonde', 'brunette', 'black', 'brown', 'red', 'gray', 'violet', 'aurora'],
@@ -496,8 +497,90 @@ describe('BarbershopPanel', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Nuka Violet')
     await wrapper.get('[data-value="Aurora"]').trigger('click')
-    expect(feeText(wrapper)).toBe('150 caps')
+    expect(feeText(wrapper)).toBe('300 caps')
     expect(portraitSrc(wrapper)).toContain(expected)
+  })
+
+  it('applies a standard mohawk and restores the color swatches after reload', async () => {
+    const client = dweller()
+    const styled = dweller({
+      thumbnail_url:
+        '/static/dweller_thumbnails/variants/cuts/FOS_Dw_Default_Human_Male_SkinPale_CutMohawk.webp',
+      visual_attributes: { ...client.visual_attributes, hair_style: 'mohawk' },
+    })
+    vi.mocked(barbershopApi.changeAppearance).mockResolvedValue(changeResponse(styled))
+    const wrapper = mountPanel([client])
+    await flushPromises()
+    await wrapper.get('[aria-label="Raider mohawk"]').trigger('click')
+    expect(portraitSrc(wrapper)).toContain('CutMohawk.webp')
+    await wrapper.get('[data-testid="barbershop-save"]').trigger('click')
+    await flushPromises()
+    expect(barbershopApi.changeAppearance).toHaveBeenCalledWith('room-1', ADULT_ID, {
+      skin_tone: 'Pale',
+      hair_color: 'Blonde',
+      hair_cut: 'mohawk',
+    })
+    expect(saveButton(wrapper).disabled).toBe(true)
+    wrapper.unmount()
+    const reopened = mountPanel([styled])
+    await flushPromises()
+    expect(reopened.get('[aria-label="Raider mohawk"]').attributes('aria-pressed')).toBe('true')
+    await reopened.get('[data-value="Red"]').trigger('click')
+    expect(portraitSrc(reopened)).toContain('HairRed.webp')
+    expect(feeText(reopened)).toBe('150 caps')
+  })
+
+  it('does not offer paid hair changes on unsupported legendary art', async () => {
+    const wrapper = mountPanel([
+      dweller({
+        is_default_portrait: false,
+        thumbnail_url: '/static/legendary_dweller_images/FOS_Dw_Sarah_Lyons.png',
+      }),
+    ])
+    await flushPromises()
+    expect(wrapper.find('[data-testid="barbershop-hair-swatch"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Hair changes unavailable')
+  })
+
+  it('previews a standard shade in the chair as well as the portrait', async () => {
+    const wrapper = mountPanel()
+    await flushPromises()
+    await wrapper.get('[data-value="Red"]').trigger('click')
+    expect(
+      wrapper.getComponent({ name: 'RoomPreviewSection' }).props('clientSlot').thumbnail_url
+    ).toContain('HairRed.webp')
+    expect(
+      wrapper.getComponent({ name: 'RoomPreviewSection' }).props('clientSlot').visual_attributes
+        .hair_color
+    ).toBe('Red')
+  })
+
+  it('tints original legendary hair and restores the unmodified portrait', async () => {
+    const original = '/static/legendary_dweller_images/FOS_Dw_Piper.png'
+    const tinted = original.replace('FOS_', 'red/FOS_')
+    const client = dweller({ is_default_portrait: false, thumbnail_url: original })
+    vi.mocked(barbershopApi.changeAppearance).mockResolvedValue(
+      changeResponse({
+        ...client,
+        thumbnail_url: tinted,
+        visual_attributes: { ...client.visual_attributes, hair_color: 'red' },
+      })
+    )
+    const wrapper = mountPanel([client])
+    await flushPromises()
+    await wrapper.get('[data-value="Red"]').trigger('click')
+    expect(portraitSrc(wrapper)).toContain(tinted)
+    await wrapper.get('[data-testid="barbershop-save"]').trigger('click')
+    await flushPromises()
+    expect(barbershopApi.changeAppearance).toHaveBeenCalledWith('room-1', ADULT_ID, {
+      skin_tone: 'Pale',
+      hair_color: 'Red',
+      tint_hair: true,
+    })
+    expect(saveButton(wrapper).disabled).toBe(true)
+    await wrapper.get('[aria-label="Original hair"]').trigger('click')
+    expect(portraitSrc(wrapper)).toContain(original)
+    expect(feeText(wrapper)).toBe('150 caps')
   })
 
   it('previews, saves and restores the female cut for one hair fee', async () => {

@@ -1,6 +1,11 @@
 """Legendary dweller image URL resolution."""
 
+import json
+from functools import lru_cache
+from io import BytesIO
 from pathlib import Path
+
+from PIL import Image
 
 from app.utils.dweller_assets import HAIR_DYES
 
@@ -62,6 +67,7 @@ LEGENDARY_DWELLER_IMAGE_FILES = {
 }
 
 _IMAGE_DIR = Path(__file__).parent.parent / "static" / "legendary_dweller_images"
+_TINTS: dict[str, list[int]] = json.loads((_IMAGE_DIR / "tints.json").read_text())
 _FALLBACK_IMAGE_FILE = "FOS_Dw_Legendary_Red.png"
 
 
@@ -82,6 +88,8 @@ def _portrait_sets() -> dict[str, dict[str, str]]:
                 path = f"{cut}/{Path(filename).stem}.webp"
                 if (_IMAGE_DIR / path).is_file():
                     variants[cut] = path
+            if (_IMAGE_DIR / "masks" / filename).is_file():
+                variants.update({shade: f"{shade}/{filename}" for shade in _TINTS})
             urls = {key: f"/static/legendary_dweller_images/{path}" for key, path in variants.items()}
             sets.update(dict.fromkeys(urls.values(), urls))
     return sets
@@ -90,13 +98,42 @@ def _portrait_sets() -> dict[str, dict[str, str]]:
 _PORTRAIT_SETS = _portrait_sets()
 
 
-def legendary_hair_portrait(url: str | None, color: str, cut: str | None) -> str | None:
+def legendary_hair_portrait(url: str | None, color: str, cut: str | None, *, tint: bool = False) -> str | None:
     """Only switch between known variants of the same curated portrait."""
     variants = _PORTRAIT_SETS.get(url or "")
     if not variants:
         return None
+    if tint:
+        return variants.get(color) if color in _TINTS and cut in (None, "none") else None
     if cut and cut != "none":
         return variants.get(cut)
     if cut is None and color not in HAIR_DYES and url not in (variants["original"], *(variants[d] for d in HAIR_DYES)):
         return url
-    return variants.get(color, variants["original"])
+    return variants[color] if color in HAIR_DYES else variants["original"]
+
+
+_TINT_PATHS = {
+    variants[shade].removeprefix("/static/"): (shade, Path(variants["original"]).name)
+    for variants in _PORTRAIT_SETS.values()
+    for shade in _TINTS
+    if shade in variants
+}
+
+
+def is_tinted_portrait(path: str) -> bool:
+    return path in _TINT_PATHS
+
+
+@lru_cache(maxsize=32)
+def tinted_portrait(path: str) -> bytes:
+    """Color only masked hair pixels. Paths must be exact catalog matches."""
+    shade, filename = _TINT_PATHS[path]
+    with Image.open(_IMAGE_DIR / filename) as source, Image.open(_IMAGE_DIR / "masks" / filename) as mask:
+        base = source.convert("RGBA")
+        light = mask.getchannel("R")
+        channels = [light.point([min(255, round(i * channel / 160)) for i in range(256)]) for channel in _TINTS[shade]]
+        hair = Image.merge("RGBA", (*channels, base.getchannel("A")))
+        base.paste(hair, mask=mask.getchannel("A"))
+        output = BytesIO()
+        base.save(output, "PNG")
+        return output.getvalue()

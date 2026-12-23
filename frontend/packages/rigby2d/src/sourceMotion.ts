@@ -276,11 +276,38 @@ export const STATE_FOR_CLIP = {
   workChecking02: 'WorkingChecking02',
   workThings: 'WorkingThings',
   walkUnhappy: 'WalkingUnhappy',
+  // Streamed clips from the separate Mysterious Stranger and Nuka truck driver
+  // avatars; these stay lab/flavor clips rather than dweller controller states.
+  mysteriousBar: 'MysteriousBar',
+  mysteriousElevator: 'MysteriousElevator',
+  mysteriousHidden: 'MysteriousHidden',
+  mysteriousIdle: 'MysteriousIdle',
+  mysteriousWalk: 'MysteriousWalk',
+  mysteriousWall: 'MysteriousWall',
+  mysteriousWin: 'MysteriousWin',
+  nukaTruckComing: 'NukaTruckComing',
+  nukaTruckIdle: 'NukaTruckIdle',
+  nukaTruckLeaving: 'NukaTruckLeaving',
 } as const
+
+export const flavorClips = [
+  'mysteriousBar',
+  'mysteriousElevator',
+  'mysteriousHidden',
+  'mysteriousIdle',
+  'mysteriousWalk',
+  'mysteriousWall',
+  'mysteriousWin',
+  'nukaTruckComing',
+  'nukaTruckIdle',
+  'nukaTruckLeaving',
+] as const satisfies readonly SourceClip[]
 
 export type SourceClip = keyof typeof STATE_FOR_CLIP
 export type EquipmentClip = SourceClip
 
+export const isSourceClip = (clip: string): clip is SourceClip =>
+  Object.hasOwn(STATE_FOR_CLIP, clip)
 export const sourceClips = Object.keys(STATE_FOR_CLIP).filter(
   (clip): clip is SourceClip => Object.hasOwn(clips.m, clip) && Object.hasOwn(clips.w, clip)
 )

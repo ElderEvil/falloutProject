@@ -144,8 +144,8 @@ test('the actual vault starts with scaled figures and routes a move through the 
   await page.getByRole('heading', { name: 'Medbay' }).click()
   const ghost = page.locator('[data-vault-scene] > div > [inert].walking')
   await expect(ghost).toBeVisible()
-  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'walkHappy')
-  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Walk')
+  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'runGun')
+  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Run')
   const ride = await ghost.evaluate((el) => {
     const shaft = document.querySelector('[data-shaft]')!.getBoundingClientRect()
     // The copy sits at scene coordinates; shift it back to the viewport to meet the shaft.
@@ -233,8 +233,9 @@ test('raiders stand in the raided room at a dweller-relative size and the reside
     .filter({ has: page.locator('[data-dweller-id="d1"]') })
   await expect(diner).toHaveAttribute('data-scene', 'fight')
   await expect(diner.locator('[data-pet="dog"]')).toHaveAttribute('data-clip', 'Fight_Attack')
-  await expect(diner.locator('[data-body]')).toHaveAttribute('data-weapon', 'pistol')
-  await expect(diner.locator('[data-body]')).toHaveAttribute('data-clip', 'attackGun')
+  const defender = diner.locator('[data-dweller-id="d1"] [data-body]')
+  await expect(defender).toHaveAttribute('data-weapon', 'pistol')
+  await expect(defender).toHaveAttribute('data-clip', 'attackGun')
   const raiders = diner.locator('.invader')
   await expect(raiders).toHaveCount(2)
   await expect(raiders.locator('canvas[data-raider]')).toHaveCount(2)
@@ -347,7 +348,7 @@ test('the dev lab plays the resident and pet clips and preserves incident outcom
   }
 })
 
-test('the dev lab keeps both walk clips during a room transfer', async ({ page }) => {
+test('the dev lab uses both run clips during a room transfer', async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 1100 })
   await page.goto('/dev/living-vault')
   await expect(page.locator('canvas[data-body="amata"]')).toBeVisible()
@@ -359,8 +360,8 @@ test('the dev lab keeps both walk clips during a room transfer', async ({ page }
     if (button instanceof HTMLButtonElement) button.click()
   })
   const ghost = page.locator('[data-vault-scene] [inert].walking')
-  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'walkHappy')
-  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Walk')
+  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'runGun')
+  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Run')
   await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-expression', 'smile')
 })
 
@@ -532,7 +533,7 @@ test('room routines share the walk clock and yield to fire response', async ({ p
   await seek(0.4)
   await expect(actor('betty')).toHaveAttribute('data-expression', 'normal')
   await expect(actor('betty')).toHaveAttribute('data-clip', 'workLever')
-  await expect(actor('maximus')).toHaveAttribute('data-clip', 'workBoxes')
+  await expect(actor('maximus')).toHaveAttribute('data-clip', 'lift')
   await expect(actor('ma june')).toHaveAttribute('data-clip', 'workButcher')
   await expect(actor('moira brown')).toHaveAttribute('data-clip', 'workHarvest')
   await expect(actor('three dog')).toHaveAttribute('data-clip', 'workMusic')
@@ -540,11 +541,11 @@ test('room routines share the walk clock and yield to fire response', async ({ p
   await expect(actor('norm')).toHaveAttribute('data-clip', 'workTeaching')
   await expect(actor('chet')).toHaveAttribute('data-clip', 'attack')
   await expect(actor('amata')).toHaveAttribute('data-clip', 'talk')
-  await expect(actor('james')).toHaveAttribute('data-clip', 'idle')
+  await expect(actor('james')).toHaveAttribute('data-clip', 'idleRifle')
   const dog = page.locator('canvas[data-pet="dog"]')
   await expect(dog).toHaveAttribute('data-clip', 'Idle04')
   await seek(0.6)
-  await expect(actor('amata')).toHaveAttribute('data-clip', 'idle')
+  await expect(actor('amata')).toHaveAttribute('data-clip', 'idleGun')
   await expect(actor('james')).toHaveAttribute('data-clip', 'talk')
   const panel = page
     .locator('section[data-units]')
@@ -557,10 +558,10 @@ test('room routines share the walk clock and yield to fire response', async ({ p
   expect(await panel.boundingBox()).toEqual(station)
   await seek(1.4)
   await expect(actor('betty')).toHaveAttribute('data-clip', 'work')
-  await expect(actor('amata')).toHaveAttribute('data-clip', 'sit')
+  await expect(actor('amata')).toHaveAttribute('data-clip', 'talk')
   await expect(dog).toHaveAttribute('data-clip', 'Idle05')
   await seek(3.4)
-  await expect(actor('james')).toHaveAttribute('data-clip', 'doze')
+  await expect(actor('james')).toHaveAttribute('data-clip', 'idleRifle')
   await page.getByRole('button', { name: 'fire', exact: true }).click()
   await expect(page.locator('canvas.room-effects')).toHaveCount(0)
   await expect(actor('piper')).toHaveAttribute('data-clip', 'extinguish')
@@ -594,6 +595,10 @@ for (const [incident, key] of [
     const defender = room.locator('[data-defender="0"]')
     const foe = room.locator('.invader-art[data-creature]').first()
     await expect(foe).toBeVisible()
+    // Burrowers surface in place instead of also sliding in from the room edge.
+    if (key === 'mole-rat' || key === 'radroach') {
+      await expect(room.locator('.pack')).toHaveCSS('animation-name', 'none')
+    }
     await expect(defender.locator('[data-body]')).toHaveAttribute('data-clip', /^attack/)
     const resident = await defender.boundingBox()
     const clearance = async () => {
@@ -621,4 +626,26 @@ test('the insect gait follows the lab playback controls', async ({ page }) => {
   await expect.poll(moving).toBe(0)
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   await expect.poll(moving).toBe(6)
+})
+
+test('the vault grid suspends behind room details and resumes on close', async ({ page }) => {
+  await openVault(page)
+  const resident = page.locator('[data-dweller-id="d1"]')
+  await page
+    .locator('.room-content')
+    .filter({ hasText: 'Diner' })
+    .first()
+    .click({ position: { x: 10, y: 10 } })
+  await expect(resident).toHaveCSS('animation-play-state', 'paused')
+  const portrait = page.locator('.room-image-frame .scene-dweller-portrait').last()
+  await expect(portrait).toBeVisible()
+  const bootGap = await portrait.evaluate((image) => {
+    const box = image.getBoundingClientRect()
+    const floor = image.closest('.dweller-sprites-overlay')!.getBoundingClientRect().bottom
+    // The stock female thumbnail has 17 transparent rows below the boots.
+    return floor - (box.bottom - (box.height * 17) / 300)
+  })
+  expect(Math.abs(bootGap)).toBeLessThan(3)
+  await page.keyboard.press('Escape')
+  await expect(resident).not.toHaveCSS('animation-play-state', 'paused')
 })

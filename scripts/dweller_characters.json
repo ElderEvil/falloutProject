@@ -18,6 +18,7 @@
   },
   "outfits": {
     "Vault33Suit_{sex}": "Vault 33 suit",
+    "jumpsuit": "Vault jumpsuit",
     "VaultSecurityOutfit_{sex}": "Vault security",
     "scientist": "Scientist",
     "raider": "Raider",
@@ -35,6 +36,9 @@
     "hazmat": "Hazmat suit",
     "scribe": "Brotherhood scribe",
     "Courser": "Courser"
+  },
+  "femaleOutfits": {
+    "pregnant": "Pregnant"
   },
   "characters": [
     {"id": "76-overseer", "name": "76 Overseer", "preset": "L_Vault76Overseer", "expression": "smile"},

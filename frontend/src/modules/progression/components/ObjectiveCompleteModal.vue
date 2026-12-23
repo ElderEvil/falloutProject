@@ -6,6 +6,12 @@ import RewardItemCard from '@/core/components/common/RewardItemCard.vue'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
+import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
+import {
+  getHighestSpecialKey,
+  getRosterPortraitProps,
+  formatIdentityLabel,
+} from '@/modules/dwellers/models/dweller'
 import type { Objective } from '../models/objective'
 import { objectiveRewardDetails } from '../models/objective'
 
@@ -21,6 +27,18 @@ const newDwellerName = computed(() => {
   return reward.value.kind === 'dweller' ? reward.value.name : ''
 })
 
+const roster = useDwellerFilterStore()
+const recruitId = computed(() => newDwellerName.value && props.objective?.recruited_dweller_id)
+const recruit = computed(() =>
+  recruitId.value ? roster.allDwellers.find((dweller) => dweller.id === recruitId.value) : undefined
+)
+const specialty = computed(() => {
+  const resident = recruit.value
+  if (!resident) return ''
+  const key = getHighestSpecialKey(resident)
+  return `${formatIdentityLabel(key)} ${resident[key]}`
+})
+
 const emit = defineEmits<{
   close: []
   confirm: []
@@ -28,9 +46,10 @@ const emit = defineEmits<{
 
 function confirm(): void {
   const vaultId = props.objective?.vault_id
-  const showRoster = !!newDwellerName.value && !!vaultId
+  const id = recruitId.value
+  const showResident = newDwellerName.value && vaultId
   emit('confirm')
-  if (showRoster) void router.push(`/vault/${vaultId}/dwellers`)
+  if (showResident) void router.push(`/vault/${vaultId}/dwellers${id ? '/' + id : ''}`)
 }
 </script>
 
@@ -61,12 +80,19 @@ function confirm(): void {
           v-if="newDwellerName"
           :name="newDwellerName"
           label="New Dweller"
-          meta="Has joined your vault"
+          :meta="recruit ? `Level ${recruit.level}` : undefined"
           kind="dweller"
           layout="row"
         >
+          <template v-if="specialty" #badge>
+            <span
+              class="rounded border border-theme-primary/40 bg-theme-primary/10 px-2 py-1 text-sm font-bold text-theme-primary"
+              >{{ specialty }}</span
+            >
+          </template>
           <template #media>
             <DwellerPortrait
+              v-bind="getRosterPortraitProps(recruit)"
               :alt="newDwellerName"
               image-class="h-32 w-full object-cover object-top sm:h-36"
               fallback-class="size-14 text-theme-primary/50"
@@ -85,8 +111,8 @@ function confirm(): void {
         />
 
         <p v-if="newDwellerName" class="text-sm leading-relaxed text-muted-foreground">
-          {{ newDwellerName }} has joined your vault. Review their SPECIAL and equipment before
-          choosing a job or preparing their first exploration.
+          {{ newDwellerName }} has joined your vault. Check their SPECIAL for a room assignment or
+          open Equipment to prepare an expedition.
         </p>
       </div>
     </div>
@@ -94,8 +120,8 @@ function confirm(): void {
     <template #footer>
       <TerminalModalActions
         cancel-label="Close"
-        :confirm-label="newDwellerName ? 'View dwellers' : 'Continue'"
-        :confirm-icon="newDwellerName ? 'mdi:account-group' : 'mdi:check-bold'"
+        :confirm-label="recruitId ? 'View profile' : newDwellerName ? 'View dwellers' : 'Continue'"
+        :confirm-icon="newDwellerName ? 'mdi:account' : 'mdi:check-bold'"
         alignment="between"
         @cancel="emit('close')"
         @confirm="confirm"

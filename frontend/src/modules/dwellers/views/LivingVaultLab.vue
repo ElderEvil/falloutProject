@@ -220,6 +220,7 @@ const roster = ref<DwellerShort[]>(
     agility: 5,
     luck: 5,
     is_default_portrait: true,
+    is_pregnant: false,
   }))
 )
 const fallback = ref(false)

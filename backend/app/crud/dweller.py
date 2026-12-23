@@ -19,6 +19,7 @@ from app.core.enums import (
     DwellerStatusEnum,
     GenderEnum,
     LifecycleEnum,
+    PregnancyStatusEnum,
     RaceEnum,
     RarityEnum,
     RoomTypeEnum,
@@ -27,6 +28,7 @@ from app.core.game_config import game_config
 from app.crud.base import CRUDBase
 from app.models.dweller import Dweller
 from app.models.pet import Pet
+from app.models.pregnancy import Pregnancy
 from app.models.room import Room
 from app.models.vault import Vault
 from app.models.world_location import DwellerLocation
@@ -73,6 +75,29 @@ def determine_status_for_room(room_category: RoomTypeEnum | None, room_name: str
 
 
 class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
+    async def _annotate_pregnancy(self, db_session: AsyncSession, dwellers: Sequence[Dweller]) -> Sequence[Dweller]:
+        """Attach active-pregnancy state without lazy relationship IO."""
+        if not dwellers:
+            return dwellers
+        ids = [dweller.id for dweller in dwellers]
+        pregnant_ids = set(
+            (
+                await db_session.execute(
+                    select(Pregnancy.mother_id).where(
+                        Pregnancy.mother_id.in_(ids),
+                        Pregnancy.status == PregnancyStatusEnum.PREGNANT,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for dweller in dwellers:
+            dweller.__dict__["_is_pregnant"] = (
+                not dweller.is_deleted and not dweller.is_dead and dweller.id in pregnant_ids
+            )
+        return dwellers
+
     def _living_conditions(self, vault_id: UUID | None = None) -> list[Any]:
         """WHERE predicates for non-deleted, non-dead dwellers, optionally vault-scoped."""
         if vault_id is None:
@@ -175,7 +200,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         if not include_deleted:
             query = query.where(~self.model.is_deleted)
         response = await db_session.execute(query)
-        return response.scalars().all()
+        return await self._annotate_pregnancy(db_session, response.scalars().all())
 
     async def get_all_by_vault(self, db_session: AsyncSession, vault_id: UUID) -> Sequence[Dweller]:
         """Every dweller in a vault. Vault population reaches 200, so the 100-row default page is not a roster."""
@@ -280,7 +305,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
 
         query = query.offset(skip).limit(limit).options(*_WEAPON_OUTFIT_LOADS, selectinload(Dweller.pet))
         response = await db_session.execute(query)
-        return response.scalars().all()
+        return await self._annotate_pregnancy(db_session, response.scalars().all())
 
     async def get_by_room(
         self, db_session: AsyncSession, room_id: UUID, *, with_equipment: bool = False
@@ -636,6 +661,14 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         not unique, so a join could fan out rows.
         """
         pet_name = select(Pet.name).where(Pet.dweller_id == Dweller.id).limit(1).scalar_subquery().label("pet_name")
+        is_pregnant = (
+            exists()
+            .where(
+                Pregnancy.mother_id == Dweller.id,
+                Pregnancy.status == PregnancyStatusEnum.PREGNANT,
+            )
+            .label("is_pregnant")
+        )
         query = select(
             Dweller.id,
             Dweller.health,
@@ -647,6 +680,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
             Dweller.status,
             Dweller.room_id,
             Dweller.is_dead,
+            is_pregnant,
             pet_name,
         ).where(Dweller.vault_id == vault_id, ~Dweller.is_deleted)
         result = await db_session.execute(query)
@@ -771,7 +805,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         """Adult, alive dwellers assigned to a room, oldest first (arena roster)."""
         query = (
             select(self.model)
-            .options(selectinload(self.model.pet))
+            .options(*_WEAPON_OUTFIT_LOADS, selectinload(self.model.pet))
             .where(*self._arena_fighter_conditions(room_id))
             .order_by(self.model.created_at)
         )
@@ -1069,7 +1103,7 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
             .limit(limit)
         )
         response = await db_session.execute(query)
-        return response.scalars().all()
+        return await self._annotate_pregnancy(db_session, response.scalars().all())
 
     async def get_recyclable(
         self,

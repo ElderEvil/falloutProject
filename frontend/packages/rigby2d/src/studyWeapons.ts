@@ -30,7 +30,7 @@ export const firearms = {
   minigun: firearm('Minigun', 'rifle', [79, 371, 372, 168], -47, 4, 176),
   gatlingLaser: firearm('Gatling laser', 'rifle', [19, 10, 439, 146], -50, 4, 188),
   missile: firearm('Missile launcher', 'rifle', [62, 1140, 385, 167], -40, 4, 178),
-  fatMan: firearm('Fat Man', 'rifle', [60, 747, 390, 178], -41, 2, 180),
+  fatMan: firearm('Fat Man', 'rifle', [107, 181, 350, 141], 28, -4, 180),
   flamer: firearm('Flamer', 'rifle', [54, 945, 398, 174], -37, 2, 175),
   junkJet: firearm('Junk Jet', 'rifle', [64, 556, 380, 177], -38, 3, 175),
   bat: firearm('Baseball bat', 'melee', [1485, 16, 44, 248], 10, 80, 36),

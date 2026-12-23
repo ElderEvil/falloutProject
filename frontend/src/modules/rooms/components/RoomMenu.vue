@@ -5,7 +5,7 @@ import { Icon } from '@iconify/vue/offline'
 import { useBlockingOverlay } from '@/core/composables/useBlockingOverlay'
 import { useRoomStore } from '../stores/room'
 import RoomMenuItem from './RoomMenuItem.vue'
-import type { RoomTemplate } from '../models/room'
+import { isLivingRoom, type RoomTemplate } from '../models/room'
 import { Input } from '@/core/components/ui/input'
 import { Button } from '@/core/components/ui/button'
 
@@ -38,8 +38,10 @@ async function retryLoad(): Promise<void> {
 const search = ref('')
 const filteredRooms = computed(() => {
   const query = search.value.trim().toLowerCase()
-  return availableRooms.value.filter((room) =>
-    `${room.name} ${room.category}`.toLowerCase().includes(query)
+  return availableRooms.value.filter(
+    (room) =>
+      `${room.name} ${room.category}`.toLowerCase().includes(query) ||
+      (isLivingRoom(room) && 'living quarters'.includes(query))
   )
 })
 

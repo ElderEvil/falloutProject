@@ -40,6 +40,7 @@ const props = defineProps<{
   bones: boolean
   mode: 'single' | 'crowd'
   reload: number
+  flavor?: boolean
 }>()
 const emit = defineEmits<{
   metrics: [value: { milliseconds: number; actors: number; drawCalls: number }]
@@ -106,12 +107,20 @@ watchEffect(() => {
   const start = performance.now()
   const robot = !props.pet && props.body === 'snip-snip'
   const humanoid = !props.pet && !robot
-  const key = `${JSON.stringify(props.pet ?? props.tools ?? props.look)}-${props.mode}-${props.body}-${props.reload}`
+  const key = `${JSON.stringify(props.pet ?? props.tools ?? props.look)}-${props.mode}-${props.body}-${props.reload}-${props.flavor ? 'flavor' : ''}`
   const changed = key !== signature
   if (changed) {
     const original = props.pet
       ? petRig(props.pet)
-      : createStudySkeleton(props.body, false, props.look, props.tools)
+      : createStudySkeleton(
+          props.body,
+          false,
+          props.look,
+          props.tools,
+          'lab',
+          undefined,
+          props.flavor
+        )
     if (humanoid) {
       original.slots.find((slot) => slot.name === 'weapon')!.attachment =
         props.weapon === 'none' ? null : props.weapon

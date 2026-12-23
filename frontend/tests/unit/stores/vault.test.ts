@@ -41,6 +41,7 @@ function tickSnapshot(overrides: Partial<DwellerTickSnapshot> = {}): DwellerTick
     status: 'idle',
     room_id: null,
     is_dead: false,
+    is_pregnant: false,
     effective_max_health: 95,
     ...overrides,
   }

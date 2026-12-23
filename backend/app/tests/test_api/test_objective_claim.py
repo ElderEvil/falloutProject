@@ -1,7 +1,7 @@
 """Player objective claims must validate progress, assignment and ownership."""
 
 from unittest.mock import patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -46,10 +46,28 @@ async def test_owner_claims_only_ready_rewards(async_client, async_session, owne
     assert link.is_completed == (progress == 2)
     if progress == 2:
         assert response.json()["is_completed"] is True
+        assert response.json().get("recruited_dweller_id") is None
         repeat = await async_client.post(f"/objectives/{vault.id}/{objective.id}/claim")
         assert repeat.status_code == 409
         await async_session.refresh(vault)
         assert vault.bottle_caps == initial_caps + 50
+
+
+async def test_claim_identifies_the_new_resident_even_with_a_namesake(
+    async_client, async_session, owner, vault, dweller
+) -> None:
+    dweller.first_name, dweller.last_name = "Juno", "Pike"
+    objective = Objective(challenge="Build housing", reward="dweller:Juno Pike", category="starter")
+    link = VaultObjectiveProgressLink(vault_id=vault.id, objective_id=objective.id, progress=1, total=1)
+    async_session.add_all([objective, link])
+    await async_session.commit()
+
+    response = await async_client.post(f"/objectives/{vault.id}/{objective.id}/claim")
+    assert response.status_code == 200, response.text
+    recruit = await crud.dweller.get(async_session, UUID(response.json()["recruited_dweller_id"]))
+    assert recruit.id != dweller.id
+    assert recruit.vault_id == vault.id
+    assert (recruit.first_name, recruit.last_name) == ("Juno", "Pike")
 
 
 async def test_objective_claim_rejects_foreign_vault_and_unassigned_objective(

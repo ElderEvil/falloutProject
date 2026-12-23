@@ -288,6 +288,8 @@ it('passes room and status props to the rig for work and condition clips', () =>
       max_health: 100,
       radiation: 10,
       happiness: 90,
+      is_pregnant: true,
+      outfit_name: 'Combat armor',
     },
   ])
   const wrapper = mount(
@@ -306,6 +308,35 @@ it('passes room and status props to the rig for work and condition clips', () =>
   expect(actor.props('maxHealth')).toBe(100)
   expect(actor.props('radiation')).toBe(10)
   expect(actor.props('happiness')).toBe(90)
+  expect(actor.props('pregnant')).toBe(true)
+  expect(actor.props('outfit')).toBe('Combat armor')
+})
+
+it('shows an equipped weapon in a normal room and leaves unarmed rigs alone', async () => {
+  localStorage.setItem('visual-effects:living-vault-choice', 'true')
+  setFilteredDwellers([
+    {
+      ...alice,
+      weapon_type: 'melee',
+      weapon_subtype: 'blunt',
+      weapon_family: 'baseball bat',
+    },
+  ])
+  const wrapper = mount(
+    defineComponent({
+      components: { RoomDwellers, TooltipProvider },
+      template:
+        '<TooltipProvider :delay-duration="0"><RoomDwellers room-id="r1" :room="{ name: \'Living Quarters\', category: \'capacity\', ability: \'charisma\' }" /></TooltipProvider>',
+    }),
+    { attachTo: document.body }
+  )
+  localStorage.removeItem('visual-effects:living-vault-choice')
+  expect(wrapper.findComponent(VaultActor).props('weapon')).toBe('bat')
+
+  setFilteredDwellers([{ ...alice, weapon_type: null, weapon_subtype: null, weapon_family: null }])
+  await wrapper.vm.$nextTick()
+  expect(wrapper.findComponent(VaultActor).props('weapon')).toBeUndefined()
+  wrapper.unmount()
 })
 
 it('wraps the portrait and pet in one facing wrapper and paces room strides', () => {
@@ -333,6 +364,25 @@ it('wraps the portrait and pet in one facing wrapper and paces room strides', ()
   expect(stride).toBeLessThanOrEqual(0.9)
   expect(duration).toBeGreaterThanOrEqual(4)
   expect(duration).toBeLessThanOrEqual(6.4)
+})
+
+it('paces a four-pixel shuffle to match the available travel', async ({ onTestFinished }) => {
+  onTestFinished(() => {
+    vi.restoreAllMocks()
+  })
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(66)
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(46)
+  vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockReturnValue(10)
+  setFilteredDwellers([alice])
+  const wrapper = mountDwellers()
+  await flushPromises()
+  const { style } = wrapper.get<HTMLElement>('.dweller-avatar').element
+  const duration = parseFloat(style.getPropertyValue('--wander-duration'))
+  expect(Math.abs(parseFloat(style.getPropertyValue('--wander-span')))).toBe(4)
+  expect(Number(style.getPropertyValue('--wander-stride'))).toBeCloseTo(
+    4 / (duration * 0.2 * 55),
+    2
+  )
 })
 
 it('pulls the pet anchor inward and stills the stride when a narrow room has no spare margin', async () => {
@@ -448,6 +498,14 @@ it('drops work to face an incident in the room, and only while it is being fough
     incident: { ...raid, type: 'fire', room_id: 'r2', rooms_affected: ['r1'] },
   })
   expect(nearby.get('.room-dwellers').attributes('data-scene')).toBeUndefined()
+})
+
+it('panics without a weapon during a raid when a pregnant resident cannot fight', () => {
+  setFilteredDwellers([{ ...alice, is_pregnant: true, weapon_type: 'gun' }])
+  const room = mountRoom({ incident: raid, roomX: 0, shaftX: 6 })
+  const actor = room.get('.dweller-avatar').getComponent(VaultActor)
+  expect(actor.props('clip')).toBe('incidentPregnantRun')
+  expect(actor.props('weapon')).toBeUndefined()
 })
 
 it('cancels a shot when the front raider falls before contact', async () => {

@@ -799,6 +799,12 @@ Barbershop is separate: it admits humans and human-presenting synths (`passes_as
 ghoul and super mutant is rejected there. All synth generations remain explicitly non-breeding,
 including Gen-3: passing as human is a social/visual rule, not a reproduction rule.
 
+**Barbershop pricing.** A haircut or color change costs 250 caps by default. Violet and Aurora
+add 150 caps when applied. A skin change costs 200 caps independently, even when a gradient
+is already worn. The studio reads all three prices from room status. Raider cuts have fixed
+colors, so choosing a swatch restores the original hairstyle. Standard adult portraits and
+supported legendary portraits have cuts. Elders keep silver hair.
+
 **A bed is not a job.** A room asks for the action it models rather than a blanket WORK:
 `room_assignment_action` in `app/services/room_assignment_policy.py` maps Arena to FIGHT and
 Living Quarters (CAPACITY) to RESIDE, and every other category to WORK. So a feral ghoul or

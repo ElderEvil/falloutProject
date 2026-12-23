@@ -280,6 +280,18 @@ describe('DwellerEquipment', () => {
     category: 'production',
   }
 
+  it('anchors the guide to actionable equipment buttons only', () => {
+    const wrapper = mountEquip(makeDweller())
+    for (const item of ['weapon', 'outfit']) {
+      expect(wrapper.get(`[data-onboarding="dweller-${item}"]`).element.tagName).toBe('BUTTON')
+    }
+    expect(
+      mountEquip(makeDweller({ status: 'exploring' }))
+        .find('[data-onboarding]')
+        .exists()
+    ).toBe(false)
+  })
+
   it('ranks the outfit picker for the stat of the dweller room and explains the order', async () => {
     availableOutfitsMock.mockReturnValue([
       { id: 'lucky', name: 'Lucky Formal Wear', luck: 3 },

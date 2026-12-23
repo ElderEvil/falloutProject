@@ -295,6 +295,9 @@ export function useArenaMatchDraft(
       is_robot: false,
       image_url: entry.image_url,
       thumbnail_url: entry.thumbnail_url,
+      gender: entry.gender,
+      weapon_family: entry.weapon_family,
+      outfit_name: entry.outfit_name,
       age_group: entry.age_group,
       race: entry.race,
     }

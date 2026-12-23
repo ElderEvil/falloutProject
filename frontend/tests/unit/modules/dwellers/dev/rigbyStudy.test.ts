@@ -1,11 +1,11 @@
-import { meleeFrameScale } from '@fallout/rigby2d/renderer'
+import { dwellerPadding, meleeFrameScale } from '@fallout/rigby2d/renderer'
 import { resolveAnimation } from '@fallout/rigby2d/renderer'
 import { petStrike, vaultPet } from '@/modules/pets/models/pet'
 import { coats, PET_SPECIES, petMotion, petRig, petAttacks, petIdles } from '@fallout/rigby2d/pets'
 import pets from '../../../../../packages/rigby2d/assets/pets/pets.json'
 import { raiderAtlasPages, raiderBody, raiderRig } from '@/modules/dwellers/models/raiderRig'
 import { raiderLookFor } from '@/core/utils/creatureAssets'
-import { firearms, isStudyWeapon } from '@fallout/rigby2d/weapons'
+import { firearms, isStudyWeapon, muzzlePoint } from '@fallout/rigby2d/weapons'
 import { cast, legendaryRig, clipSeconds } from '@fallout/rigby2d/cast'
 import { describe, expect, it } from 'vitest'
 import { Pose, readSkeletonJson, writeSkeletonJson, type Skeleton } from '@fallout/rigby2d'
@@ -17,11 +17,13 @@ import {
   bodySex,
   createStudySkeleton,
   isAssembledBody,
+  outfitMaskRegion,
   stride,
 } from '@fallout/rigby2d/dwellers'
 import {
   controllerState,
   equipmentClip,
+  flavorClips,
   isKickClip,
   sourceDuration,
   meleeContact,
@@ -739,6 +741,39 @@ it.each(['piper', 'jericho'] as const)(
   }
 )
 
+it('extracts streamed mysterious and Nuka truck motion as opt-in lab clips', () => {
+  const lab = createStudySkeleton('piper')
+  const flavor = createStudySkeleton('piper', false, undefined, undefined, 'lab', undefined, true)
+  const live = createStudySkeleton('piper', false, undefined, undefined, 'live')
+  expect(flavorClips).toHaveLength(10)
+  for (const clip of flavorClips) {
+    expect(lab.animations.some((animation) => animation.name === clip)).toBe(false)
+    expect(live.animations.some((animation) => animation.name === clip)).toBe(false)
+    const rows = sourceRows('m', clip)
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every((row) => row.every(Number.isFinite))).toBe(true)
+    const animation = flavor.animations.find((entry) => entry.name === clip)
+    expect(animation).toBeDefined()
+    expect(animation!.duration).toBeCloseTo(sourceDuration('m', clip), 4)
+    expect(controllerState('m', clip)).toBeUndefined()
+  }
+  expect(sourceRows('m', 'mysteriousIdle')).toEqual(sourceRows('w', 'mysteriousIdle'))
+  for (const clip of ['nukaTruckComing', 'nukaTruckIdle', 'nukaTruckLeaving']) {
+    const xs = sourceRows('m', clip).map((row) => row[0])
+    expect(Math.max(...xs.map(Math.abs))).toBeLessThan(100)
+  }
+  const pose = new Pose(flavor)
+  for (const clip of ['mysteriousWalk', 'nukaTruckIdle'] as const) {
+    const animation = flavor.animations.find((entry) => entry.name === clip)!
+    pose.reset(flavor)
+    pose.apply(flavor, animation, animation.duration * 0.3, 1)
+    pose.updateWorld(flavor)
+    expect(
+      pose.world.every((matrix) => Number.isFinite(matrix.tx) && Number.isFinite(matrix.ty))
+    ).toBe(true)
+  }
+})
+
 it('falls back to an available attack or idle on limited rigs', () => {
   const robot = createStudySkeleton('snip-snip')
   for (const walk of ['walkHappy', 'walkPoisoned', 'walkCrippled']) {
@@ -782,6 +817,34 @@ it.each(['piper', 'jericho'] as const)('keeps the kicking foot raised at impact 
   const height = (name: string) => pose.world[rig.bones.findIndex((bone) => bone.name === name)]!.ty
   expect(height('backFoot') - height('frontFoot')).toBeGreaterThan(25)
 })
+
+it.each(['piper', 'jericho'] as const)(
+  'keeps raised weapons clear of the face while moving for %s',
+  (body) => {
+    const rig = createStudySkeleton(body)
+    const pose = new Pose(rig)
+    const weapon = rig.bones.findIndex((bone) => bone.name === 'weapon')
+    for (const clip of [
+      'walkBat',
+      'runBat',
+      'runSword',
+      'walkPipe',
+      'runPipe',
+      'walkPickaxe',
+      'runPickaxe',
+      'walkHydrant',
+      'runHydrant',
+    ]) {
+      const animation = rig.animations.find((entry) => entry.name === clip)!
+      for (let time = 0; time < animation.duration; time += 1 / 30) {
+        pose.reset(rig)
+        pose.apply(rig, animation, time, 1)
+        pose.updateWorld(rig)
+        expect(pose.world[weapon]!.c).toBeGreaterThanOrEqual(0)
+      }
+    }
+  }
+)
 
 it.each(['piper', 'jericho'] as const)('points melee weapons forward at impact for %s', (body) => {
   const rig = createStudySkeleton(body)
@@ -1186,6 +1249,33 @@ it.each(ASSEMBLED_IDS)(
   }
 )
 
+it('builds the pregnant outfit for every female rig and keeps it off male rigs', () => {
+  expect(ASSEMBLED.outfits.pregnant).toBe('Pregnant')
+  const female = ASSEMBLED_IDS.filter((id) => ASSEMBLED.characters[id].sex === 'female')
+  for (const id of female) {
+    expect(ASSEMBLED.wardrobe[`${id}-pregnant`]).toBeDefined()
+  }
+  for (const id of ASSEMBLED_IDS.filter((entry) => ASSEMBLED.characters[entry].sex === 'male')) {
+    expect(ASSEMBLED.wardrobe[`${id}-pregnant`]).toBeUndefined()
+  }
+  const rig = createStudySkeleton('piper', false, {
+    outfit: 'pregnant',
+    expression: 'smile',
+    headwear: 'original',
+  })
+  const pose = new Pose(rig)
+  pose.reset(rig)
+  const image = (name: string) =>
+    pose.slotAttachment(
+      rig,
+      rig.slots.findIndex((slot) => slot.name === name)
+    )?.image
+  expect(image('headwear')).toBe('piper-faces-none')
+  expect(image('torso')).toBe('piper-pregnant-torso')
+  expect(image('head')).toBe('piper-faces-smile')
+  expect(REGIONS['piper-pregnant-torso']?.page).toBe('outfits-female.webp')
+})
+
 it('reconstructs the Woman idle joints sampled from the prefab at t=0', () => {
   const rig = createStudySkeleton('piper')
   const pose = new Pose(rig)
@@ -1214,47 +1304,54 @@ it('reconstructs the Woman idle joints sampled from the prefab at t=0', () => {
   }
 })
 
-it.each(ASSEMBLED_IDS)('exports every outfit and expression layers for %s', (body) => {
-  for (const hat of Object.keys(ASSEMBLED.headwear)) {
-    expect(REGIONS[`${body}-faces-${hat}`]?.page).toBe('faces.webp')
-  }
-  for (const outfit of Object.keys(ASSEMBLED.outfits)) {
-    const rig = createStudySkeleton(body, false, {
-      outfit,
-      expression: 'angry',
-      headwear: 'military_cap',
-    })
-    // The shared skeleton test round-trips every clip once per body.
-    // Only the skin and setup pose need to round-trip for each outfit.
-    rig.animations.length = 0
-    const { json, warnings } = writeSkeletonJson(rig)
-    expect(warnings).toEqual([])
-    const { skeleton } = readSkeletonJson(json)
-    skeleton.skin = body
-    const pose = new Pose(skeleton)
-    pose.reset(skeleton)
-    const image = (name: string) =>
-      pose.slotAttachment(
-        skeleton,
-        skeleton.slots.findIndex((s) => s.name === name)
-      )?.image
-    expect(image('head')).toBe(`${body}-faces-angry`)
-    expect(image('headwear')).toBe(`${body}-faces-military_cap`)
-    expect(image('torso')).toBe(`${body}-${outfit}-torso`)
-    expect(image('backHand')).toBe(`${body}-${outfit}-backHand`)
-    for (const slot of skeleton.slots) {
-      const path = image(slot.name)
-      if (!path) continue
-      expect(REGIONS[path]?.page).toBe(
-        slot.name === 'head' || slot.name === 'headwear'
-          ? 'faces.webp'
-          : bodySex(body) === 'w'
-            ? 'outfits-female.webp'
-            : 'outfits.webp'
+it.each(ASSEMBLED_IDS)(
+  'exports every outfit and expression layers for %s',
+  { timeout: 15000 },
+  (body) => {
+    for (const hat of Object.keys(ASSEMBLED.headwear)) {
+      expect(REGIONS[`${body}-faces-${hat}`]?.page).toBe('faces.webp')
+    }
+    for (const outfit of Object.keys(ASSEMBLED.outfits)) {
+      if (!Object.hasOwn(ASSEMBLED.wardrobe, `${body}-${outfit}`)) continue
+      const rig = createStudySkeleton(body, false, {
+        outfit,
+        expression: 'angry',
+        headwear: 'military_cap',
+      })
+      // The shared skeleton test round-trips every clip once per body.
+      // Only the skin and setup pose need to round-trip for each outfit.
+      rig.animations.length = 0
+      const { json, warnings } = writeSkeletonJson(rig)
+      expect(warnings).toEqual([])
+      const { skeleton } = readSkeletonJson(json)
+      skeleton.skin = body
+      const pose = new Pose(skeleton)
+      pose.reset(skeleton)
+      const image = (name: string) =>
+        pose.slotAttachment(
+          skeleton,
+          skeleton.slots.findIndex((s) => s.name === name)
+        )?.image
+      expect(image('head')).toBe(`${body}-faces-angry`)
+      expect(image('headwear')).toBe(
+        outfit === 'pregnant' ? `${body}-faces-none` : `${body}-faces-military_cap`
       )
+      expect(image('torso')).toBe(`${body}-${outfit}-torso`)
+      expect(image('backHand')).toBe(`${body}-${outfit}-backHand`)
+      for (const slot of skeleton.slots) {
+        const path = image(slot.name)
+        if (!path) continue
+        expect(REGIONS[path]?.page).toBe(
+          slot.name === 'head' || slot.name === 'headwear'
+            ? 'faces.webp'
+            : bodySex(body) === 'w'
+              ? 'outfits-female.webp'
+              : 'outfits.webp'
+        )
+      }
     }
   }
-})
+)
 
 it.each(['piper', 'jericho'] as const)(
   'has playable specialist motions and timed attack markers for %s',
@@ -1280,12 +1377,54 @@ it.each(['piper', 'jericho'] as const)(
           const volley = live.animations.find((animation) => animation.name === clip)!
           expect(volley.duration).toBeGreaterThan(contact)
           expect(volley.duration).toBeLessThanOrEqual(0.71)
-        } else if (clip !== 'walkRifle')
-          expect(live.animations.some((animation) => animation.name === clip)).toBe(false)
+        } else {
+          const equippedStride = action !== 'idle' && !['BigGun', 'PlasmaThrower'].includes(family)
+          expect(live.animations.some((animation) => animation.name === clip)).toBe(
+            equippedStride || clip === 'walkRifle'
+          )
+        }
       }
     }
   }
 )
+
+it.each(['piper', 'jericho'] as const)(
+  'keeps the Fat Man support hand on the rail for %s',
+  (body) => {
+    const rig = createStudySkeleton(body)
+    const pose = new Pose(rig)
+    const index = (name: string) => rig.bones.findIndex((b) => b.name === name)
+    for (const name of ['walkFatMan', 'runFatMan', 'attackFatMan']) {
+      const clip = rig.animations.find((a) => a.name === name)!
+      pose.reset(rig)
+      pose.apply(rig, clip, 0, 1)
+      pose.updateWorld(rig)
+      expect(
+        Math.abs(pose.world[index('frontHand')]!.ty - pose.world[index('weapon')]!.ty)
+      ).toBeLessThan(14)
+    }
+  }
+)
+
+it('keeps the Fat Man trigger behind the muzzle and excludes the spare mini-nuke', () => {
+  const rig = createStudySkeleton('piper')
+  const { json } = writeSkeletonJson(rig)
+  const skin = (
+    json as {
+      skins: { attachments: { weapon: { fatMan: { uvs: number[]; vertices: number[] } } } }[]
+    }
+  ).skins[0].attachments
+  const [x, y, width, height] = firearms.fatMan.rect
+  expect([x, y, width, height]).toEqual([107, 181, 350, 141])
+  const { uvs, vertices } = skin.weapon.fatMan
+  // The trigger is on the low-U end. The actor faces right before scene mirroring.
+  expect(vertices[0]).toBeLessThan(vertices[2])
+  const muzzle = muzzlePoint('fatMan', { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 })
+  expect(muzzle.x).toBe(vertices[2])
+  for (let i = 0; i < uvs.length; i += 2) {
+    expect(x + uvs[i] * width < 355 || y + uvs[i + 1] * height < 277).toBe(true)
+  }
+})
 
 it.each(Object.entries(firearms))(
   'round-trips %s with its sprite and grip-specific clips',
@@ -1499,7 +1638,7 @@ it.each(['gristle', 'rook', 'brick', 'cutter'] as const)(
   }
 )
 
-it.each(['violet', 'aurora'] as const)(
+it.each(['violet', 'aurora', 'black', 'blonde', 'brunette', 'brown', 'gray', 'red'] as const)(
   'keeps Piper’s %s hair on the headwear layer across expressions',
   (dye) => {
     const rig = createStudySkeleton('piper', false, undefined, undefined, 'live', dye)
@@ -1519,33 +1658,43 @@ it.each(['violet', 'aurora'] as const)(
 
 it.each([
   ['butch-modular', 'violet', 12],
+  ['king-male', 'black', 12],
+  ['sports-fan-male', 'gray', 12, 'Vault33Suit_{sex}'],
+  ['cleric-male', 'red', 12],
+  ['king-male', undefined, 0],
   ['butch-modular', undefined, 12],
   ['piper', 'aurora', 0],
   ['paladin', undefined, 12],
   ['dr.-henry', undefined, 12],
   ['paladin-danse', undefined, 0],
-] as const)('aligns the live hairline for %s (%s) without shifting the jaw', (body, dye, lift) => {
-  const rig = createStudySkeleton(body, false, undefined, undefined, 'live', dye)
-  rig.animations.length = 0
-  const { json } = writeSkeletonJson(rig)
-  const skins = json.skins as Array<{
-    name: string
-    attachments: Record<string, Record<string, { vertices: number[] }>>
-  }>
-  const slots = skins.find((skin) => skin.name === 'default')!.attachments
-  const hair = slots.headwear!.original!.vertices
-  const face = slots.head!.normal!.vertices
-  expect(hair.slice(0, 8).map((v, i) => Math.round(v - face[i]!))).toEqual([
-    0,
-    0,
-    0,
-    lift,
-    0,
-    lift,
-    0,
-    0,
-  ])
-})
+] as const)(
+  'aligns the live hairline for %s (%s) without shifting the jaw',
+  (body, dye, lift, outfit) => {
+    const look = outfit
+      ? { outfit, headwear: 'none', hair: 'none', expression: 'normal' }
+      : undefined
+    const rig = createStudySkeleton(body, false, look, undefined, 'live', dye)
+    rig.animations.length = 0
+    const { json } = writeSkeletonJson(rig)
+    const skins = json.skins as Array<{
+      name: string
+      attachments: Record<string, Record<string, { vertices: number[] }>>
+    }>
+    const slots = skins.find((skin) => skin.name === 'default')!.attachments
+    const hair = slots.headwear!.original!.vertices
+    const face = slots.head!.normal!.vertices
+    expect(hair.slice(0, 8).map((v, i) => Math.round(v - face[i]!))).toEqual([
+      0,
+      0,
+      0,
+      lift,
+      0,
+      lift,
+      0,
+      0,
+    ])
+  }
+)
 
 it.each(['male', 'female'] as const)('keeps hair under every %s helmet', (sex) => {
   const wearers = ASSEMBLED_IDS.filter((id) => ASSEMBLED.characters[id].sex === sex)
@@ -1647,4 +1796,61 @@ it('packs hair for both head shapes and keeps legendary facial features separate
   const bearded = createStudySkeleton('maximus', false, { ...look, hair: 'bearded' })
   const index = bearded.slots.findIndex((s) => s.name === 'features')
   expect(new Pose(bearded).slotAttachment(bearded, index)?.image).toBe('male-beard')
+})
+
+it('ships all remaining APK piece classes: tools, helmet masks and outfit coloring masks', () => {
+  expect(Object.keys(ASSEMBLED.tools)).toHaveLength(90)
+  expect(new Set(Object.values(ASSEMBLED.tools).map((tool) => tool.path)).size).toBe(88)
+  for (const [key, tool] of Object.entries(ASSEMBLED.tools)) {
+    expect(tool.label).toBeTruthy()
+    expect(tool.path).toMatch(/^Tools\//)
+    expect(REGIONS[`tool-${key}`]).toMatchObject({ page: 'tools.webp', rect: tool.rect })
+  }
+  expect(Object.keys(ASSEMBLED.outfitMasks)).toHaveLength(39)
+  const masks = new Set(Object.values(ASSEMBLED.outfitMasks).map((entry) => entry.mask))
+  expect(masks.size).toBe(36)
+  for (const mask of masks) {
+    expect(REGIONS[outfitMaskRegion(mask)]?.page).toBe('outfit-masks.webp')
+  }
+  expect(ASSEMBLED.characters.piper.helmetMask).toBe('Female/helmets/piper_hat-mask.png')
+  expect(ASSEMBLED.characters['sarah-lyons'].outfitMask).toBe('Female/outfits/power_armor_mask.png')
+})
+
+it('attaches a selected tool prop to the front hand and round-trips it', () => {
+  const rig = createStudySkeleton('piper', false, {
+    expression: 'smile',
+    outfit: 'original',
+    headwear: 'none',
+    hair: 'none',
+    tool: 'pick_axe',
+  })
+  const pose = new Pose(rig)
+  pose.reset(rig)
+  const slot = rig.slots.findIndex((entry) => entry.name === 'tool')
+  expect(slot).toBeGreaterThan(-1)
+  expect(rig.bones[rig.slots[slot]!.bone]?.name).toBe('frontHand')
+  expect(pose.slotAttachment(rig, slot)?.image).toBe('tool-pick_axe')
+  expect(REGIONS['tool-pick_axe']?.page).toBe('tools.webp')
+  const { json, warnings } = writeSkeletonJson(rig)
+  expect(warnings).toEqual([])
+  const { skeleton } = readSkeletonJson(JSON.parse(JSON.stringify(json)))
+  expect(skeleton.slots.some((entry) => entry.name === 'tool')).toBe(true)
+})
+
+it('keeps Butch’s boots inside the live frame throughout idle', () => {
+  const rig = createStudySkeleton('butch', false, undefined, undefined, 'live')
+  const pose = new Pose(rig)
+  const idle = rig.animations.find((a) => a.name === 'idle')!
+  const floor = 4 + dwellerPadding
+  let bottom = Infinity
+  for (let i = 0; i < 30; i++) {
+    pose.reset(rig)
+    pose.apply(rig, idle, (i / 30) * idle.duration, 1)
+    Object.assign(pose.local[0], { x: 80, y: floor, scale_x: 160 / 390, scale_y: 160 / 390 })
+    pose.updateWorld(rig)
+    for (const quad of pose.quads(rig)) {
+      for (const [, y] of quad.positions) bottom = Math.min(bottom, y)
+    }
+  }
+  expect(bottom).toBeGreaterThan(4)
 })

@@ -45,6 +45,7 @@ defineProps<{ explorers: DwellerShort[] }>()
       aria-hidden="true"
     >
       <DwellerPortrait
+        :resident="d"
         :thumbnail-url="d.thumbnail_url"
         alt=""
         full-figure

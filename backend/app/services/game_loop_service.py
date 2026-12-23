@@ -330,6 +330,7 @@ class GameLoopService:
                         "status": row.status.value,
                         "room_id": str(row.room_id) if row.room_id is not None else None,
                         "is_dead": row.is_dead,
+                        "is_pregnant": bool(row.is_pregnant),
                         "effective_max_health": max(
                             1,
                             row.max_health

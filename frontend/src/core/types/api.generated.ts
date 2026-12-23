@@ -6246,6 +6246,8 @@ export interface components {
             race?: string | null;
             /** Gender */
             gender?: string | null;
+            /** Outfit Name */
+            outfit_name?: string | null;
             pet?: components["schemas"]["CombatPet"] | null;
         };
         /**
@@ -6381,6 +6383,10 @@ export interface components {
             race?: string | null;
             /** Gender */
             gender?: string | null;
+            /** Outfit Name */
+            outfit_name?: string | null;
+            /** Weapon Family */
+            weapon_family?: string | null;
             active_skill?: components["schemas"]["ArenaActiveSkill"] | null;
             pet?: components["schemas"]["CombatPet"] | null;
             /** Room Id */
@@ -6535,6 +6541,8 @@ export interface components {
             skin_tone: string;
             /** Hair Color */
             hair_color: string;
+            /** Tint Hair */
+            tint_hair?: boolean | null;
             /** Hair Cut */
             hair_cut?: ("none" | "spikes" | "mohawk" | "flat" | "bearded") | null;
         };
@@ -6568,6 +6576,8 @@ export interface components {
             skin_fee: number;
             /** Hair Fee */
             hair_fee: number;
+            /** Dye Surcharge */
+            dye_surcharge: number;
             /** Vault Caps */
             vault_caps: number;
             /** Skin Tones */
@@ -8673,6 +8683,13 @@ export interface components {
             /** Apprentice Started At */
             apprentice_started_at?: string | null;
             visual_attributes?: components["schemas"]["DwellerVisualAttributes"] | null;
+            /**
+             * Is Pregnant
+             * @default false
+             */
+            is_pregnant: boolean;
+            /** Outfit Name */
+            outfit_name?: string | null;
             /** Strength */
             strength: number;
             /** Perception */
@@ -11098,6 +11115,45 @@ export interface components {
          * @enum {string}
          */
         ObjectiveCategoryEnum: "daily" | "weekly" | "achievement" | "starter";
+        /** ObjectiveClaimRead */
+        ObjectiveClaimRead: {
+            /**
+             * Vault Id
+             * Format: uuid
+             */
+            vault_id: string;
+            /**
+             * Objective Id
+             * Format: uuid
+             */
+            objective_id: string;
+            /**
+             * Progress
+             * @default 0
+             */
+            progress: number;
+            /**
+             * Total
+             * @default 1
+             */
+            total: number;
+            /**
+             * Is Completed
+             * @default false
+             */
+            is_completed: boolean;
+            /**
+             * Is Locked
+             * @default false
+             */
+            is_locked: boolean;
+            /** Credited Dweller Ids */
+            credited_dweller_ids?: string[];
+            /** Reward Snapshot */
+            reward_snapshot?: string | null;
+            /** Recruited Dweller Id */
+            recruited_dweller_id?: string | null;
+        };
         /** ObjectiveCreate */
         ObjectiveCreate: {
             /** Challenge */
@@ -19120,7 +19176,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["VaultObjectiveProgressLink"];
+                    "application/json": components["schemas"]["ObjectiveClaimRead"];
                 };
             };
             /** @description Validation Error */

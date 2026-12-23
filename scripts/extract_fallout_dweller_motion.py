@@ -7,6 +7,10 @@ Reads the local Android APK data bundle and writes the shared motion assets:
 - ``frontend/packages/rigby2d/assets/legendary/controllers.json``
 - ``frontend/packages/rigby2d/assets/legendary/avatarMotion.json``
 
+The legacy controller-bound states use the curve data on the dweller controllers;
+the mysterious-stranger and Nuka truck driver avatars use streamed Mecanim
+clips on their own prefabs, sampled through Unity's streamed curve decoder.
+
 Requires UnityPy (``python -m pip install UnityPy``) and the extracted APK/OBB
 directory containing ``merged/assets/bin/Data/data.unity3d``.  Example:
 
@@ -22,6 +26,8 @@ import cmath
 import json
 import math
 import struct
+import zlib
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -299,6 +305,41 @@ STATE_OVERRIDES = {
     "walkUnhappy": {"m": "Walking"},
 }
 
+# Streamed Mecanim clips on the separate mysterious-stranger and Nuka truck
+# driver avatars. Their skeletons share the dweller joint paths but their
+# controllers are not the man/woman AnimationControllers.
+FLAVOR_RIGS = [
+    {
+        "file": "sharedassets265.assets",
+        "object": "Dweller_Mysterious_Avatar",
+        "bias": "m",
+        "root_bind_position": False,
+        "clips": {
+            "mysteriousBar": "ANI_Dweller_Man_mysterious_Bar",
+            "mysteriousElevator": "ANI_Dweller_Man_mysterious_elevator",
+            "mysteriousHidden": "ANI_Dweller_Man_mysterious_Hidden",
+            "mysteriousIdle": "ANI_Dweller_Man_mysterious_IDLE",
+            "mysteriousWalk": "ANI_Dweller_Man_mysterious_walk",
+            "mysteriousWall": "ANI_Dweller_Man_mysterious_wall",
+            "mysteriousWin": "ANI_Dweller_Man_mysterious_win",
+        },
+    },
+    {
+        "file": "level268",
+        "object": "ANI_Dweller_Nuka_Avatar",
+        "bias": "m",
+        # The truck clips carry the vehicle's road path in the root curve; the
+        # driver pose is authored around the bind root, so keep the body joint
+        # rotations and drop the road translation.
+        "root_bind_position": True,
+        "clips": {
+            "nukaTruckComing": "ANI_Dweller_Nuka_Truck_Coming",
+            "nukaTruckIdle": "ANI_Dweller_Nuka_Truck_Idle",
+            "nukaTruckLeaving": "ANI_Dweller_Nuka_Truck_Leaving",
+        },
+    },
+]
+
 JOINT_PATHS = {
     "root": "Root",
     "chest": "Root/Chest",
@@ -412,6 +453,156 @@ def extract_curves(clip: Any) -> dict[str, dict[str, tuple[bool, list[Any]]]]:
     return curves
 
 
+def eval_channel(channel: Any, time: float, quat: bool):
+    if isinstance(channel, tuple):
+        return eval_keys(channel[1], time, quat)
+    return channel(time)
+
+
+def f32(value: int) -> float:
+    return struct.unpack("<f", struct.pack("<I", value & 0xFFFFFFFF))[0]
+
+
+def i32(value: int) -> int:
+    return struct.unpack("<i", struct.pack("<I", value & 0xFFFFFFFF))[0]
+
+
+def parse_streamed(streamed: Any) -> list[tuple[float, dict[int, list[float]]]]:
+    """Decode Unity's streamed cubic-polynomial clip samples."""
+    data = streamed.data
+    pos = 0
+    frames: list[tuple[float, dict[int, list[float]]]] = []
+    while pos < len(data):
+        time = f32(data[pos])
+        count = i32(data[pos + 1])
+        pos += 2
+        keys: dict[int, list[float]] = {}
+        for k in range(count):
+            index = i32(data[pos + 5 * k])
+            keys[index] = [f32(data[pos + 5 * k + 1 + j]) for j in range(4)]
+        pos += count * 5
+        frames.append((time, keys))
+    if pos != len(data):
+        raise ValueError(f"Malformed streamed clip data at {pos}/{len(data)}")
+    return frames
+
+
+class StreamedClip:
+    """Samples a Mecanim clip stored in streamed, dense and constant curves."""
+
+    def __init__(self, clip: Any) -> None:
+        data = clip.m_MuscleClip.m_Clip.data
+        self.stop = float(clip.m_MuscleClip.m_StopTime)
+        self.loop = bool(clip.m_MuscleClip.m_LoopTime)
+        streamed = data.m_StreamedClip
+        dense = data.m_DenseClip
+        constant = data.m_ConstantClip
+        self.n_stream = streamed.curveCount
+        self.stream = parse_streamed(streamed) if self.n_stream else []
+        self.n_dense = dense.m_CurveCount if dense else 0
+        self.dense = dense
+        self.const = list(constant.data) if constant else []
+        self.keys: dict[int, list[tuple[float, list[float]]]] = defaultdict(list)
+        for time, keys in self.stream:
+            for index, coeff in keys.items():
+                self.keys[index].append((time, coeff))
+
+    def value(self, curve: int, time: float) -> float:
+        if curve < self.n_stream:
+            keys = self.keys[curve]
+            if not keys:
+                return 0.0
+            low, high, found = 0, len(keys) - 1, -1
+            while low <= high:
+                mid = (low + high) // 2
+                if keys[mid][0] <= time:
+                    found = mid
+                    low = mid + 1
+                else:
+                    high = mid - 1
+            if found < 0:
+                return keys[0][1][3]
+            key_time, coeff = keys[found]
+            dt = time - key_time
+            if not (math.isfinite(dt) and all(math.isfinite(v) for v in coeff)):
+                return coeff[3]
+            return ((coeff[0] * dt + coeff[1]) * dt + coeff[2]) * dt + coeff[3]
+        local = curve - self.n_stream
+        dense = self.dense
+        if local < self.n_dense:
+            frame_count = dense.m_FrameCount
+            x = (time - dense.m_BeginTime) * dense.m_SampleRate
+            index = math.floor(x)
+            frac = x - index
+            if index < 0:
+                index = 0
+                frac = 0.0
+            if index >= frame_count - 1:
+                index = frame_count - 1
+                frac = 0.0
+            n = self.n_dense
+            a = dense.m_SampleArray[index * n + local]
+            b = dense.m_SampleArray[(index + 1) * n + local]
+            return a + (b - a) * frac
+        local -= self.n_dense
+        if local < len(self.const):
+            return self.const[local]
+        return 0.0
+
+
+def streamed_curves(
+    clip: Any, rig: PrefabRig, *, root_bind_position: bool = False
+) -> tuple[dict[str, dict[str, Any]], float]:
+    """Resolve Mecanim streamed clip curves onto one prefab's joint paths."""
+    sampler = StreamedClip(clip)
+    hashes: dict[int, str] = {}
+    prefix = rig.root_name + "/"
+    for path in rig.tree:
+        relative = path.removeprefix(prefix)
+        parts = relative.split("/")
+        for start in range(len(parts)):
+            digest = zlib.crc32("/".join(parts[start:]).encode()) & 0xFFFFFFFF
+            hashes.setdefault(digest, relative)
+
+    curves: dict[str, dict[str, Any]] = {}
+    curve = 0
+    for binding in clip.m_ClipBindingConstant.genericBindings:
+        count = (
+            4 if binding.attribute == 2 else 3 if binding.attribute in (1, 3, 4) else 1
+        )
+        indices = list(range(curve, curve + count))
+        curve += count
+        path = hashes.get(binding.path)
+        if path is None:
+            continue
+        if binding.attribute == 1 and root_bind_position and path == "Root":
+            continue
+        name = (
+            "pos"
+            if binding.attribute == 1
+            else "rot"
+            if binding.attribute == 2
+            else "scale"
+            if binding.attribute == 3
+            else None
+        )
+        if name is None:
+            continue
+        quat = binding.attribute == 2
+
+        def sample(time: float, indices: list[int] = indices, quat: bool = quat):
+            values = tuple(
+                v if math.isfinite(v := sampler.value(index, time)) else 0.0
+                for index in indices
+            )
+            if quat and len(values) == 4:
+                return q_norm(values)
+            return values
+
+        curves.setdefault(path, {})[name] = sample
+    return curves, sampler.stop
+
+
 class PrefabRig:
     def __init__(self, tree: dict[str, Any], root_name: str):
         self.tree = tree
@@ -430,11 +621,11 @@ class PrefabRig:
         if curves is not None and path.startswith(self.root_name + "/"):
             ch = curves.get(path[len(self.root_name) + 1 :], {})
             if "pos" in ch:
-                pos = eval_keys(ch["pos"][1], time, False)
+                pos = eval_channel(ch["pos"], time, False)
             if "rot" in ch:
-                rot = eval_keys(ch["rot"][1], time, True)
+                rot = eval_channel(ch["rot"], time, True)
             if "scale" in ch:
-                scl = eval_keys(ch["scale"][1], time, False)
+                scl = eval_channel(ch["scale"], time, False)
         return pos, rot, scl
 
     def world_at(self, path: str, time: float, curves: dict[str, Any] | None):
@@ -517,15 +708,21 @@ def seg_lean(points: dict[str, Any], a: str, b: str) -> float:
 
 
 def extract_rows(
-    rig: PrefabRig, clip: Any, bias: tuple[float, float]
+    rig: PrefabRig,
+    clip: Any,
+    bias: tuple[float, float],
+    curves: dict[str, Any] | None = None,
+    duration: float | None = None,
 ) -> tuple[list[list[float]], float]:
-    curves = finite_curves(clip)
-    duration = max(
-        key[0]
-        for channels in curves.values()
-        for _, keys in channels.values()
-        for key in keys
-    )
+    if curves is None:
+        curves = finite_curves(clip)
+    if duration is None:
+        duration = max(
+            key[0]
+            for channels in curves.values()
+            for _, keys in channels.values()
+            for key in keys
+        )
     frames = round(duration * FPS)
     bind_ankle = {
         "near": rig.world_at(rig.root_name + "/" + JOINT_PATHS["near_ankle"], 0, None)[
@@ -726,8 +923,7 @@ def avatar_motion(rig: PrefabRig, clips: dict[str, Any]) -> dict[str, Any]:
             )
 
     motions = {}
-    for name, (clip, count) in clips.items():
-        curves = finite_curves(clip)
+    for name, (curves, count) in clips.items():
         tracks: dict[str, list[list[float]]] = {
             key: [[], [], []] for key in AVATAR_JOINTS
         }
@@ -768,6 +964,18 @@ def avatar_motion(rig: PrefabRig, clips: dict[str, Any]) -> dict[str, Any]:
         if key in {"pelvis", "torso", "frontSkirt", "backSkirt"}
     }
     return {"lengths": lengths, "offsets": offsets, "clips": motions}
+
+
+def find_game_object(objects: dict[int, Any], name: str) -> int:
+    for oid, obj in objects.items():
+        if obj.type.name != "GameObject":
+            continue
+        try:
+            if obj.read().m_Name == name:
+                return oid
+        except Exception:
+            continue
+    raise SystemExit(f"Missing APK game object {name}")
 
 
 def main():
@@ -832,9 +1040,9 @@ def main():
 
     clips_out: dict[str, dict[str, list[list[float]]]] = {"m": {}, "w": {}}
     durations: dict[str, dict[str, float]] = {"m": {}, "w": {}}
-    avatars = {}
+    avatar_clips_by_sex: dict[str, dict[str, Any]] = {"m": {}, "w": {}}
     for sex in ("m", "w"):
-        avatar_clips = {}
+        avatar_clips = avatar_clips_by_sex[sex]
         state_entries = {entry["state"]: entry for entry in controllers[sex]["states"]}
         for state_name, clip_key in STATES.items():
             resolved_state = STATE_OVERRIDES.get(clip_key, {}).get(sex, state_name)
@@ -845,12 +1053,40 @@ def main():
             clip = clips_by_name.get(clip_name)
             if clip is None:
                 raise SystemExit(f"Missing clip {clip_name} for {state_name} ({sex})")
-            rows, duration = extract_rows(rigs[sex], clip, FOOT_BIAS[sex])
-            avatar_clips[clip_key] = (clip, len(rows))
+            curves = finite_curves(clip)
+            rows, duration = extract_rows(
+                rigs[sex], clip, FOOT_BIAS[sex], curves=curves
+            )
+            avatar_clips[clip_key] = (curves, len(rows))
             clips_out[sex][clip_key] = rows
             durations[sex][clip_key] = round(duration, 4)
 
-        avatars[sex] = avatar_motion(rigs[sex], avatar_clips)
+    for spec in FLAVOR_RIGS:
+        asset_file = files[spec["file"]]
+        objects = {oid: obj for oid, obj in asset_file.objects.items()}
+        tree, root_name = build_tree(objects, find_game_object(objects, spec["object"]))
+        rig = PrefabRig(tree, root_name)
+        bias = FOOT_BIAS[spec.get("bias", "m")]
+        for clip_key, clip_name in spec["clips"].items():
+            clip = clips_by_name.get(clip_name)
+            if clip is None:
+                raise SystemExit(f"Missing flavor clip {clip_name}")
+            curves, duration = streamed_curves(
+                clip,
+                rig,
+                root_bind_position=bool(spec.get("root_bind_position", False)),
+            )
+            rows, row_duration = extract_rows(
+                rig, clip, bias, curves=curves, duration=duration
+            )
+            for sex in ("m", "w"):
+                avatar_clips_by_sex[sex][clip_key] = (curves, len(rows))
+                clips_out[sex][clip_key] = rows
+                durations[sex][clip_key] = round(row_duration, 4)
+
+    avatars = {
+        sex: avatar_motion(rigs[sex], avatar_clips_by_sex[sex]) for sex in ("m", "w")
+    }
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)

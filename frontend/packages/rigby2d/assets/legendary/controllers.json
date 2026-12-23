@@ -236,7 +236,17 @@
       "workGeneral": 0.9333,
       "workChecking02": 4.6,
       "workThings": 7.4333,
-      "walkUnhappy": 0.9333
+      "walkUnhappy": 0.9333,
+      "mysteriousBar": 7.8333,
+      "mysteriousElevator": 6.6667,
+      "mysteriousHidden": 6.6667,
+      "mysteriousIdle": 1.5667,
+      "mysteriousWalk": 0.9333,
+      "mysteriousWall": 6.6667,
+      "mysteriousWin": 1.3667,
+      "nukaTruckComing": 12.1333,
+      "nukaTruckIdle": 1.0667,
+      "nukaTruckLeaving": 5.6333
     },
     "w": {
       "idle": 1.5667,
@@ -472,7 +482,17 @@
       "workGeneral": 0.9333,
       "workChecking02": 4.6,
       "workThings": 5.8333,
-      "walkUnhappy": 1.4
+      "walkUnhappy": 1.4,
+      "mysteriousBar": 7.8333,
+      "mysteriousElevator": 6.6667,
+      "mysteriousHidden": 6.6667,
+      "mysteriousIdle": 1.5667,
+      "mysteriousWalk": 0.9333,
+      "mysteriousWall": 6.6667,
+      "mysteriousWin": 1.3667,
+      "nukaTruckComing": 12.1333,
+      "nukaTruckIdle": 1.0667,
+      "nukaTruckLeaving": 5.6333
     }
   },
   "controllers": {

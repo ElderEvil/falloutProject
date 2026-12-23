@@ -68,7 +68,7 @@ export function locomotionClip(state?: DwellerMotionState): LocomotionClip {
 const workDefaults: Record<string, string> = {
   bubble: 'workComputer',
   box: 'attack',
-  lift: 'workBoxes',
+  lift: 'lift',
   exercise: 'workTreadmill',
   play: 'workCards',
   cook: 'workButcher',
@@ -104,14 +104,13 @@ export function roomClip(
       if (ambient === 'feud') return 'glare'
       if (ambient === 'rivalry' || ambient === 'friction') return speaking ? 'argue' : 'glare'
       if (ambient === 'awkward') return speaking ? 'awkward' : 'idle'
-      if (ambient === 'quiet_company') return 'sit'
-      if (cycle % 2) return cycle % 4 === 1 ? 'sit' : 'doze'
+      if (ambient === 'quiet_company') return 'idle'
       if (ambient === 'romance') return speaking ? 'talk' : 'glance'
       if (ambient === 'bonding' || cycle % 4 === 2) return speaking ? 'talk' : 'laugh'
       return speaking ? 'talk' : 'idle'
     }
     case 'rest':
-      return cycle % 2 ? 'doze' : 'sit'
+      return cycle % 2 ? 'stretch' : 'idle'
     case 'power':
       return cycle % 2 ? 'work' : 'workLever'
   }
@@ -131,15 +130,16 @@ const ROOM_WORK_CLIPS: Record<string, string> = {
   'science lab': 'workChemistry',
   medbay: 'workComputer',
   'outfit workshop': 'workOutfitTailoring',
-  'weapon workshop': 'workBuildingGun',
+  // BuildingGun travels between stations and reaches behind the fixed room slot.
+  'weapon workshop': 'workInventory',
   barbershop: 'workBarberHaircut',
   classroom: 'workTeaching',
-  'weight room': 'workBoxes',
+  'weight room': 'lift',
   'fitness room': 'workTreadmill',
   'athletics room': 'workTreadmill',
   'game room': 'workCards',
-  storage: 'workBoxes',
-  'storage room': 'workBoxes',
+  storage: 'workInventory',
+  'storage room': 'workInventory',
   armory: 'attack',
 }
 

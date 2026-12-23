@@ -111,3 +111,28 @@ describe('named and arena rig models', () => {
     expect(arenaRigModel(null)).toBeUndefined()
   })
 })
+
+it.each([
+  ['male', 'Pale', 'greaser-male'],
+  ['male', 'Tan', 'wrestler-male'],
+  ['male', 'Brown', 'survivor-male'],
+  ['male', 'Ebony', 'sports-fan-male'],
+  ['female', 'Pale', 'movie-fan-female'],
+  ['female', 'Tan', 'engineer-female'],
+  ['female', 'Brown', 'surgeon-female'],
+  ['female', 'Ebony', 'soldier-female'],
+])('matches %s %s residents to the same palette in the vault and arena', (gender, tone, model) => {
+  const sex = gender === 'male' ? 'Male' : 'Female'
+  const thumbnail_url = `/static/dweller_thumbnails/variants/adult/FOS_Dw_Default_Human_${sex}_Skin${tone}_HairRed.webp`
+  const attrs = { race: 'human', skin_tone: tone }
+  expect(dwellerRigModel(dweller({ gender, visual_attributes: attrs }))).toBe(model)
+  expect(arenaRigModel({ id: 'other', name: 'Ada', gender, thumbnail_url })).toBe(model)
+})
+
+it('uses saved tone aliases and preserves named identities', () => {
+  const visual_attributes = { race: 'human', skin_tone: 'Dark Brown' }
+  expect(dwellerRigModel(dweller({ rarity: 'rare', visual_attributes }))).toBe('survivor-male')
+  expect(
+    dwellerRigModel(dweller({ first_name: 'Frank', last_name: 'Blitzer', visual_attributes }))
+  ).toBe('Frank Blitzer')
+})

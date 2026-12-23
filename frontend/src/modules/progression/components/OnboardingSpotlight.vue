@@ -147,6 +147,13 @@ const earned = computed(() => {
 const ready = computed(
   () => !replayMode.value && earned.value && !lessonObjective.value?.is_completed
 )
+const departureLaunched = computed(
+  () => ready.value && DEPARTURE_STEP_IDS.includes(currentLesson.value?.id ?? '')
+)
+// Once the player equips or dispatches, the next action is the claim inside the guide.
+const awaitingClaim = computed(
+  () => ready.value && RETIRED_BY_DEPARTURE.has(currentLesson.value?.id ?? '')
+)
 const showContinue = computed(() => {
   const lesson = currentLesson.value
   return !!lesson && (replayMode.value || lesson.kind !== 'objective-explanation')
@@ -163,7 +170,7 @@ const snapshot = computed<TeachingSnapshot>(() => ({
 }))
 const lessonEligibility = computed<TeachingEligibility>(() => {
   const lesson = currentLesson.value
-  return lesson ? lesson.eligibility(snapshot.value) : 'unknown'
+  return lesson && !awaitingClaim.value ? lesson.eligibility(snapshot.value) : 'unknown'
 })
 const actionable = computed(() => lessonEligibility.value === 'eligible')
 const blockedReason = computed(() => {
@@ -245,10 +252,15 @@ function isUsableAnchor(element: HTMLElement): boolean {
   if (rect.width <= 0 || rect.height <= 0) return false
   const viewportWidth = window.innerWidth || 0
   const viewportHeight = window.innerHeight || 0
-  return rect.bottom > 0 && rect.top < viewportHeight && rect.right > 0 && rect.left < viewportWidth
+  // Main content scrolls behind the fixed navbar. The navbar's own targets stay usable.
+  const main = element.closest('main')
+  const header = main ? parseFloat(getComputedStyle(main).paddingTop) || 0 : 0
+  const center = rect.top + rect.height / 2
+  return center >= header && center < viewportHeight && rect.right > 0 && rect.left < viewportWidth
 }
 
 function anchorCandidates(): HTMLElement[] {
+  if (awaitingClaim.value) return []
   return (currentLesson.value?.anchors ?? [])
     .map((key) => document.querySelector<HTMLElement>(`[data-onboarding="${key}"]`))
     .filter((element): element is HTMLElement => element !== null)
@@ -262,7 +274,9 @@ function resolveTarget() {
   // in the same frame as the cut-out that depends on its bounds.
   void nextTick(() => updateBounds())
 }
-watch([() => currentLesson.value?.id, showWelcome], () => resolveTarget(), { flush: 'post' })
+watch([() => currentLesson.value?.id, showWelcome, awaitingClaim], () => resolveTarget(), {
+  flush: 'post',
+})
 
 let observer: MutationObserver | null = null
 onMounted(() => {
@@ -322,6 +336,17 @@ const anchorBelowFold = computed(() => {
 })
 const cardPlacement = computed(() => (anchorBelowFold.value ? 'top' : 'bottom'))
 
+// Allow more space for the instructions when the target is near either edge.
+const lessonHeight = computed(() => {
+  if (showWelcome.value || !targetEl.value) return ''
+  const clearance = anchorBelowFold.value
+    ? top.value
+    : viewportHeight.value - top.value - height.value
+  return clearance >= viewportHeight.value * 0.75
+    ? 'max-h-[calc(75svh-3rem)]'
+    : 'max-h-[calc(50svh-6rem)]'
+})
+
 // A manual toggle wins until the lesson changes; data refreshes never reopen or
 // re-collapse the card or move focus.
 const userCollapsed = ref(false)
@@ -363,7 +388,7 @@ const scrollToControl = () => {
 }
 const showNavigate = computed(() => {
   const path = navPath.value
-  if (!path || route.path === path || showScrollToControl.value) return false
+  if (awaitingClaim.value || !path || route.path === path || showScrollToControl.value) return false
   const anchor = presentAnchorEl.value?.dataset.onboarding
   if (anchor && !anchor.startsWith('nav-')) return false
   return !currentLesson.value?.route || !route.path.startsWith(`${path}/`)
@@ -426,7 +451,7 @@ function onClaim() {
       />
       <Card
         v-show="!blockedByOverlay"
-        :class="[cardClass, { 'max-h-[calc(50svh-6rem)]': !showWelcome && targetEl }]"
+        :class="[cardClass, lessonHeight]"
         v-bind="{
           role: 'region',
           'aria-live': 'polite',
@@ -455,15 +480,17 @@ function onClaim() {
           <ol
             v-if="!collapsed"
             aria-label="Introduction milestones"
-            class="grid grid-cols-4 gap-2 border-y border-theme-primary/20 py-2"
+            class="grid grid-cols-2 gap-x-2 gap-y-1 border-y border-theme-primary/20 py-2"
           >
             <li
               v-for="(milestone, index) in ORIENTATION_CHAPTERS"
               :key="milestone.title"
               :aria-current="!showWelcome && currentLesson?.chapter === index ? 'step' : undefined"
-              class="flex flex-col gap-1 text-[0.65rem] leading-tight"
+              class="flex items-baseline gap-1.5 rounded-sm px-1 py-0.5 text-xs leading-tight"
               :class="
-                index === currentLesson?.chapter ? 'text-theme-primary' : 'text-muted-foreground'
+                !showWelcome && index === currentLesson?.chapter
+                  ? 'bg-theme-primary font-bold text-black'
+                  : 'text-muted-foreground'
               "
             >
               <span class="font-bold tabular-nums" aria-hidden="true">0{{ index + 1 }}</span>
@@ -471,7 +498,9 @@ function onClaim() {
             </li>
           </ol>
           <CardTitle class="onboarding-title text-base font-bold">
-            <h2>{{ showWelcome ? 'Welcome, Overseer' : currentLesson?.title }}</h2>
+            <h2 v-if="showWelcome">Welcome, Overseer</h2>
+            <h2 v-else-if="departureLaunched">First expedition launched</h2>
+            <h2 v-else>{{ currentLesson?.title }}</h2>
           </CardTitle>
           <CardDescription v-if="showWelcome" class="text-xs leading-relaxed">
             Your crew is already at work. Your next chapter starts here: meet the crew, welcome a
@@ -489,7 +518,12 @@ function onClaim() {
           class="flex min-h-0 flex-col gap-3 p-0"
         >
           <div class="min-h-0 space-y-3 overflow-y-auto">
-            <p class="text-xs leading-relaxed text-muted-foreground">{{ currentLesson.body }}</p>
+            <p v-if="departureLaunched" class="text-xs leading-relaxed text-muted-foreground">
+              Track your explorer in Exploration. Claim the reward here when you’re ready.
+            </p>
+            <p v-else-if="!awaitingClaim" class="text-xs leading-relaxed text-muted-foreground">
+              {{ currentLesson.body }}
+            </p>
             <div
               v-if="lessonObjective && !replayMode"
               class="flex items-start justify-between gap-3 rounded border border-theme-primary/20 bg-theme-primary/5 p-2 text-xs"
@@ -524,8 +558,12 @@ function onClaim() {
             }}</Alert>
             <div class="border-t border-theme-primary/20 pt-2 text-xs text-muted-foreground">
               <p>{{ chapter?.outcome }}</p>
-              <p v-if="nextLesson" class="mt-1">Next: {{ nextLesson.title }}</p>
-              <p v-else class="mt-1">Next: keep building while your explorer travels.</p>
+              <p v-if="nextLesson && !departureLaunched" class="mt-1">
+                Next: {{ nextLesson.title }}
+              </p>
+              <p v-else-if="!departureLaunched" class="mt-1">
+                Next: keep building while your explorer travels.
+              </p>
             </div>
           </div>
           <div class="onboarding-actions flex shrink-0 flex-wrap gap-2">
@@ -541,7 +579,9 @@ function onClaim() {
               variant="outline"
               :disabled="claiming"
               @click="scrollToControl"
-              >Show control</Button
+              >{{
+                currentLesson.id === 'orientation.departure.crew' ? 'Show explorer' : 'Show control'
+              }}</Button
             >
             <Button
               v-if="showNavigate"

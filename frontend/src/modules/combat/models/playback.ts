@@ -3,9 +3,16 @@ import type { CombatBeat } from '@fallout/rigby2d/renderer'
 import type { InjectionKey } from 'vue'
 import { meleeAttackClip, meleeReactionClip } from '@fallout/rigby2d/motion'
 import { isMeleeWeapon, meleeFamilies, type StudyWeapon } from '@fallout/rigby2d/weapons'
-import type { RAIDER_WEAPONS } from '@/core/utils/creatureAssets'
+import type { CreatureRigKey, RAIDER_WEAPONS } from '@/core/utils/creatureAssets'
 import type { SoundKey } from '@/core/audio/soundManifest'
 import type { components } from '@/core/types/api.generated'
+import {
+  creatureAttackClip,
+  creatureDeathClip,
+  creatureHitClip,
+  creatureRoutineClip,
+  creatureSpecialClip,
+} from './creatureMotion'
 
 export type CombatAction = components['schemas']['CombatAction']
 export type CombatImpact = components['schemas']['CombatImpact']
@@ -119,14 +126,21 @@ const roomWeapons = {
   energy: 'laserPistol',
 } as const
 
-export function roomWeapon(dweller: components['schemas']['DwellerReadLess']): StudyWeapon {
+export function roomWeapon(
+  dweller: Pick<
+    components['schemas']['DwellerReadLess'],
+    'weapon_type' | 'weapon_subtype' | 'weapon_family'
+  >
+): StudyWeapon {
   const { weapon_type: type, weapon_subtype: subtype, weapon_family: family } = dweller
   if (!type) return 'none'
   const icon = `${type}-${subtype}` as CombatSkillIcon
-  return familyWeapons.get(family ?? '') ?? skillWeapons[icon] ?? roomWeapons[type]
+  return familyWeapons.get((family ?? '').toLowerCase()) ?? skillWeapons[icon] ?? roomWeapons[type]
 }
 
-export function arenaWeapon(fighter: components['schemas']['ArenaFighter']) {
+export function arenaWeapon(
+  fighter: Pick<components['schemas']['ArenaFighter'], 'active_skill' | 'weapon_family'>
+) {
   const icon = fighter.active_skill?.icon
   return familyWeapons.get(fighter.weapon_family ?? '') ?? (icon ? skillWeapons[icon] : undefined)
 }
@@ -192,6 +206,48 @@ export function combatActorClip(
     return 'attack'
   }
   return targetClip(action, phase, fighterId) ?? 'idle'
+}
+
+export interface CreatureCombatOptions {
+  dead?: boolean
+  seed?: number
+  facing?: 'left' | 'right'
+  idle?: string
+  /** Robots power down instead of using a biological death clip. */
+  poweredOff?: boolean
+}
+
+/** Pick the Rigby2D clip for an extracted creature rig during combat playback. */
+export function creatureCombatClip(
+  key: CreatureRigKey | undefined,
+  action: PlayingCombatAction | null | undefined,
+  phase: 'prepare' | 'impact' | null | undefined,
+  fighterId: string,
+  options: CreatureCombatOptions = {}
+): string {
+  if (!key) return options.idle ?? 'idle'
+  if (options.poweredOff)
+    return creatureRoutineClip(key, 'turnOff') ?? creatureDeathClip(key, options.seed) ?? 'hit'
+  if (options.dead) return creatureDeathClip(key, options.seed) ?? 'hit'
+  const attacking = action?.action.actor_id === fighterId
+  if (attacking && action) {
+    if (action.running) {
+      const move = options.facing
+        ? creatureRoutineClip(key, options.facing === 'left' ? 'goLeft' : 'goRight')
+        : undefined
+      return move ?? 'run'
+    }
+    if (action.action.skill)
+      return creatureSpecialClip(key) ?? creatureAttackClip(key, action.strike) ?? 'attack'
+    return creatureAttackClip(key, action.strike) ?? 'attack'
+  }
+  if (
+    action &&
+    phase === 'impact' &&
+    action.action.targets.some((target) => target.target_id === fighterId)
+  )
+    return creatureHitClip(key, action.strike) ?? 'hit'
+  return options.idle ?? 'idle'
 }
 
 /** Pick a raider rig clip from its carried weapon and the current combat beat. */

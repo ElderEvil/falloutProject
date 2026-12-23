@@ -1,16 +1,15 @@
 import { test, expect } from '@playwright/test'
 
-test('room preview dweller icons sit slightly above the bottom edge', async ({ page }) => {
+test('room preview dweller feet align with the floor inside the room frame', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/room-preview.html')
   const lift = await page.locator('.dweller-sprites-overlay').evaluate((overlay) => {
     const frame = overlay.closest('.room-image-frame')!
     const overlayBounds = overlay.getBoundingClientRect()
     const frameBounds = frame.getBoundingClientRect()
-    const baseline = parseFloat(getComputedStyle(document.documentElement).fontSize) / 2
-    return (frameBounds.bottom - overlayBounds.bottom - baseline) / frameBounds.height
+    return (frameBounds.bottom - overlayBounds.bottom) / frameBounds.height
   })
   expect(lift).toBeGreaterThanOrEqual(0.05)
-  expect(lift).toBeLessThanOrEqual(0.1)
+  expect(lift).toBeLessThanOrEqual(0.07)
 })
 
 test('room preview portraits keep their aspect ratio and size over the room background', async ({
@@ -20,6 +19,7 @@ test('room preview portraits keep their aspect ratio and size over the room back
   const portrait = page.locator('.scene-dweller-portrait').first()
   await expect(portrait).toBeVisible()
   await expect(portrait).toHaveCSS('object-fit', 'contain')
+  await expect(portrait).toHaveCSS('object-position', '50% 100%')
   await expect
     .poll(() => portrait.evaluate((image: HTMLImageElement) => image.naturalWidth))
     .toBeGreaterThan(0)

@@ -1,4 +1,10 @@
-import { hairChoices } from './hair'
+import grayUrl from '../assets/rigby/gray.webp'
+import redUrl from '../assets/rigby/red.webp'
+import brunetteUrl from '../assets/rigby/brunette.webp'
+import brownUrl from '../assets/rigby/brown.webp'
+import blondeUrl from '../assets/rigby/blonde.webp'
+import blackUrl from '../assets/rigby/black.webp'
+import { hairChoices, hairDyes, type HairDye } from './hair'
 import raiderHairUrl from '../assets/rigby/raider-hair.webp'
 import adornmentsUrl from '../assets/rigby/adornments.svg?url'
 import petsUrl from '../assets/pets/pets.webp'
@@ -10,6 +16,8 @@ import auroraUrl from '../assets/rigby/aurora.webp'
 import facesUrl from '../assets/rigby/faces.webp'
 import femaleOutfitsUrl from '../assets/rigby/outfits-female.webp'
 import outfitsUrl from '../assets/rigby/outfits.webp'
+import outfitMasksUrl from '../assets/rigby/outfit-masks.webp'
+import toolsUrl from '../assets/rigby/tools.webp'
 import avatarMotion from '../assets/legendary/avatarMotion.json'
 import { cast, castRegions, legendaryRig, type RobotTools } from './legendaryRig'
 import castUrl from '../assets/legendary/cast.webp'
@@ -17,6 +25,7 @@ import { portraitRig, portraitRegions } from './portraitRig'
 import { Pose, readSkeletonJson, type Skeleton } from '../runtime'
 import {
   sourceClips,
+  flavorClips,
   isMeleeAttack,
   isSpecialistClip,
   isSpecialistAttack,
@@ -43,6 +52,8 @@ type AssembledCharacter = {
   body: string
   faceMask: string | null
   helmet: string | null
+  helmetMask: string | null
+  outfitMask: string | null
   skinParts: string[]
   extras: number
   headCanvas: [number, number]
@@ -87,9 +98,12 @@ export const adornments = [
 
 export type StudyLook = Partial<Record<(typeof adornments)[number]['key'], string>> & {
   hair?: string
+  hairSource?: AssembledBody
+  facialHair?: string | null
   expression: string
   headwear: string
   outfit: string
+  tool?: string
   originalStride?: boolean
 }
 export type AssembledBody = keyof typeof charactersJson.characters
@@ -101,6 +115,8 @@ export const ASSEMBLED = charactersJson as unknown as {
   expressions: Record<string, string>
   headwear: Record<string, string>
   outfits: Record<string, string>
+  tools: Record<string, { label: string; path: string; rect: Rect }>
+  outfitMasks: Record<string, { mask: string; rect: Rect }>
   wardrobe: Record<string, number>
   bindings: AssembledCharacter['bindings'][]
   options: Record<string, Record<string, Record<string, Rect>>>
@@ -138,10 +154,18 @@ export const ATLAS_IMAGES = {
   'weapons.png': weaponsUrl,
   'characters.webp': charactersUrl,
   'faces.webp': facesUrl,
+  'black.webp': blackUrl,
+  'blonde.webp': blondeUrl,
+  'brown.webp': brownUrl,
+  'brunette.webp': brunetteUrl,
+  'red.webp': redUrl,
+  'gray.webp': grayUrl,
   'violet.webp': violetUrl,
   'aurora.webp': auroraUrl,
   'outfits.webp': outfitsUrl,
   'outfits-female.webp': femaleOutfitsUrl,
+  'tools.webp': toolsUrl,
+  'outfit-masks.webp': outfitMasksUrl,
 }
 
 // Original atlas coordinates. No repacking, repainting, or destructive source edits.
@@ -187,9 +211,21 @@ const femaleRects: Record<string, Record<string, Rect>> = {
 function regionsFor(prefix: string, parts: Record<string, Rect>, page: Region['page']) {
   return Object.entries(parts).map(([part, rect]) => [`${prefix}-${part}`, { page, rect }] as const)
 }
+export function outfitMaskRegion(mask: string) {
+  return `outfit-mask-${mask
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')}`
+}
 export const REGIONS: Record<string, Region> = Object.fromEntries([
-  ...Object.values(dyes).flatMap(({ key, rect }) =>
-    ['violet', 'aurora'].map((dye) => [`${key}-dye-${dye}`, { page: dye + '.webp', rect }])
+  ...Object.values(dyes).flatMap((entry) =>
+    hairDyes.flatMap((dye) => {
+      const key = `${entry.key}-dye-${dye}`
+      const page = dye + '.webp'
+      const regions = [[key, { page, rect: entry.rect }]]
+      if ('bare' in entry) regions.push([key + '-none', { page, rect: entry.bare }])
+      return regions
+    })
   ),
   ...['hoop', 'stud', 'drop', 'ring', 'horseshoe', 'labret', 'cuff', 'bites'].map((id, i) => [
     id,
@@ -215,6 +251,16 @@ export const REGIONS: Record<string, Region> = Object.fromEntries([
   ...Object.entries(ASSEMBLED.options).flatMap(([page, groups]) =>
     Object.entries(groups).flatMap(([key, parts]) => regionsFor(key, parts, page))
   ),
+  ...Object.entries(ASSEMBLED.tools).map(
+    ([key, tool]) => [`tool-${key}`, { page: 'tools.webp', rect: tool.rect }] as const
+  ),
+  ...(() => {
+    const masks = new Map<string, Rect>()
+    for (const entry of Object.values(ASSEMBLED.outfitMasks)) masks.set(entry.mask, entry.rect)
+    return [...masks.entries()].map(
+      ([mask, rect]) => [outfitMaskRegion(mask), { page: 'outfit-masks.webp', rect }] as const
+    )
+  })(),
   ...Object.entries(ASSEMBLED.characters).flatMap(([character, data]) =>
     Object.entries(data.parts).map(
       ([part, rect]) => [`${character}-${part}`, { page: 'characters.webp', rect }] as const
@@ -281,14 +327,22 @@ const families = Object.values(meleeFamilies)
 const meleeGrip = (clip: SourceClip) =>
   isMeleeAttack(clip) || families.some((family) => clip.endsWith(family))
 
+// Raised grips otherwise swing long props back across the face. Point the tip
+// forward during travel without changing the wrist or the attack arc.
+const meleeGripAngle = (clip: SourceClip) =>
+  clip === 'runSword' || /^(walk|run)(Bat|Pipe|Pickaxe|Hydrant)$/.test(clip) ? 140 : -90
+
 // The lab exports every variant. Live actors keep their source motion bank,
 // weapon-aware locomotion, combo swings and the reaction clips they select.
-const liveClips = sourceClips.filter((clip) => {
+const flavor = new Set<string>(flavorClips)
+const baseClips = sourceClips.filter((clip) => !flavor.has(clip))
+const liveClips = baseClips.filter((clip) => {
   if (clip.startsWith('hit') || clip.startsWith('kick')) return true
+  if (/^(walk|run)/.test(clip)) return !clip.endsWith('BigGun') && !clip.endsWith('PlasmaThrower')
   if (isSpecialistClip(clip))
     return isSpecialistAttack(clip) && !['attackBigGun', 'attackPlasmaThrower'].includes(clip)
   if (!meleeGrip(clip)) return !clip.startsWith('dead')
-  return /^(idle|walk|run)/.test(clip) || isMeleeAttack(clip)
+  return clip.startsWith('idle') || isMeleeAttack(clip)
 })
 
 /**
@@ -501,22 +555,28 @@ function softenStride(
   return tracks
 }
 
+// Decoded timelines index bones and hand slots. Live bodies share the same
+// bind pose per sex, but clothing changes foot contact and slot ordering.
+const sharedMotion = new Map<string, Skeleton['animations']>()
+const strideMotion = new Map<string, Skeleton['animations']>()
+const isStride = (name: string) => name.startsWith('walk') || name.startsWith('run')
+
 function buildAvatarAnimations(
   sex: 'm' | 'w',
   setup: BoneJson[],
   clothing: AssembledCharacter['bindings'],
   originalStride = false,
-  mode: 'lab' | 'live' = 'lab'
+  selected: SourceClip[],
+  live: boolean
 ) {
   const clips: Record<SourceClip, AvatarTracks> = avatarMotion[sex].clips
   const raw: Record<string, AnimationJson> = {}
-  for (const clip of mode === 'live' ? liveClips : sourceClips) {
+  for (const clip of selected) {
     const tracks =
       !originalStride && (clip.startsWith('walk') || clip.startsWith('run'))
         ? softenStride(clips[clip], clothing, clip.startsWith('run'))
         : clips[clip]
-    const frames =
-      mode === 'live' && isSpecialistAttack(clip) ? volleyFrames : sourceRows(sex, clip).length
+    const frames = live && isSpecialistAttack(clip) ? volleyFrames : sourceRows(sex, clip).length
     const bones: AnimationJson['bones'] = {}
     const keys = (channel: number[]) =>
       Array.from({ length: frames + 1 }, (_, i) => channel[i % channel.length])
@@ -535,10 +595,15 @@ function buildAvatarAnimations(
         })),
       }
     }
+    // Lower the support wrist from the raised carry pose onto the launcher rail.
+    if (clip === 'walkFatMan' || clip === 'runFatMan' || clip === 'attackFatMan') {
+      for (const key of bones.frontForearm.rotate!)
+        key.angle = (key.angle ?? 0) - (sex === 'w' ? 22 : 40)
+    }
     const chain = ['pelvis', 'torso', 'backArm', 'backForearm', 'backHand']
     const weapon =
       meleeGrip(clip) || clip === 'hitMelee'
-        ? [-90]
+        ? [meleeGripAngle(clip)]
         : keys(tracks.pelvis[2]).map(
             (_, i) =>
               -chain.reduce((sum, name) => {
@@ -554,9 +619,13 @@ function buildAvatarAnimations(
   return raw
 }
 
-function buildEquipmentAnimations(sex: 'm' | 'w', baseJson: Record<string, unknown>) {
+function buildEquipmentAnimations(
+  sex: 'm' | 'w',
+  baseJson: Record<string, unknown>,
+  selected: SourceClip[]
+) {
   const raw: Record<string, AnimationJson> = {}
-  for (const clip of sourceClips) {
+  for (const clip of selected) {
     const source = sourceRows(sex, clip)
     // The legacy two-hand solver keeps the rifle level and cannot follow
     // the roll. Use the opening volley on this rig.
@@ -572,7 +641,7 @@ function buildEquipmentAnimations(sex: 'm' | 'w', baseJson: Record<string, unkno
     if (clip === 'idle' || clip === 'walk') continue
     setHandPose(clip, animation)
     if (meleeGrip(clip)) {
-      animation.bones.weapon = { rotate: [{ time: 0, angle: -90 }] }
+      animation.bones.weapon = { rotate: [{ time: 0, angle: meleeGripAngle(clip) }] }
     } else if (clip !== 'attack') {
       // Cancel the weapon forearm's world angle, including its setup rotation.
       const weapon = animation.bones.backForearm.rotate!.map(({ time }, i) => ({
@@ -594,7 +663,7 @@ function buildEquipmentAnimations(sex: 'm' | 'w', baseJson: Record<string, unkno
   pose.reset(skeleton)
   pose.updateWorld(skeleton)
   const floor = Math.min(pose.world[frontFoot].ty, pose.world[backFoot].ty)
-  for (const clip of sourceClips) {
+  for (const clip of selected) {
     const animation = skeleton.animations.find((entry) => entry.name === clip)!
     const pelvis = raw[clip].bones.pelvis
     const keys = pelvis.translate!
@@ -674,7 +743,8 @@ export function createStudySkeleton(
   look?: StudyLook,
   tools?: RobotTools,
   mode: 'lab' | 'live' = 'lab',
-  dye?: 'violet' | 'aurora'
+  dye?: HairDye,
+  extras = false
 ): Skeleton {
   if (body === 'snip-snip')
     return legendaryRig(
@@ -955,13 +1025,20 @@ export function createStudySkeleton(
       defaults.head[emotion] = { ...bound('head'), path: `${body}-faces-${emotion}` }
     }
   }
-  if (assembled && !look && mode === 'live') {
+  // Standard portraits share a ponytail and a swept-back cut across outfits.
+  const standard = body.endsWith('-female') || body.endsWith('-male')
+  const hairSource =
+    standard && dye ? (look?.hairSource ?? (female ? 'amata' : 'butch-modular')) : undefined
+  const dyedHair = `${hairSource ?? body}-dye-${dye}`
+  function alignedHair() {
     const headwear = bound('head')
-    if (!female && assembled.hair && !assembled.helmet) {
+    // Align the visible hair layer even when it replaces a preset helmet.
+    const source = hairSource ? ASSEMBLED.characters[hairSource] : assembled
+    if (!female && source?.hair && !source.helmet) {
       const { vertices } = headwear
       // Male head quads run bottom left, top left, top right, bottom right.
       // Split at the brow so glasses and facial hair stay on the face.
-      if (assembled.faceMask) {
+      if (source.faceMask) {
         const brow = (q: number[]) => {
           const at = (top: number, bottom: number) => q[top] + 0.45 * (q[bottom] - q[top])
           return [at(2, 0), at(3, 1), at(4, 6), at(5, 7)]
@@ -973,13 +1050,15 @@ export function createStudySkeleton(
       vertices[3] += 12
       vertices[5] += 12
     }
-    const dyedHair = `${body}-dye-${dye}`
+    return headwear
+  }
+  if (assembled && !look && mode === 'live') {
     slot(
       'headwear',
       'head',
       {
         original: {
-          ...headwear,
+          ...alignedHair(),
           path:
             dye && REGIONS[dyedHair]
               ? dyedHair
@@ -1022,13 +1101,14 @@ export function createStudySkeleton(
       (female ? fy : my) - (cuff ? 2 : 0),
       look.lip === 'bites' ? 13 : 9
     )
+    const headwear = look.outfit === 'pregnant' ? 'none' : look.headwear
     const bearded = !female && look.hair === 'bearded'
     const style = bearded ? 'mohawk' : look.hair
     const cut =
       style &&
       style !== 'none' &&
       Object.hasOwn(hairChoices(assembled.sex), style) &&
-      look.headwear === 'none'
+      headwear === 'none'
     // The default headwear sheet includes the hair silhouette, even without a hat.
     jewel(
       'earrings',
@@ -1039,12 +1119,22 @@ export function createStudySkeleton(
     )
     if (cut) {
       slot('hair', 'head', { cut: { ...head, path: assembled.sex + '-' + style } }, 'cut')
-      const features = bearded ? 'male-beard' : 'features-' + body
-      if (REGIONS[features])
-        slot('features', 'head', { overlay: { ...head, path: features } }, 'overlay')
-    } else {
-      const path = `${body}-faces-${look.headwear}`
-      slot('headwear', 'head', { overlay: { ...head, path } }, 'overlay')
+    } else if (style !== 'bald' || headwear !== 'none') {
+      const hair =
+        headwear === 'none' && assembled.helmet && !hairSource ? dyedHair + '-none' : dyedHair
+      const path = dye && REGIONS[hair] ? hair : `${body}-faces-${headwear}`
+      // Live expression changes select the original headwear attachment.
+      const key = mode === 'live' ? 'original' : 'overlay'
+      const overlay = mode === 'live' && hairSource && headwear === 'none' ? alignedHair() : head
+      slot('headwear', 'head', { [key]: { ...overlay, path } }, key)
+    }
+    const features = bearded
+      ? 'male-beard'
+      : look.facialHair === undefined && cut
+        ? 'features-' + body
+        : look.facialHair
+    if (features && REGIONS[features]) {
+      slot('features', 'head', { overlay: { ...head, path: features } }, 'overlay')
     }
   }
   if (!assembled)
@@ -1064,13 +1154,42 @@ export function createStudySkeleton(
     'weapon',
     'weapon',
     Object.fromEntries(
-      Object.entries(firearms).map(([path, { x, y, width, height }]) => [
-        path,
-        { path, x, y, width, height, scaleX: -1 },
-      ])
+      Object.entries(firearms).map(([path, { x, y, width, height }]) => {
+        if (path !== 'fatMan') return [path, { path, x, y, width, height, scaleX: -1 }]
+        // The APK DwellerTool launcher faces right like the actor, unlike the
+        // left-facing icons around it, so keep the mesh unmirrored. The stepped
+        // silhouette trims the spare projectile in the lower-right corner.
+        const uvs = [0, 0, 1, 0, 1, 0.67, 0.68, 0.67, 0.68, 1, 0, 1]
+        const vertices = uvs.map((v, i) => (i % 2 ? y + (0.5 - v) * height : x + (v - 0.5) * width))
+        const triangles = [0, 1, 3, 1, 2, 3, 0, 3, 5, 3, 4, 5]
+        return [path, { type: 'mesh', path, width, height, vertices, triangles, uvs }]
+      })
     ),
     null
   )
+  const selectedTool =
+    look?.tool && look.tool !== 'none' && ASSEMBLED.tools[look.tool]
+      ? { key: look.tool, ...ASSEMBLED.tools[look.tool] }
+      : undefined
+  if (selectedTool) {
+    const [, , width, height] = selectedTool.rect
+    const toolWidth = Math.min(120, Math.max(36, width * 0.45))
+    slot(
+      'tool',
+      'frontHand',
+      {
+        [selectedTool.key]: {
+          path: `tool-${selectedTool.key}`,
+          x: 4,
+          y: -14,
+          width: toolWidth,
+          height: (toolWidth * height) / width,
+          scaleX: -1,
+        },
+      },
+      selectedTool.key
+    )
+  }
   // Fingers cover the grip, independent of bone hierarchy.
   const slotIndex = (name: string) => slots.findIndex((s) => s.name === name)
   slots.push(...slots.splice(slotIndex('frontHand'), 1))
@@ -1088,9 +1207,24 @@ export function createStudySkeleton(
     slots,
     skins: { default: defaults, ...skins },
   }
+  const live = !!assembled && mode === 'live'
+  const layout = [sex, slotIndex('frontHand'), slotIndex('backHand')].join(':')
+  const strideKey = live
+    ? JSON.stringify([
+        layout,
+        look?.originalStride || [clothing.foot.outline, clothing.backFoot.outline],
+      ])
+    : ''
+  const common = live && sharedMotion.get(layout)
+  const strides = live && strideMotion.get(strideKey)
+  const selected = live
+    ? liveClips.filter((name) => (isStride(name) ? !strides : !common))
+    : extras
+      ? sourceClips
+      : baseClips
   const animations = assembled
-    ? buildAvatarAnimations(sex, bones, clothing, look?.originalStride, mode)
-    : buildEquipmentAnimations(sex, baseJson)
+    ? buildAvatarAnimations(sex, bones, clothing, look?.originalStride, selected, live)
+    : buildEquipmentAnimations(sex, baseJson, selected)
   // Both rig builders close loops with a copy of frame zero. Death poses
   // instead keep the last authored sample through the end of the timeline.
   for (const [name, animation] of Object.entries(animations)) {
@@ -1105,6 +1239,26 @@ export function createStudySkeleton(
   }
   const { skeleton, warnings } = readSkeletonJson({ ...baseJson, animations })
   if (warnings.length) throw new Error(warnings.join('; '))
+  if (live) {
+    const loaded = skeleton.animations
+    if (!common)
+      sharedMotion.set(
+        layout,
+        loaded.filter((a) => !isStride(a.name))
+      )
+    if (!strides) {
+      // Bound the number of retained footwear profiles across vault switches.
+      if (strideMotion.size >= 12) strideMotion.delete(strideMotion.keys().next().value!)
+      strideMotion.set(
+        strideKey,
+        loaded.filter((a) => isStride(a.name))
+      )
+    }
+    const byName = new Map(
+      [...sharedMotion.get(layout)!, ...strideMotion.get(strideKey)!].map((a) => [a.name, a])
+    )
+    skeleton.animations = liveClips.map((name) => byName.get(name)!)
+  }
   skeleton.skin = assembled ? body : butch ? 'leather' : female ? 'female-vault' : 'vault'
   return skeleton
 }

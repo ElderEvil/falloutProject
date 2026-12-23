@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import ArenaRing from '@/modules/rooms/components/ArenaRing.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import type { PlayingCombatAction } from '@/modules/combat/models/playback'
 import type { ArenaFighter, ArenaRoomState } from '@/modules/rooms/api/arena'
 
 enableAutoUnmount(afterEach)
@@ -55,6 +57,8 @@ const render = (
     pendingSkills = new Set<string>(),
     skillEnabled = true,
     attackingFighterId = null as string | null,
+    activeAction = null as PlayingCombatAction | null,
+    combatPhase = null as 'prepare' | 'impact' | null,
   } = {}
 ) =>
   mount(ArenaRing, {
@@ -65,6 +69,8 @@ const render = (
       attackingTeam: null,
       attackingFighterId,
       damageNumbers: [],
+      activeAction,
+      combatPhase,
     },
     attachTo: document.body,
   })
@@ -242,4 +248,71 @@ it('renders rigged creatures with their fallback artwork and leaves generated cr
   )
   expect(wrapper.find('canvas[data-creature="bloatfly"]').exists()).toBe(false)
   expect(wrapper.get('img[alt="Bloatfly"]').exists()).toBe(true)
+})
+
+it('cycles creature attack clips and holds dead or powered-down creature poses', () => {
+  const claw = fighter('deathclaw', {
+    name: 'Deathclaw',
+    is_creature: true,
+    active_skill: null,
+  })
+  const attack: PlayingCombatAction = {
+    id: '1',
+    message: '',
+    strike: 3,
+    action: {
+      actor_id: 'deathclaw',
+      actor_body: 'beast',
+      effect: 'strike',
+      targets: [{ target_id: 'Alpha', damage: 4, body: 'human' }],
+    },
+  }
+  const attacking = render(state([fighter('Alpha')], [claw]), {
+    activeAction: attack,
+    combatPhase: 'prepare',
+    attackingFighterId: 'deathclaw',
+  })
+  const actorClip = (wrapper: ReturnType<typeof render>, model: string) =>
+    wrapper
+      .findAllComponents(VaultActor)
+      .find((actor) => actor.props('model') === model)
+      ?.props('clip')
+  expect(actorClip(attacking, 'deathclaw')).toBe('attack3')
+
+  const dead = render(
+    state(
+      [fighter('Alpha')],
+      [fighter('deathclaw', { is_creature: true, active_skill: null, health: 0 })]
+    )
+  )
+  expect(['death', 'death2', 'bossDeath']).toContain(actorClip(dead, 'deathclaw'))
+
+  const handy = fighter('training-mr-handy', {
+    name: 'Mr. Handy',
+    is_creature: false,
+    is_robot: true,
+    active_skill: null,
+  })
+  const ready = state([fighter('Alpha')], [handy])
+  ready.countdown_remaining = 4
+  expect(actorClip(render(ready), 'mr-handy')).toBe('turnOn')
+
+  const securitron = fighter('training-securitron', {
+    name: 'Securitron',
+    is_creature: false,
+    is_robot: true,
+    active_skill: null,
+  })
+  const finished = state([fighter('Alpha')], [{ ...securitron, health: 0 }])
+  finished.match_done = true
+  expect(actorClip(render(finished), 'securitron')).toBe('turnOff')
+})
+
+it('keeps a resident’s saved appearance in the ring without styling opponents', async () => {
+  const wrapper = render(state([fighter('Ada', { gender: 'female' })], [fighter('Bob')]))
+  const traits = { skin_tone: 'Ebony', hair_style: 'Curly Hair', hair_color: 'black' }
+  await wrapper.setProps({ appearances: new Map([['Ada', traits]]) })
+  const actors = wrapper.findAllComponents({ name: 'VaultActor' })
+  expect(actors[0]!.props()).toMatchObject({ model: 'soldier-female', appearance: traits })
+  expect(actors[1]!.props('appearance')).toBeUndefined()
 })

@@ -13,6 +13,7 @@ import DwellerNameBadge from '@/modules/dwellers/components/DwellerNameBadge.vue
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
+import { roomWeapon } from '@/modules/combat/models/playback'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 
 const props = withDefaults(
@@ -51,6 +52,11 @@ const unassignLabel = computed(() =>
     ? `Unassign ${name.value} from ${props.roomName}`
     : `Unassign ${props.dweller?.first_name} ${props.dweller?.last_name ?? ''}`
 )
+const weaponFor = (dweller: DwellerShort | null) => {
+  if (!dweller) return undefined
+  const weapon = roomWeapon(dweller)
+  return weapon === 'none' ? undefined : weapon
+}
 const activate = () => {
   if (props.dweller && !props.selectionMode) emit('activate', props.dweller.id)
   else emit('assign')
@@ -89,6 +95,10 @@ const activate = () => {
           <VaultActor
             :model="dwellerRigModel(dweller)"
             :portrait-url="dweller.thumbnail_url"
+            :appearance="dweller.visual_attributes"
+            :pregnant="dweller.is_pregnant"
+            :outfit="dweller.outfit_name"
+            :weapon="weaponFor(dweller)"
             :clip="clip"
             facing="right"
             :label="name"
@@ -98,6 +108,7 @@ const activate = () => {
               :thumbnail-url="dweller.thumbnail_url"
               :alt="name"
               image-class="scene-dweller-portrait h-full w-full"
+              full-figure
               prefer-thumbnail
               :zoom="false"
             >
@@ -115,6 +126,7 @@ const activate = () => {
           :thumbnail-url="dweller.thumbnail_url"
           :alt="name"
           image-class="scene-dweller-portrait h-full w-full"
+          full-figure
           prefer-thumbnail
           :zoom="false"
         >
@@ -327,6 +339,12 @@ const activate = () => {
 .scene-unassign :deep(svg) {
   width: 0.875rem;
   height: 0.875rem;
+}
+
+/* Stock 150×300 thumbnails include 8–21 transparent rows below the boots.
+   Shift the wrapper so its overflow clip never trims the shoes. */
+.scene-dweller :deep(.portrait-clip-all:has(> .scene-dweller-portrait[width='150'])) {
+  translate: 0 4%;
 }
 
 .scene-dweller :deep(.scene-dweller-portrait),

@@ -1,4 +1,5 @@
 import { canDepartToWasteland } from '@/modules/dwellers/models/dweller'
+import { isLivingRoom } from '@/modules/rooms/models/room'
 import type { Objective } from './objective'
 
 /**
@@ -116,9 +117,7 @@ const canDepart = canDepartToWasteland
 // Mirrors backend get_room_build_price: catalog cost plus an increment per existing room
 // in the same category, so an already-built vault raises the next Living Quarters above base.
 const livingQuartersPrice = (snapshot: TeachingSnapshot): number | undefined => {
-  const template = snapshot.buildableRooms.find(
-    (candidate) => candidate.name.trim().toLowerCase() === 'living room'
-  )
+  const template = snapshot.buildableRooms.find(isLivingRoom)
   if (!template || typeof template.incremental_cost !== 'number') return undefined
   if (!snapshot.roomsLoaded) return undefined
   const category = template.category.trim().toLowerCase()
@@ -167,7 +166,7 @@ export const ORIENTATION_STEPS: readonly OnboardingLesson[] = [
     chapter: 0,
     kind: 'tap',
     title: 'Check your reserves',
-    body: 'Check whether power, food, and water are rising or falling. If food or water is low, check the Diner or Water Treatment before sending out a worker.',
+    body: 'Select Power, Food or Water to see its history. Check the Diner and Water Treatment before sending a worker away.',
     anchors: ['resource-power'],
     eligibility: alwaysEligible,
   },
@@ -197,7 +196,7 @@ export const ORIENTATION_STEPS: readonly OnboardingLesson[] = [
     chapter: 1,
     kind: 'objective-explanation',
     title: 'Build more Living Quarters',
-    body: 'Build another Living Quarters segment, or merge it with the existing room, to raise capacity. Claim this objective’s reward to welcome a new dweller immediately, then review them before exploring.',
+    body: 'Choose Build → Living room. Place it beside your existing Living room to expand it, or build a separate one. Then claim your new dweller here.',
     templateKeys: OBJECTIVE_KEYS.housing,
     anchors: ['build-living-room', 'build'],
     route: '',
@@ -209,7 +208,7 @@ export const ORIENTATION_STEPS: readonly OnboardingLesson[] = [
     chapter: 2,
     kind: 'objective-explanation',
     title: 'Arm your explorer',
-    body: 'Open Dwellers, choose a healthy available adult, then open Equipment. Compare weapons and equip one for the wasteland. Claim your reward to receive Wasteland gear for the next step.',
+    body: 'On a healthy adult’s profile, open Equipment and choose a weapon. Compare damage and the SPECIAL stat each weapon uses.',
     templateKeys: OBJECTIVE_KEYS.weapon,
     anchors: ['dweller-weapon', 'dweller-equipment-tab', 'nav-dwellers'],
     route: 'dwellers',
@@ -221,7 +220,7 @@ export const ORIENTATION_STEPS: readonly OnboardingLesson[] = [
     chapter: 2,
     kind: 'objective-explanation',
     title: 'Dress for the wasteland',
-    body: 'In the dweller’s Equipment tab, compare outfits and equip Wasteland gear or another suitable outfit. Its SPECIAL bonuses help without changing base stats. Claim the earned resident reward before departure.',
+    body: 'In Equipment, select Outfit. Wasteland gear boosts Endurance. You can also choose another outfit for its SPECIAL bonuses.',
     templateKeys: OBJECTIVE_KEYS.outfit,
     anchors: ['dweller-outfit', 'dweller-equipment-tab', 'nav-dwellers'],
     route: 'dwellers',
@@ -233,7 +232,7 @@ export const ORIENTATION_STEPS: readonly OnboardingLesson[] = [
     chapter: 3,
     kind: 'tap',
     title: 'Pick your explorer',
-    body: 'Back on the vault floor, every card inside a room can be picked up, and the tray below the rooms holds anyone unassigned. Choose a healthy adult now; that card is what you grab next.',
+    body: 'Look in Unassigned Dwellers above the rooms for the adult you equipped. Sending a room worker instead reduces production.',
     templateKeys: OBJECTIVE_KEYS.departure,
     anchors: ['dweller-drag-source'],
     route: '',
@@ -245,7 +244,7 @@ export const ORIENTATION_STEPS: readonly OnboardingLesson[] = [
     chapter: 3,
     kind: 'tap',
     title: 'Drag the card to The Wasteland',
-    body: 'Hold the card and drag it onto the dashed “The Wasteland” panel below the rooms — it reads “Release to send!” while you hover. The panel that opens asks for hours, stimpaks, radaways and a heading; check them, then Send to Wasteland. The Wasteland button on a dweller card skips the drag.',
+    body: 'Drag your explorer to the dashed “The Wasteland” panel above the rooms. Drop when it says “Release to send!” or use Wasteland on their profile. Check supplies and heading before departure.',
     templateKeys: OBJECTIVE_KEYS.departure,
     anchors: ['wasteland'],
     route: '',

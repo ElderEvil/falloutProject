@@ -7,6 +7,8 @@ import RoomGrid from '@/modules/rooms/components/RoomGrid.vue'
 import RoomGridCell from '@/modules/rooms/components/RoomGridCell.vue'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
+import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
+import { makeDweller } from '../../helpers/dwellerFixtures'
 import { useTrainingStore } from '@/modules/progression/stores/training'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
@@ -710,6 +712,14 @@ describe('RoomGrid', () => {
       expect(wrapper.find('.tooltip-label').text()).toBe('Power Generator (Tier 2)')
     })
 
+    it('gives the fight button the tier slot instead of covering the room title', () => {
+      const wrapper = renderCell({ ...mockRoom, tier: 1, t2_upgrade_cost: 200 }, { incident })
+
+      expect(wrapper.find('.incident-badge').exists()).toBe(true)
+      expect(wrapper.find('.room-tier').exists()).toBe(false)
+      expect(wrapper.find('.room-name').text()).toBe('Power Generator')
+    })
+
     it('conveys the upgrade, destroy and incident tooltip strings', () => {
       const labels = renderCell(
         { ...mockRoom, tier: 1, t2_upgrade_cost: 200 },
@@ -804,6 +814,24 @@ describe('RoomGrid', () => {
       expect(assign).not.toHaveBeenCalled()
       const warning = useToast().toasts.value.find((toast) => toast.variant === 'warning')
       expect(warning?.message).toContain('cannot be moved')
+    })
+  })
+
+  describe('Living vault motion', () => {
+    it('pauses room actors while the vault is paused', async () => {
+      useRoomStore().rooms = [mockRoom]
+      useDwellerFilterStore().dwellers = [makeDweller({ room_id: 'room-123' })]
+      const vault = useVaultStore()
+      vault.gameState = { is_paused: true }
+      const wrapper = render()
+      await wrapper.vm.$nextTick()
+
+      const avatar = () => wrapper.get('.dweller-avatar').attributes('style') ?? ''
+      expect(avatar()).toContain('--play: paused')
+
+      vault.gameState = { is_paused: false }
+      await wrapper.vm.$nextTick()
+      expect(avatar()).toContain('--play: running')
     })
   })
 

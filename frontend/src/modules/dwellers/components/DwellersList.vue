@@ -55,13 +55,15 @@ const visibleCount = ref(PAGE_SIZE)
 const visibleDwellers = computed(() => props.dwellers.slice(0, visibleCount.value))
 const hasMore = computed(() => visibleCount.value < props.dwellers.length)
 
-// Reset only when the roster itself is replaced (a new filter/sort/query rebuilds
-// the array) or grows/shrinks. A single dweller's field update arrives in place —
-// same array instance, same length — so it leaves the reader's scroll depth alone.
-// A deep watch would reset on every stat tick, which is exactly the bug this avoids.
-watch([() => props.dwellers, () => props.dwellers.length], () => {
-  visibleCount.value = PAGE_SIZE
-})
+// Game ticks replace rows even when the current filter and order still match.
+watch(
+  () => props.dwellers.map((d) => d.id),
+  (ids, previous) => {
+    if (ids.length !== previous.length || ids.some((id, i) => id !== previous[i])) {
+      visibleCount.value = PAGE_SIZE
+    }
+  }
+)
 
 const sentinel = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null

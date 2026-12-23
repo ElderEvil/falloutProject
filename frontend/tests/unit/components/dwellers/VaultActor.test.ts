@@ -41,7 +41,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function mountActor(options: { provideMotion?: boolean; model?: string; clip?: string } = {}) {
+function mountActor(
+  options: { provideMotion?: boolean; model?: string; clip?: string; pregnant?: boolean } = {}
+) {
   const Host = defineComponent({
     components: { VaultActor },
     setup() {
@@ -52,10 +54,14 @@ function mountActor(options: { provideMotion?: boolean; model?: string; clip?: s
           speed: ref(1),
         })
       }
-      return { model: options.model ?? 'piper', clip: options.clip }
+      return {
+        model: options.model ?? 'piper',
+        clip: options.clip,
+        pregnant: options.pregnant ?? false,
+      }
     },
     template:
-      '<VaultActor :model="model" :clip="clip" label="Piper"><span data-fallback>Portrait</span></VaultActor>',
+      '<VaultActor :model="model" :clip="clip" :pregnant="pregnant" label="Piper"><span data-fallback>Portrait</span></VaultActor>',
   })
   return mount(Host, { attachTo: document.body })
 }
@@ -68,6 +74,29 @@ async function settle() {
 }
 
 describe('VaultActor', () => {
+  it('reuses the live wander timeline until CSS cancels it', async () => {
+    const wrapper = mountActor({ provideMotion: true })
+    await settle()
+    const canvas = wrapper.get('canvas').element
+    const wander = { animationName: 'dweller-wander-test', playState: 'running' }
+    const lookup = vi.fn(() => [wander])
+    Object.defineProperty(canvas.parentElement!, 'getAnimations', {
+      value: lookup,
+      configurable: true,
+    })
+    const state = animateVaultActor.mock.lastCall![2]
+    state()
+    canvas.dataset.clip = 'idle'
+    wander.playState = 'paused'
+    expect(state().speed).toBe(0)
+    expect(lookup).toHaveBeenCalledTimes(1)
+    wander.playState = 'idle'
+    lookup.mockReturnValue([])
+    state()
+    expect(lookup).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
   it('keeps the static fallback and does not load a rig when Living Vault is off', async () => {
     localStorage.setItem('visual-effects:living-vault-choice', 'false')
     const wrapper = mountActor()
@@ -93,6 +122,16 @@ describe('VaultActor', () => {
     expect(wrapper.find('[data-fallback]').exists()).toBe(false)
     wrapper.unmount()
     expect(stop).toHaveBeenCalled()
+  })
+
+  it('passes pregnancy state through to the renderer', async () => {
+    localStorage.setItem('visual-effects:living-vault-choice', 'false')
+    const wrapper = mountActor({ provideMotion: true, model: 'piper', pregnant: true })
+    await settle()
+
+    expect(animateVaultActor).toHaveBeenCalledTimes(1)
+    expect(animateVaultActor.mock.calls[0]![7]).toBe(true)
+    wrapper.unmount()
   })
 
   it('drives a rigged creature and keeps the static fallback until the stage is ready', async () => {

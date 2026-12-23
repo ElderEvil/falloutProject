@@ -49,6 +49,7 @@ it('lists every preview once, grouped, and says the backend is down', async () =
   expect(cards.map((a) => a.find('h3').text())).toEqual([
     'UI catalog',
     'Animation gallery',
+    'Production rooms',
     'Dweller studio',
     'Dweller motion lab',
     'Living vault',
@@ -79,4 +80,10 @@ it('heads a preview with its title and keeps its scenario in the URL', async () 
   await flushPromises()
   expect(router.currentRoute.value.query.scenario).toBe('site')
   expect(wrapper.find('button').text()).toBe('site')
+})
+
+it('lists the production room preview under art and motion', async () => {
+  const { router } = await open('/dev/generator')
+  expect(router.currentRoute.value.name).toBe('generator-preview')
+  expect(router.currentRoute.value.meta.devGroup).toBe('Art and motion')
 })

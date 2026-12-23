@@ -1,3 +1,6 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
+import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import RewardItemCard from '@/core/components/common/RewardItemCard.vue'
@@ -29,7 +32,38 @@ const mountModal = (reward: string) =>
   })
 
 describe('ObjectiveCompleteModal handoff', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+  })
+
+  it('opens the issued ID and shows its roster portrait even with a namesake', async () => {
+    const wrapper = mountModal('dweller:Juno Pike')
+    await wrapper.setProps({
+      objective: { ...objective('dweller:Juno Pike'), recruited_dweller_id: 'new' },
+    })
+    const recruit = {
+      first_name: 'Juno',
+      last_name: 'Pike',
+      strength: 2,
+      perception: 4,
+      endurance: 3,
+      charisma: 2,
+      intelligence: 2,
+      agility: 3,
+      luck: 5,
+      thumbnail_url: '/juno.png',
+    }
+    useDwellerFilterStore().allDwellers = [
+      { ...recruit, id: 'other', thumbnail_url: '/other.png' },
+      { ...recruit, id: 'new' },
+    ] as DwellerShort[]
+    await wrapper.vm.$nextTick()
+    expect(wrapper.getComponent(DwellerPortrait).props('thumbnailUrl')).toBe('/juno.png')
+    expect(wrapper.text()).toContain('Luck 5')
+    await wrapper.get('button.confirm').trigger('click')
+    expect(router.push).toHaveBeenCalledWith('/vault/vault-1/dwellers/new')
+  })
 
   it.each(['dweller', 'DWELLER', 'DwElLeR'])(
     'celebrates a %s reward and links to the actual vault roster',

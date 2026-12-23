@@ -51,6 +51,8 @@ import {
 import { cast } from '@fallout/rigby2d/cast'
 import {
   controllerState,
+  flavorClips,
+  isSourceClip,
   meleeAttacks,
   specialistFamilies,
   type SpecialistFamily,
@@ -108,13 +110,28 @@ const assembledMeta = computed(() =>
   isAssembledBody(character.value) ? ASSEMBLED.characters[character.value] : undefined
 )
 const weapon = ref<StudyWeapon>('none')
+const tool = ref('none')
+const toolChoices = {
+  none: 'None',
+  ...Object.fromEntries(Object.entries(ASSEMBLED.tools).map(([key, item]) => [key, item.label])),
+}
 const specialist = ref<SpecialistFamily | ''>('')
-const clip = ref<StudyClip>(
-  robot.value || ['butch-modular', 'amata', 'lucy-maclean'].includes(character.value)
-    ? 'walk'
-    : 'idle'
-)
-const motionOptions: StudyClip[] = ['attack', 'kick', ...weaponKicks, ...meleeAttacks, ...reactions]
+const requestedClip = params.get('clip') ?? ''
+const initialClip: StudyClip =
+  requestedClip && isSourceClip(requestedClip) && requestedClip !== 'special'
+    ? requestedClip
+    : robot.value || ['butch-modular', 'amata', 'lucy-maclean'].includes(character.value)
+      ? 'walk'
+      : 'idle'
+const clip = ref<StudyClip>(initialClip)
+const motionOptions: StudyClip[] = [
+  'attack',
+  'kick',
+  ...weaponKicks,
+  ...meleeAttacks,
+  ...reactions,
+  ...flavorClips,
+]
 const selectMotion = (value: unknown) => {
   const motion = motionOptions.find((option) => option === value)
   if (motion) clip.value = motion
@@ -123,6 +140,7 @@ const attackSelected = computed(
   () => clip.value.startsWith('attack') || clip.value.startsWith('kick')
 )
 const reactionSelected = computed(() => reactions.some((reaction) => reaction === clip.value))
+const flavorSelected = computed(() => flavorClips.some((option) => option === clip.value))
 const petClip = computed(() => {
   if (!pet.value) return undefined
   const key =
@@ -168,8 +186,17 @@ function originalLook(): StudyLook {
 const appearance = ref(originalLook())
 const originalStride = ref(false)
 const look = computed(() =>
-  assembledMeta.value ? { ...appearance.value, originalStride: originalStride.value } : undefined
+  assembledMeta.value
+    ? { ...appearance.value, originalStride: originalStride.value, tool: tool.value }
+    : undefined
 )
+const outfitChoices = computed(() => {
+  const available: Record<string, string> = {}
+  for (const [outfit, label] of Object.entries(ASSEMBLED.outfits)) {
+    if (Object.hasOwn(ASSEMBLED.wardrobe, `${character.value}-${outfit}`)) available[outfit] = label
+  }
+  return { original: 'Original outfit', ...available }
+})
 const controls = computed(
   () =>
     [
@@ -177,7 +204,7 @@ const controls = computed(
       {
         key: 'outfit',
         label: 'Outfit',
-        choices: { original: 'Original outfit', ...ASSEMBLED.outfits },
+        choices: outfitChoices.value,
       },
       {
         key: 'headwear',
@@ -206,6 +233,8 @@ for (const { key, choices } of controls.value) {
   const choice = params.get(key)
   if (choice && Object.hasOwn(choices, choice)) setAppearance(key, choice)
 }
+const requestedTool = params.get('tool')
+if (requestedTool && Object.hasOwn(toolChoices, requestedTool)) tool.value = requestedTool
 const coveredInk = computed(
   () =>
     appearance.value.tattoo !== 'none' &&
@@ -214,6 +243,7 @@ const coveredInk = computed(
 watch(character, () => {
   tools.value = { left: true, saw: true }
   appearance.value = originalLook()
+  tool.value = 'none'
   if (robot.value) {
     weapon.value = 'none'
     specialist.value = ''
@@ -314,7 +344,7 @@ function exportRig() {
     ? 'Rig exported. Export Atlas and place pets.webp beside it.'
     : robot.value
       ? 'Rig exported. Export Atlas and place cast.webp beside it.'
-      : 'Rig exported. Export Atlas and place characters.webp, both outfit WebPs, faces.webp, raider-hair.webp, adornments.svg and weapons.png beside it.'
+      : 'Rig exported. Export Atlas and place characters.webp, both outfit WebPs, faces.webp, raider-hair.webp, adornments.svg, weapons.png, tools.webp and outfit-masks.webp beside it.'
 }
 function reloadRig() {
   reload.value++
@@ -395,6 +425,7 @@ function reloadRig() {
           :bones="bones"
           :mirrored="mirrored"
           :reload="reload"
+          :flavor="flavorSelected"
           @ready="onReady"
           @metrics="metrics = $event"
         />
@@ -483,6 +514,26 @@ function reloadRig() {
                 <SelectContent>
                   <SelectItem v-for="reaction in reactions" :key="reaction" :value="reaction">
                     {{ controllerState(sourceSex, reaction)?.state }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div v-if="!pet && !robot" class="flex items-center gap-2 text-sm">
+              Flavor motion
+              <Select
+                :model-value="flavorSelected ? clip : undefined"
+                @update:model-value="selectMotion"
+              >
+                <SelectTrigger aria-label="Flavor motion">
+                  <SelectValue placeholder="Mysterious / Nuka" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="motionName in flavorClips"
+                    :key="motionName"
+                    :value="motionName"
+                  >
+                    {{ motionName }}
                   </SelectItem>
                 </SelectContent>
               </Select>
@@ -686,7 +737,12 @@ function reloadRig() {
             >
           </div>
           <template v-else>
-            <div v-for="control in controls" :key="control.key" class="flex flex-col gap-2">
+            <div
+              v-for="control in controls"
+              v-show="control.key !== 'headwear' || appearance.outfit !== 'pregnant'"
+              :key="control.key"
+              class="flex flex-col gap-2"
+            >
               <label
                 :for="control.key"
                 class="text-xs uppercase tracking-wider text-theme-primary/60"
@@ -742,12 +798,38 @@ function reloadRig() {
                 ></Select
               >
             </div>
+            <div class="flex flex-col gap-2">
+              <label
+                id="tool-label"
+                for="tool-select"
+                class="text-xs uppercase tracking-wider text-theme-primary/60"
+                >Tool prop</label
+              >
+              <Select
+                :model-value="tool"
+                @update:model-value="
+                  (v) => {
+                    if (typeof v === 'string' && Object.hasOwn(toolChoices, v)) tool = v
+                  }
+                "
+                ><SelectTrigger class="w-full" id="tool-select" aria-label="Tool prop"
+                  ><SelectValue /></SelectTrigger
+                ><SelectContent
+                  ><SelectGroup
+                    ><SelectItem v-for="(label, key) in toolChoices" :key="key" :value="key">{{
+                      label
+                    }}</SelectItem></SelectGroup
+                  ></SelectContent
+                ></Select
+              >
+            </div>
             <Button
               variant="outline"
               size="sm"
               @click="
                 appearance = originalLook();
-                weapon = 'none'
+                weapon = 'none';
+                tool = 'none'
               "
               >Restore original look</Button
             >

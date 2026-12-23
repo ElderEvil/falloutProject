@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RigAppearance } from '@/modules/dwellers/models/dwellerRig'
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
@@ -9,12 +10,16 @@ import { getStaticImageUrl } from '@/core/utils/image'
 import { raiderLookFor, raiderVariantFromImage } from '@/core/utils/creatureAssets'
 import { WASTELAND_SCENES, widestSceneImage } from '../models/wastelandScenes'
 import { pickRaiderPose, raiderVarietySeed } from '../models/raiderPoses'
+import type { StudyWeapon } from '@fallout/rigby2d/weapons'
 import type { SiteRoomView } from '../api/expeditionSite'
 
 interface Props {
   room: SiteRoomView
   dwellerName?: string
+  dwellerAppearance?: RigAppearance | null
   dwellerModel?: string
+  dwellerOutfitName?: string | null
+  dwellerWeapon?: StudyWeapon
   dwellerImageUrl?: string | null
   dwellerThumbnailUrl?: string | null
   busy?: boolean
@@ -23,6 +28,8 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   dwellerName: 'Dweller',
   dwellerModel: undefined,
+  dwellerOutfitName: null,
+  dwellerWeapon: undefined,
   dwellerImageUrl: null,
   dwellerThumbnailUrl: null,
   busy: false,
@@ -145,7 +152,10 @@ const answer = (id: string) => {
       >
         <VaultActor
           :model="dwellerModel ?? dwellerName"
+          :appearance="dwellerAppearance"
           :portrait-url="dwellerThumbnailUrl"
+          :outfit="dwellerOutfitName"
+          :weapon="dwellerWeapon"
           clip="idle"
           facing="right"
           :label="dwellerName"

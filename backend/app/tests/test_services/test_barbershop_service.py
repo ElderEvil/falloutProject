@@ -109,8 +109,8 @@ async def test_status_reports_built_unstaffed_barbershop(async_session: AsyncSes
     status = await barbershop_service.get_status(async_session, vault.id)
     assert status.built is True
     assert status.staffed is False
-    assert (status.fee, status.skin_fee) == (350, 200)
-    assert (status.hair_fee, status.skin_tones) == (150, ["Pale", "Tan", "Brown", "Ebony"])
+    assert (status.fee, status.skin_fee) == (450, 200)
+    assert (status.hair_fee, status.skin_tones) == (250, ["Pale", "Tan", "Brown", "Ebony"])
     assert status.hair_colors == ["blonde", "brunette", "black", "brown", "red", "gray", "violet", "aurora"]
 
 
@@ -131,13 +131,13 @@ async def test_change_appearance_deducts_fee_and_swaps_default_portrait(
     before_image = dweller.image_url
     response = await _change(async_session, shop, dweller, "Tan", "black")
     assert response.portrait_updated is True
-    assert (response.fee, response.remaining_caps) == (350, 150)
+    assert (response.fee, response.remaining_caps) == (450, 50)
     assert response.dweller.visual_attributes["skin_tone"] == "Tan"
     assert response.dweller.visual_attributes["hair_color"] == "black"
     assert response.dweller.image_url != before_image
     assert "SkinTan_HairBlack" in response.dweller.image_url
     await async_session.refresh(vault)
-    assert vault.bottle_caps == 150
+    assert vault.bottle_caps == 50
 
 
 async def test_change_appearance_charges_only_for_the_changed_attribute(
@@ -147,7 +147,7 @@ async def test_change_appearance_charges_only_for_the_changed_attribute(
     assert (skin_response.fee, skin_response.remaining_caps) == (200, 300)
     await async_session.refresh(dweller)
     hair_response = await _change(async_session, shop, dweller, "Tan", "black")
-    assert (hair_response.fee, hair_response.remaining_caps) == (150, 150)
+    assert (hair_response.fee, hair_response.remaining_caps) == (250, 50)
 
 
 async def test_change_appearance_preserves_custom_art(
@@ -192,12 +192,13 @@ async def test_change_appearance_allows_gen_3_synth(
         "skin_tone": "Pale",
         "hair_color": "blonde",
     }
-    await _fund(async_session, vault, 500)
+    await _fund(async_session, vault, 850)
     async_session.add(dweller)
     await async_session.commit()
     response = await _change(async_session, shop, dweller, "Tan", "black")
     assert response.dweller.visual_attributes["skin_tone"] == "Tan"
     assert response.dweller.visual_attributes["hair_color"] == "black"
+    assert response.dweller.thumbnail_url.endswith("_HairBlack.webp")
     dyed = await _change(async_session, shop, dweller, "Tan", "aurora")
     assert dyed.dweller.thumbnail_url.endswith("_HairAurora.webp")
 
@@ -239,12 +240,13 @@ async def test_change_appearance_requires_the_room_to_be_staffed(
 async def test_legendary_dye_and_restore(
     async_session: AsyncSession, dweller: Dweller, shop: Room, funded: Vault, name: str
 ) -> None:
+    await _fund(async_session, funded, 1100)
     original = f"/static/legendary_dweller_images/FOS_Dw_{name}.png"
     await _set_human(async_session, dweller, image_url=original, thumbnail_url=original)
     dweller.visual_attributes = {"race": "human", "hair_color": "brown"}
     await async_session.commit()
     result = await _change(async_session, shop, dweller, "Pale", "Violet")
-    assert (result.fee, result.remaining_caps, result.portrait_updated) == (150, 350, True)
+    assert (result.fee, result.remaining_caps, result.portrait_updated) == (400, 700, True)
     await async_session.refresh(dweller)
     assert dweller.image_url == dweller.thumbnail_url == f"/static/legendary_dweller_images/violet/FOS_Dw_{name}.webp"
     with pytest.raises(ContentNoChangeException):
@@ -271,7 +273,7 @@ async def test_dye_rejects_custom_art_before_charging(
 async def test_adult_dye(async_session: AsyncSession, dweller: Dweller, shop: Room, funded: Vault, color: str) -> None:
     await _set_human(async_session, dweller)
     result = await _change(async_session, shop, dweller, "Pale", color)
-    assert result.fee == 150
+    assert result.fee == 400
     assert result.dweller.thumbnail_url.endswith(f"_Hair{color}.webp")
     assert result.dweller.image_url.endswith(f"_Hair{color}.webp")
 
@@ -288,7 +290,7 @@ async def test_hair_rollback(
 
     def fail_on_dweller(session, *_args):
         if dweller in session.dirty:
-            assert funded.bottle_caps == 350
+            assert funded.bottle_caps == (250 if cut else 100)
             raise RuntimeError("portrait flush failed")
 
     request = BarbershopChangeRequest(
@@ -323,8 +325,8 @@ async def test_legendary_cut_preview_price_save_and_restore(
     with pytest.raises(ValidationException, match="cut"):
         await change(request.model_copy(update={"hair_cut": "bearded"}))
     result = await change(request)
-    assert result.fee == 150
-    assert result.remaining_caps == 350
+    assert result.fee == 250
+    assert result.remaining_caps == 250
     assert result.portrait_updated
     await async_session.refresh(dweller)
     assert (
@@ -334,4 +336,80 @@ async def test_legendary_cut_preview_price_save_and_restore(
         await change(request)
     restored = await change(request.model_copy(update={"hair_cut": "none"}))
     assert restored.dweller.image_url == original
-    assert restored.remaining_caps == 200
+    assert restored.remaining_caps == 0
+
+
+async def test_natural_tint_preserves_legendary_base(
+    async_session: AsyncSession, dweller: Dweller, shop: Room, funded: Vault
+) -> None:
+    original = "/static/legendary_dweller_images/FOS_Dw_Piper.png"
+    await _set_human(async_session, dweller, image_url=original, thumbnail_url=original)
+    request = BarbershopChangeRequest(skin_tone="Pale", hair_color="red", tint_hair=True)
+    result = await barbershop_service.change_appearance(
+        async_session, room=shop, dweller_id=dweller.id, request=request
+    )
+    assert result.dweller.image_url == result.dweller.thumbnail_url == original.replace("FOS_", "red/FOS_")
+    assert result.remaining_caps == 250
+    with pytest.raises(ContentNoChangeException):
+        await barbershop_service.change_appearance(async_session, room=shop, dweller_id=dweller.id, request=request)
+    restored = await barbershop_service.change_appearance(
+        async_session,
+        room=shop,
+        dweller_id=dweller.id,
+        request=request.model_copy(update={"tint_hair": False, "hair_cut": "none"}),
+    )
+    assert restored.dweller.image_url == original
+    assert restored.remaining_caps == 0
+
+
+@pytest.mark.parametrize(
+    ("gender", "cut"), [("male", "bearded"), ("female", "spikes"), ("male", "mohawk"), ("female", "flat")]
+)
+async def test_standard_cut_survives_reload_and_resets_on_color(
+    async_session: AsyncSession, dweller: Dweller, shop: Room, funded: Vault, gender: str, cut: str
+) -> None:
+    dweller.gender = gender
+    await _set_human(async_session, dweller)
+    request = BarbershopChangeRequest(skin_tone="Pale", hair_color="Blonde", hair_cut=cut)
+    if gender == "female":
+        with pytest.raises(ValidationException, match="cut"):
+            await barbershop_service.change_appearance(
+                async_session,
+                room=shop,
+                dweller_id=dweller.id,
+                request=request.model_copy(update={"hair_cut": "bearded"}),
+            )
+    result = await barbershop_service.change_appearance(
+        async_session, room=shop, dweller_id=dweller.id, request=request
+    )
+    assert result.remaining_caps == 250
+    await async_session.refresh(dweller)
+    assert dweller.visual_attributes["hair_style"] == cut
+    assert dweller.thumbnail_url.endswith(f"_Cut{cut.title()}.webp")
+    with pytest.raises(ContentNoChangeException):
+        await barbershop_service.change_appearance(async_session, room=shop, dweller_id=dweller.id, request=request)
+    restored = await _change(async_session, shop, dweller, "Pale", "Red")
+    assert restored.dweller.thumbnail_url.endswith("_HairRed.webp")
+    assert restored.remaining_caps == 0
+
+
+async def test_gradient_surcharge_only_on_new_dye(
+    async_session: AsyncSession, dweller: Dweller, shop: Room, funded: Vault
+) -> None:
+    await _set_human(async_session, dweller)
+    await _fund(async_session, funded, 600)
+    assert (await _change(async_session, shop, dweller, "Pale", "Violet")).fee == 400
+    assert (await _change(async_session, shop, dweller, "Tan", "Violet")).fee == 200
+
+
+@pytest.mark.parametrize(
+    ("age", "stored", "shown"), [(AgeGroupEnum.ADULT, None, "Brown"), (AgeGroupEnum.ELDER, "blonde", "Gray")]
+)
+async def test_skin_change_does_not_charge_for_display_defaults(
+    async_session, shop, dweller, funded, age, stored, shown
+):
+    dweller.age_group = age
+    dweller.visual_attributes = {"race": "human", "hair_color": stored, "skin_tone": "Pale"}
+    await async_session.commit()
+    result = await _change(async_session, shop, dweller, "Tan", shown)
+    assert (result.fee, result.remaining_caps) == (200, 300)

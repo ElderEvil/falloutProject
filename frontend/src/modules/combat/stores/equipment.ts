@@ -6,6 +6,7 @@ import { handleStoreError } from '@/core/utils/errorHandler'
 import { useToast } from '@/core/composables/useToast'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
+import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
 
 export const useEquipmentStore = defineStore('equipment', () => {
   const toast = useToast()
@@ -21,11 +22,24 @@ export const useEquipmentStore = defineStore('equipment', () => {
   let weaponsRequest = 0
   let outfitsRequest = 0
   let context = ''
+  let contextVersion = 0
+
+  function captureContext() {
+    const version = contextVersion
+    const session = authStore.sessionGeneration
+    return () => version === contextVersion && session === authStore.sessionGeneration
+  }
+
+  async function refreshRosterAfterEquip(): Promise<void> {
+    const vaultId = useVaultStore().activeVaultId
+    if (vaultId) await useDwellerFilterStore().refreshDwellerProjections(vaultId)
+  }
 
   function beginContext(vaultId: string): void {
     const next = `${authStore.sessionGeneration}:${vaultId}`
     if (next === context) return
     context = next
+    ++contextVersion
     ++weaponsRequest
     ++outfitsRequest
     weapons.value = []
@@ -79,11 +93,10 @@ export const useEquipmentStore = defineStore('equipment', () => {
   }
 
   async function equipWeapon(dwellerId: string, weaponId: string): Promise<Weapon | null> {
-    const session = authStore.sessionGeneration
-    const requestContext = context
+    const isCurrent = captureContext()
     try {
       const weapon = await equipmentService.equipWeapon(dwellerId, weaponId)
-      if (session !== authStore.sessionGeneration || requestContext !== context) return null
+      if (!isCurrent()) return null
 
       // Update local state: unequip from previous dweller, equip to new dweller
       const weaponIndex = weapons.value.findIndex((w) => w.id === weaponId)
@@ -91,21 +104,22 @@ export const useEquipmentStore = defineStore('equipment', () => {
         weapons.value[weaponIndex] = weapon
       }
 
+      await refreshRosterAfterEquip()
+      if (!isCurrent()) return null
       toast.success('Weapon equipped successfully!')
       return weapon
     } catch (err) {
-      if (session !== authStore.sessionGeneration || requestContext !== context) return null
+      if (!isCurrent()) return null
       handleStoreError(err, 'Failed to equip weapon')
       return null
     }
   }
 
   async function unequipWeapon(weaponId: string): Promise<Weapon | null> {
-    const session = authStore.sessionGeneration
-    const requestContext = context
+    const isCurrent = captureContext()
     try {
       const weapon = await equipmentService.unequipWeapon(weaponId)
-      if (session !== authStore.sessionGeneration || requestContext !== context) return null
+      if (!isCurrent()) return null
 
       // Update local state
       const weaponIndex = weapons.value.findIndex((w) => w.id === weaponId)
@@ -113,21 +127,22 @@ export const useEquipmentStore = defineStore('equipment', () => {
         weapons.value[weaponIndex] = weapon
       }
 
+      await refreshRosterAfterEquip()
+      if (!isCurrent()) return null
       toast.success('Weapon unequipped successfully!')
       return weapon
     } catch (err) {
-      if (session !== authStore.sessionGeneration || requestContext !== context) return null
+      if (!isCurrent()) return null
       handleStoreError(err, 'Failed to unequip weapon')
       return null
     }
   }
 
   async function equipOutfit(dwellerId: string, outfitId: string): Promise<Outfit | null> {
-    const session = authStore.sessionGeneration
-    const requestContext = context
+    const isCurrent = captureContext()
     try {
       const outfit = await equipmentService.equipOutfit(dwellerId, outfitId)
-      if (session !== authStore.sessionGeneration || requestContext !== context) return null
+      if (!isCurrent()) return null
 
       // Update local state: unequip from previous dweller, equip to new dweller
       const outfitIndex = outfits.value.findIndex((o) => o.id === outfitId)
@@ -135,21 +150,22 @@ export const useEquipmentStore = defineStore('equipment', () => {
         outfits.value[outfitIndex] = outfit
       }
 
+      await refreshRosterAfterEquip()
+      if (!isCurrent()) return null
       toast.success('Outfit equipped successfully!')
       return outfit
     } catch (err) {
-      if (session !== authStore.sessionGeneration || requestContext !== context) return null
+      if (!isCurrent()) return null
       handleStoreError(err, 'Failed to equip outfit')
       return null
     }
   }
 
   async function unequipOutfit(outfitId: string): Promise<Outfit | null> {
-    const session = authStore.sessionGeneration
-    const requestContext = context
+    const isCurrent = captureContext()
     try {
       const outfit = await equipmentService.unequipOutfit(outfitId)
-      if (session !== authStore.sessionGeneration || requestContext !== context) return null
+      if (!isCurrent()) return null
 
       // Update local state
       const outfitIndex = outfits.value.findIndex((o) => o.id === outfitId)
@@ -157,10 +173,12 @@ export const useEquipmentStore = defineStore('equipment', () => {
         outfits.value[outfitIndex] = outfit
       }
 
+      await refreshRosterAfterEquip()
+      if (!isCurrent()) return null
       toast.success('Outfit unequipped successfully!')
       return outfit
     } catch (err) {
-      if (session !== authStore.sessionGeneration || requestContext !== context) return null
+      if (!isCurrent()) return null
       handleStoreError(err, 'Failed to unequip outfit')
       return null
     }

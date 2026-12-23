@@ -56,6 +56,7 @@ function tickSnapshot(overrides: Partial<DwellerTickSnapshot> = {}): DwellerTick
     status: 'idle',
     room_id: null,
     is_dead: false,
+    is_pregnant: false,
     effective_max_health: 95,
     ...overrides,
   }
@@ -792,6 +793,23 @@ describe('DwellerFilter Store', () => {
       useVaultStore().activeVaultId = 'vault-1'
     })
 
+    it('keeps both roster references on repeated snapshots and reuses unchanged rows', () => {
+      const initial = [{ ...rosterEntry }, { ...rosterEntry, id: 'd2' }]
+      store.dwellers = [...initial] as never
+      store.allDwellers = [...initial] as never
+      store.allDwellersLoadedVaultId = 'vault-1'
+      tick([tickSnapshot(), tickSnapshot({ id: 'd2' })])
+      const page = store.dwellers
+      const all = store.allDwellers
+      tick([tickSnapshot(), tickSnapshot({ id: 'd2' })])
+      expect(store.dwellers).toBe(page)
+      expect(store.allDwellers).toBe(all)
+      tick([tickSnapshot({ health: 1 }), tickSnapshot({ id: 'd2' })])
+      expect(store.dwellers[0].health).toBe(1)
+      expect(store.dwellers[1]).toBe(page[1])
+      expect(store.allDwellers[1]).toBe(all[1])
+    })
+
     it('patches every cache while preserving immutable roster fields', () => {
       store.dwellers = [{ ...rosterEntry }] as never
       store.allDwellers = [{ ...rosterEntry }] as never
@@ -859,6 +877,19 @@ describe('DwellerFilter Store', () => {
       expect(getApi).not.toHaveBeenCalled()
     })
 
+    it('clears the maternity flag when a delivery tick lands without a roster refetch', () => {
+      const pregnant = { ...rosterEntry, is_pregnant: true }
+      store.dwellers = [{ ...pregnant }] as never
+      store.allDwellers = [{ ...pregnant }] as never
+      store.allDwellersLoadedVaultId = 'vault-1'
+
+      tick([tickSnapshot({ is_pregnant: false })])
+
+      expect(store.dwellers[0]).toMatchObject({ is_pregnant: false })
+      expect(store.allDwellers[0]).toMatchObject({ is_pregnant: false })
+      expect(getApi).not.toHaveBeenCalled()
+    })
+
     it('drops ids absent from the snapshot from every cache when the roster is loaded', () => {
       store.dwellers = [{ id: 'd1' }, { id: 'gone' }] as never
       store.allDwellers = [{ id: 'd1' }, { id: 'gone' }] as never
@@ -873,7 +904,7 @@ describe('DwellerFilter Store', () => {
     })
 
     it('refreshes both lists once when a tick adds an id, sharing the roster fetch', async () => {
-      const rosterRequest = deferred<unknown>()
+      const rosterRequest = deferred()
       getApi.mockImplementation(((url: string) =>
         String(url).includes('limit=1000')
           ? rosterRequest.promise

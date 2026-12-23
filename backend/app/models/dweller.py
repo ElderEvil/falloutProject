@@ -243,6 +243,17 @@ class Dweller(BaseUUIDModel, DwellerBase, TimeStampMixin, SoftDeleteMixin, table
         return self.__dict__.get("pet")
 
     @property
+    def is_pregnant(self) -> bool:
+        """Whether the roster query attached an active pregnancy to this dweller."""
+        return bool(self.__dict__.get("_is_pregnant", False))
+
+    @property
+    def outfit_name(self) -> str | None:
+        """The equipped outfit name if already loaded, else None (never triggers lazy IO)."""
+        outfit = self.__dict__.get("outfit")
+        return outfit.name if outfit is not None else None
+
+    @property
     def weapon_type(self) -> WeaponTypeEnum | None:
         weapon = self.__dict__.get("weapon")
         return weapon.weapon_type if weapon is not None else None

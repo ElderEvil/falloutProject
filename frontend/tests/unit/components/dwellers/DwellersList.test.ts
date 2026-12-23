@@ -159,6 +159,25 @@ describe('DwellersList', () => {
       expect(wrapper.get('.dweller-progress').text()).toBe('Showing 20 of 30')
     })
 
+    it.each(['list', 'grid', 'table'])(
+      'keeps loaded %s rows through tick snapshots but resets on reorder',
+      async (viewMode) => {
+        const wrapper = shallowList({ dwellers: roster, viewMode })
+        await nextTick()
+        await intersectSentinel()
+        const updated = roster.map((d) => ({ ...d, happiness: 12 }))
+        await wrapper.setProps({ dwellers: updated })
+        expect(visibleIds(wrapper, viewMode)).toEqual(roster.slice(0, 40).map((d) => d.id))
+        await wrapper.setProps({ dwellers: [...updated].reverse() })
+        expect(visibleIds(wrapper, viewMode)).toEqual(
+          [...roster]
+            .reverse()
+            .slice(0, 20)
+            .map((d) => d.id)
+        )
+      }
+    )
+
     it('keeps the scroll depth when a single dweller is updated in place', async () => {
       const live = reactive(roster.map((d) => ({ ...d })))
       const wrapper = shallowList({ dwellers: live })

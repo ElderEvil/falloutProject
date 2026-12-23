@@ -61,7 +61,7 @@ it.each([
   ['bubble', 0, 'workComputer'],
   ['exercise', 0, 'workTreadmill'],
   ['play', 0, 'workCards'],
-  ['lift', 0, 'workBoxes'],
+  ['lift', 0, 'lift'],
   ['read', 0, 'workSitWriting'],
   ['glint', 0, 'workInventory'],
 ])('uses a dedicated work clip for %s', (task, cycle, clip) => {
@@ -72,9 +72,9 @@ it.each([
   ['Diner', 'workButcher'],
   ['Water Treatment', 'workWater'],
   ['Barbershop', 'workBarberHaircut'],
-  ['Weight room', 'workBoxes'],
+  ['Weight room', 'lift'],
   ['Armory', 'attack'],
-  ['Weapon Workshop', 'workBuildingGun'],
+  ['Weapon Workshop', 'workInventory'],
   ['Mystery Room', 'idle'],
 ])('maps %s detail cards to a work clip', (roomName, clip) => {
   expect(roomWorkClip(roomName)).toBe(clip)
@@ -118,11 +118,11 @@ it.each([
 it.each([
   ['Science Lab', 'bubble', 'workChemistry'],
   ['Diner', 'cook', 'workButcher'],
-  ['Storage Room', 'glint', 'workBoxes'],
+  ['Storage Room', 'glint', 'workInventory'],
   ['Classroom', 'read', 'workTeaching'],
-  ['Weight room', 'lift', 'workBoxes'],
+  ['Weight room', 'lift', 'lift'],
   ['Armory', 'box', 'attack'],
-  ['Storage', 'glint', 'workBoxes'],
+  ['Storage', 'glint', 'workInventory'],
   ['Mystery Room', 'bubble', 'workComputer'],
 ])('uses the %s room work clip for grid actors', (roomName, task, clip) => {
   expect(roomClip(task, 0.4, 0, true, undefined, undefined, roomName)).toBe(clip)
@@ -139,7 +139,7 @@ it.each(['Power generator', 'Nuclear reactor'])(
 
 it('keeps social, rest and idle stops ahead of room work clips', () => {
   expect(roomClip('speaker', 0.4, 0, true, 'bonding', undefined, 'Barbershop')).toBe('talk')
-  expect(roomClip('rest', 0.4, 1, true, undefined, undefined, 'Diner')).toBe('doze')
+  expect(roomClip('rest', 0.4, 1, true, undefined, undefined, 'Diner')).toBe('stretch')
   expect(roomClip('look', 0.4, 0, true, undefined, undefined, 'Science Lab')).toBe('idle')
 })
 
@@ -180,7 +180,7 @@ it.each([
   ['friction', 'argue', 'glare'],
   ['rivalry', 'argue', 'glare'],
   ['feud', 'glare', 'glare'],
-  ['quiet_company', 'sit', 'sit'],
+  ['quiet_company', 'idle', 'idle'],
   ['awkward', 'awkward', 'idle'],
 ])('reacts to %s only while the pair is together', (kind, first, second) => {
   expect(roomClip('speaker', 0.4, 0, true, kind)).toBe(first)
@@ -263,3 +263,26 @@ it('keeps flying room companions on their flight clips while walking or hovering
   expect(companionClip('dog', 'walk', 0.4, 0)).toBe('Walk')
   expect(companionClip('dog', 'idle', 0.4, 0)).toBe('Idle04')
 })
+
+it.each(['butch', 'piper'] as const)(
+  'keeps %s at the weapon bench with both hands forward',
+  (id) => {
+    const rig = createStudySkeleton(id, false, undefined, undefined, 'live')
+    const pose = new Pose(rig)
+    const name = roomWorkClip('Weapon workshop')
+    expect(roomClip('glint', 0.4, 0, true, undefined, undefined, 'Weapon workshop')).toBe(name)
+    const clip = rig.animations.find((a) => a.name === name)!
+    const hands = ['frontHand', 'backHand'].map((hand) =>
+      rig.bones.findIndex((bone) => bone.name === hand)
+    )
+    for (let frame = 0; frame < clip.duration * 30; frame++) {
+      pose.reset(rig)
+      pose.apply(rig, clip, frame / 30, 1)
+      pose.updateWorld(rig)
+      for (const hand of hands) {
+        expect(pose.world[hand].tx).toBeGreaterThan(0)
+        expect(pose.world[hand].tx).toBeLessThan(195)
+      }
+    }
+  }
+)

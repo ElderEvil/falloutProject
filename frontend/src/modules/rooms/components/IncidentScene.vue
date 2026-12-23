@@ -40,6 +40,7 @@ import {
   approachMs,
   combatActorClip,
   combatImpactSound,
+  creatureCombatClip,
   isMeleeEffect,
   type PlayingCombatAction,
   windupMs,
@@ -293,6 +294,13 @@ const fightKey = computed(() => `${props.incident.id}:${props.incident.room_id}`
 const finished = computed(
   () => !playback.isPlaying.value && ['resolved', 'failed'].includes(props.incident.status)
 )
+const creatureThreatClip = computed(() =>
+  creatureCombatClip(creatureRigKey.value, activeAction.value, combatPhase.value, 'threat', {
+    dead: finished.value && props.incident.status === 'resolved',
+    seed: creatureSeed(props.incident.id),
+    facing: 'left',
+  })
+)
 // A resize must not restart an incoming lunge after its impact timer is set.
 // Read the new dimensions as soon as this turn ends.
 const incomingMelee = computed(() => {
@@ -458,6 +466,24 @@ const actorStyle = (responder: IncidentParticipant) => ({
     responder.dweller ? getDwellerPortraitScale(responder.dweller) : 1
   ),
 })
+function responderClip(responder: IncidentParticipant) {
+  if (isFire.value)
+    return responder.dweller?.is_pregnant ? 'incidentPregnantRun' : 'incidentExtinguish'
+  const clip = combatActorClip(
+    activeAction.value,
+    combatPhase.value,
+    responder.id,
+    false,
+    responder.dweller ? roomWeapon(responder.dweller) : undefined
+  )
+  if (responder.dweller?.is_pregnant && clip === 'idle') return 'incidentPregnantRun'
+  return clip
+}
+function responderWeapon(responder: IncidentParticipant) {
+  if (isFire.value || !responder.dweller || !dwellerRigModel(responder.dweller)) return undefined
+  if (responderClip(responder) === 'incidentPregnantRun') return undefined
+  return roomWeapon(responder.dweller)
+}
 </script>
 
 <template>
@@ -567,22 +593,11 @@ const actorStyle = (responder: IncidentParticipant) => ({
                 <VaultActor
                   :model="dwellerRigModel(responder.dweller)"
                   :portrait-url="responder.dweller?.thumbnail_url"
-                  :weapon="
-                    !isFire && responder.dweller && dwellerRigModel(responder.dweller)
-                      ? roomWeapon(responder.dweller)
-                      : undefined
-                  "
-                  :clip="
-                    isFire
-                      ? 'incidentExtinguish'
-                      : combatActorClip(
-                          activeAction,
-                          combatPhase,
-                          responder.id,
-                          false,
-                          responder.dweller ? roomWeapon(responder.dweller) : undefined
-                        )
-                  "
+                  :appearance="responder.dweller?.visual_attributes"
+                  :pregnant="responder.dweller?.is_pregnant"
+                  :outfit="responder.dweller?.outfit_name"
+                  :weapon="responderWeapon(responder)"
+                  :clip="responderClip(responder)"
                   facing="right"
                   :label="responder.name"
                   variant="fill"
@@ -753,7 +768,7 @@ const actorStyle = (responder: IncidentParticipant) => ({
               <VaultActor
                 v-if="creatureRigKey"
                 :model="creatureRigKey"
-                :clip="combatActorClip(activeAction, combatPhase, 'threat')"
+                :clip="creatureThreatClip"
                 facing="left"
                 :label="creatureName"
                 variant="fill"

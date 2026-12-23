@@ -23,6 +23,12 @@ import {
   invadersDown,
   type RoomIncident,
 } from '../models/roomIncident'
+import {
+  creatureAttackClip,
+  creatureDeathClip,
+  creatureDigClip,
+  creatureHitClip,
+} from '@/modules/combat/models/creatureMotion'
 
 const props = defineProps<{
   incident: RoomIncident
@@ -33,7 +39,12 @@ const props = defineProps<{
 }>()
 const motion = inject(vaultMotion, null)
 const creature = computed(() => invaderKeys[props.incident.type])
-const burrows = computed(() => creature.value === 'radroach' || creature.value === 'mole-rat')
+const burrows = computed(
+  () =>
+    creature.value === 'radroach' ||
+    creature.value === 'mole-rat' ||
+    creature.value === 'radscorpion'
+)
 const invaders = computed(() => {
   const key = creature.value
   if (!key) return []
@@ -62,6 +73,28 @@ function action(i: number) {
         invaders.value.length - down.value
       )
 }
+const actions = computed(() =>
+  invaders.value.map((invader, i) => {
+    const base = action(i)
+    const rig = invader.creature
+    if (!rig) return base
+    const seed = creatureSeed(props.incident.id) + i
+    if (i < down.value)
+      return {
+        ...base,
+        clip: creatureDigClip(rig, 'in') ?? creatureDeathClip(rig, seed) ?? base.clip,
+      }
+    if (props.step < 2) return { ...base, clip: creatureDigClip(rig, 'out') ?? base.clip }
+    if (base.clip === 'attack')
+      return {
+        ...base,
+        clip: creatureAttackClip(rig, Math.floor(props.step / 4) + i + 1) ?? base.clip,
+      }
+    if (base.clip === 'hit')
+      return { ...base, clip: creatureHitClip(rig, props.step + i) ?? base.clip }
+    return base
+  })
+)
 </script>
 
 <template>
@@ -103,7 +136,7 @@ function action(i: number) {
           class="invader-art invader-art--creature h-full"
           :style="{ aspectRatio: invader.aspect }"
         >
-          <VaultActor :model="invader.creature" v-bind="action(i)" facing="left" variant="fill">
+          <VaultActor :model="invader.creature" v-bind="actions[i]" facing="left" variant="fill">
             <img
               :src="invader.url ?? undefined"
               alt=""

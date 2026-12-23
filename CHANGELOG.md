@@ -2,6 +2,48 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.179.0 (2026-12-23)
+
+### Features
+
+* **rigby2d:** extract and wire remaining creature motion ([#2042](https://github.com/ElderEvil/falloutProject/issues/2042)) fce902c
+
+### Bug Fixes
+
+* align Living Vault motion, room controls and jumpsuit equipment ([#2043](https://github.com/ElderEvil/falloutProject/issues/2043)) 125c6c8
+
+## 3.178.3 (2026-12-22)
+
+### Bug Fixes
+
+* align dweller portraits, animation framing and workshop movement ([#2041](https://github.com/ElderEvil/falloutProject/issues/2041)) 86c3b7d
+
+## 3.178.2 (2026-12-22)
+
+### Bug Fixes
+
+* reduce animation and rendering costs in busy vaults 9f8ecae
+* reduce animation and rendering costs in busy vaults ([#2040](https://github.com/ElderEvil/falloutProject/issues/2040)) 6378fd6
+
+## 3.178.1 (2026-12-22)
+
+### Bug Fixes
+
+* batch ambient vault actors before copying WebGL frames ([#2038](https://github.com/ElderEvil/falloutProject/issues/2038)) fa63f93
+* preserve roster scroll depth across game ticks ([#2039](https://github.com/ElderEvil/falloutProject/issues/2039)) 3581dd7
+
+## 3.178.0 (2026-12-22)
+
+### Features
+
+* **dwellers:** extract tools and mask piece classes ([#2035](https://github.com/ElderEvil/falloutProject/issues/2035)) dfb3f4b
+
+## 3.177.2 (2026-12-22)
+
+### Bug Fixes
+
+* reduce Living Vault memory use and pause covered rooms ([#2037](https://github.com/ElderEvil/falloutProject/issues/2037)) af4ab9d
+
 ## 3.177.1 (2026-12-22)
 
 ### Bug Fixes

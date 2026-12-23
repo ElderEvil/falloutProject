@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isOverlayBlocking } from '@/core/composables/useBlockingOverlay'
 import { notifyErrorOnce } from '@/core/utils/errorHandler'
 
 import {
@@ -79,7 +80,8 @@ const roster = useVaultRoster()
 const incidentStore = useIncidentStore()
 // Living vault prototype: a dweller who changes rooms walks there (off unless enabled in Preferences).
 const { livingVault, livingVaultPace } = useVisualEffects()
-useDwellerTravel(roster, livingVault, { speed: livingVaultPace })
+const vaultPaused = computed(() => vaultStore.gameState?.is_paused ?? false)
+useDwellerTravel(roster, livingVault, { speed: livingVaultPace, paused: vaultPaused })
 const trainingStore = useTrainingStore()
 const toast = useToast()
 const { selected: selectedDweller, clear: clearSelection } = useDwellerTapMove()
@@ -470,7 +472,11 @@ const closeDetailModal = () => {
 
       <div
         class="room-grid"
-        :class="{ 'critical-power': isPowerOutage, 'touch-assign-active': !!selectedDweller }"
+        :class="{
+          'room-grid--covered': isOverlayBlocking,
+          'critical-power': isPowerOutage,
+          'touch-assign-active': !!selectedDweller,
+        }"
         :style="{
           gridTemplateColumns: `repeat(${floorUnits}, minmax(0, 1fr))`,
           gridTemplateRows: `repeat(${buildRowCount}, 104px) repeat(${lockedRowCount}, 60px)`,

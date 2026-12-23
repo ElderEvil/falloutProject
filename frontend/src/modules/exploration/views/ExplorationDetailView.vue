@@ -487,6 +487,7 @@ watch(isReady, (ready) => {
             :exploration-id="explorationId"
             :dweller-name="dwellerName"
             :dweller-model="dwellerModel"
+            :dweller-appearance="dweller?.visual_attributes"
             :dweller-outfit-name="dwellerOutfitName"
             :dweller-weapon="dwellerWeapon"
             :dweller-image-url="dwellerImageUrl"

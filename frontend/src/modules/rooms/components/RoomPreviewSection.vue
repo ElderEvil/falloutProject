@@ -384,7 +384,7 @@ onMounted(() => {
 .dweller-sprites-overlay {
   position: absolute;
   right: 0.5rem;
-  bottom: calc(0.5rem + 7%);
+  bottom: 6%;
   left: 0.5rem;
   z-index: 10;
   display: flex;

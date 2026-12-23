@@ -366,6 +366,25 @@ it('wraps the portrait and pet in one facing wrapper and paces room strides', ()
   expect(duration).toBeLessThanOrEqual(6.4)
 })
 
+it('paces a four-pixel shuffle to match the available travel', async ({ onTestFinished }) => {
+  onTestFinished(() => {
+    vi.restoreAllMocks()
+  })
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(66)
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(46)
+  vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockReturnValue(10)
+  setFilteredDwellers([alice])
+  const wrapper = mountDwellers()
+  await flushPromises()
+  const { style } = wrapper.get<HTMLElement>('.dweller-avatar').element
+  const duration = parseFloat(style.getPropertyValue('--wander-duration'))
+  expect(Math.abs(parseFloat(style.getPropertyValue('--wander-span')))).toBe(4)
+  expect(Number(style.getPropertyValue('--wander-stride'))).toBeCloseTo(
+    4 / (duration * 0.2 * 55),
+    2
+  )
+})
+
 it('pulls the pet anchor inward and stills the stride when a narrow room has no spare margin', async () => {
   localStorage.setItem('visual-effects:living-vault-choice', 'true')
   setFilteredDwellers([

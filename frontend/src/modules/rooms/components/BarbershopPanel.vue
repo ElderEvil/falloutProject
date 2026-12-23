@@ -255,9 +255,18 @@ const previewThumbnailUrl = computed(() =>
 
 const previewClient = computed(() => {
   const client = selectedDweller.value
-  return client && hasAppearanceChange.value && (legendaryUrl.value || variantUrls.value)
-    ? { ...client, thumbnail_url: previewThumbnailUrl.value }
-    : client
+  if (!client || !hasAppearanceChange.value || !(legendaryUrl.value || variantUrls.value))
+    return client
+  const preview = { ...client, thumbnail_url: previewThumbnailUrl.value }
+  if (variantUrls.value) {
+    preview.visual_attributes = {
+      ...client.visual_attributes,
+      skin_tone: skinTone.value,
+      hair_color: hairColor.value,
+      hair_style: cutChanged.value ? hairCut.value : client.visual_attributes?.hair_style,
+    }
+  }
+  return preview
 })
 
 const capsSufficient = computed(() => (status.value?.vault_caps ?? 0) >= changeFee.value)
@@ -658,6 +667,7 @@ async function handleRegenerate(): Promise<void> {
           @click="chooseSlot(candidate)"
         >
           <DwellerPortrait
+            :resident="candidate"
             :thumbnail-url="candidate.thumbnail_url"
             :alt="getDwellerDisplayName(candidate)"
             prefer-thumbnail
@@ -839,6 +849,7 @@ async function handleRegenerate(): Promise<void> {
               <!-- @vue-ignore -->
               <div data-testid="barbershop-portrait" class="h-full w-full">
                 <DwellerPortrait
+                  :resident="previewClient"
                   :image-url="previewImageUrl"
                   :thumbnail-url="previewThumbnailUrl"
                   :alt="

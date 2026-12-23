@@ -44,14 +44,17 @@ robot layers with independent left tool and saw arm toggles.
 ### Motion data
 
 `scripts/extract_fallout_dweller_motion.py` reads the local Fallout Shelter 2.8.0
-OBB bundle (`data.unity3d`) and writes `../legendary/clips.json` and
-`../legendary/controllers.json`.
+OBB bundle (`data.unity3d`) and writes `../legendary/clips.json`,
+`../legendary/controllers.json` and `../legendary/avatarMotion.json`.
 
-- `clips.json` holds 234 extracted clips per gender (including legacy, melee,
-  specialist, weapon kicks, room work, reactions and status locomotion), sampled at 30 fps
+- `clips.json` holds 244 extracted clips per gender (including legacy, melee,
+  specialist, weapon kicks, room work, reactions, status locomotion and the
+  streamed mysterious-stranger / Nuka truck driver clips), sampled at 30 fps
   exactly like the source `AnimationClip` keys. Each row stores projected root X/Y, torso and
   head angles, then thigh, shin, foot, upper arm and forearm angles for the near
-  side followed by the far side.
+  side followed by the far side. The mysterious and Nuka truck clips come from
+  their own Mecanim avatars and stay opt-in lab/flavor clips; the Nuka truck
+  road translation is replaced by the bind root position.
 - `controllers.json` holds the real `AnimationController` state tables for
   `Prefab_Dweller_Man_Avatar` (240 states / 324 events) and
   `Prefab_Dweller_Woman_Avatar` (242 states / 319 events), including wrap mode,
@@ -142,7 +145,9 @@ rigged characters and writes the generated files beside the pages above:
 - `faces.webp` — expressions, hair and headwear overlays.
 - `raider-hair.webp` — dyed cuts, a matching beard and separate facial details.
 - `outfits.webp` and `outfits-female.webp` — alternate outfits with matching gloves and skin tones.
-- `characters.json` — per-character rectangles, palette, provenance, source bones, local vertices and UVs.
+- `tools.webp` — the 90 APK `DwellerTool` hand props (88 unique paths), exposed through the `tools` manifest.
+- `outfit-masks.webp` — 37 tintable `DwellerOutfitColoringMask` regions plus the `outfitMasks` source-outfit mapping.
+- `characters.json` — per-character rectangles, palette, provenance, helmet/outfit masks, source bones, local vertices and UVs.
 
 The recipes live in `scripts/dweller_characters.json`. One hundred and six entries resolve APK presets by
 `UniqueDwellerData` name, covering all 105 presets (58 legendary, 20 generic and 27 quest).
@@ -156,8 +161,10 @@ uv run --with UnityPy --with pillow --with numpy python scripts/build_dweller_as
   --out frontend/packages/rigby2d/assets/rigby
 ```
 
-The default `--bundle` points at the local extracted APK (`data.unity3d`). The builder reads the
-male and female avatar meshes from their skinned renderers. It projects each quad onto the
+The default `--bundle` points at the local extracted APK (`data.unity3d`). The builder consumes
+all 12 APK piece classes (831 records, 767 unique paths): outfits, bodies, hair, faces, masks,
+helmets, helmet masks, glove/hand poses, large headgear, tools and outfit coloring masks. It reads
+the male and female avatar meshes from their skinned renderers. It projects each quad onto the
 512×256 sheet using the mesh UVs. Inverse bind matrices locate the joint centres. Local positions
 are relative to pelvis height, with the longitudinal axis of each limb expressed as a fraction of
 the distance to its child joint. This lets the same attachments fit the equipment skeleton.
@@ -176,9 +183,13 @@ when a rotated boot crosses the floor, preserving the ankle's horizontal positio
 Toggle **Original APK stride** to compare the extracted tracks at the current playback phase.
 The selected motion is included in the exported JSON.
 
+After rebuilding faces, run `node scripts/build-barbershop-dyes.mjs` from `frontend/` to refresh the dyed layers.
+
 The lab opens on Piper. The builder packs expression and hair/headwear layers separately,
-deduplicates identical textures and uses the same head mesh for both layers. An opaque helmet
-can hide an expression. Choose No headwear to inspect it.
+deduplicates identical textures and uses the same head mesh for both layers. Open helmets
+resolve their `DwellerHelmetMask` alpha to clip hair cleanly, while opaque helmets can hide an
+expression. Choose No headwear to inspect it. The motion lab also exposes a **Tool prop** picker
+for the 90 extracted `DwellerTool` sprites.
 
 Use **Close-up** to inspect the lower lip and ears. Hair and hats cover earrings.
 Choosing a raider cut removes the hat. Putting on a hat restores the original hair.

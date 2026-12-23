@@ -233,3 +233,13 @@
   outline: 1px dashed var(--color-theme-primary);
   outline-offset: -2px;
 }
+
+/* A teleported dialog would otherwise blur every animated room on each frame. */
+:global(body:has(.room-grid--covered) [data-slot='dialog-overlay']) {
+  backdrop-filter: none;
+  background-color: color-mix(in srgb, var(--color-surface-sunken) 40%, transparent);
+}
+
+.room-grid--covered :deep(.dweller-avatar) {
+  animation-play-state: paused;
+}

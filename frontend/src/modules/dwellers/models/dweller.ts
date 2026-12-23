@@ -118,6 +118,7 @@ export function getDwellerPortraitScale(dweller: DwellerBuild): number {
 // Square roster thumbnails share framing and state across lists and family cards.
 export function getRosterPortraitProps(dweller?: DwellerShort | Dweller | null) {
   return {
+    resident: dweller,
     thumbnailUrl: dweller?.thumbnail_url,
     scale: dweller ? getDwellerPortraitScale(dweller) : 1,
     dead: dweller?.status === 'dead',

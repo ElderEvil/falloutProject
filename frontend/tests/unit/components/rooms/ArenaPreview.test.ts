@@ -3,6 +3,7 @@ import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { computed, defineComponent, h, ref } from 'vue'
 import ArenaPreview from '@/modules/rooms/components/ArenaPreview.vue'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import {
   useArenaMatchDraft,
   type ArenaMatchDraft,
@@ -667,4 +668,54 @@ it('renders rigged creatures in setup with their existing artwork as fallback', 
   expect(wrapper.find('.arena-preview img[alt="Deathclaw"]').attributes('src')).toContain(
     '/assembled/deathclaw.webp'
   )
+  expect(
+    wrapper
+      .findAllComponents(VaultActor)
+      .find((actor) => actor.props('model') === 'deathclaw')
+      ?.props('clip')
+  ).toBe('idle')
+})
+
+it('shows working service robots in setup and creature death poses after a knockout', async () => {
+  const handy = fighter('training-mr-handy', {
+    name: 'Mr. Handy',
+    is_creature: false,
+    is_robot: true,
+    active_skill: null,
+  })
+  const wrapper = await mountPreview(
+    state({
+      mode: 'training',
+      team_a: [fighter('a')],
+      team_b: [handy],
+      fighters: [fighter('a'), handy],
+    })
+  )
+  expect(
+    wrapper
+      .findAllComponents(VaultActor)
+      .find((actor) => actor.props('model') === 'mr-handy')
+      ?.props('clip')
+  ).toBe('working')
+
+  const dead = fighter('deathclaw', {
+    name: 'Deathclaw',
+    is_creature: true,
+    active_skill: null,
+    health: 0,
+  })
+  const fallen = await mountPreview(
+    state({
+      mode: 'hunt',
+      team_a: [fighter('a')],
+      team_b: [dead],
+      fighters: [fighter('a'), dead],
+    })
+  )
+  expect(
+    fallen
+      .findAllComponents(VaultActor)
+      .find((actor) => actor.props('model') === 'deathclaw')
+      ?.props('clip')
+  ).toEqual(expect.stringMatching(/^(death|death2|bossDeath)$/))
 })

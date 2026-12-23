@@ -46,8 +46,9 @@ The [asset guide](../../frontend/packages/rigby2d/assets/rigby/README.md) covers
   armed gun/rifle and melee attacks with combo variants, weapon-specific melee and specialist hit
   reactions, armed melee locomotion, hit and the raider `special` beat, plus the pregnant
   `incidentPregnantRun` panic sprint during emergencies (with `VaultActor` also able to expose any
-  named rig clip through its `clip` prop). The full extracted library contains **471 clips** across
-  18 legacy controller mappings and 13 families.
+  named rig clip through its `clip` prop). The full extracted library contains **244 clips per
+  gender** across 18 legacy controller mappings and 13 families, plus the 10 opt-in streamed
+  mysterious-stranger and Nuka truck driver clips.
 - **Pregnancy appearance:** `DwellerReadLess.is_pregnant` marks active mothers on roster reads;
   female assembled rigs carry the APK maternity outfit (`pregnant.png`), keep their normal face,
   hair, dye and custom cut, and drop headgear while pregnant. Ordinary walking stays on the normal
@@ -166,11 +167,14 @@ Options:
    Remaining work is mapping random/quest dwellers to their presets in production. Each recipe resolves through the
    same `build_dweller_assets.py` pipeline; the local extraction catalog already resolves every
    preset’s outfit, hair, body, face mask, hands, skin/hair color, SPECIAL and card weights.
-2. **Complete piece coverage:** the local piece catalog has **767 unique pieces from 831 records**
-   across 12 classes; the current builder consumes 630 records across its ten `PIECE_CLASSES`.
-   Remaining source classes are 90 `DwellerTool` pieces, 74 `DwellerHelmetMask` pieces (short UV-only
-   records) and 37 `DwellerOutfitColoringMask` pieces. Adding them enables tool/weapon visuals,
-   helmet-mask clipping and outfit recolouring for more outfits.
+2. **Complete piece coverage (complete):** the local piece catalog has **767 unique pieces from
+   831 records** across all 12 classes, and `build_dweller_assets.py` now consumes all of them.
+   - 90 `DwellerTool` pieces pack into `tools.webp` and the `tools` manifest for hand-held props
+     (the motion lab exposes a Tool prop selector and exports the tool slot).
+   - 74 `DwellerHelmetMask` pieces now resolve from helmet references and clip hair inside open
+     helmets during `build_head`.
+   - 37 `DwellerOutfitColoringMask` pieces pack into tintable `outfit-masks.webp` with an
+     `outfitMasks` source-outfit mapping for recolouring.
 3. **Children and teens (complete):** the APK child faces, child costume sheets and
    `ANI_Dweller_Boy_Incident_Run` / `ANI_Dweller_Girl_Incident_Run` now back four assembled
    child/teen recipes (`child-male`, `child-female`, `teen-male`, `teen-female`). Production actors
@@ -191,7 +195,7 @@ Options:
 
 ## Follow-up option 4 — deeper clip and equipment coverage
 
-The complete clip library has 471 clips across these families:
+The complete clip library has 244 clips per gender across these families:
 
 | Family | Clips | Examples/options |
 | --- | ---: | --- |
@@ -204,10 +208,11 @@ The complete clip library has 471 clips across these families:
 | Level up | 4 | 2 actions (cheer and sitting) |
 | Combat | 2 | Cowering reaction |
 | Special | 2 | Man/Woman `Raider_Special` |
-| Mysterious | 7 | Bar/elevator/hidden/idle/walk/wall/win |
+| Mysterious | 7 | Bar/elevator/hidden/idle/walk/wall/win — streamed Mecanim clips on the `Dweller_Mysterious_Avatar` rig |
 | Nuka Quantum | 6 | 4 actions including rush and face reconstruction |
+| Nuka truck driver | 3 | Coming/idle/leaving — streamed Mecanim clips on the `ANI_Dweller_Nuka_Avatar` rig, with vehicle root travel normalized to the bind root |
 | Hang | 6 | Left/mid/right hang poses |
-| Vehicle | 3 | Nuka Truck coming/idle/leaving metadata-only clips |
+| Vehicle | 3 | `ANI_Truck_*` coming/idle/leaving — 3D truck body clips, metadata-only for the 2D pipeline |
 
 Options:
 
@@ -227,9 +232,11 @@ Options:
 4. **Incident/death/level-up reactions:** wire `extinguish`, `fight_kick`, `sheathe/unsheathe`,
    `death` and `level_up` clips to existing incident/outcome/notification beats; progression
    visibility still follows the existing modal/toast contract.
-5. **Mysterious visitors:** `Raider_Special` is now used by the raider entrance and alternate
-   trivia poses; wire the remaining mysterious clips and `Nuka Truck` metadata as separate flavor
-   actors where those events exist, with explicit fallbacks when no legacy curves are available.
+5. **Mysterious visitors (clips extracted):** the seven mysterious-stranger clips and three
+   Nuka truck driver clips are sampled from the APK's streamed Mecanim data into `clips.json` /
+   `avatarMotion.json`, exposed as opt-in Flavor motions in the motion lab (`?clip=`) and kept out
+   of live production rigs. Wiring the flavor actors into gameplay is still open; the 3D
+   `ANI_Truck_*` body clips remain metadata-only.
 6. **Full controller states:** 18 controller states are now mapped, including `CombatSpecial`;
    production uses a subset. Expose the remaining states in the motion lab and use the controller
    event tables for audio/action timing.
@@ -247,11 +254,13 @@ Priority order for extending wiring beyond the current seven surfaces:
 3. **Map/vault markers:** low-priority; markers are icon-sized and should stay static for legibility.
 4. **Chat/detail portraits:** keep static portraits for text-heavy surfaces; optionally use idle
    loops only in a large focused pane.
-5. **Creature enemies:** the APK contains additional fighter rigs/clips beyond pets:
-   Ghoul (12 clips), Mole Rat (12), Protectron (7), Mr. Handy (13), Deathclaw boss (4) plus
-   `RadroachFighter`, `DeathclawFighter`, `RadscorpionFighter`, `ProtectronFighter`,
-   `MoleratFighter`, `SecuritronFighter` and `EyebotFighter` classes. Extending extraction to these
-   would animate the existing static creature sprites in incidents, arena and wasteland combat.
+5. **Creature enemies (complete):** all nine APK creature rigs are extracted and wired through
+   `VaultActor`, incidents, Arena and the wasteland. `scripts/extract_creature_motion.py` now samples
+   every clip from each rig's `AnimationController`: deathclaw 12, feral ghoul 12, mole rat 11,
+   radscorpion 13, radroach 9, protectron 6, Mr. Handy 12, eyebot 5 and securitron 13, adding extra
+   attacks and deaths plus dig-in/out, revive, extinguish, turn-on/off, go-left/right and working.
+   Production wiring cycles attack/hit/death variants, plays dig-in/out for burrowing incidents and
+   uses robot working, power-on/off and movement clips in Arena and incidents.
 6. **Audio sync:** the APK also holds 1,217 `AudioClip` objects and controller timed events;
    combine later with a curated audio subset rather than bundling everything.
 
@@ -265,8 +274,8 @@ Priority order for extending wiring beyond the current seven surfaces:
    visual QA fixes for facing/sizing/fallback sprites, and reduced-motion/WebGL fallback tests.
 3. **Batch C:** all 105 presets (complete) are in the dev lab; wiring production random/quest
    dwellers to generic and quest presets remains.
-4. **Batch D:** complete piece classes (tools/helmet masks/coloring masks), customization overlays,
-   child/teen rigs and weapon-aware combat.
+4. **Batch D:** complete piece classes (tools/helmet masks/coloring masks, complete),
+   customization overlays, child/teen rigs and weapon-aware combat.
 5. **Batch E:** deeper clip mappings (work/locomotion/incident/death), creature rigs and optional
    audio event sync.
 

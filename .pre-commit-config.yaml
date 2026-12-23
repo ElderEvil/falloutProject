@@ -10,7 +10,7 @@ repos:
       - id: check-added-large-files
         # Curated audio, map plates and the named Rigby atlases and motion data are
         # legitimately large; the guard is for accidental blobs elsewhere.
-        exclude: ^frontend/(public/audio/.*\.(mp3|wav)|src/assets/map/plate-[0-9a-f]+\.webp|packages/rigby2d/assets/(rigby/(characters\.json|(characters|faces|outfits|outfits-female)\.webp|weapons\.png)|legendary/(cast\.webp|(avatarMotion|clips)\.json)|pets/pets\.(json|webp)|creatures/(creatures\.json|[a-z-]+\.webp)))$
+        exclude: ^frontend/(public/audio/.*\.(mp3|wav)|src/assets/map/plate-[0-9a-f]+\.webp|packages/rigby2d/assets/(rigby/(characters\.json|(characters|faces|outfits|outfits-female|tools|outfit-masks)\.webp|weapons\.png)|legendary/(cast\.webp|(avatarMotion|clips)\.json)|pets/pets\.(json|webp)|creatures/(creatures\.json|[a-z-]+\.webp)))$
       - id: check-json
       - id: check-toml
       - id: check-yaml

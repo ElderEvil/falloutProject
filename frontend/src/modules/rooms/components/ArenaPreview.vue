@@ -18,14 +18,16 @@ import { getStaticImageUrl } from '@/core/utils/image'
 import CombatSkillIcon from '@/modules/combat/components/CombatSkillIcon.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
-import { arenaRigModel } from '@/modules/dwellers/models/dwellerRig'
+import { arenaRigModel, type FighterAppearances } from '@/modules/dwellers/models/dwellerRig'
 import {
   arenaWeapon,
   combatActorClip,
+  creatureCombatClip,
   raiderCombatClip,
   type CombatSkillIcon as SkillIconKey,
   type PlayingCombatAction,
 } from '@/modules/combat/models/playback'
+import { creatureRoutineClip } from '@/modules/combat/models/creatureMotion'
 import type { ArenaCreature, ArenaRosterEntry } from '../api/arena'
 import { creatureKeyOf, type ArenaSlotFighter, type ArenaTeamSide } from '../models/arena'
 import type { ArenaMatchDraft } from '../composables/useArenaMatchDraft'
@@ -35,6 +37,7 @@ import CombatantMeters from './CombatantMeters.vue'
 
 const props = withDefaults(
   defineProps<{
+    appearances?: FighterAppearances
     match: ArenaMatchDraft
     sceneImageUrl?: string | null
     skillsEnabled?: boolean
@@ -120,6 +123,16 @@ const imageFor = (fighter: ArenaSlotFighter) =>
 const raiderLook = (fighter: ArenaSlotFighter): RaiderLook | undefined =>
   creatureKeyOf(fighter.id) === 'raider' ? raiderLookFor(creatureSeed(fighter.id)) : undefined
 const creatureRigKey = (fighter: ArenaSlotFighter) => getCreatureRigKey(creatureKeyOf(fighter.id))
+const creatureClip = (fighter: ArenaSlotFighter, side: ArenaTeamSide) => {
+  const key = creatureRigKey(fighter)
+  if (!key) return 'idle'
+  return creatureCombatClip(key, props.activeAction, props.combatPhase, fighter.id, {
+    dead: fighter.health <= 0,
+    seed: creatureSeed(fighter.id),
+    facing: side === 'A' ? 'right' : 'left',
+    idle: fighter.is_robot ? creatureRoutineClip(key, 'working') : undefined,
+  })
+}
 const raiderClip = (fighter: ArenaSlotFighter) => {
   const look = raiderLook(fighter)
   return look
@@ -242,6 +255,7 @@ const modeLabel = computed(
       v-if="state && (match.isFighting || showingResult)"
       fixed-controls
       :state="state"
+      :appearances="appearances"
       :scene-image-url="sceneImageUrl"
       :skill-enabled="skillsEnabled && match.countdown === 0"
       :status-label="attackingTeam ? `TEAM ${attackingTeam} · ATTACK` : undefined"
@@ -341,7 +355,7 @@ const modeLabel = computed(
                 <VaultActor
                   v-else-if="creatureRigKey(fighter)"
                   :model="creatureRigKey(fighter)"
-                  :clip="combatActorClip(activeAction, combatPhase, fighter.id)"
+                  :clip="creatureClip(fighter, team.side)"
                   :facing="team.side === 'B' && fighter.is_robot ? 'right' : 'left'"
                   :label="fighter.name"
                   variant="fill"
@@ -370,7 +384,8 @@ const modeLabel = computed(
                 />
                 <VaultActor
                   v-else-if="!fighter.is_creature && !fighter.is_robot"
-                  :model="arenaRigModel(fighter)"
+                  :model="arenaRigModel(fighter, appearances?.get(fighter.id))"
+                  :appearance="appearances?.get(fighter.id)"
                   :portrait-url="fighter.thumbnail_url ?? fighter.image_url"
                   :outfit="fighter.outfit_name"
                   :weapon="arenaWeapon(fighter)"

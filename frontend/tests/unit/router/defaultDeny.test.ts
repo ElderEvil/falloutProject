@@ -62,11 +62,13 @@ describe('default-deny auth guard', () => {
     )
   })
 
-  it('requires a session for the standalone terrain atlas', async () => {
+  it('restricts the standalone terrain atlas to superusers', async () => {
     const atlas = router.resolve('/terrain-atlas?place=home')
     expect(atlas.name).toBe('terrain-atlas')
     expect(await authGuard(normalized(atlas.meta, atlas.path))).toBe('/login')
     session.isAuthenticated = true
+    expect(await authGuard(normalized(atlas.meta, atlas.path))).toBe('/profile')
+    session.isSuperuser = true
     expect(await authGuard(normalized(atlas.meta, atlas.path))).toBe(true)
   })
 

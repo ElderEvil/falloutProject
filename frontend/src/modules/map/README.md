@@ -5,8 +5,8 @@ Wasteland map module. Displays a schematic SVG map of the wasteland with locatio
 ## Routes
 
 - `/vault/:id/map` — MapView
-- `/terrain-atlas` — signed-in 3D viewer with sample data, independent of vault saves.
-- `/dev/terrain-atlas` — public preview in development and a signed-in alias in production. See
+- `/terrain-atlas` — admin-only 3D viewer with sample data, independent of vault saves.
+- `/dev/terrain-atlas` — public preview in development and an admin-only alias in production. See
   [`docs/features/BLUEPRINT_TERRAIN_ATLAS.md`](../../../../docs/features/BLUEPRINT_TERRAIN_ATLAS.md)
 
 ## Key Files

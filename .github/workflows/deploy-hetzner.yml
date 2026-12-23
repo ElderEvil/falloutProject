@@ -34,6 +34,9 @@ on:
   # instead of a release tag plus a build run plus a deploy run.
   workflow_call:
     inputs:
+      automatic:
+        type: boolean
+        default: false
       image_tag:
         description: 'Versioned image tag to deploy, optionally suffixed -hotfix.<n>'
         required: true
@@ -96,6 +99,20 @@ jobs:
           user: ${{ secrets.HETZNER_USER }}
           key: ${{ secrets.HETZNER_SSH_KEY }}
           probe: diagnostic
+
+      - name: Check live versions and release history before automatic rollout
+        if: inputs.automatic
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          ENABLED: ${{ vars.AUTO_DEPLOY_PRODUCTION }}
+        run: |
+          [[ "$ENABLED" == true ]]
+          workloads=$(ssh -o BatchMode=yes hetzner-prod \
+            'kubectl -n fallout get deployment backend dramatiq-worker frontend -o json')
+          images=$(jq -er '.items | select(length == 3 and all(.[]; .spec.replicas > 0 and .status.readyReplicas == .spec.replicas)) | .[].spec.template.spec.containers[0].image' <<< "$workloads")
+          mapfile -t live <<< "$images"
+          git fetch --quiet --tags --unshallow origin master:refs/remotes/origin/master
+          bash scripts/check-auto-deploy.sh "$IMAGE_TAG" "${live[@]}"
 
       - name: Persist ingress client-IP configuration
         if: ${{ !inputs.preflight_only }}

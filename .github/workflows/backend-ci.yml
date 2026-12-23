@@ -3,12 +3,7 @@ name: Backend CI
 on:
   push:
     branches: [ master ]
-    paths:
-      - 'backend/**'
-      - '.github/workflows/backend-ci.yml'
-      - '.github/actions/backend-test-setup/**'
-      - 'scripts/pre-push'
-      - '.pre-commit-config.yaml'
+    # The automatic release gate requires both suites on the same master SHA.
   pull_request:
     paths:
       - 'backend/**'

@@ -17,6 +17,7 @@ interface Placed {
 }
 
 interface Controls {
+  grantedExitId?: Ref<string | null>
   paused?: Ref<boolean>
   speed?: Ref<number>
   debug?: Ref<boolean>
@@ -94,12 +95,14 @@ export function useDwellerTravel(
       for (const [id, was] of before) {
         const room = rooms.get(id)
         const removed = !rooms.has(id)
-        if (room === was) continue
+        if (!removed && room === was) continue
         walks.get(id)?.()
-        // A single dweller leaving the roster is a vault departure (for example a
-        // granted exit request). Bulk roster replacement or a vault with nobody
-        // left should not look like a walk to the door.
-        if (removed && (dropped.length !== 1 || rooms.size === 0)) continue
+        // Filter changes and deaths also remove residents from the roster.
+        if (
+          removed &&
+          (controls.grantedExitId?.value !== id || dropped.length !== 1 || !rooms.size)
+        )
+          continue
         const leaving = removed || room === outside
         const returning = !removed && was === outside
         if (!leaving && !returning && (!room || !was)) continue
@@ -117,7 +120,6 @@ export function useDwellerTravel(
           const to = removed ? null : avatarOf(id)
           const traveller = (returning ? to : from) ?? source ?? explorerOf(id)
           if (!traveller || (!to && !door)) return
-          to?.classList.add('arriving')
           const endBox = to?.getBoundingClientRect()
           const threshold =
             door && doorThreshold(door, endBox ?? startBox ?? traveller.getBoundingClientRect())
@@ -158,10 +160,12 @@ export function useDwellerTravel(
     const originals = traveller.querySelectorAll('canvas')
     ghost.querySelectorAll('canvas').forEach((copy, index) => {
       const source = originals[index]
-      if (!source?.dataset.clip) return
-      // cloneNode leaves the bitmap blank. Keep a frame while the walk loads.
-      copy.classList.remove('invisible')
-      copy.getContext('2d')?.drawImage(source, 0, 0)
+      if (!source) return
+      // A modal can pause the room before its first frame. Start the walk even then.
+      if (source.dataset.clip) {
+        copy.classList.remove('invisible')
+        copy.getContext('2d')?.drawImage(source, 0, 0)
+      }
       const dispose = travelRenderers.get(source)?.(copy, { stride, running, evict })
       if (dispose) stopActors.push(dispose)
     })
@@ -191,6 +195,7 @@ export function useDwellerTravel(
     const origin = points[0]
     const anchor = to?.getAttribute('data-onboarding')
     if (to) {
+      to.classList.add('arriving')
       to.removeAttribute('data-onboarding')
       to.style.visibility = 'hidden'
     }

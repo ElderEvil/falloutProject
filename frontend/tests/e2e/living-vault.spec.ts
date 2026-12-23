@@ -11,7 +11,12 @@ import { GRID_CONFIG, standardApi, vault } from './support/data'
 import { openAs } from './support/session'
 
 /** The real vault page over a mocked API: a diner with a child, an adult and a behemoth. */
-async function openVault(page: Page, incidents: unknown[] = [], livingVault = true) {
+async function openVault(
+  page: Page,
+  incidents: unknown[] = [],
+  livingVault = true,
+  exitRequested = false
+) {
   const room = (name: string, coordinate_x: number, coordinate_y: number, size: number) => ({
     id: name.toLowerCase().replaceAll(' ', '-') + coordinate_y,
     name,
@@ -82,7 +87,36 @@ async function openVault(page: Page, incidents: unknown[] = [], livingVault = tr
         }),
       },
       { path: '/api/v1/rooms/vault/vault-1/', reply: json(rooms) },
-      { path: '/api/v1/dwellers/vault/vault-1/', reply: json(roster) },
+      { path: '/api/v1/dwellers/vault/vault-1/', reply: () => json(roster) },
+      {
+        path: '/api/v1/dwellers/vault/vault-1/exit-requests',
+        reply: json(
+          exitRequested
+            ? [
+                {
+                  dweller_id: 'd1',
+                  dweller_name: 'Alice Smith',
+                  level: 5,
+                  happiness: 30,
+                  refusal_happiness_penalty: 10,
+                },
+              ]
+            : []
+        ),
+      },
+      {
+        path: '/api/v1/dwellers/d1/grant-exit',
+        method: 'POST',
+        reply: () => {
+          roster.splice(1, 1)
+          return json({
+            dweller_id: 'd1',
+            dweller_name: 'Alice Smith',
+            granted: true,
+            happiness: 30,
+          })
+        },
+      },
       {
         path: '/api/v1/dwellers/d1/move_to/medbay1',
         reply: json({ ...roster[1], room_id: 'medbay1' }),
@@ -104,6 +138,24 @@ async function openVault(page: Page, incidents: unknown[] = [], livingVault = tr
     settle: false,
   })
 }
+
+test('granting an exit walks the dweller and dog through the door', async ({ page }) => {
+  await openVault(page, [], true, true)
+  const adult = page.locator('[data-dweller-id="d1"]')
+  await expect(adult.locator('canvas[data-body]')).toBeAttached()
+  await expect(adult.locator('canvas[data-pet]')).toBeAttached()
+  await page.getByRole('button', { name: 'Let Them Go' }).click()
+  const ghost = page.locator('[data-vault-scene] > div > [inert].walking')
+  await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'walkEvict')
+  await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Walk')
+  await expect(ghost.locator('canvas[data-body]')).toBeVisible()
+  await expect(ghost.locator('canvas[data-pet]')).toBeVisible()
+  await expect(
+    ghost.locator('.portrait-clip-all, .dweller-pet').filter({ visible: true })
+  ).toHaveCount(0)
+  await expect(ghost).toHaveCount(0, { timeout: 10000 })
+  await expect(adult).toHaveCount(0)
+})
 
 test('the actual vault starts with scaled figures and routes a move through the lift', async ({
   page,

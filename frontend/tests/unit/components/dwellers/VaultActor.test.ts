@@ -145,9 +145,21 @@ describe('VaultActor', () => {
     const canvas = wrapper.get('canvas').element as HTMLCanvasElement
     const render = travelRenderers.get(canvas)!
     render(document.createElement('canvas'), { stride: 1, running: false, evict: true })
+    await settle()
     const playback = animateVaultActor.mock.lastCall![2]()
     expect(playback.clip).toBe('walkEvict')
     expect(playback.expression).toBe('sad')
+    wrapper.unmount()
+  })
+
+  it('does not start a renderer after the travel copy was discarded', async () => {
+    const wrapper = mountActor({ provideMotion: true })
+    await settle()
+    const render = travelRenderers.get(wrapper.get('canvas').element as HTMLCanvasElement)!
+    const dispose = render(document.createElement('canvas'), { stride: 1, running: false })
+    dispose?.()
+    await settle()
+    expect(animateVaultActor).toHaveBeenCalledOnce()
     wrapper.unmount()
   })
 

@@ -18,6 +18,7 @@ import { useRoomStore } from '../stores/room'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
+import { useExitRequestStore } from '@/modules/dwellers/stores/exitRequests'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import { useDwellerTravel } from '@/modules/dwellers/composables/useDwellerTravel'
@@ -81,7 +82,12 @@ const incidentStore = useIncidentStore()
 // Living vault prototype: a dweller who changes rooms walks there (off unless enabled in Preferences).
 const { livingVault, livingVaultPace } = useVisualEffects()
 const vaultPaused = computed(() => vaultStore.gameState?.is_paused ?? false)
-useDwellerTravel(roster, livingVault, { speed: livingVaultPace, paused: vaultPaused })
+const { grantedExitId } = storeToRefs(useExitRequestStore())
+useDwellerTravel(roster, livingVault, {
+  speed: livingVaultPace,
+  paused: vaultPaused,
+  grantedExitId,
+})
 const trainingStore = useTrainingStore()
 const toast = useToast()
 const { selected: selectedDweller, clear: clearSelection } = useDwellerTapMove()

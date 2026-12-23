@@ -66,7 +66,14 @@ describe('useExitRequestStore', () => {
       data: { dweller_id: 'dweller-1', dweller_name: 'Alice Smith', granted: true, happiness: 30 },
     })
 
+    const refreshing: (string | null)[] = []
+    vi.mocked(axios.get).mockImplementation(async () => {
+      refreshing.push(store.grantedExitId)
+      return { data: [] }
+    })
     const result = await store.grant('dweller-1')
+    expect(refreshing).toContain('dweller-1')
+    expect(store.grantedExitId).toBeNull()
     expect(axios.post).toHaveBeenCalledWith('/api/v1/dwellers/dweller-1/grant-exit')
     expect(result).toBe(true)
     expect(store.requests).toEqual([])

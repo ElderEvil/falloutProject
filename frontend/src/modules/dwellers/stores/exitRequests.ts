@@ -14,6 +14,7 @@ export const useExitRequestStore = defineStore('exitRequests', () => {
   const vaultStore = useVaultStore()
 
   const requests = ref<ExitRequest[]>([])
+  const grantedExitId = ref<string | null>(null)
   const isLoading = ref(false)
   let loadSequence = 0
 
@@ -38,12 +39,15 @@ export const useExitRequestStore = defineStore('exitRequests', () => {
       const vaultId = vaultStore.activeVaultId
       // Resolved on demand: this store is created by a modal that only reads until a
       // decision is made, and the filter store drags in the whole dweller graph.
+      grantedExitId.value = dwellerId
       if (vaultId) await useDwellerFilterStore().refreshDwellerProjections(vaultId)
       toast.warning(`${decision.dweller_name} walked out and did not look back.`)
       return true
     } catch (error) {
       notifyErrorOnce(error, `Failed to let the dweller go: ${getErrorMessage(error)}`)
       return false
+    } finally {
+      if (grantedExitId.value === dwellerId) grantedExitId.value = null
     }
   }
 
@@ -61,5 +65,5 @@ export const useExitRequestStore = defineStore('exitRequests', () => {
     }
   }
 
-  return { requests, isLoading, load, grant, refuse }
+  return { requests, grantedExitId, isLoading, load, grant, refuse }
 })

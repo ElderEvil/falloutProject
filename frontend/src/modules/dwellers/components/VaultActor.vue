@@ -223,9 +223,7 @@ watch(
       return { speed: frameSpeed, clip }
     }
     try {
-      const renderer = await import('../models/vaultRenderer')
-      const { animateVaultActor } = renderer
-      if (cancelled) return
+      const loading = import('../models/vaultRenderer')
       const withExpression = (playback: PlaybackState, moodClip = playback.clip) =>
         typeof model === 'string'
           ? {
@@ -234,33 +232,52 @@ watch(
             }
           : playback
       travelRenderers.set(target, (copy, { stride, running, evict }) => {
-        const walk = locomotionClip(props)
-        const transfer = pet
-          ? renderer.petClipKey(pet.species, running ? 'Run' : 'Walk')
-          : running || creature
-            ? 'run'
-            : evict
-              ? 'walkEvict'
-              : walk
-        const clip = running || evict ? transfer : (props.clip ?? transfer)
-        return animateVaultActor(
-          copy,
-          model,
-          () =>
-            withExpression(
-              { clip, speed: (props.speed ?? pace()) * stride },
-              running ? walk : clip
-            ),
-          undefined,
-          weapon,
-          portraitUrl,
-          props.variant === 'arena',
-          pregnant,
-          outfit,
-          appearance,
-          props.robotTools
-        )
+        // The exit dialog can close before the room has painted its first frame.
+        let disposed = false
+        let stopWalk: (() => void) | undefined
+        const startWalk = async () => {
+          const renderer = await loading
+          if (disposed) return
+          const fallback = copy.previousElementSibling
+          const walk = locomotionClip(props)
+          const transfer = pet
+            ? renderer.petClipKey(pet.species, running ? 'Run' : 'Walk')
+            : running || creature
+              ? 'run'
+              : evict
+                ? 'walkEvict'
+                : walk
+          const clip = running || evict ? transfer : (props.clip ?? transfer)
+          stopWalk = renderer.animateVaultActor(
+            copy,
+            model,
+            () =>
+              withExpression(
+                { clip, speed: (props.speed ?? pace()) * stride },
+                running ? walk : clip
+              ),
+            (painted) => {
+              if (!fallback?.matches('.portrait-clip-all, .portrait-fallback, .dweller-pet')) return
+              copy.classList.toggle('invisible', !painted)
+              fallback.classList.toggle('invisible', painted)
+            },
+            weapon,
+            portraitUrl,
+            props.variant === 'arena',
+            pregnant,
+            outfit,
+            appearance,
+            props.robotTools
+          )
+        }
+        void startWalk().catch((error) => console.warn('Travel animation unavailable', error))
+        return () => {
+          disposed = true
+          stopWalk?.()
+        }
       })
+      const { animateVaultActor } = await loading
+      if (cancelled) return
       stop = animateVaultActor(
         target,
         model,

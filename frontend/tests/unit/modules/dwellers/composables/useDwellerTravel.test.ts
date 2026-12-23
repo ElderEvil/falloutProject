@@ -18,6 +18,7 @@ const Grid = defineComponent({
     return { roster }
   },
   template: `<div data-vault-scene>
+    <div data-vault-door />
     <section v-for="room in ['kitchen', 'diner']" :key="room" :data-room="room">
       <div
         v-for="d in roster.filter((x) => x.room_id === room)"
@@ -198,13 +199,15 @@ it('routes through the shaft and cleans up a detached destination immediately', 
   expect(target.style.visibility).toBe('')
 })
 
-it('walks a granted exit out through the vault door with the evict loop', async () => {
-  const DepartureGrid = defineComponent({
-    setup() {
-      useDwellerTravel(roster, enabled)
-      return { roster }
-    },
-    template: `<div data-vault-scene>
+it.each([true, false])(
+  'walks a granted exit through the door with a painted room frame: %s',
+  async (painted) => {
+    const DepartureGrid = defineComponent({
+      setup() {
+        useDwellerTravel(roster, enabled, { grantedExitId: ref('amy') })
+        return { roster }
+      },
+      template: `<div data-vault-scene>
       <div data-vault-door />
       <section data-room="kitchen">
         <div
@@ -216,38 +219,55 @@ it('walks a granted exit out through the vault door with the evict loop', async 
         </div>
       </section>
     </div>`,
-  })
-  const wrapper = mount(DepartureGrid, { attachTo: document.body })
-  const source = wrapper.get('[data-dweller-id="amy"] canvas').element as HTMLCanvasElement
-  const stop = vi.fn()
-  const render = vi.fn(() => stop)
-  travelRenderers.set(source, render)
-  const getContext = vi
-    .spyOn(HTMLCanvasElement.prototype, 'getContext')
-    .mockReturnValue(null as unknown as CanvasRenderingContext2D)
-  const rect = vi
-    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-    .mockImplementation(function (this: HTMLElement) {
-      if (this.hasAttribute('data-vault-scene')) return new DOMRect(0, 0, 400, 300)
-      if (this.hasAttribute('data-vault-door')) return new DOMRect(0, 0, 40, 20)
-      return new DOMRect(0, 0, 20, 20)
     })
+    const wrapper = mount(DepartureGrid, { attachTo: document.body })
+    const source = wrapper.get('[data-dweller-id="amy"] canvas').element as HTMLCanvasElement
+    if (!painted) delete source.dataset.clip
+    const stop = vi.fn()
+    const render = vi.fn(() => stop)
+    travelRenderers.set(source, render)
+    const getContext = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue(null as unknown as CanvasRenderingContext2D)
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.hasAttribute('data-vault-scene')) return new DOMRect(0, 0, 400, 300)
+        if (this.hasAttribute('data-vault-door')) return new DOMRect(0, 0, 40, 20)
+        return new DOMRect(0, 0, 20, 20)
+      })
 
-  roster.value = [{ id: 'bob', room_id: 'kitchen' }]
+    roster.value = [{ id: 'bob', room_id: 'kitchen' }]
+    await nextTick()
+    await nextTick()
+
+    expect(ghosts()).toHaveLength(1)
+    expect(render).toHaveBeenCalledWith(
+      expect.any(HTMLCanvasElement),
+      expect.objectContaining({ running: false, evict: true })
+    )
+    landed()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(stop).toHaveBeenCalled()
+    expect(ghosts()).toHaveLength(0)
+    rect.mockRestore()
+    getContext.mockRestore()
+  }
+)
+
+it('does not walk a dweller out when a roster filter hides them', async () => {
+  mount(Grid, { attachTo: document.body })
+  roster.value = [roster.value[1]!]
   await nextTick()
   await nextTick()
-
-  expect(ghosts()).toHaveLength(1)
-  expect(render).toHaveBeenCalledWith(
-    expect.any(HTMLCanvasElement),
-    expect.objectContaining({ running: false, evict: true })
-  )
-  landed()
-  await new Promise((resolve) => setTimeout(resolve))
-  expect(stop).toHaveBeenCalled()
   expect(ghosts()).toHaveLength(0)
-  rect.mockRestore()
-  getContext.mockRestore()
+})
+
+it('keeps a destination animating when its scene is missing', async () => {
+  const grid = mount(Grid, { attachTo: document.body })
+  grid.element.removeAttribute('data-vault-scene')
+  await move('diner')
+  expect(avatar('diner').classList.contains('arriving')).toBe(false)
 })
 
 it('does not treat a bulk roster replacement as a departure walk', async () => {

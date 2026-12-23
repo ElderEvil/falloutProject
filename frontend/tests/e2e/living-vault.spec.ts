@@ -10,6 +10,11 @@ import { json, mockApi, serveStatic, sse } from './support/api'
 import { GRID_CONFIG, standardApi, vault } from './support/data'
 import { openAs } from './support/session'
 
+// Lab scenes use the built-in residents even when no backend is running.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/dwellers/read_data/', (route) => route.fulfill({ json: [] }))
+})
+
 /** The real vault page over a mocked API: a diner with a child, an adult and a behemoth. */
 async function openVault(
   page: Page,
@@ -478,6 +483,50 @@ test('room wander and room travel keep the pet beside its owner in both directio
       })
     )
     .toBe(true)
+})
+
+test('the debug route stays aligned with the vault when the page scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 940, height: 800 })
+  await page.goto('/dev/living-vault')
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  await page.getByRole('switch', { name: 'Debug routes' }).click()
+  await page.getByRole('button', { name: 'Move to room' }).click()
+  const line = page.locator('polyline[stroke-dasharray="6 3"]')
+  const offset = () =>
+    line.evaluate((el) => {
+      const scene = document.querySelector('[data-vault-scene]')!
+      return el.getBoundingClientRect().top - scene.getBoundingClientRect().top
+    })
+  const before = await offset()
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  expect(await offset()).toBeCloseTo(before)
+})
+
+test('a dweller lands on the floor when a narrower room shrinks the figure', async ({ page }) => {
+  await page.setViewportSize({ width: 940, height: 990 })
+  await page.goto('/dev/living-vault')
+  await page.getByRole('combobox', { name: 'Dweller', exact: true }).click()
+  await page.getByRole('option', { name: /Amata/ }).click()
+  await page.getByRole('combobox', { name: 'Destination' }).click()
+  await page.getByRole('option', { name: 'Storage', exact: true }).click()
+  await page.getByRole('button', { name: 'Move to room' }).click()
+  const landing = await page.locator('[data-vault-scene] [inert].walking').evaluate((ghost) => {
+    const destination = document.querySelector('.arriving')!.getBoundingClientRect()
+    // Seek to just before the copy hands over to the room avatar.
+    for (const animation of ghost.getAnimations()) {
+      animation.pause()
+      animation.currentTime = animation.effect!.getComputedTiming().endTime - 0.1
+    }
+    const box = ghost.getBoundingClientRect()
+    return {
+      shrink: ghost.offsetHeight - destination.height,
+      dx: box.left + box.width / 2 - destination.left - destination.width / 2,
+      dy: box.bottom - destination.bottom,
+    }
+  })
+  expect(landing.shrink).toBeGreaterThan(10)
+  expect(Math.abs(landing.dy)).toBeLessThan(1)
+  expect(Math.abs(landing.dx)).toBeLessThan(1)
 })
 
 test('keeps a trailing pet inside a narrow Storage room', async ({ page }) => {

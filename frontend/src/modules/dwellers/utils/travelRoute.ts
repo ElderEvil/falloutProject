@@ -14,6 +14,7 @@ export function travelRoute(from: Box, to: Box, shaftX: number) {
   const across = Math.abs(a.y - b.y) > Math.max(from.height, to.height) / 2
   const stops = across ? [a, { x: shaftX, y: a.y }, { x: shaftX, y: b.y }, b] : [a, b]
   let elapsed = 0
+  let face = b.x < a.x ? -1 : 1
   const points = stops.flatMap(({ x, y }, i) => {
     const next = stops[i + 1]
     const dx = next ? next.x - x : 0
@@ -22,7 +23,8 @@ export function travelRoute(from: Box, to: Box, shaftX: number) {
     const ride = across && i === 1
     const time = elapsed
     elapsed += (Math.hypot(dx, dy) * 1000) / (ride ? 145 : 230)
-    return [{ x, y, time, ride, face: dx < 0 ? -1 : 1 }]
+    if (dx) face = Math.sign(dx)
+    return [{ x, y, time, ride, face }]
   })
   return {
     duration: Math.min(4000, elapsed),

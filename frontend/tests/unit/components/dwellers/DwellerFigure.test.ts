@@ -60,6 +60,18 @@ describe('DwellerFigure', () => {
     expect(wrapper.find('img.dweller-portrait').exists()).toBe(true)
   })
 
+  it('keeps the grayscale portrait until the resident is revived', async () => {
+    const wrapper = mountFigure()
+    expect(wrapper.find('canvas').exists()).toBe(true)
+    await wrapper.setProps({ resident: { ...resident, status: 'dead' } })
+    expect(wrapper.find('img.dead-portrait-image').exists()).toBe(true)
+    expect(wrapper.find('canvas').exists()).toBe(false)
+    await wrapper.setProps({ resident })
+    expect(wrapper.find('canvas').exists()).toBe(true)
+    await wrapper.setProps({ dead: true })
+    expect(wrapper.find('canvas').exists()).toBe(false)
+  })
+
   it('keeps roster and detailed explorer weapons aligned and clears unequipped gear', async () => {
     const explorer = { ...resident, is_pregnant: false }
     const weapon = { name: 'Fire hydrant bat', weapon_type: 'melee', weapon_subtype: 'blunt' }

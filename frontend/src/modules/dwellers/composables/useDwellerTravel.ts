@@ -241,7 +241,7 @@ export function useDwellerTravel(
       corridor.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${walls.join(',')})`
     corridor.append(ghost)
     scene.append(corridor)
-    const path = import.meta.env.DEV && controls.debug?.value ? drawRoute(points) : null
+    if (import.meta.env.DEV && controls.debug?.value) corridor.append(drawRoute(points, o))
     const active: Animation[] = []
     function play(node: Element, frames: Keyframe[], ms = duration) {
       const animation = node.animate(frames, { duration: ms })
@@ -278,16 +278,17 @@ export function useDwellerTravel(
         { offset: Math.min(1, peak + DOOR_CLOSE_MS / duration), transform: 'none' },
       ])
     }
-    // A crowded destination can fit a smaller figure. Scale around its soles.
-    if (start.height && start.height !== end.height) {
-      play(ghost, [{ scale: '1' }, { scale: String(end.height / start.height) }])
-    }
+    // Scale around the soles after translating. A separate CSS scale would also
+    // shrink the distance travelled when a crowded room fits smaller figures.
+    const resize = start.height ? end.height / start.height - 1 : 0
     const trip = play(
       ghost,
       (leaving ? [...points, { ...points.at(-1)!, offset: 1 }] : points).map(
         ({ x, y, offset, ride }) => ({
           offset,
-          transform: `translate(${x - origin.x}px, ${y - origin.y}px)`,
+          transform:
+            `translate(${x - origin.x}px, ${y - origin.y}px)` +
+            (resize ? ` scale(${1 + resize * offset})` : ''),
           easing: ride ? 'ease-in-out' : 'linear',
         })
       )
@@ -333,11 +334,11 @@ export function useDwellerTravel(
         const spans = next === undefined ? [0, 2, 4].map((n) => on + pulse * n) : [on]
         play(
           lamp,
-          spans.flatMap((start) => [
-            { offset: Math.min(1, start), opacity: 0 },
-            { offset: Math.min(1, start), opacity: 1 },
-            { offset: Math.min(1, next ?? start + pulse), opacity: 1 },
-            { offset: Math.min(1, next ?? start + pulse), opacity: 0 },
+          spans.flatMap((onset) => [
+            { offset: Math.min(1, onset), opacity: 0 },
+            { offset: Math.min(1, onset), opacity: 1 },
+            { offset: Math.min(1, next ?? onset + pulse), opacity: 1 },
+            { offset: Math.min(1, next ?? onset + pulse), opacity: 0 },
           ])
         )
       })
@@ -362,7 +363,6 @@ export function useDwellerTravel(
     function reveal() {
       for (const dispose of stopActors.splice(0)) dispose()
       cancelAnimationFrame(follow)
-      path?.remove()
       corridor.remove()
       if (!to) return
       to.classList.remove('arriving')
@@ -404,16 +404,15 @@ export function useDwellerTravel(
 const DOOR_OPEN_MS = 2000
 const DOOR_CLOSE_MS = 1200
 
-function drawRoute(points: { x: number; y: number }[]) {
+function drawRoute(points: { x: number; y: number }[], origin: { x: number; y: number }) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('class', 'fixed inset-0 z-50 size-full pointer-events-none')
+  svg.setAttribute('class', 'absolute inset-0 z-50 size-full pointer-events-none')
   const path = document.createElementNS(svg.namespaceURI, 'polyline')
-  path.setAttribute('points', points.map(({ x, y }) => `${x},${y}`).join(' '))
+  path.setAttribute('points', points.map(({ x, y }) => `${x - origin.x},${y - origin.y}`).join(' '))
   path.setAttribute('fill', 'none')
   path.setAttribute('stroke', 'var(--color-warning)')
   path.setAttribute('stroke-dasharray', '6 3')
   svg.append(path)
-  document.body.append(svg)
   return svg
 }
 

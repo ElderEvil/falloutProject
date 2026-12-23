@@ -56,3 +56,8 @@ it('times the ride and each floor lamp the car passes, upward or downward', () =
   // Walking along one floor never takes the lift.
   expect(liftSchedule(travelRoute(box(0), box(230), 100).points, [0])).toBeNull()
 })
+
+it('keeps a leftbound dweller facing the door through the lift and arrival', () => {
+  const route = travelRoute(box(200, 145), box(0), 100)
+  expect(route.points.map((point) => point.face)).toEqual([-1, -1, -1, -1])
+})

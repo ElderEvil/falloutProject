@@ -116,7 +116,7 @@ const edgeUrl = ref('')
 // the boundary without blurring the original ink or the separate road layer.
 function blendEdges(event: Event) {
   const world = store.worldSnapshot
-  if (!world || !plateUrl.value) return
+  if (!world || !plateUrl.value || placesUrl.value) return
   const { width, height, terrain } = world
   const seed = plateSeed.value
   const grid = document.createElement('canvas')
@@ -317,7 +317,7 @@ onBeforeUnmount(() => {
       />
     </template>
     <image
-      v-if="patches && !placesUrl"
+      v-if="!placesUrl && patches"
       :href="patches"
       :width="MAP_UNITS"
       :height="MAP_UNITS"

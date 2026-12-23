@@ -36,7 +36,7 @@ def _open_footpaths(terrain: list[str], tiles: int, places: list[int]) -> None:
         x, y = cell % tiles, cell // tiles
         for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
             near = ny * tiles + nx
-            if 0 <= nx < tiles and 0 <= ny < tiles:
+            if 0 <= nx < tiles and 0 <= ny < tiles and terrain[near] != "void":
                 total = spent + cost.get(terrain[near], 1)
                 if total < best.get(near, total + 1):
                     best[near], came[near] = total, cell
@@ -82,7 +82,7 @@ def game_world(world: dict[str, Any]) -> dict[str, Any]:
             ]
             heights.append(sum(elevation[cell] for cell in covered) // len(covered))
             if (column // TILES_PER_CHUNK, row // TILES_PER_CHUNK) not in land:
-                kind = "water"  # nothing is there yet, so nobody may walk there
+                kind = "void"  # nothing is there yet, so nobody may walk there
             elif index not in needed and sum(water[cell] > 0 for cell in covered) * 2 > len(covered):
                 kind = "water"
             else:
@@ -97,7 +97,7 @@ def game_world(world: dict[str, Any]) -> dict[str, Any]:
         "size": size,
         "width": tiles,
         "height": tiles,
-        "terrain": terrain,
+        "terrain": ["water" if kind == "void" else kind for kind in terrain],
         "elevation": heights,
         "rivers": [scaled(river["points"]) for river in world["rivers"]],
         "roads": [

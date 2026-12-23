@@ -121,9 +121,11 @@ const matchesLocationFilter = (loc: WastelandLocationWithDwellers) =>
   matchingIds.value === null ||
   loc.type === 'home_vault' ||
   (isKnownLocation(loc) && matchingIds.value.has(loc.id))
-const knownLocations = computed(() =>
-  props.locations.filter((loc) => isKnownLocation(loc) && matchesLocationFilter(loc))
+const discovered = computed(() => props.locations.filter(isKnownLocation))
+const buildingReveals = computed(() =>
+  discovered.value.map(({ coord_x, coord_y }) => ({ x: coord_x, y: coord_y }))
 )
+const knownLocations = computed(() => discovered.value.filter(matchesLocationFilter))
 // Home is never hidden by either filter, so an empty site-filtered list means
 // every other place is filtered out. The map keeps showing home; tell the
 // player why the rest disappeared and offer one click back.
@@ -719,9 +721,7 @@ function onGroundClick(event: MouseEvent) {
         @click="onGroundClick"
       >
         <!-- Shared backend cartography beneath fog and private discovery trails. -->
-        <AtlasTerrain
-          :known="locations.map(({ coord_x, coord_y }) => ({ x: coord_x, y: coord_y }))"
-        />
+        <AtlasTerrain :known="buildingReveals" />
         <AtlasRoads
           :snapshot="mapStore.worldSnapshot"
           :explored="exploredMask"

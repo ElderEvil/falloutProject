@@ -36,3 +36,26 @@ def test_the_map_keeps_its_seas_ranges_and_woods(world: dict) -> None:
     assert share["mountains"] > 0.02
     assert share["forest"] > 0.2
     assert all(0 <= value <= 100 for line in world["rivers"] for point in line for value in point)
+
+
+def test_footpaths_go_around_missing_chunks() -> None:
+    import base64
+
+    layer = base64.b64encode(bytes(81**2))
+    world = game_world(
+        {
+            "width": 81,
+            "seed": "gap",
+            "checksum": "test",
+            "elevation": layer,
+            "water": layer,
+            "biome": layer,
+            "biomes": ["alpine"],
+            "chunks": [{"x": x, "y": y} for x in range(3) for y in range(3) if x != 1 or y == 2],
+            "roads": [],
+            "rivers": [],
+            "places": [{"id": str(x), "name": str(x), "role": "town", "x": x / 81 * 100, "y": 0} for x in (26.5, 54.5)],
+        }
+    )
+    assert world["terrain"][27:54] == ["water"] * 27
+    assert "hills" in world["terrain"][54 * 81 :]

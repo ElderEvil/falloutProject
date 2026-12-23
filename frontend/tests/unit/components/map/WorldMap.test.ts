@@ -76,6 +76,7 @@ const ButtonStub = {
 const IconStub = { name: 'Icon', props: ['icon'], template: '<span class="icon-stub" />' }
 const AtlasTerrainStub = {
   name: 'AtlasTerrain',
+  props: ['known'],
   template: '<g class="atlas-terrain-stub atlas-terrain" />',
 }
 const FogLayerStub = {
@@ -987,6 +988,19 @@ describe('WorldMap', () => {
         { explored: '0'.repeat(TILES) }
       )
       expect(markerEls(wrapper)).toHaveLength(0)
+    })
+
+    it('reveals buildings for discovered places independently of marker filters', async () => {
+      const wrapper = mountMap({
+        locations: [
+          discoveryLocation('known', 30, 40),
+          discoveryLocation('hint', 10, 20, { is_unlocked: false }),
+        ],
+      })
+      const terrain = wrapper.getComponent(AtlasTerrainStub)
+      expect(terrain.props('known')).toEqual([{ x: 30, y: 40 }])
+      await wrapper.setProps({ matchingLocationIds: [] })
+      expect(terrain.props('known')).toEqual([{ x: 30, y: 40 }])
     })
 
     it('shows a locked discovery as a hint pin once its area is explored', () => {

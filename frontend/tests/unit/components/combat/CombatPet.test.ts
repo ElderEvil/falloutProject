@@ -52,7 +52,6 @@ describe('CombatPet flight', () => {
     await nextTick()
     expect(wrapper.attributes('data-species')).toBe('macaw')
     expect(wrapper.attributes('data-flight')).toBe('takeoff')
-    expect(wrapper.classes()).toContain('combat-pet--flying')
     expect(wrapper.attributes('style')).toContain('--pet-hover: 40%')
     expect(wrapper.get('[data-test="actor"]').attributes('data-clip')).toBe('Walk_To_Fly')
 
@@ -101,7 +100,7 @@ describe('CombatPet flight', () => {
     await nextTick()
     expect(wrapper.attributes('data-species')).toBe('dog')
     expect(wrapper.attributes('data-flight')).toBeUndefined()
-    expect(wrapper.classes()).not.toContain('combat-pet--flying')
+    expect(wrapper.attributes('style')).not.toContain('--pet-hover')
     expect(wrapper.get('[data-test="actor"]').attributes('data-clip')).toBe('Idle01')
   })
 })

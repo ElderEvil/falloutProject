@@ -1896,31 +1896,26 @@ it.each(['piper', 'jericho'] as const)(
     const rig = createStudySkeleton(body)
     const pose = new Pose(rig)
     const bone = (name: string) => pose.world[rig.bones.findIndex((b) => b.name === name)]!
-    for (const name of [
-      'idleHydrant',
-      'attackHydrant',
-      'attackHydrant2',
-      'idlePickaxe',
-      'attackPickaxe',
-      'attackPickaxe2',
-      'attackPickaxe3',
-    ]) {
+    const weaponAtStart = (name: string) => {
       const a = rig.animations.find((c) => c.name === name)!
       pose.reset(rig)
       pose.apply(rig, a, 0, 1)
       pose.updateWorld(rig)
-      const w = bone('weapon')
-      if (name.endsWith('Pickaxe')) {
-        const hand = bone('frontHand')
-        const dx = hand.tx - 9 * hand.c - w.tx
-        const dy = hand.ty - 9 * hand.d - w.ty
-        const { x, y, height } = firearms.pickaxe
-        expect(Math.abs(dx * w.a + dy * w.b - x)).toBeLessThan(12)
-        expect(dx * w.c + dy * w.d).toBeGreaterThan(y - height / 2)
-      } else {
-        expect(w.c).toBeGreaterThan(0)
-        expect(w.d).toBeGreaterThan(0)
-      }
+      return bone('weapon')
+    }
+    for (const name of ['idlePickaxe', 'attackPickaxe', 'attackPickaxe2', 'attackPickaxe3']) {
+      const w = weaponAtStart(name)
+      const hand = bone('frontHand')
+      const dx = hand.tx - 9 * hand.c - w.tx
+      const dy = hand.ty - 9 * hand.d - w.ty
+      const { x, y, height } = firearms.pickaxe
+      expect(Math.abs(dx * w.a + dy * w.b - x)).toBeLessThan(12)
+      expect(dx * w.c + dy * w.d).toBeGreaterThan(y - height / 2)
+    }
+    for (const name of ['idleHydrant', 'attackHydrant', 'attackHydrant2']) {
+      const w = weaponAtStart(name)
+      expect(w.c).toBeGreaterThan(0)
+      expect(w.d).toBeGreaterThan(0)
     }
   }
 )

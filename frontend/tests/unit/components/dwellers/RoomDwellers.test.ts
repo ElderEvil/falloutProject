@@ -565,3 +565,98 @@ it('cheers briefly after a win and keeps loot glinting until it is collected', a
   expect(room.find('.loot-glint').exists()).toBe(false)
   vi.useRealTimers()
 })
+
+it('plays a level-up beat once when a resident levels and then returns to work', async () => {
+  vi.useFakeTimers()
+  try {
+    localStorage.setItem('visual-effects:living-vault-choice', 'true')
+    setFilteredDwellers([alice])
+    const room = mountRoom({
+      room: { name: 'Science Lab', category: 'production', ability: 'intelligence' },
+    })
+    const actor = () => room.getComponent(VaultActor)
+    expect(actor().props('clip')).toBeUndefined()
+
+    setFilteredDwellers([{ ...alice, level: 4 }])
+    await nextTick()
+    expect(actor().props('clip')).toBe('levelUp')
+
+    vi.advanceTimersByTime(1599)
+    await nextTick()
+    expect(actor().props('clip')).toBe('levelUp')
+    vi.advanceTimersByTime(1)
+    await nextTick()
+    expect(actor().props('clip')).toBeUndefined()
+  } finally {
+    vi.useRealTimers()
+    localStorage.removeItem('visual-effects:living-vault-choice')
+  }
+})
+
+it('does not replay a level-up beat for a resident who joins at a higher level', async () => {
+  vi.useFakeTimers()
+  try {
+    localStorage.setItem('visual-effects:living-vault-choice', 'true')
+    setFilteredDwellers([alice])
+    const room = mountRoom({
+      room: { name: 'Science Lab', category: 'production', ability: 'intelligence' },
+    })
+
+    setFilteredDwellers([alice, { ...bob, room_id: 'r1', level: 12 }])
+    await nextTick()
+    for (const actor of room.findAllComponents(VaultActor)) {
+      expect(actor.props('clip')).toBeUndefined()
+    }
+  } finally {
+    vi.useRealTimers()
+    localStorage.removeItem('visual-effects:living-vault-choice')
+  }
+})
+
+it.each([
+  ['success', 'nukaRush', 3600],
+  ['failure', 'awkward', 1400],
+] as const)('plays the %s room rush beat for its residents', async (outcome, clip, duration) => {
+  vi.useFakeTimers()
+  try {
+    localStorage.setItem('visual-effects:living-vault-choice', 'true')
+    setFilteredDwellers([alice])
+    const props = reactive<Record<string, unknown>>({ rushed: false, rushOutcome: null })
+    const room = mountRoom(props)
+    const actor = () => room.getComponent(VaultActor)
+    expect(actor().props('clip')).toBeUndefined()
+
+    props.rushed = true
+    props.rushOutcome = outcome
+    await nextTick()
+    expect(actor().props('clip')).toBe(clip)
+
+    vi.advanceTimersByTime(duration - 1)
+    await nextTick()
+    expect(actor().props('clip')).toBe(clip)
+    vi.advanceTimersByTime(1)
+    await nextTick()
+    expect(actor().props('clip')).toBeUndefined()
+  } finally {
+    vi.useRealTimers()
+    localStorage.removeItem('visual-effects:living-vault-choice')
+  }
+})
+
+it('keeps the static portrait fallback when a room event fires with Living Vault off', async () => {
+  localStorage.setItem('visual-effects:living-vault-choice', 'false')
+  setFilteredDwellers([
+    { ...alice, thumbnail_url: '/static/dweller_thumbnails/base/standing.webp' },
+  ])
+  const props = reactive<Record<string, unknown>>({ rushed: false, rushOutcome: null })
+  try {
+    const room = mountRoom(props)
+    props.rushed = true
+    props.rushOutcome = 'success'
+    await nextTick()
+    expect(room.find('canvas').exists()).toBe(false)
+    expect(room.find('.dweller-avatar img').exists()).toBe(true)
+  } finally {
+    localStorage.removeItem('visual-effects:living-vault-choice')
+  }
+})

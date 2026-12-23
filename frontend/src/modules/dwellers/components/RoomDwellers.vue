@@ -38,6 +38,7 @@ import { hasTension } from '@/modules/social/models/relationship'
 import { useRelationshipStore } from '@/modules/social/stores/relationship'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { isTapActivation, useDwellerTapMove } from '../composables/useDwellerTapMove'
+import { useDwellerReactions, type RushOutcome } from '../composables/useDwellerReactions'
 
 import { vaultMotion } from '../composables/useDwellerTravel'
 
@@ -50,6 +51,8 @@ interface Props {
   shaftX?: number
   residents?: DwellerShort[]
   roomId: string
+  rushed?: boolean
+  rushOutcome?: RushOutcome
 }
 
 const props = defineProps<Props>()
@@ -65,6 +68,10 @@ const roomDwellers = computed(() =>
   orderRoomDwellers(
     (props.residents ?? roster.value).filter((dweller) => dweller.room_id === props.roomId)
   )
+)
+const { clipFor: reactionClip } = useDwellerReactions(
+  () => roomDwellers.value,
+  () => ({ rushed: props.rushed, rushOutcome: props.rushOutcome })
 )
 
 const { isSelected, select } = useDwellerTapMove()
@@ -180,16 +187,20 @@ function defenderAction(index: number) {
   if (firefighting.value) {
     return dweller?.is_pregnant ? { clip: 'incidentPregnantRun' } : { clip: 'extinguish' }
   }
-  if (!intrusion.value) return { clip: outcome.value ?? undefined }
-  const action = exchangeAction(
-    step.value,
-    defenderRank(index),
-    false,
-    roomDwellers.value.length,
-    remaining.value
-  )
-  if (dweller?.is_pregnant && action.clip === 'idle') return { clip: 'incidentPregnantRun' }
-  return action
+  if (intrusion.value) {
+    const action = exchangeAction(
+      step.value,
+      defenderRank(index),
+      false,
+      roomDwellers.value.length,
+      remaining.value
+    )
+    if (dweller?.is_pregnant && action.clip === 'idle') return { clip: 'incidentPregnantRun' }
+    return action
+  }
+  const reaction = dweller && reactionClip(dweller.id)
+  if (reaction) return { clip: reaction }
+  return { clip: outcome.value ?? undefined }
 }
 function defenderWeapon(index: number) {
   const dweller = roomDwellers.value[index]

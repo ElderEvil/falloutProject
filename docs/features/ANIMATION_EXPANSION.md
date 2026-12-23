@@ -46,9 +46,11 @@ The [asset guide](../../frontend/packages/rigby2d/assets/rigby/README.md) covers
   armed gun/rifle and melee attacks with combo variants, weapon-specific melee and specialist hit
   reactions, armed melee locomotion, hit and the raider `special` beat, plus the pregnant
   `incidentPregnantRun` panic sprint during emergencies (with `VaultActor` also able to expose any
-  named rig clip through its `clip` prop). The full extracted library contains **244 clips per
-  gender** across 18 legacy controller mappings and 13 families, plus the 10 opt-in streamed
-  mysterious-stranger and Nuka truck driver clips.
+  named rig clip through its `clip` prop). Event-driven room beats play `levelUp` when a resident's
+  authoritative level rises and `nukaRush` / `awkward` on room rush success/failure in the grid
+  rooms and open room previews, then return to the resident's normal room clip. The full extracted
+  library contains **244 clips per gender** across 18 legacy controller mappings and 13 families,
+  plus the 10 opt-in streamed mysterious-stranger and Nuka truck driver clips.
 - **Pregnancy appearance:** `DwellerReadLess.is_pregnant` marks active mothers on roster reads;
   female assembled rigs carry the APK maternity outfit (`pregnant.png`), keep their normal face,
   hair, dye and custom cut, and drop headgear while pregnant. Ordinary walking stays on the normal
@@ -233,8 +235,9 @@ Options:
 3. **Locomotion states:** use `walk_happy`, `walk_unhappy`, `walk_concussed`, `walk_crippled`,
    `walk_poisoned`, `run_evict`, `walk_evict` based on dweller health/happiness/status; use
    `pregnant_incident_run` and incident reactions in room scenes.
-4. **Incident/death/level-up reactions:** wire `extinguish`, `fight_kick`, `sheathe/unsheathe`,
-   `death` and `level_up` clips to existing incident/outcome/notification beats; progression
+4. **Incident/death/level-up reactions (partial):** `extinguish`, outcome cheers/slumps,
+   room rush results and roster level-ups are wired through transient room rig beats. Remaining
+   candidates are `fight_kick`, `sheathe/unsheathe` equipment transitions and `death`; progression
    visibility still follows the existing modal/toast contract.
 5. **Mysterious visitors (clips extracted):** the seven mysterious-stranger clips and three
    Nuka truck driver clips are sampled from the APK's streamed Mecanim data into `clips.json` /

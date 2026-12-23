@@ -1,6 +1,6 @@
 # Combat animation matrix
 
-Status: catalog-audited design; skill icons and the first shared motion slice implemented on 2026-10-25.
+Status: catalog-audited design; skill icons, shared motion slice and all item-family effects implemented.
 Spec reference: [#1140 — weapon-type skill icons and free combat animation assets](https://github.com/ElderEvil/falloutProject/issues/1140).
 Playback foundation: [shared combat playback](../features/WASTELAND_COMBAT_EXPANSION.md#shared-combat-playback-2026-10-25).
 
@@ -112,11 +112,11 @@ clothing do not add animation behavior in this design.
 
 ## Item-family exceptions
 
-These are proposed delivery/motion parameters reusing shared effects, not bespoke clips for every subtype.
+These are delivery/motion parameters reusing shared effects, not bespoke clips for every subtype.
 Apply them to normalized families so variants inherit them. An override never changes the skill selected by
 the current `(type, subtype)` registry, including its single-target/area behavior.
 
-| Catalog family | Proposed exception | Existing skill stays |
+| Catalog family | Exception | Existing skill stays |
 | --- | --- | --- |
 | Power fist | Armored punch, not a bat swing despite `melee/blunt` | Crushing Blow |
 | Pool cue | Straight jab with shaft contact, not a broad bat swing | Crushing Blow |
@@ -155,10 +155,14 @@ Implemented first motion slice:
   Metal targets add sparks at impact. Reduced motion and accelerated catch-up keep bodies stationary.
 - Sane ghouls, wild/feral ghouls, mutants, behemoths and visible synths use bounded variations within the
   existing prepare/impact windows. Mild/average mutants share a profile; Gen I/II synths share one too.
-- Family exceptions implemented: power fist punch, pool cue thrust, plasma/alien/pulse energy pulse,
-  Gatling laser beam, and Junk Jet debris. Edged weapons slash, pointed weapons thrust, and shotgun/
-  automatic weapons use a cosmetic burst with one authoritative HP impact. Other family refinements
-  in the table above remain proposed.
+- Family exceptions implemented: power fist punch, pool cue thrust, pickaxe chop, ripper short
+  saw cut (with shared sweep for the Cleave area skill), gauss charged tracer, railway spike
+  tracer, tranq dart, assaultron head discharge, plasma/alien/pulse energy pulse, Gatling laser
+  beam, Junk Jet debris, arcing Fat Man launch and direct missile launch. Both launch families
+  finish on the supplied targets' shared blast burst. Edged weapons slash, pointed weapons thrust,
+  and shotgun/automatic weapons use a cosmetic burst with one authoritative HP impact. All
+  family exceptions in the table above are wired; the extended effect vocabulary is part of
+  `CombatAction.effect`.
 
 Remaining artwork limits:
 

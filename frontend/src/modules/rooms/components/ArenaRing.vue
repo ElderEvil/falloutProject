@@ -314,7 +314,9 @@ const actionFor = (fighter: ArenaFighter) => {
           aria-hidden="true"
           class="arena-tracer pointer-events-none absolute left-0 top-0 z-10 h-0.5 w-64 origin-left opacity-0"
           :class="[
-            ['beam', 'pulse'].includes(activeAction.action.effect) ? 'bg-info' : 'bg-warning',
+            ['beam', 'pulse', 'gauss', 'discharge'].includes(activeAction.action.effect)
+              ? 'bg-info'
+              : 'bg-warning',
             { 'h-1': activeAction.action.skill },
             `arena-tracer--${activeAction.action.effect}`,
           ]"
@@ -583,7 +585,13 @@ const actionFor = (fighter: ArenaFighter) => {
 }
 .arena-tracer--pulse,
 .arena-tracer--blast,
-.arena-tracer--debris {
+.arena-tracer--debris,
+.arena-tracer--gauss,
+.arena-tracer--railway,
+.arena-tracer--dart,
+.arena-tracer--discharge,
+.arena-tracer--arc,
+.arena-tracer--missile {
   width: 0.7rem;
   height: 0.7rem;
   border-radius: 50%;
@@ -593,6 +601,32 @@ const actionFor = (fighter: ArenaFighter) => {
   box-shadow:
     0 0 4px white,
     0 0 12px var(--color-info);
+}
+.arena-tracer--gauss,
+.arena-tracer--discharge {
+  box-shadow:
+    0 0 4px white,
+    0 0 12px var(--color-info);
+}
+.arena-tracer--gauss {
+  width: 1.125rem;
+  height: 0.25rem;
+  border-radius: 2px;
+  background: white;
+}
+.arena-tracer--railway {
+  border-radius: 2px;
+  box-shadow: 0 0 8px var(--color-warning);
+}
+.arena-tracer--dart {
+  width: 0.45rem;
+  height: 0.45rem;
+}
+.arena-tracer--arc,
+.arena-tracer--missile {
+  width: 0.55rem;
+  height: 0.55rem;
+  box-shadow: 0 0 8px var(--color-warning);
 }
 .arena-tracer--debris {
   border-radius: 2px;

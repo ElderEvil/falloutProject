@@ -38,7 +38,15 @@ def test_body_profiles_follow_identity_and_only_power_armor_overrides(race, stat
 def test_catalog_delivery_and_family_exceptions_preserve_skill_selection():
     expected = {
         "Power fist": "punch",
+        "Pickaxe": "chop",
         "Pool cue": "thrust",
+        "Ripper": "ripper",
+        "Surgical Ripper": "ripper",
+        "Gauss pistol": "gauss",
+        "Gauss rifle": "gauss",
+        "Railway rifle": "railway",
+        "Tranq gun": "dart",
+        "Assaultron head": "discharge",
         "Plasma rifle": "pulse",
         "Gatling laser": "beam",
         "Ultracite Gatling laser": "beam",
@@ -46,7 +54,8 @@ def test_catalog_delivery_and_family_exceptions_preserve_skill_selection():
         "Laser rifle": "beam",
         "10mm pistol": "shot",
         "Flamer": "flame",
-        "Fat Man": "blast",
+        "Fat Man": "arc",
+        "Missile launcher": "missile",
     }
     seen = set()
     for data in load_weapons():
@@ -61,3 +70,22 @@ def test_catalog_delivery_and_family_exceptions_preserve_skill_selection():
             seen.add(data["name"])
     assert seen == set(expected)
     assert attack_effect(Dweller()) == "punch"
+
+
+@pytest.mark.parametrize(("name", "effect"), [("Enhanced Gauss pistol", "gauss"), ("Rusty railway rifle", "railway")])
+def test_variant_prefixes_inherit_family_presentation(name, effect):
+    data = next(entry for entry in load_weapons() if entry["name"] == name)
+    dweller = Dweller()
+    dweller.weapon = build_weapon(data, data["rarity"])
+    assert attack_effect(dweller) == effect
+
+
+def test_ripper_cleave_uses_shared_sweep_while_normal_keeps_ripper():
+    data = next(entry for entry in load_weapons() if entry["name"] == "Ripper")
+    dweller = Dweller()
+    dweller.weapon = build_weapon(data, data["rarity"])
+    skill = weapon_skill(dweller)
+    assert skill.name == "Cleave"
+    assert skill.area
+    assert attack_effect(dweller) == "ripper"
+    assert attack_effect(dweller, skill) == "sweep"

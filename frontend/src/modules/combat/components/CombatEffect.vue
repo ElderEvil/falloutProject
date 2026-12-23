@@ -35,6 +35,10 @@ defineProps<{
       <path d="M-25 50 63 44 45 34 120 50 45 66 63 56Z" fill="currentColor" />
       <path d="M27 36H-2m29 28H7" stroke-width="2" />
     </g>
+    <g v-else-if="skill && !preparing && effect === 'chop'" class="skill-blade effect-chop">
+      <path d="M52 96Q34 58 46 4Q62 40 60 96Z" fill="currentColor" />
+      <path d="M16 82H84" stroke-width="2" />
+    </g>
     <g
       v-else-if="skill && !preparing && (effect === 'strike' || effect === 'punch')"
       class="skill-blow"
@@ -46,9 +50,16 @@ defineProps<{
       <path d="M28 45 53 54 69 33 62 53 76 57 50 63Z" fill="white" stroke="none" />
     </g>
     <template v-else-if="preparing">
-      <circle v-if="['beam', 'pulse', 'flame'].includes(effect)" cx="60" cy="50" r="15" />
+      <circle
+        v-if="['beam', 'pulse', 'flame', 'gauss', 'discharge'].includes(effect)"
+        cx="60"
+        cy="50"
+        r="15"
+      />
       <path
-        v-else-if="['shot', 'burst', 'blast', 'debris'].includes(effect)"
+        v-else-if="
+          ['shot', 'burst', 'blast', 'debris', 'railway', 'dart', 'arc', 'missile'].includes(effect)
+        "
         d="M45 38h18v24H45m18-12h12"
       />
       <path v-else d="M25 65Q20 30 65 25" stroke-dasharray="5 5" />
@@ -60,6 +71,43 @@ defineProps<{
     <template v-else-if="effect === 'pulse'">
       <ellipse cx="50" cy="50" rx="28" ry="15" />
       <path d="M0 45h20M0 55h20m22-14 16 9-16 9" />
+    </template>
+    <template v-else-if="effect === 'gauss'">
+      <path d="M0 47H100M0 53H100" stroke-width="2" />
+      <circle cx="50" cy="50" r="14" />
+      <circle cx="50" cy="50" r="4" fill="currentColor" stroke="none" />
+      <path d="M32 39 21 28m47 44 11 11M66 36l11-12M28 67 16 79" stroke-width="2" />
+    </template>
+    <template v-else-if="effect === 'railway'">
+      <path d="M0 47H82M0 53H82" stroke-width="2" />
+      <path d="M94 50 76 38 80 50 76 62Z" fill="currentColor" />
+      <path d="M26 42v16M58 40v20" stroke-width="2" />
+    </template>
+    <template v-else-if="effect === 'dart'">
+      <path d="M0 50H88" stroke-width="1.5" />
+      <path d="M96 50 74 41 80 50 74 59Z" fill="currentColor" />
+      <path d="M36 42v16M72 44v12" stroke-width="2" />
+    </template>
+    <template v-else-if="effect === 'discharge'">
+      <circle cx="50" cy="50" r="15" />
+      <circle cx="50" cy="50" r="29" stroke-dasharray="6 7" stroke-width="2" />
+      <path
+        d="M50 4 56 35 84 25 62 44 97 50 62 56 84 75 56 65 50 96 44 65 16 75 38 56 3 50 38 44 16 25 44 35Z"
+        fill="currentColor"
+        opacity=".32"
+      />
+    </template>
+    <template v-else-if="effect === 'chop'">
+      <path d="M52 3Q36 38 42 77" stroke-width="5" />
+      <path d="M26 80H74M34 90H66" stroke-width="2" />
+      <path d="M48 72 80 92M52 72 20 92" stroke-width="2" />
+    </template>
+    <template v-else-if="effect === 'ripper'">
+      <g class="ripper-blade">
+        <path d="M14 68 74 25M20 76 80 33M8 60 68 17" stroke-width="3" />
+        <path d="m70 22 7 7 7-2 4 7-9 2-4 9-7-7Z" fill="currentColor" />
+      </g>
+      <path d="M6 86 16 78m12 12 11-9m12 9 11-9" stroke-width="2" />
     </template>
     <template v-else-if="effect === 'burst'">
       <path d="m0 30 45 12M0 50h50M0 70l45-12m12-25-4 9 12-3m-6 20-5-8 13 2" />
@@ -82,6 +130,20 @@ defineProps<{
       <path
         d="m50 8 6 23 19-15-9 23 26 3-24 11 20 17-26-5-4 26-10-24-19 18 9-25-26-2 23-12-18-17 26 6Z"
       />
+    </template>
+    <template v-else-if="effect === 'arc'">
+      <circle cx="50" cy="50" r="27" />
+      <path
+        d="m50 10 6 22 18-14-9 22 24 3-22 10 18 16-24-5-4 24-9-22-18 17 8-23-24-3 22-11-17-16 24 6Z"
+      />
+      <path d="M4 90Q24 30 46 16" stroke-dasharray="5 4" stroke-width="2" />
+    </template>
+    <template v-else-if="effect === 'missile'">
+      <circle cx="50" cy="50" r="25" />
+      <path
+        d="m50 12 5 21 17-12-8 20 22 3-21 9 17 15-22-4-3 22-8-20-17 15 8-21-22-3 20-10-15-15 21 5Z"
+      />
+      <path d="M2 50H24M76 50H98" stroke-width="2" />
     </template>
     <template v-else-if="effect === 'flame'">
       <path
@@ -115,15 +177,36 @@ defineProps<{
 .combat-effect--shot,
 .combat-effect--burst,
 .combat-effect--blast,
+.combat-effect--arc,
+.combat-effect--missile,
 .combat-effect--debris,
-.combat-effect--flame {
+.combat-effect--flame,
+.combat-effect--chop,
+.combat-effect--ripper,
+.combat-effect--railway,
+.combat-effect--dart {
   color: var(--color-warning);
 }
-.combat-effect--pulse {
+.combat-effect--pulse,
+.combat-effect--gauss,
+.combat-effect--discharge {
   color: var(--color-info);
 }
-.combat-effect--beam {
+.combat-effect--beam,
+.combat-effect--gauss,
+.combat-effect--railway,
+.combat-effect--dart {
   stroke-width: 2;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ripper-blade {
+    animation: ripper-vibrate 80ms steps(2) infinite;
+  }
+}
+@keyframes ripper-vibrate {
+  50% {
+    transform: translateX(1.5px);
+  }
 }
 .armor-sparks {
   color: var(--color-warning);

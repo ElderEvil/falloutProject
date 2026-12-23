@@ -3,6 +3,7 @@ import {
   combatActorClip,
   combatImpactSound,
   creatureCombatClip,
+  isMeleeEffect,
   raiderCombatClip,
   roomWeapon,
   type PlayingCombatAction,
@@ -33,17 +34,28 @@ describe('combatActorClip', () => {
     ['sweep', 'melee-blunt', 'attackBat'],
     ['thrust', 'melee-pointed', 'attackKnife'],
     ['punch', 'melee-blunt', 'attack'],
+    ['chop', 'melee-blunt', 'attackPickaxe'],
+    ['ripper', 'melee-edged', 'attackKnife'],
     ['strike', 'unarmed', 'attack'],
     ['sweep', null, 'attackSword'],
     ['thrust', null, 'attackPipe'],
+    ['chop', null, 'attackPickaxe'],
+    ['ripper', null, 'attackKnife'],
     ['shot', null, 'attack'],
     ['flame', 'heavy-flamer', 'attackFlamer'],
     ['blast', 'heavy-explosive', 'attackMissile'],
+    ['arc', 'heavy-explosive', 'attackMissile'],
+    ['missile', 'heavy-explosive', 'attackMissile'],
     ['burst', 'heavy-automatic', 'attackMinigun'],
     ['beam', 'heavy-automatic', 'attackGatlin'],
     ['debris', 'heavy-explosive', 'attackJunkJet'],
     ['pulse', 'energy-pistol', 'attackInstitutePistol'],
     ['beam', 'energy-rifle', 'attackInstituteRifle'],
+    ['gauss', 'gun-pistol', 'attackGun'],
+    ['gauss', 'gun-rifle', 'attackRifle'],
+    ['railway', 'gun-rifle', 'attackRifle'],
+    ['dart', 'gun-pistol', 'attackGun'],
+    ['discharge', 'energy-pistol', 'attackInstitutePistol'],
     ['debris', null, 'attackJunkJet'],
     ['flame', null, 'attackFlamer'],
     ['blast', null, 'attackMissile'],
@@ -61,7 +73,15 @@ describe('combatActorClip', () => {
     ['beam', 'energy-pistol', 'hitGun'],
     ['burst', null, 'hitRifle'],
     ['blast', null, 'hitRifle'],
+    ['arc', null, 'hitRifle'],
+    ['missile', null, 'hitRifle'],
+    ['gauss', null, 'hitGun'],
+    ['railway', null, 'hitRifle'],
+    ['dart', null, 'hitGun'],
+    ['discharge', null, 'hitGun'],
     ['thrust', null, 'hitMelee'],
+    ['chop', null, 'hitMelee'],
+    ['ripper', null, 'hitMelee'],
     ['punch', null, 'hit'],
   ] as const)('reacts to %s / %s on impact for either rig', (effect, skill_icon, expected) => {
     const event = { ...action, action: { ...action.action, effect, skill_icon } }
@@ -120,6 +140,31 @@ describe('combatActorClip', () => {
     expect(combatActorClip(event, 'prepare', 'other')).toBe('idle')
     expect(combatActorClip(event, 'impact', 'bravo')).toBe('hitRifle')
     expect(raiderCombatClip(event, 'prepare', 'bravo', 'rifle')).toBe('cower')
+    for (const effect of ['blast', 'arc', 'missile'] as const) {
+      const heavy = { ...event, action: { ...event.action, effect } }
+      expect(raiderCombatClip(heavy, 'prepare', 'bravo', 'rifle')).toBe('cower')
+    }
+  })
+
+  it('treats chop and ripper as melee effects', () => {
+    for (const effect of ['strike', 'thrust', 'punch', 'sweep', 'chop', 'ripper'] as const)
+      expect(isMeleeEffect(effect)).toBe(true)
+    for (const effect of [
+      'shot',
+      'beam',
+      'pulse',
+      'gauss',
+      'railway',
+      'dart',
+      'discharge',
+      'burst',
+      'flame',
+      'blast',
+      'arc',
+      'missile',
+      'debris',
+    ] as const)
+      expect(isMeleeEffect(effect)).toBe(false)
   })
 
   it('uses a kick for a basic incident punch and preserves skill punches', () => {
@@ -238,6 +283,8 @@ describe('roomWeapon', () => {
     ['kitchen knife', 'pointed', 'knife'],
     ['fire hydrant bat', 'blunt', 'hydrant'],
     ['butcher knife', 'edged', 'cleaver'],
+    ['ripper', 'edged', 'knife'],
+    ['surgical ripper', 'edged', 'knife'],
   ] as const)('maps %s to its dedicated %s rig and clips', (family, subtype, expected) => {
     expect(
       roomWeapon({
@@ -261,9 +308,17 @@ describe('combatImpactSound', () => {
     expect(sound({ effect: 'burst' })).toBe('combatBurst')
     expect(sound({ effect: 'beam' })).toBe('combatLaser')
     expect(sound({ effect: 'pulse' })).toBe('combatPlasma')
+    expect(sound({ effect: 'gauss' })).toBe('combatLaser')
+    expect(sound({ effect: 'railway' })).toBe('combatGun')
+    expect(sound({ effect: 'dart' })).toBe('combatGun')
+    expect(sound({ effect: 'discharge' })).toBe('combatPlasma')
     expect(sound({ effect: 'flame' })).toBe('combatFlamer')
     expect(sound({ effect: 'blast' })).toBe('combatExplosion')
+    expect(sound({ effect: 'arc' })).toBe('combatExplosion')
+    expect(sound({ effect: 'missile' })).toBe('combatExplosion')
     expect(sound({ effect: 'debris' })).toBe('combatJunkJet')
+    expect(sound({ effect: 'chop' })).toBe('incidentHit')
+    expect(sound({ effect: 'ripper' })).toBe('incidentHit')
     expect(sound({ effect: 'beam', skill: 'Beam Sweep' })).toBe('arenaSkill')
   })
 })

@@ -5,7 +5,25 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 CombatEffect = Literal[
-    "strike", "punch", "thrust", "shot", "beam", "pulse", "burst", "sweep", "flame", "blast", "debris"
+    "strike",
+    "punch",
+    "thrust",
+    "chop",
+    "ripper",
+    "shot",
+    "beam",
+    "pulse",
+    "gauss",
+    "railway",
+    "dart",
+    "discharge",
+    "burst",
+    "sweep",
+    "flame",
+    "blast",
+    "arc",
+    "missile",
+    "debris",
 ]
 CombatBody = Literal["human", "ghoul", "feral", "mutant", "behemoth", "synth", "power-armor"]
 CombatSkillIcon = Literal[

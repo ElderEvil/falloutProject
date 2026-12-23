@@ -7084,7 +7084,7 @@ export interface components {
              * @default strike
              * @enum {string}
              */
-            effect: "strike" | "punch" | "thrust" | "shot" | "beam" | "pulse" | "burst" | "sweep" | "flame" | "blast" | "debris";
+            effect: "strike" | "punch" | "thrust" | "chop" | "ripper" | "shot" | "beam" | "pulse" | "gauss" | "railway" | "dart" | "discharge" | "burst" | "sweep" | "flame" | "blast" | "arc" | "missile" | "debris";
             /** Skill */
             skill?: string | null;
             /** Skill Icon */

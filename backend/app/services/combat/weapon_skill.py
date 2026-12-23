@@ -75,10 +75,27 @@ def attack_effect(dweller: Dweller | None, skill: WeaponSkill | None = None) -> 
     family = family_key(weapon.name)
     if family == "power fist":
         return "punch"
+    if family == "pickaxe":
+        return "chop"
+    if family in {"ripper", "surgical ripper"}:
+        # The area Cleave skill keeps the shared wider sweep.
+        return "sweep" if skill and skill.area else "ripper"
     if family == "pool cue" or weapon.weapon_subtype == "pointed":
         return "thrust"
     if family == "junk jet":
         return "debris"
+    if family in {"gauss pistol", "gauss rifle"}:
+        return "gauss"
+    if family == "railway rifle":
+        return "railway"
+    if family == "tranq gun":
+        return "dart"
+    if family == "assaultron head":
+        return "discharge"
+    if family == "fat man":
+        return "arc"
+    if family == "missile launcher":
+        return "missile"
     if family in {"plasma pistol", "plasma rifle", "alien blaster", "alien disintegrator", "pulse rifle"}:
         return "pulse"
     if family in {"gatling laser", "ultracite gatling laser"}:

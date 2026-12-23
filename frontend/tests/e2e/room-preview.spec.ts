@@ -15,6 +15,7 @@ test('room preview dweller feet align with the floor inside the room frame', asy
 test('room preview portraits keep their aspect ratio and size over the room background', async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/tests/e2e/fixtures/room-preview.html?portrait=1')
   const portrait = page.locator('.scene-dweller-portrait').first()
   await expect(portrait).toBeVisible()
@@ -93,6 +94,7 @@ test('room preview portraits keep their aspect ratio and size over the room back
 })
 
 test('room preview renders the equipped pet beside its dweller', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/tests/e2e/fixtures/room-preview.html?pet=1')
   const pet = page.locator('.combat-pet').first()
   await expect(pet).toBeVisible()
@@ -124,6 +126,7 @@ test('room preview renders the equipped pet beside its dweller', async ({ page }
 })
 
 test('room preview shows a silhouette when a thumbnail fails to load', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/tests/e2e/fixtures/room-preview.html?broken=1')
   const worker = page.getByRole('button', { name: 'Open Ada Worker', exact: true })
   await expect(worker.locator('img')).toHaveCount(0)
@@ -280,6 +283,7 @@ for (const occupancy of ['', '&full=1&onepet=1', '&full=1']) {
 }
 
 test('flying pets hover beside the owner instead of standing on the floor', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/tests/e2e/fixtures/room-preview.html?pet=1&flying=1')
   const pet = page.locator('.combat-pet')
   await expect(pet.getByRole('img', { name: /Polly/ })).toBeVisible()

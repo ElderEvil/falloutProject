@@ -203,7 +203,7 @@ const activate = () => {
             :pet="dweller.pet"
             :room-walk="!!pose && !clip"
             :owner-name="name"
-            :room-owner-scale="getDwellerFigureScale(dweller)"
+            :room-owner-scale="pose ? getDwellerFigureScale(dweller) : undefined"
             :owner-id="dweller.id"
             :facing="facing"
           />

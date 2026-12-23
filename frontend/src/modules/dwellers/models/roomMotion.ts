@@ -152,6 +152,10 @@ export function roomWorkClip(roomName: string, fallback = 'idle'): string {
 const catIdles = ['Idle08', 'Idle03', 'Idle01', 'Idle06']
 const dogIdles = ['Idle04', 'Idle05', 'Idle02', 'Idle06']
 export function companionClip(species: string, action: string, phase: number, cycle: number) {
+  if (species === 'macaw' || species === 'drone') {
+    if (action.startsWith('walk')) return species === 'macaw' ? 'Run_Fly' : 'Walk_Fly'
+    return 'Walk_Fly'
+  }
   if (action.startsWith('walk')) return 'Walk'
   if (species !== 'cat' && species !== 'dog') return 'Idle01'
   if (phase < 0.3 || phase >= 0.7) return 'Stand'

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.180.0 (2026-12-23)
+
+### Features
+
+* **envoy:** animate raid fight viewer and defence preview ([#2045](https://github.com/ElderEvil/falloutProject/issues/2045)) 09a8489
+
 ## 3.179.0 (2026-12-23)
 
 ### Features

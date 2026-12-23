@@ -348,6 +348,17 @@ export const isSourceClip = (clip: string): clip is SourceClip =>
 export const sourceClips = Object.keys(STATE_FOR_CLIP).filter(
   (clip): clip is SourceClip => Object.hasOwn(clips.m, clip) && Object.hasOwn(clips.w, clip)
 )
+export const standardClips: readonly SourceClip[] = [
+  'idle',
+  'walk',
+  'run',
+  'attack',
+  'dance',
+  'sit',
+  'work',
+  'hit',
+  'talk',
+]
 export const workClips = sourceClips.filter((clip) => clip.startsWith('work'))
 export const challengeClips = sourceClips.filter((clip) => clip.startsWith('challenge'))
 export const isSpecialistClip = (clip: string) =>
@@ -370,8 +381,7 @@ export const weaponKicks = sourceClips.filter(
 )
 export const stateClips = sourceClips.filter(
   (clip) =>
-    clip !== 'special' &&
-    !['idle', 'walk', 'run', 'attack', 'dance', 'sit', 'work', 'hit', 'talk'].includes(clip) &&
+    !standardClips.includes(clip) &&
     !clip.startsWith('attack') &&
     !clip.startsWith('kick') &&
     !clip.startsWith('work') &&

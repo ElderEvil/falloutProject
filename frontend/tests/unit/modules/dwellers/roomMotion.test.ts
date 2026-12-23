@@ -2,6 +2,13 @@ import {
   challengeClips,
   equipmentClip,
   isSourceClip,
+  standardClips,
+  sourceClips,
+  flavorClips,
+  reactions,
+  weaponKicks,
+  meleeAttacks,
+  specialistFamilies,
   stateClips,
   workClips,
 } from '@fallout/rigby2d/motion'
@@ -71,11 +78,26 @@ it('exposes every extracted work, challenge and remaining state clip to the lab'
     ])
   )
   const exposed = new Set([...workClips, ...challengeClips, ...stateClips])
-  expect(exposed.has('special')).toBe(false)
+  expect(exposed.has('special')).toBe(true)
   expect(exposed.has('attack')).toBe(false)
   expect(exposed.has('work')).toBe(true)
   expect(exposed.size).toBe(workClips.length + challengeClips.length + stateClips.length)
   expect([...exposed].every(isSourceClip)).toBe(true)
+
+  const selectable = new Set([
+    ...exposed,
+    ...standardClips,
+    ...flavorClips,
+    ...reactions,
+    ...meleeAttacks,
+    'kick',
+    ...weaponKicks,
+    equipmentClip('attack', 'pistol'),
+    equipmentClip('attack', 'fatMan'),
+    ...specialistFamilies.map((family) => equipmentClip('attack', 'none', family)),
+  ])
+  expect(sourceClips).toHaveLength(244)
+  expect(selectable).toEqual(new Set(sourceClips))
 })
 
 it.each([

@@ -1,11 +1,10 @@
 import { readSkeletonJson } from '../runtime'
 import cast from '../assets/legendary/cast.json'
 import clips from '../assets/legendary/clips.json'
-import { flattenAttackOverhead, type EquipmentClip } from './sourceMotion'
+import { standardClips, flattenAttackOverhead, type EquipmentClip } from './sourceMotion'
 
 export { cast }
 export type Motion = EquipmentClip
-const CLIPS: Motion[] = ['idle', 'walk', 'run', 'attack', 'dance', 'sit', 'work', 'hit', 'talk']
 type Point = [number, number]
 const fps = 30
 const layers = ['farArm', 'farLeg', 'nearLeg', 'chest', 'nearArm']
@@ -251,7 +250,7 @@ export function legendaryRig(index: number, tools?: RobotTools) {
     bones,
     slots,
     skins: { default: attachments },
-    animations: Object.fromEntries(CLIPS.map((clip) => [clip, motion(clip)])),
+    animations: Object.fromEntries(standardClips.map((clip) => [clip, motion(clip)])),
   })
   if (warnings.length) throw new Error(warnings.join(', '))
   return skeleton

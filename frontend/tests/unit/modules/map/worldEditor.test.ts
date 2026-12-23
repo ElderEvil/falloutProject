@@ -84,3 +84,17 @@ describe('world editor', () => {
     expect(createValidator([clear])(clear, [])).toMatch(/Overlaps/)
   })
 })
+
+it('restores an oversized draft from the active recipe and authored scenery', async () => {
+  const { saveDraft, restoreDraft } = await import('@/modules/map/dev/editor/draft')
+  const world = { ...atlas, expansions: ['3,1'], elevation: 'x'.repeat(6_000_000) }
+  const stored = saveDraft(world, [item])
+  expect(stored.length).toBeLessThan(1000)
+  const restored = await restoreDraft(stored, async (seed, expansions) => {
+    expect(seed).toBe(atlas.seed)
+    expect(expansions).toEqual(world.expansions)
+    return world
+  })
+  expect(restored.scenery).toEqual([item])
+  expect(restored.elevation.length).toBe(world.elevation.length)
+})

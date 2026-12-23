@@ -82,19 +82,6 @@ export function createValidator(structures: Site[]) {
   }
 }
 
-export async function generate(
-  seed: string,
-  expansions: readonly string[] = []
-): Promise<typeof terrainAtlas> {
-  const query = new URLSearchParams([['seed', seed], ...expansions.map((step) => ['add', step])])
-  const response = await fetch('/generate?' + query, {
-    method: 'POST',
-    headers: { 'X-World-Editor': '1' },
-  })
-  if (!response.ok) throw Error(await response.text())
-  return response.json()
-}
-
 /** Every generated chunk plus a border, marking the empty spots that touch the map. */
 export function chunkGrid(chunks: typeof terrainAtlas.chunks) {
   const atlas = Array.from({ length: 9 }, (_, i) => ({

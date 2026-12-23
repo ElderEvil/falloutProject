@@ -27,8 +27,8 @@ from typing import Any
 
 Point = tuple[float, float]
 
-# Default prototype blueprint lives beside the other catalog data.
-PROTOTYPE_BLUEPRINT = Path(__file__).resolve().parents[2] / "data" / "atlas" / "prototype.json"
+# Default prototype blueprint ships with the package.
+PROTOTYPE_BLUEPRINT = Path(__file__).resolve().parent / "data" / "prototype.json"
 
 WATER_EPS = 0.008
 INLAND_LAKE_AREA_FRACTION = 0.006

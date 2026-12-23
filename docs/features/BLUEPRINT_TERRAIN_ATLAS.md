@@ -96,11 +96,11 @@ cd frontend && pnpm run test:run tests/unit/modules/map/terrainAssets.test.ts
 
 Files:
 
-- `backend/app/services/map/blueprint_terrain.py` — pure, deterministic, stdlib-only generator
+- `packages/terrain-atlas/src/terrain_atlas/generator.py` — pure, deterministic, stdlib-only generator
   prototype (region raster/blend, noise, hydraulic erosion, priority-flood hydrology, D8 flow
   accumulation, river extraction, climate/biomes, anchor flattening, seeded place population,
   A\* roads/rail, checksum).
-- `backend/app/data/atlas/prototype.json` — six authored region blueprints, eleven authored places
+- `packages/terrain-atlas/src/terrain_atlas/data/prototype.json` — six authored region blueprints, eleven authored places
   (with roles), per-region role quotas/name pools and road/rail links for the prototype world.
 - `scripts/export_terrain_prototype.py` — exports the generated fixture to
   `frontend/src/modules/map/dev/terrainAtlasFixture.json` (~639 KiB for 384×384, including base64
@@ -177,7 +177,7 @@ procedural until an optional glTF override loader and mobile performance measure
   The Stackyards = scrub/grassland/forest.
 - Pure-Python generation takes ~15 s at 384². Deterministic checksum covers elevation, water and
   biome layers; placement/route checksum covers the populated places and route geometry. Tests
-  (`backend/app/tests/test_services/test_blueprint_terrain.py`) cover determinism, seed sensitivity,
+  (`packages/terrain-atlas/tests/test_generator.py`) cover determinism, seed sensitivity,
   blueprint relief shaping, hydrology, dry place/route endpoints, missing-region failure, erosion
   bounds, bridge/tunnel span extraction and merging, inland-lake capping, road switchbacks,
   rail straightening/grade/water constraints, population quotas, spacing/validity, playtest
@@ -416,9 +416,9 @@ per-vault known-state or combat/expedition gameplay integration.
 
 ## Generator design (prototype → production)
 
-### Blueprint catalog (backend-owned, versioned)
+### Blueprint catalog (package-owned, versioned)
 
-`backend/app/data/atlas/<version>.json`:
+`packages/terrain-atlas/src/terrain_atlas/data/<version>.json`:
 
 ```json
 {
@@ -559,7 +559,7 @@ Backend (retire/replace): `services/map/world_generation.py` (340 lines), `heigh
 `scripts/world_plate.py`. Spatial consumers to update: `exploration_service.py`,
 `services/exploration/{expedition,site_offers,tollbooths}.py`, `envoy_service.py`, caravan/raid
 proximity checks; ~20 backend test files mention generator/roads/snapshot and need atlas fixtures.
-New: `services/map/blueprint_terrain.py`, blueprint data + validator, new snapshot payload/model
+New: `packages/terrain-atlas/src/terrain_atlas/generator.py`, blueprint data + validator, new snapshot payload/model
 or versioned atlas tables, route/bridge persistence, travel planner. The verified prototype core
 is ~850 lines; production estimate ~1.5–2.5k lines net of deleted code plus tests.
 

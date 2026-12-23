@@ -1,41 +1,30 @@
 """Export the blueprint terrain prototype fixture for the dev 3D viewer.
 
 Run from the repository root:
-    uv run --project backend python scripts/export_terrain_prototype.py
+    uv run --project packages/terrain-atlas python scripts/export_terrain_prototype.py
 
-The generator module is loaded directly so this tooling does not require a live
-backend environment (POSTGRES_* etc.) just to draw the prototype world.
+The standalone terrain-atlas package provides the generator, so this tooling
+does not require a live backend environment (POSTGRES_* etc.) just to draw the
+prototype world.
 """
 
 from __future__ import annotations
 
 import argparse
 import base64
-import importlib.util
 import json
 import sys
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from terrain_atlas import generator
+
 ROOT = Path(__file__).resolve().parents[1]
-BACKEND = ROOT / "backend"
-GENERATOR = BACKEND / "app" / "services" / "map" / "blueprint_terrain.py"
-DEFAULT_BLUEPRINT = BACKEND / "app" / "data" / "atlas" / "prototype.json"
+DEFAULT_BLUEPRINT = generator.PROTOTYPE_BLUEPRINT
 DEFAULT_OUT = (
     ROOT / "frontend" / "src" / "modules" / "map" / "dev" / "terrainAtlasFixture.json"
 )
-
-
-def _load_generator() -> Any:
-    spec = importlib.util.spec_from_file_location("blueprint_terrain", GENERATOR)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"Cannot load generator from {GENERATOR}")
-    module = importlib.util.module_from_spec(spec)
-    # dataclasses resolve annotations through sys.modules on Python 3.14
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def _b64_bytes(values: bytes) -> str:
@@ -48,7 +37,6 @@ def _points(points: tuple[tuple[float, float], ...]) -> list[list[float]]:
 
 def build_fixture(blueprint_path: Path, *, seed: str | None = None) -> dict[str, Any]:
     """Generate a terrain fixture JSON object from a blueprint file."""
-    generator = _load_generator()
     blueprint = generator.load_blueprint(blueprint_path)
     if seed is not None:
         blueprint = replace(blueprint, seed=seed)

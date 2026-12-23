@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 
-from app.services.map import blueprint_terrain as generator
+from terrain_atlas import generator
 
 
 def _small_blueprint(**overrides):

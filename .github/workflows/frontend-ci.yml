@@ -80,7 +80,12 @@ jobs:
           path: ~/.cache/ms-playwright
           key: chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
       - name: Install headless Chromium
-        run: pnpm exec playwright install --only-shell chromium
+        run: |
+          pnpm exec playwright install --only-shell chromium
+          # Hosted runners usually have the libraries already. Avoid apt on the warm path.
+          if ! node -e "require('@playwright/test').chromium.launch().then(b => b.close())"; then
+            pnpm exec playwright install-deps chromium
+          fi
 
       # Both specs mock their API and run against Vite alone (PW_SKIP_BACKEND); the guard
       # spec must stay here or a router regression ships silently.
@@ -110,7 +115,7 @@ jobs:
         run: |
           shards='[1,2,3]'
           if [[ -n "$BASE" ]]; then
-            git diff --no-renames --name-only "$BASE" HEAD -- frontend .github > changes
+            git diff --no-renames --name-only "$BASE" HEAD > changes
             git diff --no-renames --name-only --diff-filter=D "$BASE" HEAD -- frontend > deleted
             if [[ -s changes && ! -s deleted ]] &&
               ! grep -Ev '^frontend/(src/modules/[^/]+/components/.+\.vue|tests/unit/.+\.test\.ts)$' changes; then

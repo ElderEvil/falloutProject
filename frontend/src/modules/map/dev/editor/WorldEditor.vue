@@ -9,7 +9,8 @@ import { sampleDataset } from '../sampleDataset'
 import { terrainAtlas as atlas, worldOrigin, worldSize } from '../terrainFixture'
 import { palette, sceneryRadius as radius, type Prop } from '../../terrain/assets'
 import { artwork } from '../landmarks'
-import { createValidator, generate, limit, parseProject } from './world'
+import { createValidator, limit, parseProject } from './world'
+import { generate, saveDraft } from './draft'
 import WorldGrowth from './WorldGrowth.vue'
 
 const viewport = ref<HTMLElement>()
@@ -132,7 +133,7 @@ async function load(file?: File, grown?: string[]) {
   try {
     if (file && file.size > 16000000) throw Error('Choose an atlas file under 16 MB.')
     const project = file ? parseProject(await file.text()) : null
-    const nextSeed = project?.seed ?? seed.value.trim()
+    const nextSeed = project?.seed ?? (grown ? atlas.seed : seed.value.trim())
     const expansions = project?.expansions ?? grown ?? []
     const same = nextSeed === atlas.seed && String(expansions) === String(atlas.expansions ?? [])
     const world = same ? atlas : await generate(nextSeed, expansions)
@@ -154,7 +155,7 @@ async function load(file?: File, grown?: string[]) {
       commit(scenery, -1)
       return
     }
-    sessionStorage.setItem('atlas-editor', JSON.stringify({ ...world, scenery }))
+    sessionStorage.setItem('atlas-editor', saveDraft(world, scenery))
     location.reload()
   } catch (error) {
     status.value = error instanceof Error ? error.message : 'Could not open world'
@@ -165,7 +166,7 @@ async function load(file?: File, grown?: string[]) {
 watch(items, (next) => {
   scene?.setScenery(next)
   try {
-    sessionStorage.setItem('atlas-editor', JSON.stringify({ ...atlas, scenery: next }))
+    sessionStorage.setItem('atlas-editor', saveDraft(atlas, next))
     draftStatus.value = 'Saved in this tab'
   } catch (error) {
     console.error('Failed to store atlas draft', error)

@@ -1,10 +1,13 @@
+import races from '../../packages/rigby2d/assets/rigby/races.json' with { type: 'json' }
 import catalog from '../../packages/rigby2d/assets/rigby/characters.json' with { type: 'json' }
 import { hairDyes } from '../../packages/rigby2d/src/hair'
 import { test, expect, type Page } from '@playwright/test'
 
-const roster = [...Object.values(catalog.characters).map(({ name }) => name), 'Snip Snip'].sort(
-  (a, b) => a.localeCompare(b)
-)
+const roster = [
+  ...Object.keys(races).map((id) => id.replaceAll('-', ' ')),
+  ...Object.values(catalog.characters).map(({ name }) => name),
+  'Snip Snip',
+].sort((a, b) => a.localeCompare(b))
 
 async function chooseMotion(page: Page, label: string, option: string) {
   await page.getByRole('combobox', { name: label, exact: true }).click()
@@ -280,6 +283,26 @@ test('Snip Snip handles unsupported URL and character switch motions', async ({ 
   await chooseMotion(page, 'Character', 'Snip Snip')
   await expect(page.getByRole('button', { name: 'Saw arm' })).toBeVisible()
   expect(errors).toEqual([])
+})
+
+test('selects animated race rigs and returns to a human with wardrobe controls', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-motion-lab?dweller=piper&clip=walk')
+  await expect(page.getByTestId('rigby-stage')).toHaveAttribute('data-ready', 'true', {
+    timeout: 15000,
+  })
+  const art = page.getByLabel('Animated dwellers rendered by Rigby2D')
+  const frame = () => art.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+  const outfit = page.getByRole('combobox', { name: 'Outfit', exact: true })
+  for (const name of ['ghoul female sane', 'supermutant male average', 'synth gen1', 'Piper']) {
+    const before = await frame()
+    await chooseMotion(page, 'Character', name)
+    await expect(page.getByRole('combobox', { name: 'Character' })).toHaveText(name)
+    await expect(outfit).toHaveCount(name === 'Piper' ? 1 : 0)
+    expect(await frame()).not.toBe(before)
+  }
 })
 
 test('selects every rig from one character list', async ({ page }) => {

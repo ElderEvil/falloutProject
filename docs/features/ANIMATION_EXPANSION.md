@@ -245,9 +245,11 @@ Options:
 
 Priority order for extending wiring beyond the current seven surfaces:
 
-1. **Raid viewer / defence preview:** animate the challenger and door guards in
-   `RaidFightViewer.vue` / `RaidDefencePreview.vue` if they carry fighter identity; otherwise add
-   a compact staged fight using the existing raid journal events.
+1. **Raid viewer / defence preview (complete):** `RaidFightViewer.vue` stages the journal
+   fighters with deterministic rigs (the last revealed hit plays `attack` on its actor and
+   `hit` on its target, and the outcome settles `victory`/`defeat`); `RaidDefencePreview.vue`
+   shows each door guard with an `idle` rig. Both fall back to a silhouette when Living Vault
+   or WebGL is unavailable.
 2. **Vault door and unassigned dwellers:** animate the explorer figure in `VaultDoor.vue` and
    `ExplorerCard`/`ExplorerSummaryCard` when the figure is large enough to read; keep small rows as
    portraits.

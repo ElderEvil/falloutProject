@@ -219,4 +219,24 @@ describe('RaidFightViewer', () => {
     expect(wrapper.findAll('ul')[1].text()).toBe('Bo')
     expect(wrapper.text()).toContain('Lost: Bo')
   })
+
+  it('stages each revealed hit on the fighter rigs and settles the outcome', async () => {
+    const wrapper = mountViewer()
+
+    expect(wrapper.find('[data-raid-fighter="Ada"]').attributes('data-raid-clip')).toBe('idle')
+    expect(wrapper.find('[data-raid-fighter="Bo"]').attributes('data-raid-clip')).toBe('idle')
+
+    await button(wrapper, 'STEP').trigger('click')
+    expect(wrapper.find('[data-raid-fighter="Ada"]').attributes('data-raid-clip')).toBe('attack')
+    expect(wrapper.find('[data-raid-fighter="Bo"]').attributes('data-raid-clip')).toBe('hit')
+
+    await button(wrapper, 'STEP').trigger('click')
+    expect(wrapper.find('[data-raid-fighter="Ada"]').attributes('data-raid-clip')).toBe('hit')
+    expect(wrapper.find('[data-raid-fighter="Bo"]').attributes('data-raid-clip')).toBe('attack')
+
+    await button(wrapper, 'SKIP').trigger('click')
+    expect(wrapper.find('[data-raid-fighter="Ada"]').attributes('data-raid-clip')).toBe('victory')
+    expect(wrapper.find('[data-raid-fighter="Bo"]').attributes('data-raid-clip')).toBe('defeat')
+    wrapper.unmount()
+  })
 })

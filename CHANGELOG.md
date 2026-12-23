@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.181.0 (2026-12-23)
+
+### Features
+
+* **dwellers:** animate explorer figures on exploration surfaces ([#2047](https://github.com/ElderEvil/falloutProject/issues/2047)) fa096a8
+* **pets:** add flying hover and takeoff transitions ([#2048](https://github.com/ElderEvil/falloutProject/issues/2048)) 5e8b1a8
+
 ## 3.180.0 (2026-12-23)
 
 ### Features

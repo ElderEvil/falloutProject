@@ -8,6 +8,8 @@ import { Progress } from '@/core/components/ui/progress'
 import { prioritizeExplorations } from '@/modules/exploration/composables/useExplorationProgress'
 import ExplorerCard from '@/modules/exploration/components/ExplorerCard.vue'
 import ExplorerActions from '@/modules/exploration/components/ExplorerActions.vue'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
 import type { Exploration } from '@/modules/exploration/stores/exploration'
 import { fromExplorationShort } from '@/modules/exploration/stores/exploration'
 import type { ExplorationReadShort } from '@/modules/exploration/api/exploration'
@@ -29,10 +31,15 @@ enableAutoUnmount(afterEach)
 const exploration = createExploration()
 
 const dweller = {
+  id: 'dweller-1',
   first_name: 'Lucy',
   last_name: 'MacLean',
   image_url: 'example.com/lucy.png',
   thumbnail_url: 'example.com/lucy-thumb.png',
+  age_group: 'adult',
+  gender: 'female',
+  rarity: 'common',
+  visual_attributes: { race: 'human' },
 } as Dweller
 
 /** The card reads one run: override the run's fields, or the props themselves. */
@@ -120,6 +127,16 @@ describe('ExplorerCard', () => {
 
     expect(portrait.attributes('src')).toBe('http://example.com/lucy-thumb.png')
     expect(portrait.attributes('alt')).toBe('Lucy MacLean portrait')
+  })
+
+  it('animates the explorer figure while keeping the portrait fallback', () => {
+    const card = mountCard()
+    const actor = card.findComponent(VaultActor)
+
+    expect(actor.props('model')).toBe(dwellerRigModel(dweller))
+    expect(actor.props('clip')).toBe('idle')
+    expect(actor.props('label')).toBe('Lucy MacLean')
+    expect(card.find('.dweller-portrait').exists()).toBe(true)
   })
 
   it('uses the thumbnail when image_url is blank', () => {

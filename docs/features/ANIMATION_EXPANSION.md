@@ -248,9 +248,10 @@ Priority order for extending wiring beyond the current seven surfaces:
    `hit` on its target, and the outcome settles `victory`/`defeat`); `RaidDefencePreview.vue`
    shows each door guard with an `idle` rig. Both fall back to a silhouette when Living Vault
    or WebGL is unavailable.
-2. **Vault door and unassigned dwellers:** animate the explorer figure in `VaultDoor.vue` and
-   `ExplorerCard`/`ExplorerSummaryCard` when the figure is large enough to read; keep small rows as
-   portraits.
+2. **Vault door and explorer surfaces (complete):** the door-returning explorer anchors in
+   `VaultDoor.vue` and the figures in `ExplorerCard.vue` / `ExplorerSummaryCard.vue` use
+   `DwellerFigure` (animated `VaultActor` rig with the static portrait fallback). Small roster and
+   text rows stay static portraits.
 3. **Map/vault markers:** low-priority; markers are icon-sized and should stay static for legibility.
 4. **Chat/detail portraits:** keep static portraits for text-heavy surfaces; optionally use idle
    loops only in a large focused pane.

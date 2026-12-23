@@ -208,3 +208,47 @@ it('keeps the last visible frame while the same actor equips a weapon', async ()
   expect(wrapper.text()).toContain('Portrait')
   wrapper.unmount()
 })
+
+it('plays draw and sheathe beats when the equipped weapon changes', async () => {
+  const wrapper = mount(VaultActor, {
+    attachTo: document.body,
+    props: { model: 'piper' },
+    slots: { default: 'Portrait' },
+    global: {
+      provide: { [vaultMotion]: { enabled: ref(true), paused: ref(false), speed: ref(1) } },
+    },
+  })
+  await settle()
+  Object.defineProperty(wrapper.element, 'getAnimations', {
+    value: () => [],
+    configurable: true,
+  })
+  vi.useFakeTimers()
+  try {
+    expect(animateVaultActor.mock.lastCall![2]().clip).toBe('idle')
+
+    await wrapper.setProps({ weapon: 'laserPistol' })
+    await Promise.resolve()
+    await nextTick()
+    expect(animateVaultActor.mock.lastCall![2]().clip).toBe('incidentUnsheathe')
+
+    await vi.advanceTimersByTimeAsync(1200)
+    await nextTick()
+    expect(animateVaultActor.mock.lastCall![2]().clip).toBe('idle')
+
+    await wrapper.setProps({ weapon: undefined })
+    await Promise.resolve()
+    await nextTick()
+    expect(animateVaultActor.mock.lastCall![2]().clip).toBe('incidentSheathe')
+    expect(animateVaultActor.mock.lastCall![4]).toBe('laserPistol')
+
+    await vi.advanceTimersByTimeAsync(900)
+    await Promise.resolve()
+    await nextTick()
+    expect(animateVaultActor.mock.lastCall![2]().clip).toBe('idle')
+    expect(animateVaultActor.mock.lastCall![4]).toBeUndefined()
+  } finally {
+    vi.useRealTimers()
+  }
+  wrapper.unmount()
+})

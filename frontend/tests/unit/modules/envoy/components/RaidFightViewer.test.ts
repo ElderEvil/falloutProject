@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import { createIconifyMock } from '../../../helpers/mocks'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import RaidFightViewer from '@/modules/envoy/components/RaidFightViewer.vue'
+import { audioManager } from '@/core/audio/audioManager'
 import type { Raid } from '@/modules/envoy/models/envoy'
 
 vi.mock('@iconify/vue/offline', () => createIconifyMock())
@@ -218,6 +219,41 @@ describe('RaidFightViewer', () => {
     expect(wrapper.get('ul').text()).toBe('Bo')
     expect(wrapper.findAll('ul')[1].text()).toBe('Bo')
     expect(wrapper.text()).toContain('Lost: Bo')
+  })
+
+  it('plays impact cues as hits are revealed and one outcome cue when the result lands', async () => {
+    const play = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
+    try {
+      const wrapper = mountViewer()
+
+      await button(wrapper, 'STEP').trigger('click')
+      expect(play).toHaveBeenCalledExactlyOnceWith('incidentHit', 'sfx')
+
+      await button(wrapper, 'STEP').trigger('click')
+      expect(play).toHaveBeenCalledTimes(2)
+      expect(play).toHaveBeenLastCalledWith('incidentHit', 'sfx')
+
+      await button(wrapper, 'SKIP').trigger('click')
+      await wrapper.vm.$nextTick()
+      expect(play).toHaveBeenCalledTimes(3)
+      expect(play).toHaveBeenLastCalledWith('incidentVictory', 'sfx')
+    } finally {
+      play.mockRestore()
+    }
+  })
+
+  it('skips hit cues when fast-forwarding but still announces the outcome', async () => {
+    const play = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
+    try {
+      const wrapper = mountViewer({ raid: raid({ incoming: true }) })
+
+      await button(wrapper, 'SKIP').trigger('click')
+      await wrapper.vm.$nextTick()
+
+      expect(play).toHaveBeenCalledExactlyOnceWith('incidentDefeat', 'sfx')
+    } finally {
+      play.mockRestore()
+    }
   })
 
   it('stages each revealed hit on the fighter rigs and settles the outcome', async () => {

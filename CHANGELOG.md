@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.184.1 (2026-12-23)
+
+### Bug Fixes
+
+* **api:** stop sending database errors in conflict response headers ([#2049](https://github.com/ElderEvil/falloutProject/issues/2049)) 4ed2cb3
+
+### Performance Improvements
+
+* **tick:** cut training, happiness and breeding statements per tick ([#2054](https://github.com/ElderEvil/falloutProject/issues/2054)) e7d11bb
+
+### Code Refactoring
+
+* **map:** let the 3D terrain scene draw any world ([#2051](https://github.com/ElderEvil/falloutProject/issues/2051)) cca9c00
+* **map:** move the terrain generator out of the backend into its own package ([#2052](https://github.com/ElderEvil/falloutProject/issues/2052)) 690336f
+
 ## 3.184.0 (2026-12-23)
 
 ### Features

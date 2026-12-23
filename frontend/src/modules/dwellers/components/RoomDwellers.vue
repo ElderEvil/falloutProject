@@ -312,6 +312,11 @@ function wanderSeed(id: string) {
   return seed
 }
 
+function roomSlot(dweller: DwellerShort) {
+  const workers = roomDwellers.value.filter((resident) => !isApprentice(resident))
+  return Math.max(0, workers.indexOf(dweller))
+}
+
 // Neighbours in the living quarters share a clock and take opposite roles.
 function motionSeed(dweller: DwellerShort) {
   const partner = roomDwellers.value[roomDwellers.value.indexOf(dweller) - 1]
@@ -618,6 +623,9 @@ const handleDragEnd = () => {
                   :pregnant="dweller.is_pregnant"
                   :outfit="dweller.outfit_name"
                   :room-name="room?.name"
+                  :room-tier="room?.tier"
+                  :room-size="room?.size ?? room?.size_min"
+                  :room-slot="roomSlot(dweller)"
                   :fighting="fighting"
                   v-bind="defenderAction(index)"
                   :weapon="defenderWeapon(index)"

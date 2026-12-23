@@ -1,0 +1,737 @@
+{
+  "source": "Fallout Shelter 2.8.0 OBB data.unity3d RoomDwellerPosition components; keyed room -> merged sections -> tier -> ordered worker slots",
+  "rooms": {
+    "power generator": {
+      "1": {
+        "1": ["workComputer", "workInventory"],
+        "2": ["workInventory", "workPipes"],
+        "3": ["workComputer", "workInventory"]
+      },
+      "2": {
+        "1": ["workComputer", "workInventory", "workGeneral", "workButtons"],
+        "2": ["workComputer", "workInventory", "workButtons", "workInventory"],
+        "3": ["workInventory", "workComputer", "workHandle", "workGeneral"]
+      },
+      "3": {
+        "1": [
+          "workInventory",
+          "workPipes",
+          "workComputer",
+          "workInventory",
+          "workInventory",
+          "workHandle"
+        ],
+        "2": [
+          "workInventory",
+          "workInventory",
+          "workComputer",
+          "workButtons",
+          "workInventory",
+          "workInventory"
+        ],
+        "3": [
+          "workPipes",
+          "workInventory",
+          "workComputer",
+          "workComputer",
+          "workInventory",
+          "workInventory"
+        ]
+      }
+    },
+    "nuclear reactor": {
+      "1": {
+        "1": ["workChecking", "workInventory"],
+        "2": ["workButtons", "workInventory"],
+        "3": ["workInventory", "workInventory"]
+      },
+      "2": {
+        "1": ["workChecking", "workInventory", "workInventory", "workInventory"],
+        "2": ["workComputer", "workHandle", "workChecking", "workInventory"],
+        "3": ["workComputer", "workInventory", "workInventory", "workInventory"]
+      },
+      "3": {
+        "1": [
+          "workChecking",
+          "workInventory",
+          "workChecking",
+          "workInventory",
+          "workComputer",
+          "workChecking"
+        ],
+        "2": [
+          "workButtons",
+          "workHandle",
+          "workInventory",
+          "workChecking",
+          "workComputer",
+          "workButtons"
+        ],
+        "3": [
+          "workComputer",
+          "workChecking02",
+          "workInventory",
+          "workInventory",
+          "workComputer",
+          "workLever"
+        ]
+      }
+    },
+    "diner": {
+      "1": {
+        "1": ["workCleaning", "workSitWriting"],
+        "2": ["workInventory", "workSitWriting"],
+        "3": ["workInventory", "workSitWriting"]
+      },
+      "2": {
+        "1": ["workCleaning", "workSitDrinking", "workInventory", "workSitWriting"],
+        "2": ["workCleaning", "workSitDrinking", "workSitWriting", "workSitWriting"],
+        "3": ["workCleaning", "workCleaning", "workSitWriting", "workInventory"]
+      },
+      "3": {
+        "1": [
+          "workButcher",
+          "workSitDrinking",
+          "workSitDrinking",
+          "workInventory",
+          "workSitWriting",
+          "workSitWriting"
+        ],
+        "2": [
+          "workButcher",
+          "workInventory",
+          "workSitDrinking",
+          "workChecking",
+          "workSitWriting",
+          "workSitWriting"
+        ],
+        "3": [
+          "workButcher",
+          "workInventory",
+          "workSitDrinking",
+          "workSitDrinking",
+          "workSitWriting",
+          "workInventory"
+        ]
+      }
+    },
+    "water treatment": {
+      "1": {
+        "1": ["workPipes", "workInventory"],
+        "2": ["workHatch", "workCleaning"],
+        "3": ["workInventory", "workCleaning"]
+      },
+      "2": {
+        "1": ["workInventory", "workHatch", "workInventory", "workButtons"],
+        "2": ["workHatch", "workPipes", "workCleaning", "workButtons"],
+        "3": ["workButtons", "workPipes", "workCleaning", "workButtons"]
+      },
+      "3": {
+        "1": [
+          "workHatch",
+          "workWater",
+          "workButtons",
+          "workInventory",
+          "workPipes",
+          "workInventory"
+        ],
+        "2": ["workHatch", "workCleaning", "workHatch", "workPipes", "workWater", "workInventory"],
+        "3": [
+          "workPipes",
+          "workCleaning",
+          "workInventory",
+          "workHatch",
+          "workWater",
+          "workInventory"
+        ]
+      }
+    },
+    "water purification": {
+      "1": {
+        "1": ["workWater", "workButtons"],
+        "2": ["workHandle", "workInventory"],
+        "3": ["workComputer", "workHatch"]
+      },
+      "2": {
+        "1": ["workInventory", "workPipes", "workComputer", "workWater"],
+        "2": ["workHandle", "workComputer", "workPipes", "workInventory"],
+        "3": ["workInventory", "workComputer", "workHatch", "workComputer"]
+      },
+      "3": {
+        "1": [
+          "workInventory",
+          "workInventory",
+          "workPipes",
+          "workWater",
+          "workButtons",
+          "workInventory"
+        ],
+        "2": [
+          "workInventory",
+          "workComputer",
+          "workInventory",
+          "workInventory",
+          "workPipes",
+          "workGeneral"
+        ],
+        "3": [
+          "workHatch",
+          "workInventory",
+          "workComputer",
+          "workInventory",
+          "workComputer",
+          "workInventory"
+        ]
+      }
+    },
+    "medbay": {
+      "1": {
+        "1": ["workChemistry", "workInventory"],
+        "2": ["workChemistry", "workInventory"],
+        "3": ["workInventory", "workChecking02"]
+      },
+      "2": {
+        "1": ["workPipes", "workChecking02", "workInventory", "workChemistry"],
+        "2": ["workComputer", "workInventory", "workChemistry", "workCleaning"],
+        "3": ["workComputer", "workInventory", "workInventory", "workCleaning"]
+      },
+      "3": {
+        "1": [
+          "workInventory",
+          "workComputer",
+          "workCleaning",
+          "workChemistry",
+          "workInventory",
+          "work"
+        ],
+        "2": [
+          "workHandle",
+          "workComputer",
+          "workChecking02",
+          "workInventory",
+          "workChemistry",
+          "workInventory"
+        ],
+        "3": [
+          "workButtons",
+          "workComputer",
+          "workChecking02",
+          "workInventory",
+          "workInventory",
+          "workCleaning"
+        ]
+      }
+    },
+    "science lab": {
+      "1": {
+        "1": ["workInventory", "workChemistry"],
+        "2": ["workInventory", "workChemistry"],
+        "3": ["workPipes", "workInventory"]
+      },
+      "2": {
+        "1": ["workInventory", "workComputer", "workInventory", "workChemistry"],
+        "2": ["workInventory", "workChemistry", "workChemistry", "workChecking"],
+        "3": ["workInventory", "workChemistry", "workPipes", "workComputer"]
+      },
+      "3": {
+        "1": [
+          "workInventory",
+          "workComputer",
+          "workChemistry",
+          "workInventory",
+          "workCleaning",
+          "workInventory"
+        ],
+        "2": [
+          "workInventory",
+          "workPinball",
+          "workChemistry",
+          "workPipes",
+          "workButtons",
+          "workInventory"
+        ],
+        "3": [
+          "workInventory",
+          "workComputer",
+          "workInventory",
+          "workChemistry",
+          "workThings",
+          "workInventory"
+        ]
+      }
+    },
+    "radio studio": {
+      "1": {
+        "1": ["workInventory", "workSinging"],
+        "2": ["workSinging", "workSitWriting"],
+        "3": ["workSitWriting", "workSinging"]
+      },
+      "2": {
+        "1": ["workSinging", "workInventory", "workButtons", "workComputer"],
+        "2": ["workComputer", "workSitWriting", "workInventory", "workSinging"],
+        "3": ["workComputer", "workSinging", "workSitWriting", "workComputer"]
+      },
+      "3": {
+        "1": [
+          "workSitWriting",
+          "workChecking",
+          "workInventory",
+          "workSinging",
+          "workButtons",
+          "workComputer"
+        ],
+        "2": [
+          "workComputer",
+          "workButtons",
+          "workSitWriting",
+          "workChecking",
+          "workSinging",
+          "workComputer"
+        ],
+        "3": [
+          "workButtons",
+          "workSinging",
+          "workInventory",
+          "workInventory",
+          "workChecking02",
+          "workComputer"
+        ]
+      }
+    },
+    "garden": {
+      "1": {
+        "1": ["workHarvest", "workInventory"],
+        "2": ["workHarvest", "workInventory"],
+        "3": ["workHarvest", "workInventory"]
+      },
+      "2": {
+        "1": ["workInventory", "workComputer", "workHarvest", "workHarvest"],
+        "2": ["workInventory", "workHarvest", "workComputer", "workInventory"],
+        "3": ["workHarvest", "workInventory", "workCleaning", "workHarvest"]
+      },
+      "3": {
+        "1": [
+          "workComputer",
+          "workInventory",
+          "workHarvest",
+          "workHarvest",
+          "workComputer",
+          "workInventory"
+        ],
+        "2": [
+          "workCleaning",
+          "workInventory",
+          "workHarvest",
+          "workHarvest",
+          "workInventory",
+          "workInventory"
+        ],
+        "3": [
+          "workHarvest",
+          "workInventory",
+          "workHarvest",
+          "workCleaning",
+          "workInventory",
+          "workInventory"
+        ]
+      }
+    },
+    "nuka-cola bottler": {
+      "1": {
+        "1": ["workInventory", "workChecking"],
+        "2": ["workInventory", "workChecking"],
+        "3": ["workDrinking", "workInventory"]
+      },
+      "2": {
+        "1": ["workCleaning", "workDrinking", "workPipes", "workInventory"],
+        "2": ["workDrinking", "workInventory", "workPipes", "workInventory"],
+        "3": ["workInventory", "workComputer", "workCleaning", "workDrinking"]
+      },
+      "3": {
+        "1": [
+          "workInventory",
+          "workButtons",
+          "workDrinking",
+          "workPipes",
+          "workInventory",
+          "workDrinking"
+        ],
+        "2": [
+          "workGeneral",
+          "workInventory",
+          "workInventory",
+          "workDrinking",
+          "workCleaning",
+          "workPipes"
+        ],
+        "3": [
+          "workInventory",
+          "workPipes",
+          "workInventory",
+          "workComputer",
+          "workDrinking",
+          "workDrinking"
+        ]
+      }
+    },
+    "weapon workshop": {
+      "3": {
+        "1": [
+          "workWeaponMachinery",
+          "workFactoryHammer",
+          "workBuildingGun",
+          "workBuildingParts",
+          "workInventory",
+          "workInventory"
+        ],
+        "2": [
+          "workFactoryHammer",
+          "workWeaponMachinery",
+          "workInventory",
+          "workWeaponMachinery02",
+          "workBuildingParts",
+          "workBuildingGun"
+        ],
+        "3": [
+          "workWeaponMachinery",
+          "workInventory",
+          "workBuildingParts",
+          "workWeaponMachinery02",
+          "workFactoryHammer",
+          "workBuildingParts"
+        ]
+      }
+    },
+    "outfit workshop": {
+      "3": {
+        "1": [
+          "workFactoryMend",
+          "workFactoryHammer",
+          "workOutfitTailoring",
+          "workBuildingParts",
+          "workOutfitTailoring",
+          "workInventory"
+        ],
+        "2": [
+          "workOutfitTailoring",
+          "workFactoryHammer",
+          "workOutfitTailoring",
+          "workSitWriting",
+          "workBuildingParts",
+          "workFactoryMend"
+        ],
+        "3": [
+          "workInventory",
+          "workOutfitTailoring",
+          "workFactoryMend",
+          "workOutfitTailoring",
+          "workFactoryHammer",
+          "workFactoryMend"
+        ]
+      }
+    },
+    "theme workshop": {
+      "3": {
+        "1": [
+          "workSitWriting",
+          "workPipes",
+          "workFactoryHammer",
+          "workChecking",
+          "workInventory",
+          "workCleaning"
+        ],
+        "2": [
+          "workInventory",
+          "workCleaning",
+          "workInventory",
+          "workSitWriting",
+          "workSitWriting",
+          "workFactoryHammer"
+        ],
+        "3": [
+          "workFactoryHammer",
+          "workCleaning",
+          "workSitHammering",
+          "workInventory",
+          "workSitHammering",
+          "workInventory"
+        ]
+      }
+    },
+    "weight room": {
+      "1": {
+        "1": ["workHammerCurls", "workSitUps"],
+        "2": ["workHammerCurls", "workSitUps"],
+        "3": ["workRope", "workLegMachine"]
+      },
+      "2": {
+        "1": ["workSitUps", "workInventory", "workHammerCurls", "workHammerCurls"],
+        "2": ["workHammerCurls", "workRope", "workSitUps", "workHammerCurls"],
+        "3": ["workHammerCurls", "workRope", "workSitUps", "workHammerCurls"]
+      },
+      "3": {
+        "1": [
+          "workSitUps",
+          "workHammerCurls",
+          "workHammerCurls",
+          "workHammerCurls",
+          "workChecking02",
+          "workHammerCurls"
+        ],
+        "2": [
+          "workSitUps",
+          "workRope",
+          "workRope",
+          "workHammerCurls",
+          "workHammerCurls",
+          "workHammerCurls"
+        ],
+        "3": [
+          "workHammerCurls",
+          "workSitUps",
+          "workRope",
+          "workRope",
+          "workLegMachine",
+          "workHammerCurls"
+        ]
+      }
+    },
+    "athletics room": {
+      "1": {
+        "1": ["workHammerCurls", "workSitUps"],
+        "2": ["workHammerCurls", "workInventory"],
+        "3": ["workHammerCurls", "workInventory"]
+      },
+      "2": {
+        "1": ["workBoxing", "workBoxing", "workSitUps", "workHammerCurls"],
+        "2": ["workHammerCurls", "workEasel", "workSitUps", "workInventory"],
+        "3": ["workEasel", "workBoxing", "workBoxing", "workHammerCurls"]
+      },
+      "3": {
+        "1": [
+          "workInventory",
+          "workSitUps",
+          "workSitDrinking",
+          "workBoxing",
+          "workBoxing",
+          "workSitUps"
+        ],
+        "2": [
+          "workEasel",
+          "workSitUps",
+          "workBoxing",
+          "workBoxing",
+          "workInventory",
+          "workHammerCurls"
+        ],
+        "3": [
+          "workEasel",
+          "workBoxing",
+          "workBar",
+          "workSitUps",
+          "workHammerCurls",
+          "workHammerCurls"
+        ]
+      }
+    },
+    "armory": {
+      "1": {
+        "1": ["workInventory", "work"],
+        "2": ["workChecking", "work"],
+        "3": ["workInventory", "workSitHammering"]
+      },
+      "2": {
+        "1": ["work", "workInventory", "workInventory", "workGun"],
+        "2": ["workMachinery", "work", "work", "workGun"],
+        "3": ["workMachinery", "workInventory", "work", "workGun"]
+      },
+      "3": {
+        "1": ["workInventory", "workInventory", "work", "workChecking", "workThings", "workGun"],
+        "2": ["workMachinery", "work", "workInventory", "workThings", "workGun", "workInventory"],
+        "3": ["workMachinery", "workThings", "workInventory", "work", "workGun", "workInventory"]
+      }
+    },
+    "classroom": {
+      "1": {
+        "1": ["sit", "workTeaching"],
+        "2": ["workSitWriting", "workTeaching"],
+        "3": ["workSitWriting", "workTeaching"]
+      },
+      "2": {
+        "1": ["workComputer", "workSitWriting", "workInventory", "workTeaching"],
+        "2": ["workSitWriting", "workComputer", "workInventory", "workTeaching"],
+        "3": ["sit", "workComputer", "workTeaching", "workInventory"]
+      },
+      "3": {
+        "1": [
+          "workComputer",
+          "workInventory",
+          "workSitWriting",
+          "workSitWriting",
+          "workTeaching",
+          "workChecking"
+        ],
+        "2": [
+          "workSitWriting",
+          "workChecking",
+          "workComputer",
+          "workInventory",
+          "workTeaching",
+          "workTeaching"
+        ],
+        "3": [
+          "workSitWriting",
+          "workComputer",
+          "workTeaching",
+          "workInventory",
+          "workTeaching",
+          "workChecking"
+        ]
+      }
+    },
+    "fitness room": {
+      "1": {
+        "1": ["workInventory", "workSitUps"],
+        "2": ["workTreadmill", "workTreadmill"],
+        "3": ["workInventory", "workTreadmill"]
+      },
+      "2": {
+        "1": ["workSitUps", "workHammerCurls", "workHammerCurls", "workBaseball"],
+        "2": ["workTreadmill", "workTreadmill", "workBaseball", "workDrinking"],
+        "3": ["workTreadmill", "workTreadmill", "workDrinking", "workBaseball"]
+      },
+      "3": {
+        "1": [
+          "workInventory",
+          "workHammerCurls",
+          "workBaseball",
+          "workInventory",
+          "workBaseball",
+          "workHammerCurls"
+        ],
+        "2": [
+          "workTreadmill",
+          "workTreadmill",
+          "workBicycle",
+          "workBicycle",
+          "workBaseball",
+          "workHammerCurls"
+        ],
+        "3": [
+          "workTreadmill",
+          "workTreadmill",
+          "workBaseball",
+          "workStair",
+          "workDrinking",
+          "workBicycle"
+        ]
+      }
+    },
+    "lounge": {
+      "1": {
+        "1": ["workBartender", "workSitDrinking"],
+        "2": ["workDrinking", "workSitDrinking"],
+        "3": ["workBartender", "workSitDrinking"]
+      },
+      "2": {
+        "1": ["workBartender", "workSitDrinking", "workSitDrinking", "workSitDrinking"],
+        "2": ["workBartender", "workDrunk", "workSitDrinking", "workDrinking"],
+        "3": ["workSitDrinking", "workBartender", "workSitWriting", "workDancing"]
+      },
+      "3": {
+        "1": [
+          "workBartender",
+          "workSitDrinking",
+          "workDrinking",
+          "workSitDrinking",
+          "workSinging",
+          "workDancing"
+        ],
+        "2": [
+          "workBartender",
+          "workSitDrinking",
+          "workSitDrinking",
+          "workSinging",
+          "workDrunk",
+          "workDrinking"
+        ],
+        "3": [
+          "workSinging",
+          "workBartender",
+          "workSitDrinking",
+          "workDrunk",
+          "workSitDrinking",
+          "workDrunk"
+        ]
+      }
+    },
+    "game room": {
+      "1": {
+        "1": ["workCards", "workCards"],
+        "2": ["workCards", "workCards"],
+        "3": ["workCards", "workCards"]
+      },
+      "2": {
+        "1": ["workDrinking", "workPool", "workPool", "workPinball"],
+        "2": ["workCards", "workCards", "workPinball", "workPool"],
+        "3": ["workCards", "workCards", "workPinball", "workPool"]
+      },
+      "3": {
+        "1": [
+          "workPool",
+          "workInventory",
+          "workPinball",
+          "workPool",
+          "workPingPong",
+          "workPingPong"
+        ],
+        "2": ["workCards", "workCards", "workPinball", "workPool", "workPingPong", "workPingPong"],
+        "3": ["workCards", "workBowling", "workCards", "workPool", "workPingPong", "workPingPong"]
+      }
+    },
+    "storage room": {
+      "1": {
+        "1": ["workInventory", "workChecking"],
+        "2": ["sit", "workInventory"],
+        "3": ["workInventory", "sit"]
+      },
+      "2": {
+        "1": ["workComputer", "workInventory", "workPinball", "workInventory"],
+        "2": ["workInventory", "workThings", "workPipes", "workChecking"],
+        "3": ["workInventory", "workPipes", "workThings", "workHandle"]
+      },
+      "3": {
+        "1": [
+          "workPinball",
+          "workChecking",
+          "workComputer",
+          "workInventory",
+          "workInventory",
+          "workInventory"
+        ],
+        "2": [
+          "workPipes",
+          "workInventory",
+          "workThings",
+          "workButtons",
+          "workChecking",
+          "workPipes"
+        ],
+        "3": [
+          "workPipes",
+          "workHandle",
+          "workInventory",
+          "workInventory",
+          "workInventory",
+          "workChecking"
+        ]
+      }
+    },
+    "barbershop": {
+      "2": {
+        "1": ["workBarberHaircut", "idle", "idle"],
+        "2": ["workBarberFace", "workBarberHaircut", "idle", "idle"]
+      }
+    }
+  }
+}

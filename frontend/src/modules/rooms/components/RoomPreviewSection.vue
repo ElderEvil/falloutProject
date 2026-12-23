@@ -191,7 +191,16 @@ onMounted(() => {
                 :assign-enabled="assignEnabled"
                 :selection-mode="selectionMode"
                 :room-name="roomName"
-                :clip="slotClip(workerDwellers[slot - 1], roomWorkClip(roomName))"
+                :clip="
+                  slotClip(
+                    workerDwellers[slot - 1],
+                    roomWorkClip(roomName, 'idle', {
+                      tier: roomTier,
+                      size: roomUnits,
+                      slot: slot - 1,
+                    })
+                  )
+                "
                 :slot-id="slotIdPrefix ? `${slotIdPrefix}-worker-${slot}` : undefined"
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"

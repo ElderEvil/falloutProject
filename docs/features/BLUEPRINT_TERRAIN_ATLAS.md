@@ -96,7 +96,7 @@ cd frontend && pnpm run test:run tests/unit/modules/map/terrainAssets.test.ts
 
 Files:
 
-- `packages/terrain-atlas/src/terrain_atlas/generator.py` — pure, deterministic, stdlib-only generator
+- `packages/terrain-atlas/src/terrain_atlas/generator.py` — pure, deterministic generator, with its number-heavy steps in `rust/`
   prototype (region raster/blend, noise, hydraulic erosion, priority-flood hydrology, D8 flow
   accumulation, river extraction, climate/biomes, anchor flattening, seeded place population,
   A\* roads/rail, checksum).

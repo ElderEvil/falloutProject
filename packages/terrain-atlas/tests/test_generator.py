@@ -1,5 +1,6 @@
 """Pure tests for the blueprint-guided terrain generation prototype (no DB, no API)."""
 
+import hashlib
 import math
 from dataclasses import replace
 
@@ -437,3 +438,9 @@ def test_short_steep_finish_after_flat_approach_gets_a_switchback() -> None:
     assert max(y for _, y in path) > 51
     assert all(y == 50 for x, y in path if x < 20)
     assert generator._add_road_switchbacks(road, elevation, dry, width, height, [road[-1]]) == road
+
+
+def test_a_seed_keeps_giving_the_same_land() -> None:
+    world = generator.generate_terrain(replace(generator.load_blueprint(), width=96, height=96))
+    heights = bytes(round(value * 255) for value in world.elevation)
+    assert hashlib.sha256(heights).hexdigest()[:16] == "160b3a715a761886"

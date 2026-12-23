@@ -24,7 +24,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from terrain_atlas import chunks, generator
+from terrain_atlas import _core, chunks, generator
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_BLUEPRINT = generator.PROTOTYPE_BLUEPRINT
@@ -248,7 +248,8 @@ def _moved(world: chunks.ChunkWorld, dx: float, dy: float) -> chunks.ChunkWorld:
 def _code_version() -> str:
     source = Path(generator.__file__).parent
     digest = hashlib.blake2b(digest_size=8)
-    for path in sorted([*source.glob("*.py"), *source.glob("data/*.json")]):
+    compiled = Path(_core.__file__)
+    for path in sorted([*source.glob("*.py"), *source.glob("data/*.json"), compiled]):
         digest.update(path.read_bytes())
     return digest.hexdigest()
 

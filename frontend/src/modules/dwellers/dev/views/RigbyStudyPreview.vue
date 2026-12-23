@@ -141,6 +141,7 @@ const toggleClip = computed(() => {
   if (challengeClips.includes(clip.value)) return 'challengeIdle'
   return clip.value
 })
+const motionTriggerClass = 'h-auto min-h-9 max-w-full whitespace-normal wrap-anywhere text-left'
 const motionGroup = computed(() => {
   if (toggleClip.value === 'work') return { label: 'Work motion', clips: workClips }
   if (toggleClip.value === 'challengeIdle')
@@ -457,10 +458,12 @@ function reloadRig() {
           >
           <span>GPU time excluded</span>
         </div>
-        <div class="flex flex-col gap-5 border-t border-theme-glow p-4 sm:p-5">
+        <div class="flex flex-col gap-5 border-t border-theme-glow p-4 wrap-anywhere sm:p-5">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <ToggleGroup
               type="single"
+              class="max-w-full flex-wrap gap-1"
+              :spacing="1"
               :model-value="toggleClip"
               variant="outline"
               @update:model-value="selectMotion"
@@ -480,7 +483,7 @@ function reloadRig() {
             </ToggleGroup>
             <div
               v-if="!pet && !robot && ['idle', 'walk', 'run', 'attack'].includes(clip)"
-              class="flex items-center gap-2 text-sm"
+              class="flex max-w-full flex-wrap items-center gap-2 text-sm"
             >
               Specialist motion
               <Select
@@ -490,7 +493,9 @@ function reloadRig() {
                     (specialist = specialistFamilies.find((family) => family === value) ?? '')
                 "
               >
-                <SelectTrigger aria-label="Specialist motion"><SelectValue /></SelectTrigger>
+                <SelectTrigger :class="motionTriggerClass" aria-label="Specialist motion"
+                  ><SelectValue
+                /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="auto">Match equipment</SelectItem>
                   <SelectItem v-for="family in specialistFamilies" :key="family" :value="family">
@@ -501,11 +506,13 @@ function reloadRig() {
             </div>
             <div
               v-if="!pet && !robot && attackSelected && !specialist"
-              class="flex items-center gap-2 text-sm"
+              class="flex max-w-full flex-wrap items-center gap-2 text-sm"
             >
               Attack motion
               <Select :model-value="clip" @update:model-value="selectMotion">
-                <SelectTrigger aria-label="Attack motion"><SelectValue /></SelectTrigger>
+                <SelectTrigger :class="motionTriggerClass" aria-label="Attack motion"
+                  ><SelectValue
+                /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="attack">Match equipment</SelectItem>
                   <SelectItem value="kick">Kick</SelectItem>
@@ -519,12 +526,18 @@ function reloadRig() {
                 </SelectContent>
               </Select>
             </div>
-            <div v-if="!pet && !robot && motionGroup" class="flex items-center gap-2 text-sm">
+            <div
+              v-if="!pet && !robot && motionGroup"
+              class="flex max-w-full flex-wrap items-center gap-2 text-sm"
+            >
               {{ motionGroup.label }}
               <Select :model-value="clip" @update:model-value="selectMotion">
-                <SelectTrigger :aria-label="motionGroup.label"><SelectValue /></SelectTrigger>
+                <SelectTrigger :class="motionTriggerClass" :aria-label="motionGroup.label"
+                  ><SelectValue
+                /></SelectTrigger>
                 <SelectContent>
                   <SelectItem
+                    class="max-w-[calc(100vw-2rem)] wrap-anywhere"
                     v-for="motionName in motionGroup.clips"
                     :key="motionName"
                     :value="motionName"
@@ -534,13 +547,13 @@ function reloadRig() {
                 </SelectContent>
               </Select>
             </div>
-            <div v-if="!pet && !robot" class="flex items-center gap-2 text-sm">
+            <div v-if="!pet && !robot" class="flex max-w-full flex-wrap items-center gap-2 text-sm">
               State motion
               <Select
                 :model-value="stateClips.includes(clip) ? clip : undefined"
                 @update:model-value="selectMotion"
               >
-                <SelectTrigger aria-label="State motion"
+                <SelectTrigger :class="motionTriggerClass" aria-label="State motion"
                   ><SelectValue placeholder="More states"
                 /></SelectTrigger>
                 <SelectContent>
@@ -554,13 +567,13 @@ function reloadRig() {
                 </SelectContent>
               </Select>
             </div>
-            <div v-if="!pet && !robot" class="flex items-center gap-2 text-sm">
+            <div v-if="!pet && !robot" class="flex max-w-full flex-wrap items-center gap-2 text-sm">
               Flavor motion
               <Select
                 :model-value="flavorSelected ? clip : undefined"
                 @update:model-value="selectMotion"
               >
-                <SelectTrigger aria-label="Flavor motion">
+                <SelectTrigger :class="motionTriggerClass" aria-label="Flavor motion">
                   <SelectValue placeholder="Mysterious / Nuka" />
                 </SelectTrigger>
                 <SelectContent>

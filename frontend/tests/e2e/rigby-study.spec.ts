@@ -70,6 +70,24 @@ test('the study fits a narrow screen and respects reduced motion', async ({ page
   )
 })
 
+test('keeps motion controls and long state names inside a narrow stage', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-motion-lab?dweller=piper&clip=workWeaponMachinery02')
+  await expect(page.getByTestId('rigby-stage')).toHaveAttribute('data-ready', 'true', {
+    timeout: 15000,
+  })
+  const panel = page.getByRole('region', { name: 'Animation stage' })
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect.poll(() => panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+    await page.getByRole('combobox', { name: 'Work motion' }).click()
+    await expect(page.getByRole('listbox')).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('Escape')
+  }
+  await page.getByRole('button', { name: 'Challenge', exact: true }).click()
+  await expect(page.getByRole('combobox', { name: 'Challenge motion' })).toBeVisible()
+})
+
 test('Butch can switch between travel and a centered walk while paused', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/dev/dweller-motion-lab?dweller=butch')

@@ -273,7 +273,7 @@ class CRUDVault(CRUDBase[Vault, VaultCreate, VaultUpdate]):
             await db_session.flush()
             await vault_slot_crud.claim_for_new_vault(db_session=db_session, vault_id=vault.id)
         except IntegrityError as e:
-            raise ResourceAlreadyExistsException(self.model, vault.number, headers={"detail": str(e)}) from e
+            raise ResourceAlreadyExistsException(self.model, vault.number) from e
         await db_session.flush()
         await db_session.refresh(vault)
         return vault

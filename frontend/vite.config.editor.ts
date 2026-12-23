@@ -51,7 +51,7 @@ export default defineConfig({
               [
                 'run',
                 '--project',
-                'backend',
+                'packages/terrain-atlas',
                 'python',
                 'scripts/export_terrain_prototype.py',
                 '--stdout',

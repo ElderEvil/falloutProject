@@ -1,42 +1,28 @@
 """Validate the blueprint terrain prototype across several deterministic seeds.
 
 Run from the repository root:
-    uv run --project backend python scripts/validate_terrain_prototype.py
-    uv run --project backend python scripts/validate_terrain_prototype.py --size 96 --seeds seed-a,seed-b
+    uv run --project packages/terrain-atlas python scripts/validate_terrain_prototype.py
+    uv run --project packages/terrain-atlas python scripts/validate_terrain_prototype.py --size 96 --seeds seed-a,seed-b
 
-The script loads the generator directly so no backend environment is required. It
-checks population quotas, spacing/buildability constraints, road connectivity,
-network shape and playtest balance signals for each seed, prints a summary and exits
-non-zero if any seed fails.
+The standalone terrain-atlas package provides the generator, so no backend
+environment is required. It checks population quotas, spacing/buildability
+constraints, road connectivity, network shape and playtest balance signals for
+each seed, prints a summary and exits non-zero if any seed fails.
 """
 
 from __future__ import annotations
 
 import argparse
 import dataclasses
-import importlib.util
 import json
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
-BACKEND = ROOT / "backend"
-GENERATOR = BACKEND / "app" / "services" / "map" / "blueprint_terrain.py"
-DEFAULT_BLUEPRINT = BACKEND / "app" / "data" / "atlas" / "prototype.json"
+from terrain_atlas import generator
 
-
-def _load_generator() -> Any:
-    spec = importlib.util.spec_from_file_location(
-        "blueprint_terrain_validation", GENERATOR
-    )
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"Cannot load generator from {GENERATOR}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+DEFAULT_BLUEPRINT = generator.PROTOTYPE_BLUEPRINT
 
 
 def _validate_seed(
@@ -161,7 +147,6 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    generator = _load_generator()
     blueprint = generator.load_blueprint(args.blueprint)
     seeds = (
         [seed.strip() for seed in args.seeds.split(",") if seed.strip()]

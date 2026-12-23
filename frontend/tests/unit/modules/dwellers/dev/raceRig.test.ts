@@ -112,6 +112,58 @@ it('makes only super mutants thicker than a human, more so as they change', () =
   expect(RACES['ghoul-male-sane'].bulk).toEqual({})
 })
 
+describe.each(RACE_IDS.filter((id) => RACES[id].bulk.shin))('boots of %s', (body) => {
+  const { bulk, sex } = RACES[body]
+  const human = `${sex === 'female' ? 'librarian' : 'comedian'}-${sex}` as 'comedian-male'
+  /** Both drawn boots over a clip: the side lengths of their art and the lowest painted point. */
+  const boots = (id: Parameters<typeof live>[0], outfit: string, clip: string) => {
+    const rig = live(id, outfit)
+    const pose = new Pose(rig)
+    const animation = rig.animations.find(({ name }) => name === clip)!
+    const worn = ASSEMBLED.bindings[ASSEMBLED.wardrobe[`${human}-${outfit}`]!]!
+    const feet = ['frontFoot', 'backFoot'].map((foot) =>
+      rig.slots.findIndex((s) => s.name === foot)
+    )
+    let low = Infinity
+    let sides: number[] = []
+    for (let i = 0; i < 12; i++) {
+      pose.reset(rig)
+      pose.apply(rig, animation, (animation.duration * i) / 12, 1)
+      pose.updateWorld(rig)
+      sides = feet.flatMap((slot, foot) => {
+        const v = pose.worldVertices(rig, slot, pose.slotAttachment(rig, slot)!)
+        // Carry the painted outline of the source boot along with its four corners.
+        const { xy, outline } = worn[foot ? 'backFoot' : 'foot']!
+        const [ax, ay, bx, by] = [
+          xy[2]! - xy[0]!,
+          xy[3]! - xy[1]!,
+          xy[6]! - xy[0]!,
+          xy[7]! - xy[1]!,
+        ]
+        for (const [px, py] of outline!) {
+          const [x, y] = [px - xy[0]!, py - xy[1]!]
+          const along = (x * by - y * bx) / (ax * by - ay * bx)
+          const across = (ax * y - ay * x) / (ax * by - ay * bx)
+          low = Math.min(low, v[1]! + along * (v[3]! - v[1]!) + across * (v[7]! - v[1]!))
+        }
+        return [Math.hypot(v[6]! - v[0]!, v[7]! - v[1]!), Math.hypot(v[2]! - v[0]!, v[3]! - v[1]!)]
+      })
+    }
+    return { low, sides }
+  }
+  it.each(['Vault33Suit_{sex}', 'lab', 'gambler'])('fit thicker legs in %s', (outfit) => {
+    const mine = boots(body, outfit, 'idle').sides
+    const theirs = boots(human, outfit, 'idle').sides
+    for (const [i, side] of mine.entries())
+      expect(side / theirs[i]!).toBeGreaterThan(bulk.shin! - 0.01)
+  })
+
+  it.each(['walk', 'run'])('do not sink into the floor in %s', (clip) => {
+    // One unit is about a quarter of a pixel at the size dwellers have in a room.
+    expect(boots(body, 'lab', clip).low).toBeGreaterThan(-1)
+  })
+})
+
 it('shows tattoos on the bare arms of the same dress a human woman wears', () => {
   for (const body of ['librarian-female', 'supermutant-female-average'])
     expect(tattooAreas(body, 'gambler')).toMatchObject({ upperArm: true, forearm: true })

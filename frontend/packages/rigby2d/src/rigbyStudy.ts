@@ -588,6 +588,27 @@ const sharedMotion = new Map<string, Skeleton['animations']>()
 const strideMotion = new Map<string, Skeleton['animations']>()
 const isStride = (name: string) => name.startsWith('walk') || name.startsWith('run')
 
+// Pumps end below the ankle joint, so a thicker leg would lift off them.
+const ankleCover = 0.05
+/** Boots sized for a thicker leg, grown up from the sole so they stay on the floor. */
+function fitBoots(clothing: AssembledCharacter['bindings'], bulk: Record<string, number>) {
+  const fitted = { ...clothing }
+  for (const piece of ['foot', 'backFoot']) {
+    const { xy, outline, ...rest } = clothing[piece]
+    const heights = outline!.map(([, y]) => y)
+    const sole = Math.min(...heights)
+    const wide = bulk[piece]
+    const tall = Math.max(wide, (ankleCover - sole) / (Math.max(...heights) - sole))
+    const grow = (y: number) => sole + (y - sole) * tall
+    fitted[piece] = {
+      ...rest,
+      xy: xy.map((v, i) => (i % 2 ? grow(v) : v * wide)),
+      outline: outline!.map(([x, y]) => [x * wide, grow(y)]),
+    }
+  }
+  return fitted
+}
+
 function buildAvatarAnimations(
   sex: 'm' | 'w',
   setup: BoneJson[],
@@ -789,7 +810,8 @@ export function createStudySkeleton(
   const assembled = isAssembledBody(body) ? ASSEMBLED.characters[body] : race
   const outfit = look && look.outfit !== 'original' ? `-${look.outfit}` : ''
   const donor = race && outfit ? RACE_DONORS[race.sex] : body
-  const clothing = ASSEMBLED.bindings[ASSEMBLED.wardrobe[donor + outfit]] ?? assembled?.bindings
+  const worn = ASSEMBLED.bindings[ASSEMBLED.wardrobe[donor + outfit]] ?? assembled?.bindings
+  const clothing = race?.bulk.foot ? fitBoots(worn, race.bulk) : worn
   const face = look || race ? `${body}-faces-${look?.expression ?? 'normal'}` : ''
   // Races paint only what shows their skin, and share hats and the other clothes.
   const wornRegion = (piece: string) => {
@@ -894,7 +916,7 @@ export function createStudySkeleton(
       triangles: number[] = []
     const offsets: Record<string, number[]> = profile.offsets
     // A super mutant is a human rig with thicker parts and larger hands.
-    const thick = race?.bulk[piece] ?? 1
+    const thick = /foot/i.test(piece) ? 1 : (race?.bulk[piece] ?? 1)
     const [dx, dy] = bone.endsWith('_Skirt')
       ? offsets[bone === 'L_Skirt' ? 'frontSkirt' : 'backSkirt']
       : [0, 0]

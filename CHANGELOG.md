@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.196.1 (2026-12-23)
+
+### Bug Fixes
+
+* **rooms:** match resident size and movement between grid and details ([#2077](https://github.com/ElderEvil/falloutProject/issues/2077)) 2a22276
+
 ## 3.196.0 (2026-12-23)
 
 ### Features

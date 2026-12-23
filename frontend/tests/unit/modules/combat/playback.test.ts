@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   combatActorClip,
   combatImpactSound,
+  creatureCombatClip,
   raiderCombatClip,
   roomWeapon,
   type PlayingCombatAction,
@@ -160,6 +161,74 @@ describe('combatActorClip', () => {
     expect(raiderCombatClip(attack, 'impact', 'd1', 'pistol')).toBe('hitGun')
     expect(raiderCombatClip(attack, 'impact', 'other', 'pistol')).toBe('idle')
     expect(raiderCombatClip(null, null, 'threat', 'pistol', true)).toBe('special')
+  })
+
+  it('cycles creature attacks and reactions, then holds death and robot power-off clips', () => {
+    const strike = (turn: number, actor = 'claw'): PlayingCombatAction => ({
+      ...action,
+      strike: turn,
+      action: { ...action.action, actor_id: actor, effect: 'strike' },
+    })
+    expect(creatureCombatClip(undefined, null, null, 'claw')).toBe('idle')
+    expect(creatureCombatClip('feral-ghoul', null, null, 'claw')).toBe('idle')
+    expect(creatureCombatClip('feral-ghoul', strike(1), 'prepare', 'claw')).toBe('attack')
+    expect(creatureCombatClip('feral-ghoul', strike(2), 'prepare', 'claw')).toBe('attack2')
+    expect(creatureCombatClip('feral-ghoul', strike(5), 'prepare', 'claw')).toBe('attack5')
+    expect(creatureCombatClip('feral-ghoul', strike(6), 'prepare', 'claw')).toBe('attack')
+    const targeted = (turn: number): PlayingCombatAction => ({
+      ...action,
+      strike: turn,
+      action: {
+        ...action.action,
+        actor_id: 'attacker',
+        targets: [{ target_id: 'claw', damage: 5, body: 'beast' }],
+      },
+    })
+    expect(creatureCombatClip('mr-handy', targeted(1), 'impact', 'claw')).toBe('hit')
+    expect(creatureCombatClip('mr-handy', targeted(2), 'impact', 'claw')).toBe('hit2')
+    expect(creatureCombatClip('deathclaw', targeted(1), 'impact', 'claw')).toBe('hit')
+    expect(creatureCombatClip('protectron', targeted(1), 'impact', 'claw')).toBe('hit')
+    expect(creatureCombatClip('deathclaw', strike(1), 'prepare', 'other')).toBe('idle')
+
+    const skill = {
+      ...strike(1),
+      action: { ...strike(1).action, skill: 'Roar' },
+    }
+    expect(creatureCombatClip('deathclaw', skill, 'prepare', 'claw')).toBe('special')
+    expect(creatureCombatClip('protectron', skill, 'prepare', 'claw')).toBe('attack')
+    expect(creatureCombatClip('mr-handy', strike(1), 'prepare', 'claw', { dead: true })).toBe(
+      'death'
+    )
+    expect(creatureCombatClip('deathclaw', null, null, 'claw', { dead: true, seed: 1 })).toBe(
+      'death2'
+    )
+    expect(
+      creatureCombatClip('securitron', null, null, 'claw', {
+        dead: true,
+        poweredOff: true,
+      })
+    ).toBe('turnOff')
+    expect(creatureCombatClip('mr-handy', null, null, 'claw', { idle: 'working' })).toBe('working')
+  })
+
+  it('uses robot movement clips while running and keeps idle fallbacks for other creatures', () => {
+    const running: PlayingCombatAction = {
+      ...action,
+      running: true,
+      action: { ...action.action, actor_id: 'claw' },
+    }
+    expect(creatureCombatClip('mr-handy', running, 'prepare', 'claw', { facing: 'left' })).toBe(
+      'goLeft'
+    )
+    expect(creatureCombatClip('mr-handy', running, 'prepare', 'claw', { facing: 'right' })).toBe(
+      'run'
+    )
+    expect(creatureCombatClip('securitron', running, 'prepare', 'claw', { facing: 'right' })).toBe(
+      'goRight'
+    )
+    expect(creatureCombatClip('deathclaw', running, 'prepare', 'claw', { facing: 'left' })).toBe(
+      'run'
+    )
   })
 })
 

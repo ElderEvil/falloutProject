@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { Pose, readSkeletonJson } from '@fallout/rigby2d'
+import { clipSampleTime } from '@fallout/rigby2d/renderer'
 // @ts-expect-error - vendored JS modules do not publish declarations for these internals
 import { AnimationState } from '../../../../../packages/rigby2d/runtime/core/state.js'
 // @ts-expect-error - vendored JS modules do not publish declarations for these internals
@@ -660,5 +661,15 @@ describe('Rigby2D runtime regressions', () => {
     apply(state, rig, pose)
     expect(pose.local[1].x).toBeCloseTo(0)
     expect(pose.local[1].rotation).toBeCloseTo(90)
+  })
+
+  it('holds death and robot power-off clips on their final sample', () => {
+    expect(clipSampleTime('death', 0.5, 2)).toBe(0.5)
+    expect(clipSampleTime('death2', 3, 2)).toBe(2)
+    expect(clipSampleTime('bossDeath', 5, 2)).toBe(2)
+    expect(clipSampleTime('turnOff', 5, 2)).toBe(2)
+    expect(clipSampleTime('dead', 5, 2)).toBe(2)
+    expect(clipSampleTime('attack', 5, 2)).toBe(1)
+    expect(clipSampleTime('idle', 5, 2)).toBe(1)
   })
 })

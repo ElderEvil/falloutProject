@@ -23,6 +23,7 @@ import {
 import {
   controllerState,
   equipmentClip,
+  flavorClips,
   isKickClip,
   sourceDuration,
   meleeContact,
@@ -739,6 +740,39 @@ it.each(['piper', 'jericho'] as const)(
     expect(isKickClip('kick')).toBe(true)
   }
 )
+
+it('extracts streamed mysterious and Nuka truck motion as opt-in lab clips', () => {
+  const lab = createStudySkeleton('piper')
+  const flavor = createStudySkeleton('piper', false, undefined, undefined, 'lab', undefined, true)
+  const live = createStudySkeleton('piper', false, undefined, undefined, 'live')
+  expect(flavorClips).toHaveLength(10)
+  for (const clip of flavorClips) {
+    expect(lab.animations.some((animation) => animation.name === clip)).toBe(false)
+    expect(live.animations.some((animation) => animation.name === clip)).toBe(false)
+    const rows = sourceRows('m', clip)
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every((row) => row.every(Number.isFinite))).toBe(true)
+    const animation = flavor.animations.find((entry) => entry.name === clip)
+    expect(animation).toBeDefined()
+    expect(animation!.duration).toBeCloseTo(sourceDuration('m', clip), 4)
+    expect(controllerState('m', clip)).toBeUndefined()
+  }
+  expect(sourceRows('m', 'mysteriousIdle')).toEqual(sourceRows('w', 'mysteriousIdle'))
+  for (const clip of ['nukaTruckComing', 'nukaTruckIdle', 'nukaTruckLeaving']) {
+    const xs = sourceRows('m', clip).map((row) => row[0])
+    expect(Math.max(...xs.map(Math.abs))).toBeLessThan(100)
+  }
+  const pose = new Pose(flavor)
+  for (const clip of ['mysteriousWalk', 'nukaTruckIdle'] as const) {
+    const animation = flavor.animations.find((entry) => entry.name === clip)!
+    pose.reset(flavor)
+    pose.apply(flavor, animation, animation.duration * 0.3, 1)
+    pose.updateWorld(flavor)
+    expect(
+      pose.world.every((matrix) => Number.isFinite(matrix.tx) && Number.isFinite(matrix.ty))
+    ).toBe(true)
+  }
+})
 
 it('falls back to an available attack or idle on limited rigs', () => {
   const robot = createStudySkeleton('snip-snip')

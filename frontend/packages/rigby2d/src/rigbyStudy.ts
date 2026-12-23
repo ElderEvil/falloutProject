@@ -25,6 +25,7 @@ import { portraitRig, portraitRegions } from './portraitRig'
 import { Pose, readSkeletonJson, type Skeleton } from '../runtime'
 import {
   sourceClips,
+  flavorClips,
   isMeleeAttack,
   isSpecialistClip,
   isSpecialistAttack,
@@ -333,7 +334,9 @@ const meleeGripAngle = (clip: SourceClip) =>
 
 // The lab exports every variant. Live actors keep their source motion bank,
 // weapon-aware locomotion, combo swings and the reaction clips they select.
-const liveClips = sourceClips.filter((clip) => {
+const flavor = new Set<string>(flavorClips)
+const baseClips = sourceClips.filter((clip) => !flavor.has(clip))
+const liveClips = baseClips.filter((clip) => {
   if (clip.startsWith('hit') || clip.startsWith('kick')) return true
   if (/^(walk|run)/.test(clip)) return !clip.endsWith('BigGun') && !clip.endsWith('PlasmaThrower')
   if (isSpecialistClip(clip))
@@ -616,9 +619,13 @@ function buildAvatarAnimations(
   return raw
 }
 
-function buildEquipmentAnimations(sex: 'm' | 'w', baseJson: Record<string, unknown>) {
+function buildEquipmentAnimations(
+  sex: 'm' | 'w',
+  baseJson: Record<string, unknown>,
+  selected: SourceClip[]
+) {
   const raw: Record<string, AnimationJson> = {}
-  for (const clip of sourceClips) {
+  for (const clip of selected) {
     const source = sourceRows(sex, clip)
     // The legacy two-hand solver keeps the rifle level and cannot follow
     // the roll. Use the opening volley on this rig.
@@ -656,7 +663,7 @@ function buildEquipmentAnimations(sex: 'm' | 'w', baseJson: Record<string, unkno
   pose.reset(skeleton)
   pose.updateWorld(skeleton)
   const floor = Math.min(pose.world[frontFoot].ty, pose.world[backFoot].ty)
-  for (const clip of sourceClips) {
+  for (const clip of selected) {
     const animation = skeleton.animations.find((entry) => entry.name === clip)!
     const pelvis = raw[clip].bones.pelvis
     const keys = pelvis.translate!
@@ -736,7 +743,8 @@ export function createStudySkeleton(
   look?: StudyLook,
   tools?: RobotTools,
   mode: 'lab' | 'live' = 'lab',
-  dye?: HairDye
+  dye?: HairDye,
+  extras = false
 ): Skeleton {
   if (body === 'snip-snip')
     return legendaryRig(
@@ -1211,10 +1219,12 @@ export function createStudySkeleton(
   const strides = live && strideMotion.get(strideKey)
   const selected = live
     ? liveClips.filter((name) => (isStride(name) ? !strides : !common))
-    : sourceClips
+    : extras
+      ? sourceClips
+      : baseClips
   const animations = assembled
     ? buildAvatarAnimations(sex, bones, clothing, look?.originalStride, selected, live)
-    : buildEquipmentAnimations(sex, baseJson)
+    : buildEquipmentAnimations(sex, baseJson, selected)
   // Both rig builders close loops with a copy of frame zero. Death poses
   // instead keep the last authored sample through the end of the timeline.
   for (const [name, animation] of Object.entries(animations)) {

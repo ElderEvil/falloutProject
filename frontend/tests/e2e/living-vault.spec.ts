@@ -595,6 +595,10 @@ for (const [incident, key] of [
     const defender = room.locator('[data-defender="0"]')
     const foe = room.locator('.invader-art[data-creature]').first()
     await expect(foe).toBeVisible()
+    // Burrowers surface in place instead of also sliding in from the room edge.
+    if (key === 'mole-rat' || key === 'radroach') {
+      await expect(room.locator('.pack')).toHaveCSS('animation-name', 'none')
+    }
     await expect(defender.locator('[data-body]')).toHaveAttribute('data-clip', /^attack/)
     const resident = await defender.boundingBox()
     const clearance = async () => {

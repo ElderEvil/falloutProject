@@ -31,6 +31,7 @@ from app.services.happiness_service import HappinessService, happiness_service
 from app.tests.factory.dwellers import create_fake_dweller
 from app.tests.factory.rooms import create_fake_room
 from app.tests.test_services._transaction_helpers import counting_commit
+from app.tests.utils.query_counter import count_sql_statements
 from app.utils.happiness import contentment_target
 
 FACTORS = {
@@ -176,6 +177,30 @@ class TestHappinessService:
         async_session.add(vault)
         await async_session.commit()
         assert await RadioService.happiness_broadcast(async_session, vault, rooms) == (False, 0.0)
+
+    async def test_update_vault_happiness_batches_dweller_writes(
+        self, async_session: AsyncSession, vault: Vault
+    ) -> None:
+        """Interleaved dwellers whose int moves and whose carry alone moves still write in two batches."""
+        await _set_resources(async_session, vault)
+        dwellers = [
+            await _healthy(async_session, vault, happiness=10, status=DwellerStatusEnum.WORKING) for _ in range(12)
+        ]
+        before = {}
+        # By primary key, the order a flush writes in, so the two shapes alternate.
+        for index, dweller in enumerate(sorted(dwellers, key=lambda dweller: dweller.id)):
+            dweller.happiness_remainder = 0.999 if index % 2 else 0.0
+            before[dweller.id] = dweller.effective_happiness
+        await async_session.commit()
+
+        with count_sql_statements(async_session, only="UPDATE dweller") as updates:
+            await happiness_service.update_vault_happiness(async_session, vault.id, seconds_passed=1)
+
+        assert updates.value == 2
+        for dweller in dwellers:
+            await async_session.refresh(dweller)
+            assert dweller.effective_happiness > before[dweller.id]
+        assert {dweller.happiness for dweller in dwellers} == {10, 11}
 
     async def test_update_vault_happiness_batches_room_and_partner_lookups(
         self, async_session: AsyncSession, vault: Vault, working_dweller: Dweller, test_room: Room

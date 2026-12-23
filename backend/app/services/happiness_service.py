@@ -27,6 +27,7 @@ from app.utils.happiness import (
     advance_happiness,
     contentment_target,
     resource_state_from_ratios,
+    split_happiness,
 )
 
 logger = logging.getLogger(__name__)
@@ -75,11 +76,12 @@ class HappinessService:
             {room.id: room for room in await room_crud.get_by_ids(list(room_ids), db_session)} if room_ids else {}
         )
         partner_ids = {dweller.partner_id for dweller in dwellers if dweller.partner_id is not None}
-        partners_by_id = (
-            {partner.id: partner for partner in await dweller_crud.get_by_ids(list(partner_ids), db_session)}
-            if partner_ids
-            else {}
-        )
+        # Partners nearly always live in the same vault, so only the ones missing from the roster need a query.
+        partners_by_id = {dweller.id: dweller for dweller in dwellers if dweller.id in partner_ids}
+        if missing_ids := partner_ids - partners_by_id.keys():
+            partners_by_id |= {
+                partner.id: partner for partner in await dweller_crud.get_by_ids(list(missing_ids), db_session)
+            }
         dwellers_by_room: dict[UUID, list[Dweller]] = {}
         for dweller in dwellers:
             if dweller.room_id is not None:
@@ -156,6 +158,8 @@ class HappinessService:
         }
 
         total_happiness_change = 0
+        moved: list[tuple[Dweller, float]] = []
+        carry_only: list[tuple[Dweller, float]] = []
 
         for dweller in dwellers:
             # The additive path froze idle dwellers; a contentment target has to reach them.
@@ -174,11 +178,10 @@ class HappinessService:
                 partners_by_id=context.partners_by_id,
             )
 
-            # Apply change
-            old_happiness = dweller.happiness
             # The drift is a fraction of the gap, so the int alone would truncate it every tick.
-            dweller.set_happiness(dweller.effective_happiness + change)
-            actual_change = dweller.happiness - old_happiness
+            value = dweller.effective_happiness + change
+            actual_change = split_happiness(value)[0] - dweller.happiness
+            (moved if actual_change else carry_only).append((dweller, value))
 
             # Update stats
             stats["dwellers_processed"] += 1
@@ -188,6 +191,14 @@ class HappinessService:
                 stats["happiness_decreased"] += 1
 
             total_happiness_change += actual_change
+
+        # A flush batches only consecutive rows that write the same columns, so interleaving the two shapes costs
+        # an UPDATE per run. Flush them apart, leaving an unmoved int unwritten.
+        for dweller, value in moved:
+            dweller.set_happiness(value)
+        await db_session.flush()
+        for dweller, value in carry_only:
+            dweller.set_happiness(value)
 
         # Calculate average happiness
         if dwellers:

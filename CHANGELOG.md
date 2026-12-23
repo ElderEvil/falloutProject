@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.196.0 (2026-12-23)
+
+### Features
+
+* **combat:** complete weapon-family combat effects ([#2076](https://github.com/ElderEvil/falloutProject/issues/2076)) 9c3d595
+
 ## 3.195.0 (2026-12-23)
 
 ### Features

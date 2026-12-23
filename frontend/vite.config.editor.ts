@@ -19,7 +19,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '../dev/terrainAtlasFixture.json': path('./editor/fixture.ts'),
+      './terrainAtlasFixture.json': path('./editor/fixture.ts'),
       '@': path('./src'),
     },
   },

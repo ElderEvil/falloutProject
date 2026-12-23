@@ -5,7 +5,8 @@ import { Input } from '@/core/components/ui/input'
 import { Slider } from '@/core/components/ui/slider'
 import { Button } from '@/core/components/ui/button'
 import { TerrainScene, type HoverInfo } from '../TerrainScene'
-import { terrainAtlas as atlas } from '../../terrain/contract'
+import { sampleDataset } from '../sampleDataset'
+import { terrainAtlas as atlas } from '../terrainFixture'
 import { palette, sceneryRadius as radius, type Prop } from '../../terrain/assets'
 import { artwork } from '../landmarks'
 import { createValidator, generate, limit, parseProject } from './world'
@@ -163,7 +164,7 @@ watch(items, (next) => {
 })
 onMounted(() => {
   try {
-    scene = new TerrainScene(viewport.value!, {
+    scene = new TerrainScene(viewport.value!, sampleDataset, {
       editCapacity: limit,
       onHover: (info) => {
         hover.value = info

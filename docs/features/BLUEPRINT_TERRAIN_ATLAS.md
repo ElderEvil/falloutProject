@@ -139,11 +139,12 @@ Files:
   fog semantics while re-exporting the reusable dataset contract from `terrain/contract.ts`.
   Registered in `router/devRoutes.ts`.
 
-The reusable boundary is now explicit: `map/terrain/contract.ts` owns the dataset schema and
-decoding, `map/terrain/assets/*` owns reusable procedural geometry and its registry, while
-`map/dev/*` remains the game-specific fixture semantics, dev inspector shell and scene runtime.
-That is the seam for a later workspace package, a potential standalone asset library, or an
-optional Blender-authored glTF overlay sharing the same registry metadata.
+The scene is independent of any one world. `map/terrain/contract.ts` defines `TerrainDataset`
+(terrain layers, places, routes, hazards, territories, landmark sites, swamp and caravan loops) and
+`TerrainScene` draws whatever dataset it receives. `map/dev/sampleDataset.ts` supplies the bundled
+sample world. To show another world, build a `TerrainDataset` for it; the scene needs no changes.
+Some scenery placement still looks for the sample world's region and place ids (farms, freight
+depots, militia posts, the raid arc) and is skipped in worlds without them.
 
 ### Blender asset spike (evaluated, not adopted yet)
 

@@ -1,7 +1,7 @@
 # Blueprint Terrain Atlas — realistic 3D terrain from pre-defined regions
 
-The signed-in viewer at `/terrain-atlas` uses a bundled sample world. In production,
-`/dev/terrain-atlas` is an alias with the same sign-in requirement. The standalone editor
+The admin-only viewer at `/terrain-atlas` uses a bundled sample world. In production,
+`/dev/terrain-atlas` is an alias with the same superuser requirement. The standalone editor
 stays separate. Exploring the atlas leaves vault maps, discovery and travel state unchanged.
 
 Supersedes, if approved: [World Generation Contract](WORLD_GENERATION_CONTRACT.md),

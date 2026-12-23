@@ -177,6 +177,15 @@ describe('BarbershopPanel', () => {
     vi.mocked(barbershopApi.getStatus).mockResolvedValue(status())
   })
 
+  it('switches the barber motion when the shop is upgraded', async () => {
+    const wrapper = mountPanel()
+    await flushPromises()
+    const worker = () => wrapper.getComponent({ name: 'RoomDwellerSlot' }).props('clip')
+    expect(worker()).toBe('workBarberHaircut')
+    await wrapper.setProps({ room: room({ tier: 2 }) })
+    expect(worker()).toBe('workBarberFace')
+  })
+
   it('shows worker and client slots even when the room is empty', async () => {
     vi.mocked(barbershopApi.getStatus).mockResolvedValue(status({ staffed: false }))
     const wrapper = mountEmpty()

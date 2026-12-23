@@ -1,5 +1,9 @@
 """An inactive world's proposed placements must never change player data."""
 
+import math
+import re
+from itertools import combinations, starmap
+
 import pytest
 from sqlalchemy import event
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -101,3 +105,20 @@ async def test_no_moves_and_no_implicit_generation(async_session: AsyncSession) 
     async_session.add(_world())
     await async_session.flush()
     assert "blocked 0 | average move 0.0000 | maximum move 0.0000" in await placement_report(async_session, 3)
+
+
+async def test_moved_vaults_keep_todays_spacing(async_session: AsyncSession) -> None:
+    world = _world()
+    for cell in range(10_000):
+        if cell % 100 < 20:
+            world.terrain[cell] = "water"  # pushes a whole strip of vaults onto the same shore
+    async_session.add(world)
+    await async_session.flush()
+    report = await placement_report(async_session, 3)
+
+    slots = dict(enumerate(all_slot_coords()))
+    spacing = min(starmap(math.dist, combinations(slots.values(), 2)))
+    moves = re.findall(r"^slot (\d+) .*-> \(([\d.]+), ([\d.]+)\)", report, re.MULTILINE)
+    assert len(moves) > 10
+    slots.update({int(slot): (float(x), float(y)) for slot, x, y in moves})
+    assert min(starmap(math.dist, combinations(slots.values(), 2))) >= spacing - 0.001

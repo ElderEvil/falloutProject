@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.191.0 (2026-12-23)
+
+### Features
+
+* **map:** report which vaults and places a new world would move ([#2068](https://github.com/ElderEvil/falloutProject/issues/2068)) 62086a7
+
 ## 3.190.0 (2026-12-23)
 
 ### Features

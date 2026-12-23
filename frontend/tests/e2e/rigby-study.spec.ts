@@ -205,6 +205,30 @@ test('plays mapped work, dance, reaction and armed-run source clips', async ({ p
   await expect(page.getByText('FightBaseball2 →')).toBeVisible()
 })
 
+test('previews every work, challenge and remaining state clip from the lab selectors', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/dweller-motion-lab?dweller=piper&clip=workWater')
+  await expect(page.getByTestId('rigby-stage')).toHaveAttribute('data-ready', 'true')
+  await expect(page.getByText('WorkingWater →')).toBeVisible()
+  const art = page.getByLabel('Animated dwellers rendered by Rigby2D')
+  const frame = () => art.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+  const start = await frame()
+  await chooseMotion(page, 'Work motion', 'WorkingButcher')
+  await expect(page.getByText('WorkingButcher →')).toBeVisible()
+  await page.locator('[data-slot="slider"]').click()
+  expect(await frame()).not.toBe(start)
+  await page.getByRole('button', { name: 'Challenge', exact: true }).click()
+  await expect(page.getByText('ChallengeIdle →')).toBeVisible()
+  await chooseMotion(page, 'Challenge motion', 'ChallengeHacking')
+  await expect(page.getByText('ChallengeHacking →')).toBeVisible()
+  await chooseMotion(page, 'State motion', 'IncidentRun')
+  await expect(page.getByText('IncidentRun →')).toBeVisible()
+  await chooseMotion(page, 'State motion', 'WalkingHappy')
+  await expect(page.getByText('WalkingHappy →')).toBeVisible()
+})
+
 test('selects every rig from one character list', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/dev/dweller-motion-lab?dweller=female')

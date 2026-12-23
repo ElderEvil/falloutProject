@@ -324,6 +324,10 @@ describe('work-tool attachment metadata', () => {
     expect(image(leftTool)).toBe('tool-hammer')
     expect(image(rightTool)).toBe('tool-radio')
 
+    apply('workSitHammering')
+    expect(image(leftTool)).toBe('tool-hammer')
+    expect(image(rightTool)).toBe('tool-radio')
+
     apply('workOutfitTailoring')
     expect(image(leftTool)).toBe('tool-scissors')
     expect(pose.attachment[frontHand]).toBe('open')

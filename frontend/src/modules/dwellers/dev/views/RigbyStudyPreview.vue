@@ -50,6 +50,7 @@ import {
 } from '@fallout/rigby2d/pets'
 import { cast } from '@fallout/rigby2d/cast'
 import {
+  challengeClips,
   controllerState,
   flavorClips,
   isSourceClip,
@@ -57,7 +58,9 @@ import {
   specialistFamilies,
   type SpecialistFamily,
   reactions,
+  stateClips,
   weaponKicks,
+  workClips,
   equipmentClip,
   sourceDuration,
   type SourceEvent,
@@ -136,10 +139,27 @@ const selectMotion = (value: unknown) => {
   const motion = motionOptions.find((option) => option === value)
   if (motion) clip.value = motion
 }
+const selectSourceClip = (value: unknown) => {
+  if (typeof value === 'string' && isSourceClip(value) && value !== 'special') clip.value = value
+}
 const attackSelected = computed(
   () => clip.value.startsWith('attack') || clip.value.startsWith('kick')
 )
 const reactionSelected = computed(() => reactions.some((reaction) => reaction === clip.value))
+const workSelected = computed(() => workClips.some((motion) => motion === clip.value))
+const challengeSelected = computed(() => challengeClips.some((motion) => motion === clip.value))
+const stateSelected = computed(() => stateClips.some((motion) => motion === clip.value))
+const toggleClip = computed(() =>
+  attackSelected.value
+    ? 'attack'
+    : reactionSelected.value
+      ? 'hit'
+      : workSelected.value
+        ? 'work'
+        : challengeSelected.value
+          ? 'challengeIdle'
+          : clip.value
+)
 const flavorSelected = computed(() => flavorClips.some((option) => option === clip.value))
 const petClip = computed(() => {
   if (!pet.value) return undefined
@@ -446,7 +466,7 @@ function reloadRig() {
           <div class="flex flex-wrap items-center justify-between gap-3">
             <ToggleGroup
               type="single"
-              :model-value="attackSelected ? 'attack' : reactionSelected ? 'hit' : clip"
+              :model-value="toggleClip"
               variant="outline"
               @update:model-value="
                 (v) => {
@@ -462,7 +482,8 @@ function reloadRig() {
                 <ToggleGroupItem value="dance">Dance</ToggleGroupItem>
                 <ToggleGroupItem value="sit">Sit</ToggleGroupItem>
                 <ToggleGroupItem value="work">Work</ToggleGroupItem>
-                <ToggleGroupItem value="hit">Hit</ToggleGroupItem>
+                <ToggleGroupItem v-if="!robot" value="challengeIdle">Challenge</ToggleGroupItem
+                ><ToggleGroupItem value="hit">Hit</ToggleGroupItem>
                 <ToggleGroupItem value="talk">Talk</ToggleGroupItem></template
               >
             </ToggleGroup>
@@ -507,6 +528,32 @@ function reloadRig() {
                 </SelectContent>
               </Select>
             </div>
+            <div v-if="!pet && !robot && workSelected" class="flex items-center gap-2 text-sm">
+              Work motion
+              <Select :model-value="clip" @update:model-value="selectSourceClip">
+                <SelectTrigger aria-label="Work motion"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="motionName in workClips" :key="motionName" :value="motionName">
+                    {{ controllerState(sourceSex, motionName)?.state ?? motionName }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div v-if="!pet && !robot && challengeSelected" class="flex items-center gap-2 text-sm">
+              Challenge motion
+              <Select :model-value="clip" @update:model-value="selectSourceClip">
+                <SelectTrigger aria-label="Challenge motion"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="motionName in challengeClips"
+                    :key="motionName"
+                    :value="motionName"
+                  >
+                    {{ controllerState(sourceSex, motionName)?.state ?? motionName }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <div v-if="!pet && !robot && reactionSelected" class="flex items-center gap-2 text-sm">
               Reaction
               <Select :model-value="clip" @update:model-value="selectMotion">
@@ -514,6 +561,26 @@ function reloadRig() {
                 <SelectContent>
                   <SelectItem v-for="reaction in reactions" :key="reaction" :value="reaction">
                     {{ controllerState(sourceSex, reaction)?.state }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div v-if="!pet && !robot" class="flex items-center gap-2 text-sm">
+              State motion
+              <Select
+                :model-value="stateSelected ? clip : undefined"
+                @update:model-value="selectSourceClip"
+              >
+                <SelectTrigger aria-label="State motion"
+                  ><SelectValue placeholder="More states"
+                /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="motionName in stateClips"
+                    :key="motionName"
+                    :value="motionName"
+                  >
+                    {{ controllerState(sourceSex, motionName)?.state ?? motionName }}
                   </SelectItem>
                 </SelectContent>
               </Select>

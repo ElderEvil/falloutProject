@@ -231,6 +231,43 @@ export const STATE_FOR_CLIP = {
   workTeaching: 'WorkingTeaching',
   workTreadmill: 'WorkingTreadmill',
   workWater: 'WorkingWater',
+  workBar: 'WorkingBar',
+  workBaseball: 'WorkingBaseball',
+  workBicycle: 'WorkingBicycle',
+  workBowling: 'WorkingBowling',
+  workBoxing: 'WorkingBoxing',
+  workBuildingParts: 'BuildingParts',
+  workButtons: 'WorkingButtons',
+  workChecking: 'WorkingChecking',
+  workCleaning: 'WorkingCleaning',
+  workDancing: 'WorkingDancing',
+  workDesignMachine01: 'WorkingDesignMachine01',
+  workDesignMachine02: 'WorkingDesignMachine02',
+  workDesignMachine03: 'WorkingDesignMachine03',
+  workDesignMachine03v2: 'WorkingDesignMachine03v2',
+  workDrinking: 'WorkingDrinking',
+  workDrunk: 'WorkingDrunk',
+  workEasel: 'WorkingEasel',
+  workEating: 'WorkingEating',
+  workFactoryMend: 'WorkingFactoryMend',
+  workGun: 'WorkingGun',
+  workHammerCurls: 'WorkingHammerCurls',
+  workHandle: 'WorkingHandle',
+  workHatch: 'WorkingHatch',
+  workLegMachine: 'WorkingLegMachine',
+  workMachinery: 'WorkingMachinery',
+  workPingPong: 'WorkingPingPong',
+  workPipes: 'WorkingPipes',
+  workPush: 'WorkingPush',
+  workRope: 'WorkingRope',
+  workSinging: 'WorkingSinging',
+  workSitButtons: 'WorkingSitButtons',
+  workSitDrinking: 'WorkingSitDrinking',
+  workSitHammering: 'WorkingSitHammering',
+  workSitUps: 'WorkingSitUps',
+  workStair: 'WorkingStair',
+  workWeaponMachinery: 'WorkingWeaponFactoryMachinery',
+  workWeaponMachinery02: 'WorkingWeaponFactoryMachinery02',
   idlePickaxe: 'FightPickAxeIdle',
   walkPickaxe: 'FightPickAxeWalk',
   runPickaxe: 'FightPickAxeRun',
@@ -311,6 +348,8 @@ export const isSourceClip = (clip: string): clip is SourceClip =>
 export const sourceClips = Object.keys(STATE_FOR_CLIP).filter(
   (clip): clip is SourceClip => Object.hasOwn(clips.m, clip) && Object.hasOwn(clips.w, clip)
 )
+export const workClips = sourceClips.filter((clip) => clip.startsWith('work'))
+export const challengeClips = sourceClips.filter((clip) => clip.startsWith('challenge'))
 export const isSpecialistClip = (clip: string) =>
   specialistFamilies.some((family) => clip.endsWith(family))
 export const isSpecialistAttack = (clip: string): clip is SpecialistAttack =>
@@ -328,6 +367,17 @@ export const isKickClip = (clip: string): clip is KickClip =>
   Object.hasOwn(STATE_FOR_CLIP, clip) && clip.startsWith('kick')
 export const weaponKicks = sourceClips.filter(
   (clip): clip is WeaponKickClip => clip.startsWith('kick') && clip !== 'kick'
+)
+export const stateClips = sourceClips.filter(
+  (clip) =>
+    clip !== 'special' &&
+    !['idle', 'walk', 'run', 'attack', 'dance', 'sit', 'work', 'hit', 'talk'].includes(clip) &&
+    !clip.startsWith('attack') &&
+    !clip.startsWith('kick') &&
+    !clip.startsWith('work') &&
+    !clip.startsWith('challenge') &&
+    !(reactions as readonly string[]).includes(clip) &&
+    !(flavorClips as readonly string[]).includes(clip)
 )
 
 /** Pick the authored reaction clip for the weapon family held by the target. */

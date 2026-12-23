@@ -50,7 +50,9 @@ OBB bundle (`data.unity3d`) and writes `../legendary/clips.json`,
 - `clips.json` holds 244 extracted clips per gender (including legacy, melee,
   specialist, weapon kicks, room work, reactions, status locomotion and the
   streamed mysterious-stranger / Nuka truck driver clips), sampled at 30 fps
-  exactly like the source `AnimationClip` keys. Each row stores projected root X/Y, torso and
+  exactly like the source `AnimationClip` keys. All 244 are mapped by
+  `sourceMotion.ts` and selectable in the motion lab, including the 65 work clips,
+  12 challenge states and the remaining status/incident/event states. Each row stores projected root X/Y, torso and
   head angles, then thigh, shin, foot, upper arm and forearm angles for the near
   side followed by the far side. The mysterious and Nuka truck clips come from
   their own Mecanim avatars and stay opt-in lab/flavor clips; the Nuka truck

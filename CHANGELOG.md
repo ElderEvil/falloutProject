@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.186.0 (2026-12-23)
+
+### Features
+
+* **audio:** sync raid replay and grid incident impact cues ([#2057](https://github.com/ElderEvil/falloutProject/issues/2057)) 347f869
+
 ## 3.185.0 (2026-12-23)
 
 ### Features

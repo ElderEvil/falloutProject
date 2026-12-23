@@ -136,7 +136,10 @@ const playbackSource = computed<CombatPlaybackSnapshot | null>(() => {
 const { playSound } = useSound()
 const { health, active, phase, damageNumbers } = useCombatPlayback(
   () => playbackSource.value,
-  (event) => playSound(combatImpactSound(event.action), 'sfx')
+  (event) => playSound(combatImpactSound(event.action), 'sfx'),
+  (id) =>
+    [props.match.party_a.fighter, props.match.party_b.fighter].find((fighter) => fighter.id === id)
+      ?.pet
 )
 
 const playedFighter = (party: CombatZoneMatchPartyRead) => ({

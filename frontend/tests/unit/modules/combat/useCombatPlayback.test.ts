@@ -1,3 +1,5 @@
+import { petStrike } from '@/modules/pets/models/pet'
+import { creatureSeed } from '@/core/utils/creatureAssets'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
 import { mount } from '@vue/test-utils'
@@ -28,11 +30,11 @@ describe('combat playback', () => {
   const impact = vi.fn()
   let playback: ReturnType<typeof useCombatPlayback>
   let wrapper: ReturnType<typeof mount>
-  const start = () => {
+  const start = (petFor?: Parameters<typeof useCombatPlayback>[2]) => {
     wrapper = mount(
       defineComponent({
         setup() {
-          playback = useCombatPlayback(() => snapshot.value, impact)
+          playback = useCombatPlayback(() => snapshot.value, impact, petFor)
           return () => null
         },
       })
@@ -46,6 +48,23 @@ describe('combat playback', () => {
   afterEach(() => {
     wrapper?.unmount()
     vi.useRealTimers()
+  })
+
+  it('schedules the seeded pet clip before windup and preserves supplied beats', async () => {
+    start((id) => (id === 'a' ? { name: 'Polly', image_url: null } : undefined))
+    const supplied = petStrike('macaw', 2)
+    const second = { ...hit('2'), petAttack: supplied }
+    snapshot.value = { ...snapshot.value, events: [hit('1'), second, hit('3', 'a', 'b', 90, 90)] }
+    expect(playback.active.value?.petAttack).toEqual(petStrike('macaw', creatureSeed('1')))
+    await vi.advanceTimersByTimeAsync(349)
+    expect(impact).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(impact).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(400)
+    expect(playback.active.value?.petAttack).toEqual(supplied)
+    await vi.advanceTimersByTimeAsync(750)
+    expect(playback.active.value?.id).toBe('3')
+    expect(playback.active.value?.petAttack).toBeUndefined()
   })
 
   it('waits for the approach before winding up and applying one impact', async () => {

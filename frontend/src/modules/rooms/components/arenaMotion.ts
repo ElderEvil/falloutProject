@@ -1,5 +1,6 @@
 import {
   approachMs,
+  hasDamage,
   impactMs,
   isMeleeEffect,
   windupMs,
@@ -98,9 +99,11 @@ export function playArenaMotion(
   const advance = preparing && actor && start != null ? actor.x - start : 0
   let distance = Math.abs(advance)
   const moves: { node: HTMLElement; from: number; to: number }[] = []
+  const assisting = action && hasDamage(action)
+  let petContact = 0
   const priorTarget = slots.get(petTargets.get(action?.actor_id ?? ''))
   if (
-    action &&
+    assisting &&
     actor?.pet &&
     actor.pet.dataset.species !== 'drone' &&
     targetId &&
@@ -127,6 +130,12 @@ export function playArenaMotion(
       return (x - direction * reach - home - owner + slot.home) / slot.scale
     }
     const to = offset(foe.x, slot.x)
+    // Keep the resting position independent of the selected attack's reach.
+    if (slot === actor && event?.petAttack && assisting) {
+      const contact = pet.width * event.petAttack.reach + foe.height * 0.09
+      const held = home + to * slot.scale + slot.x - slot.home
+      petContact = (foe.x - direction * contact - held) / slot.scale
+    }
     let from = to
     if (preparing && start != null) {
       if (slot === actor) from = priorTarget ? offset(priorTarget.x, start) : 0
@@ -159,22 +168,32 @@ export function playArenaMotion(
   const tracers = ring.querySelectorAll<HTMLElement>('.arena-tracer')
   const translate = (x: number, y = 0) => `translate(${x}px,${y}px)`
 
-  // A short pounce relative to the held position, once per attack.
-  if (actor.pet && opponent && !preparing && actor.pet.dataset.species !== 'drone') {
-    const cat = actor.pet.dataset.species === 'cat'
-    const dx = (Math.sign(opponent.home - actor.home) * actor.height * 0.09) / actor.scale
-    const lift = (actor.height * (cat ? 0.24 : 0.065)) / actor.scale
-    animations.push(
-      actor.pet.animate(
-        [
-          { transform: 'none' },
-          { transform: translate(dx * 0.68, -lift), offset: 0.26 },
-          { transform: translate(dx, -lift * 0.36), offset: 0.46 },
-          { transform: 'none' },
-        ],
-        { duration, easing: 'ease-out', fill: 'both' }
+  // Reach contact exactly at the phase boundary, then settle beside the opponent.
+  if (assisting && actor.pet && opponent && actor.pet.dataset.species !== 'drone') {
+    if (event?.petAttack) {
+      const contact = translate(petContact)
+      animations.push(
+        actor.pet.animate(
+          { transform: preparing ? ['none', contact] : [contact, 'none'] },
+          { duration, delay: run, easing: 'ease-in-out', fill: 'both' }
+        )
       )
-    )
+    } else if (!preparing) {
+      const cat = actor.pet.dataset.species === 'cat'
+      const dx = (Math.sign(opponent.home - actor.home) * actor.height * 0.09) / actor.scale
+      const lift = (actor.height * (cat ? 0.24 : 0.065)) / actor.scale
+      animations.push(
+        actor.pet.animate(
+          [
+            { transform: 'none' },
+            { transform: translate(dx * 0.68, -lift), offset: 0.26 },
+            { transform: translate(dx, -lift * 0.36), offset: 0.46 },
+            { transform: 'none' },
+          ],
+          { duration, easing: 'ease-out', fill: 'both' }
+        )
+      )
+    }
   }
 
   action.targets.forEach(({ target_id, damage }, index) => {

@@ -17,7 +17,12 @@ import { useFallbackImage } from '@/modules/rooms/composables/useFallbackImage'
 import type { components } from '@/core/types/api.generated'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import CombatantMotion from './CombatantMotion.vue'
-import { combatActorClip, isMeleeEffect, type PlayingCombatAction } from '../models/playback'
+import {
+  combatActorClip,
+  hasDamage,
+  isMeleeEffect,
+  type PlayingCombatAction,
+} from '../models/playback'
 
 const props = defineProps<{
   pet: components['schemas']['CombatPet']
@@ -34,6 +39,18 @@ const model = computed(() => vaultPet(props.pet))
 const species = computed(() => model.value?.species)
 const flying = computed(() => isFlyingSpecies(species.value) || isFlyingPet(props.pet))
 const label = computed(() => `${props.pet.name}, ${props.ownerName}’s pet`)
+
+const ownerAction = computed(() => {
+  const event = props.action
+  return event &&
+    !event.accelerated &&
+    !props.ownerDown &&
+    props.ownerId &&
+    event.action.actor_id === props.ownerId &&
+    hasDamage(event.action)
+    ? event
+    : undefined
+})
 
 const flightPhase = ref<FlyingPetPhase>('ground')
 let flightTimer: ReturnType<typeof setTimeout> | undefined
@@ -95,16 +112,14 @@ const clip = computed(() => {
   const isFlying = flying.value
   const phase = flightPhase.value
   const flightClip = isFlying ? flyingPetClip(species.value, phase) : undefined
-  const action = props.action?.action
-  const acting = !props.action?.accelerated && action?.actor_id === owner
+  const acting = ownerAction.value
+  if (acting?.running) return isFlying ? flyingPetClip(species.value, 'hover', true) : 'Run'
+  if (acting?.petAttack) return acting.petAttack.clip
   if ((!props.arena && !props.incident) || !props.ownerId) {
-    if (!isFlying) return combatActorClip(props.action, props.phase, owner, true)
+    if (!isFlying) return combatActorClip(acting, props.phase, owner, true)
     if (props.ownerDown) return phase === 'landing' ? 'Fly_To_Walk' : 'Stand_Sad'
     if (phase === 'takeoff' || phase === 'landing') return flightClip
-    if (acting) {
-      if (props.action?.running) return flyingPetClip(species.value, 'hover', true)
-      return 'Fight_Attack'
-    }
+    if (acting) return 'Fight_Attack'
     return flightClip ?? 'Walk_Fly'
   }
   if (props.ownerDown) {
@@ -112,14 +127,12 @@ const clip = computed(() => {
     return 'Stand_Sad'
   }
   if (acting) {
-    if (props.action?.running) return isFlying ? flyingPetClip(species.value, 'hover', true) : 'Run'
-    if (props.incident && props.action?.petAttack) return props.action.petAttack.clip
     if (props.incident && props.phase === 'prepare') {
       return isFlying ? flyingPetClip(species.value, 'hover', species.value === 'macaw') : 'Run'
     }
     if (props.phase === 'prepare') {
       if (isFlying) return flyingPetClip(species.value, 'hover', species.value === 'macaw')
-      return isMeleeEffect(action.effect) ? 'Run' : 'Fight_Stand'
+      return isMeleeEffect(acting.action.effect) ? 'Run' : 'Fight_Stand'
     }
     return 'Fight_Attack'
   }
@@ -161,7 +174,7 @@ const { url, onError } = useFallbackImage(() => [getStaticImageUrl(props.pet.ima
       "
       :fighter-id="ownerId ?? ''"
       :facing="facing"
-      :action="action"
+      :action="ownerAction"
       :phase="phase"
       companion
     >

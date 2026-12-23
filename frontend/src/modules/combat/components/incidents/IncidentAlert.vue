@@ -1,7 +1,7 @@
 <template>
   <button
     type="button"
-    class="incident-alert flex w-full items-center gap-4 overflow-hidden rounded border-2 border-danger px-4 text-left"
+    class="incident-alert flex min-h-15 w-full flex-wrap items-center gap-2 rounded border-2 border-danger px-3 py-2 text-left sm:gap-x-4 sm:px-4"
     :class="{ 'badge-live': hasActiveIncidents }"
     :disabled="!primaryIncident"
     :aria-label="primaryIncident ? `Open ${incidentTitle} incident` : 'No active incidents'"
@@ -13,7 +13,7 @@
       <Icon :icon="incidentIcon" class="h-6 w-6 text-danger" />
     </span>
 
-    <span class="flex flex-1 flex-col gap-1">
+    <span class="flex min-w-0 flex-1 basis-52 flex-col gap-1 wrap-anywhere">
       <span class="text-base font-bold tracking-wide text-danger">{{ incidentTitle }}</span>
       <span class="text-xs text-danger">{{ incidentSubtitle }}</span>
     </span>
@@ -114,7 +114,6 @@ const responderStatusLabel = computed(() =>
 
 <style scoped>
 .incident-alert {
-  height: 60px;
   color: var(--color-danger);
   cursor: pointer;
   transition-duration: var(--transition-base);

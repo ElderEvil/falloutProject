@@ -649,3 +649,34 @@ test('the vault grid suspends behind room details and resumes on close', async (
   await page.keyboard.press('Escape')
   await expect(resident).not.toHaveCSS('animation-play-state', 'paused')
 })
+
+test('active incident details fit without widening a narrow vault', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 })
+  await openVault(page, [raid, { ...raid, id: 'second', room_id: 'medbay1' }])
+  const alert = page.locator('.incident-alert')
+  await expect(alert).toContainText('2 ACTIVE')
+  const layout = await alert.evaluate((button) => {
+    const box = button.getBoundingClientRect()
+    return {
+      fits: box.left >= 0 && box.right <= innerWidth,
+      visible: [...button.children].every((child) => {
+        const rect = child.getBoundingClientRect()
+        return (
+          rect.left >= box.left &&
+          rect.right <= box.right &&
+          rect.top >= box.top &&
+          rect.bottom <= box.bottom
+        )
+      }),
+    }
+  })
+  expect(layout).toEqual({ fits: true, visible: true })
+
+  const nav = page.getByRole('navigation', { name: 'Main navigation' })
+  for (const width of [320, 390, 640]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(nav.getByRole('button', { name: /User menu for/ })).toBeInViewport({ ratio: 1 })
+    await expect(nav.getByRole('group', { name: 'Vault currency' })).toBeInViewport({ ratio: 1 })
+    await expect(nav.getByRole('group', { name: 'Vault population' })).toBeInViewport({ ratio: 1 })
+  }
+})

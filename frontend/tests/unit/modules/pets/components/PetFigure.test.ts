@@ -82,7 +82,7 @@ describe('PetFigure', () => {
 
     expect(animateVaultActor).not.toHaveBeenCalled()
     expect(wrapper.find('img').attributes('src')).toContain('FOS Husky.png')
-    expect(wrapper.find('canvas').classes()).toContain('invisible')
+    expect(wrapper.find('canvas').attributes('aria-hidden')).toBe('true')
     wrapper.unmount()
   })
 

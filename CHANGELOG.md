@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.191.1 (2026-12-23)
+
+### Bug Fixes
+
+* **dwellers:** show dwellers without waiting for the tools image ([#2069](https://github.com/ElderEvil/falloutProject/issues/2069)) 69c3ea1
+
 ## 3.191.0 (2026-12-23)
 
 ### Features

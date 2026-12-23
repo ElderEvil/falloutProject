@@ -49,10 +49,10 @@ const stats = computed(() => (pet.value ? getPetStats(pet.value.effect) : []))
         item-type="pet"
         :image-url="pet.image_url"
         layout="column"
-        class="w-full max-w-xs"
+        class="w-full max-w-xs shrink-0"
       >
         <template #media>
-          <PetFigure :pet="pet" clip="Idle01" class="h-40 w-full sm:h-48">
+          <PetFigure :pet="pet" clip="Idle01" class="h-[min(22vh,12rem)] w-full">
             <template #fallback>
               <ItemIcon
                 :item="{ image_url: pet.image_url, name: pet.name }"

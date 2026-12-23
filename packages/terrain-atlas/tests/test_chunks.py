@@ -200,3 +200,17 @@ def test_a_picked_theme_fits_the_biomes_on_its_border(atlas: generator.Generated
         edge.biome[:] = [biome] * len(edge.biome)
         edge.water[:] = [0.0] * len(edge.water)
         assert name in themes[chunks._pick_theme(world, 3, 1, themes)].beside
+
+
+def test_two_rivers_can_enter_a_new_chunk_through_the_same_corner(atlas: generator.GeneratedTerrain) -> None:
+    world = chunks.from_atlas(atlas)
+    n = world.cells
+    chunks.add_chunk(world, -1, 0)
+    corner = [(-1, 0), (0, -1)]  # both touch the cell (-1, -1)
+    chunks.add_chunk(world, 0, -1)
+    for exit_cell in corner:
+        world.exits[exit_cell] = float(n * n)
+    before = len(world.rivers)
+    chunks.add_chunk(world, -1, -1)
+    starts = {_cell(world, river.points[0]) for river in world.rivers[before:]}
+    assert starts >= set(corner)

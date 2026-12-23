@@ -3460,6 +3460,24 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       return false
     }
 
+    // Strongholds and militia posts first: houses, pens and turbines can settle for whatever ground is left.
+    for (const { place, kind } of surveyedTerritories(territories, terrainAtlas.places)) {
+      if (buckets[kind].length) continue
+      if (!placeNearPlace(place, kind, 0.86, 1.04, 1.7, 4.3, 0.22, 1.6, 240))
+        placeNearPlace(place, kind, 0.65, 0.82, 2, 6, 0.3, 1.45, 600)
+      // Leave a short sightline from the inspection camera to the entrance.
+      for (const site of buckets[kind]) {
+        const x = site.x + 1.34 * Math.sin(site.rotation + 0.38)
+        const y = site.y + 1.34 * Math.cos(site.rotation + 0.38)
+        buckets.tree = buckets.tree.filter((tree) => Math.hypot(tree.x - x, tree.y - y) > 1.65)
+      }
+    }
+
+    for (const place of terrainAtlas.places) {
+      if (place.id === 'tidewater' || place.id === 'divide-minor-settlement-01')
+        placeNearPlace(place, 'militiaPost', 0.74, 0.86, 2, 5.3, 0.24, 1.4, 500)
+    }
+
     const coveragePlan: Partial<Record<string, { kind: DetailKind; want: number }[]>> = {
       'major-town': [
         { kind: 'house', want: 4 },
@@ -3535,7 +3553,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
             5.2,
             maxSlope,
             1.15,
-            260
+            1000
           )
           if (!placed) break
           present += 1
@@ -3603,7 +3621,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       ) {
         continue
       }
-      placeNearPlace(place, 'salvageYard', 0.92, 1.08, 2.6, 4.2, 0.24, 2.3, 55)
+      placeNearPlace(place, 'salvageYard', 0.92, 1.08, 2.6, 4.2, 0.24, 2.3, 400)
     }
     const freightPlaceIds = [
       'stackyards-industry-01',
@@ -3616,7 +3634,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     for (const id of freightPlaceIds) {
       const place = terrainAtlas.places.find((entry) => entry.id === id)
       if (!place) continue
-      placeNearPlace(place, 'freightDepot', 0.9, 1.06, 3.0, 4.9, 0.22, 2.8, 70)
+      placeNearPlace(place, 'freightDepot', 0.9, 1.06, 3.0, 6.5, 0.22, 2.8, 400)
     }
 
     // Partial fortified scrap-wall rings around settlements, woven around roads
@@ -3629,7 +3647,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       for (let step = 0; step < target * 12 && wallCount < target; step++) {
         const angle =
           angleOffset + ((step % (target * 2)) / (target * 2)) * tau + (rng() - 0.5) * 0.2
-        const radii = [2.35, 2.75, 3.15, 3.55, 3.95, 4.35, 4.75]
+        const radii = [2.35, 2.75, 3.15, 3.55, 3.95, 4.35, 4.75, 5.15, 5.55]
         for (const radius of radii) {
           const x = place.x + Math.cos(angle) * radius
           const y = place.y + Math.sin(angle) * radius
@@ -3801,23 +3819,6 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       ) {
         placeNearPlace(place, 'windTurbine', 0.9, 1.15, 2.5, 6, 0.16, 1.5, 240)
       }
-    }
-
-    for (const { place, kind } of surveyedTerritories(territories, terrainAtlas.places)) {
-      if (buckets[kind].length) continue
-      if (!placeNearPlace(place, kind, 0.86, 1.04, 1.7, 4.3, 0.22, 1.6, 240))
-        placeNearPlace(place, kind, 0.65, 0.82, 2, 6, 0.3, 1.45, 600)
-      // Leave a short sightline from the inspection camera to the entrance.
-      for (const site of buckets[kind]) {
-        const x = site.x + 1.34 * Math.sin(site.rotation + 0.38)
-        const y = site.y + 1.34 * Math.cos(site.rotation + 0.38)
-        buckets.tree = buckets.tree.filter((tree) => Math.hypot(tree.x - x, tree.y - y) > 1.65)
-      }
-    }
-
-    for (const place of terrainAtlas.places) {
-      if (place.id === 'tidewater' || place.id === 'divide-minor-settlement-01')
-        placeNearPlace(place, 'militiaPost', 0.74, 0.86, 2, 5.3, 0.24, 1.4, 500)
     }
 
     for (const post of buckets.militiaPost) clearNaturalAround(post.x, post.y, 1.4)

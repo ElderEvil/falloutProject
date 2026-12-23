@@ -157,7 +157,9 @@ describe('M9a deterministic scatter placement', () => {
     expect(connected).toHaveLength(1)
     const hatch = connected[0]
     const path = hatch.accessSpur!
-    const trail = terrainAtlas.roads.find((road) => road.to === 'ashen-vault-01')!
+    const trail = terrainAtlas.roads.find((road) =>
+      [road.from, road.to].includes('ashen-vault-01')
+    )!
     const { corridors } = buildRouteFootprintCorridors([trail], [], () => [])
     const start = new THREE.Vector3(...path[0], 0)
     expect(

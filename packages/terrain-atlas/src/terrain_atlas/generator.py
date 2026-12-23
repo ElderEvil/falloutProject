@@ -33,7 +33,7 @@ PROTOTYPE_BLUEPRINT = Path(__file__).resolve().parent / "data" / "prototype.json
 WATER_EPS = 0.008
 INLAND_LAKE_AREA_FRACTION = 0.006
 MIN_INLAND_LAKE_AREA_FRACTION = 0.0003
-RIVER_THRESHOLD_FRACTION = 0.0024
+RIVER_THRESHOLD_FRACTION = 0.006
 MIN_RIVER_POINTS = 6
 TUNNEL_LEVEL = 0.70
 RAIL_MAX_GRADE = 0.04
@@ -766,10 +766,10 @@ def _hydraulic_erosion(elevation: list[float], blueprint: TerrainBlueprint) -> N
 def _fill_depressions(
     elevation: list[float], width: int, height: int, sea_level: float, lakes: list[float] | None = None
 ) -> tuple[list[float], list[int]]:
-    """Lowest level at which water leaves each cell for the map edge or a lake, and the cell it leaves through."""
+    """Level at which each cell spills towards the map edge or a lake, and the cells in the order they drain."""
     n = width * height
     filled = [math.inf] * n
-    parent = [-1] * n
+    order: list[int] = []
     heap: list[tuple[float, int]] = []
     for x in range(width):
         for y in (0, height - 1):
@@ -793,6 +793,7 @@ def _fill_depressions(
         level, i = heapq.heappop(heap)
         if level > filled[i]:
             continue
+        order.append(i)
         ix = i % width
         iy = i // width
         for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)):
@@ -805,9 +806,8 @@ def _fill_depressions(
                 continue
             nl = max(elevation[ni], level)
             filled[ni] = nl
-            parent[ni] = i
             heapq.heappush(heap, (nl, ni))
-    return filled, parent
+    return filled, order
 
 
 def _limit_inland_lakes(
@@ -875,49 +875,38 @@ def _hydrology(
     height = blueprint.height
     n = width * height
     sea = blueprint.sea_level
-    filled, _parent = _fill_depressions(elevation, width, height, sea)
+    filled, _order = _fill_depressions(elevation, width, height, sea)
     max_inland_cells = max(48, int(n * INLAND_LAKE_AREA_FRACTION))
     min_inland_cells = max(8, int(n * MIN_INLAND_LAKE_AREA_FRACTION))
     water_level = _limit_inland_lakes(elevation, filled, width, height, max_inland_cells, min_inland_cells)
     water_mask = [level > 0.0 for level in water_level]
     # Water crosses small dips at the level they spill over, so a river only ever ends in water or off the map.
-    spill, outlet = _fill_depressions(elevation, width, height, 0.0, water_level)
-
+    spill, order = _fill_depressions(elevation, width, height, 0.0, water_level)
+    rank = [0] * n
+    for position, i in enumerate(order):
+        rank[i] = position
+    # Any cell that drains earlier leads out. Take the steepest, with a little noise so that streams
+    # wander over flat ground instead of running in parallel lines.
+    noise = ValueNoise(blueprint.seed + ":meander")
+    detail = 128.0 / width
+    lay = [spill[i] + 0.012 * noise.fbm(i % width * 0.31 * detail, i // width * 0.31 * detail, 2) for i in range(n)]
     receiver = [-1] * n
     neighbors = ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1))
-    for iy in range(height):
-        row = iy * width
-        for ix in range(width):
-            i = row + ix
-            if water_mask[i]:
-                continue
-            best_level = spill[i]
-            best = outlet[i]
-            for dx, dy in neighbors:
-                nx = ix + dx
-                ny = iy + dy
-                if nx < 0 or nx >= width or ny < 0 or ny >= height:
-                    continue
-                j = ny * width + nx
-                if spill[j] < best_level - 1e-9:
-                    best_level = spill[j]
-                    best = j
-            receiver[i] = best
+    for i in range(n):
+        x, y = i % width, i // width
+        if water_mask[i] or x in (0, width - 1) or y in (0, height - 1):
+            continue
+        earlier = [(dx, dy) for dx, dy in neighbors if rank[(y + dy) * width + x + dx] < rank[i]]
+        dx, dy = min(
+            earlier,
+            key=lambda step: (lay[(y + step[1]) * width + x + step[0]] - lay[i]) / math.hypot(*step),
+        )
+        receiver[i] = (y + dy) * width + x + dx
 
     flow = [1] * n
-    waiting = [0] * n
-    for target in receiver:
-        if target >= 0:
-            waiting[target] += 1
-    ready = [i for i in range(n) if not waiting[i]]
-    while ready:
-        i = ready.pop()
-        target = receiver[i]
-        if target >= 0:
-            flow[target] += flow[i]
-            waiting[target] -= 1
-            if not waiting[target]:
-                ready.append(target)
+    for i in reversed(order):
+        if receiver[i] >= 0:
+            flow[receiver[i]] += flow[i]
 
     river_threshold = max(8, int(n * RIVER_THRESHOLD_FRACTION))
     river_cells = bytearray(n)

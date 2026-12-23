@@ -556,7 +556,9 @@ def _run_water(
     lake_of, surfaces = _find_lakes(win, cells, filled, floor, dry_rim)
     threshold = max(8, int(size * size * g.RIVER_THRESHOLD_FRACTION))
     level: dict[int, float] = {}
-    entry_level = {cell: elevation[source] for source, (cell, _) in inflow.items()}
+    entry_level: dict[int, float] = {}
+    for source, (cell, _) in inflow.items():
+        entry_level[cell] = min(elevation[source], entry_level.get(cell, math.inf))
     settled = False
     while not settled:  # lowering a lake can only lower the water below it, so this ends
         settled = True
@@ -674,7 +676,11 @@ def _river_lines(
 ) -> list[g.RiverLine]:
     log_lo = math.log1p(threshold)
     log_span = max(1e-6, math.log1p(max(world.max_flow, threshold)) - log_lo)
-    came_from = {cell: source for source, (cell, _) in inflow.items()}
+    came_from: dict[int, int] = {}
+    meeting: list[tuple[int, int]] = []  # at a corner, two rivers can enter through the same cell
+    for source, (cell, _) in inflow.items():
+        if came_from.setdefault(cell, source) != source:
+            meeting.append((source, cell))
     fed = {downstream[cell] for cell in order if win.river[cell]}
     # Rivers that enter from outside come first, so they stay one line and others join them.
     heads = [cell for cell in reversed(order) if win.river[cell] and (cell in came_from or cell not in fed)]
@@ -698,6 +704,7 @@ def _river_lines(
 
     # A river that left the old map right beside open water only needs its last step drawn.
     paths += [([source, cell], flow[cell]) for cell, source in came_from.items() if win.water[cell]]
+    paths += [([source, cell], inflow[source][1]) for source, cell in meeting]
     joined = {path[-1] for path, _ in paths if len(path) >= g.MIN_RIVER_POINTS or path[0] in inflow}
     lines = []
     for path, peak in paths:

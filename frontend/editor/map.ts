@@ -37,7 +37,7 @@ store.explored = Uint8Array.from({ length: ATLAS_TILES ** 2 }, (_, i) =>
     ? 1
     : 0
 )
-const locations = places.map((place) => ({
+const locations: InstanceType<typeof WorldMap>['$props']['locations'] = places.map((place) => ({
   id: place.id,
   name: place.name,
   normalized_name: place.name.toLowerCase(),
@@ -58,7 +58,7 @@ const locations = places.map((place) => ({
 const app = createApp({
   render: () =>
     h(WorldMap, {
-      locations: locations,
+      locations,
       vaultMarkers: [],
       selectedMarkerId: null,
       fogDisabled: !query.has('fog'),

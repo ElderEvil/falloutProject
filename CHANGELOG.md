@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.193.0 (2026-12-23)
+
+### Features
+
+* **dwellers:** map APK room work animations per tier and slot ([#2072](https://github.com/ElderEvil/falloutProject/issues/2072)) 27f28c6
+
 ## 3.192.1 (2026-12-23)
 
 ### Bug Fixes

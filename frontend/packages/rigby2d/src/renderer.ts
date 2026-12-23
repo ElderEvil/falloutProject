@@ -24,7 +24,7 @@ export type PlaybackState = {
 }
 export type AtlasPage = keyof typeof ATLAS_IMAGES
 
-type Tick = (now: number, group: number) => void
+type Tick = (now: number, group: number) => (() => void) | undefined
 
 const size = 160
 export const dwellerPadding = 8
@@ -64,9 +64,16 @@ function createStage() {
     if (!copies.length) gl.clear(gl.COLOR_BUFFER_BIT)
     return { x, y: surface.height - y - pixels }
   }
+  const draws: Array<() => void> = []
   let group = 0
   function update(now: number) {
-    for (const tick of ticks) tick(now, ticks.size > 16 ? group : -1)
+    // CSS timeline reads can force layout. Sample every due actor before changing any canvas.
+    for (const tick of ticks) {
+      const draw = tick(now, ticks.size > 16 ? group : -1)
+      if (draw) draws.push(draw)
+    }
+    for (const draw of draws) draw()
+    draws.length = 0
     flushCopies()
     group = (group + 1) % 6
     if (ticks.size) frame = requestAnimationFrame(update)
@@ -279,22 +286,27 @@ export function animateRig(
   let last = 0
   const cohort = nextCohort++ % 6
   const stop = shared.subscribe((now, group) => {
-    if (!lookup) return
+    if (!lookup) return undefined
     const cadence = rig.cadence?.()
     if (cadence === 'paused') {
       last = now
-      return
+      return undefined
     }
     const ambient = group >= 0 && cadence === 'ambient'
     const elapsed = now - last
-    if (ambient ? group !== cohort || elapsed < 75 : elapsed < 50) return
+    if (ambient ? group !== cohort || elapsed < 75 : elapsed < 50) return undefined
     const dt = Math.min(elapsed, ambient ? 250 : 100) / 1000
     last = now
     if (gl.isContextLost()) {
       ready?.(false)
-      return
+      return undefined
     }
-    const { clip: requested, speed, beat, expression } = state()
+    const playback = state()
+    return () => draw(playback, dt, ambient)
+  })
+  const draw = (playback: PlaybackState, dt: number, ambient: boolean) => {
+    if (!lookup) return
+    const { clip: requested, speed, beat, expression } = playback
     const guard = requested === 'guard'
     const gesture = gestures.has(requested)
     const animation = resolveAnimation(
@@ -383,7 +395,7 @@ export function animateRig(
       previous = canvas.dataset.clip = clip
       ready?.(true)
     }
-  })
+  }
   const textures = images
     ? Promise.all([shared.lookups(pages), shared.looseTextures(images)]).then(
         ([atlas, loose]) =>

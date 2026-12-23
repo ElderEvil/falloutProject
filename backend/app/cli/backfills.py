@@ -29,6 +29,7 @@ from app.services.discovery_backfill_service import discovery_backfill_service
 from app.services.dweller_name_backfill_service import dweller_name_backfill_service
 from app.services.quest_state_objective_backfill_service import quest_state_objective_backfill_service
 from app.services.room_service import room_service
+from app.services.world_placement_service import placement_report
 from app.services.world_snapshot_service import world_snapshot_service
 from app.utils.exceptions import ResourceNotFoundException
 
@@ -102,6 +103,19 @@ def import_world(
             return (await world_snapshot_service.import_world(session, data, version)).snapshot_checksum
 
     typer.echo(f"World v{version} stored (checksum {asyncio.run(_run())}). It is not active.")
+
+
+@app.command(name="placement-report")
+def world_placement_report(
+    version: Annotated[int, typer.Option(min=1, help="Stored inactive world version")],
+) -> None:
+    """List blocked positions and nearest free land without writing any changes."""
+
+    async def _run() -> str:
+        async with async_session_maker() as session:
+            return await placement_report(session, version)
+
+    typer.echo(run_backfill_command(_run, errors=(ValueError, ResourceNotFoundException)))
 
 
 @app.command(name="export-world")

@@ -2,6 +2,52 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.184.1 (2026-12-23)
+
+### Bug Fixes
+
+* **api:** stop sending database errors in conflict response headers ([#2049](https://github.com/ElderEvil/falloutProject/issues/2049)) 4ed2cb3
+
+### Performance Improvements
+
+* **tick:** cut training, happiness and breeding statements per tick ([#2054](https://github.com/ElderEvil/falloutProject/issues/2054)) e7d11bb
+
+### Code Refactoring
+
+* **map:** let the 3D terrain scene draw any world ([#2051](https://github.com/ElderEvil/falloutProject/issues/2051)) cca9c00
+* **map:** move the terrain generator out of the backend into its own package ([#2052](https://github.com/ElderEvil/falloutProject/issues/2052)) 690336f
+
+## 3.184.0 (2026-12-23)
+
+### Features
+
+* **combat:** derive pet strike beats from owner actions ([#2053](https://github.com/ElderEvil/falloutProject/issues/2053)) 929db89
+
+## 3.183.0 (2026-12-23)
+
+### Features
+
+* **dwellers:** render persisted headgear on live rigs ([#2050](https://github.com/ElderEvil/falloutProject/issues/2050)) 02c2b72
+
+## 3.182.0 (2026-12-23)
+
+### Features
+
+* **pets:** animate pet carrier and stored pet cards ([#2046](https://github.com/ElderEvil/falloutProject/issues/2046)) 46f0302
+
+## 3.181.0 (2026-12-23)
+
+### Features
+
+* **dwellers:** animate explorer figures on exploration surfaces ([#2047](https://github.com/ElderEvil/falloutProject/issues/2047)) fa096a8
+* **pets:** add flying hover and takeoff transitions ([#2048](https://github.com/ElderEvil/falloutProject/issues/2048)) 5e8b1a8
+
+## 3.180.0 (2026-12-23)
+
+### Features
+
+* **envoy:** animate raid fight viewer and defence preview ([#2045](https://github.com/ElderEvil/falloutProject/issues/2045)) 09a8489
+
 ## 3.179.0 (2026-12-23)
 
 ### Features

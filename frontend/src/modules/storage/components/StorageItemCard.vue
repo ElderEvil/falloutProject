@@ -11,6 +11,8 @@ import {
 } from '@/core/components/ui/tooltip'
 import { getRarityBorderClass } from '@/core/models/items'
 import ItemCard from '@/core/components/common/ItemCard.vue'
+import ItemIcon from '@/core/components/common/ItemIcon.vue'
+import PetFigure from '@/modules/pets/components/PetFigure.vue'
 interface Props {
   item: any
   itemType: string
@@ -47,6 +49,18 @@ const isOpenable = computed(() => itemType === 'lunchbox' || itemType === 'pet_c
     ]"
   >
     <ItemCard :item="item" :item-type="itemType" :count="count" variant="grid" class="h-full">
+      <template v-if="itemType === 'pet'" #media>
+        <PetFigure :pet="item" clip="Stand" class="row-span-2 size-20 shrink-0">
+          <template #fallback>
+            <ItemIcon
+              :item="item"
+              item-type="pet"
+              imgClass="size-full object-contain drop-shadow-[0_0_4px_var(--color-theme-glow)]"
+              iconClass="row-span-2 size-20 shrink-0 text-(--color-theme-primary) drop-shadow-[0_0_4px_var(--color-theme-glow)]"
+            />
+          </template>
+        </PetFigure>
+      </template>
       <template #actions>
         <!-- Footer: value + inventory actions (generic supplies have no sell/scrap endpoints) -->
         <div

@@ -37,7 +37,8 @@ export function useArenaRoom(vaultId: string, roomId: string) {
           }
         : null
     },
-    (event) => playSound(combatImpactSound(event.action), 'sfx')
+    (event) => playSound(combatImpactSound(event.action), 'sfx'),
+    (id) => teamFighters.value.find((fighter) => fighter.id === id)?.pet
   )
 
   const roomState = computed(() => {

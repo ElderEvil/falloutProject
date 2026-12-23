@@ -171,6 +171,24 @@ describe('VaultActor', () => {
   })
 })
 
+it('passes persisted headgear updates to the renderer', async () => {
+  const wrapper = mount(VaultActor, {
+    attachTo: document.body,
+    props: { model: 'piper', appearance: { headgear: 'Combat Helmet' } },
+    slots: { default: 'Portrait' },
+    global: {
+      provide: { [vaultMotion]: { enabled: ref(true), paused: ref(false), speed: ref(1) } },
+    },
+  })
+  await settle()
+  expect(animateVaultActor.mock.calls[0]![9]).toMatchObject({ headgear: 'Combat Helmet' })
+  await wrapper.setProps({ appearance: { headgear: 'Cowboy Hat' } })
+  await settle()
+  expect(animateVaultActor).toHaveBeenCalledTimes(2)
+  expect(animateVaultActor.mock.calls[1]![9]).toMatchObject({ headgear: 'Cowboy Hat' })
+  wrapper.unmount()
+})
+
 it('keeps the last visible frame while the same actor equips a weapon', async () => {
   const wrapper = mount(VaultActor, {
     attachTo: document.body,

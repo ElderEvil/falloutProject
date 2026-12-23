@@ -130,6 +130,12 @@ class BreedingService:
         if not living_quarters:
             return []
 
+        # No couple at home, no conception: skip the vault row lock and the population count.
+        living_quarters_ids = [room.id for room in living_quarters]
+        dwellers = await dweller_crud.get_adults_with_partners_in_rooms(db_session, vault_id, living_quarters_ids)
+        if not dwellers:
+            return []
+
         vault, population = await vault_crud.lock_population_for_update(db_session, vault_id)
         if vault_crud.population_limit_reached(vault.population_max, population):
             return []
@@ -139,8 +145,6 @@ class BreedingService:
             vault.population_max, population, reserved=len(active_pregnancies)
         )
 
-        living_quarters_ids = [room.id for room in living_quarters]
-        dwellers = await dweller_crud.get_adults_with_partners_in_rooms(db_session, vault_id, living_quarters_ids)
         unavailable_mother_ids = await pregnancy_crud.get_unavailable_mother_ids(
             db_session, vault_id, game_config.breeding.birth_cooldown_hours
         )
@@ -543,16 +547,22 @@ class BreedingService:
         teen_threshold = now - timedelta(hours=maturity_hours // 2)
         adult_threshold = now - timedelta(hours=maturity_hours)
 
-        teens = list(await dweller_crud.get_aging_youth(db_session, vault_id, AgeGroupEnum.TEEN, adult_threshold))
-
-        children = await dweller_crud.get_aging_youth(db_session, vault_id, AgeGroupEnum.CHILD, teen_threshold)
-
         # Rarer dwellers senesce later, so one query uses the youngest elder age in play and each candidate
         # is then filtered against its own rarity's threshold: pinning the query to a legendary age would
         # never return a common elder.
         youngest_rarity = min(RarityEnum, key=game_config.dweller.elder_age_years_for)
-        elders = await dweller_crud.get_aging_youth(
-            db_session, vault_id, AgeGroupEnum.ADULT, elder_birth_threshold(now, youngest_rarity)
+        due = await dweller_crud.get_due_to_age(
+            db_session,
+            vault_id,
+            {
+                AgeGroupEnum.CHILD: teen_threshold,
+                AgeGroupEnum.TEEN: adult_threshold,
+                AgeGroupEnum.ADULT: elder_birth_threshold(now, youngest_rarity),
+            },
+        )
+        children, teens, elders = (
+            [dweller for dweller in due if dweller.age_group == age_group]
+            for age_group in (AgeGroupEnum.CHILD, AgeGroupEnum.TEEN, AgeGroupEnum.ADULT)
         )
 
         aged_dwellers = []

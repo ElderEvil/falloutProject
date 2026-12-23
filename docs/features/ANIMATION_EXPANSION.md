@@ -82,13 +82,19 @@ breeds and named companions from `petLooks.json`.
 
 Remaining pet polish options:
 
-1. **Flying behavior:** hover height, banking/facing, and takeoff/landing transitions for Macaw and
-   Floating Drone in arena, incidents and wasteland scenes. The flight clips are present on their
-   skeletons; production currently selects the normalized ground `Walk`/`Idle01` keys.
-2. **Pet carrier / storage UI:** use the idle/stand clips in `PetCarrierOpenModal.vue` and pet cards
-   instead of static art.
-3. **Pet combat semantics:** map pet attacks to `action.actor_id` hits, keep the owner’s struck pose
-   separate, and add pet-specific hit/reaction feedback if a species provides a suitable clip.
+1. **Flying behavior (complete):** Macaw and Floating Drone use their `Walk_To_Fly` /
+   `Fly_To_Walk` takeoff/landing transitions, `Walk_Fly` hover and `Run_Fly` macaw movement clips
+   across arena, incidents, wasteland/trivia scenes, room previews and Living Vault rooms. Flight
+   hover height, gentle bob and facing-aware banking are styled in `CombatPet`; ground pets keep
+   their planted shadows and scales.
+2. **Pet carrier / storage UI (complete):** `PetFigure.vue` backs the carrier reveal
+   (`PetCarrierOpenModal.vue`, `Idle01`) and stored-pet cards (`StorageItemCard.vue`, `Stand`)
+   with the shared pet rig, keeping the catalog image and paw fallback when Living Vault is
+   off, reduced motion is set, or the pet has no rig.
+3. **Pet combat semantics (partial):** `useCombatPlayback` schedules the companion strike before windup from the
+   owner’s authoritative damaging `action.actor_id` across Arena, incidents and expedition sites,
+   and keeps hits on the owner out of the pet’s attack state. No species ships a hit-reaction clip,
+   and actual pet damage/targeting still requires server-authored combat events.
 4. **Pet inventory/animation budget:** evaluate one shared stage cost with several pets in a crowd;
    cap offscreen/invisible pet ticks and consider a lower update rate for tiny pet canvases.
 
@@ -243,12 +249,15 @@ Options:
 
 Priority order for extending wiring beyond the current seven surfaces:
 
-1. **Raid viewer / defence preview:** animate the challenger and door guards in
-   `RaidFightViewer.vue` / `RaidDefencePreview.vue` if they carry fighter identity; otherwise add
-   a compact staged fight using the existing raid journal events.
-2. **Vault door and unassigned dwellers:** animate the explorer figure in `VaultDoor.vue` and
-   `ExplorerCard`/`ExplorerSummaryCard` when the figure is large enough to read; keep small rows as
-   portraits.
+1. **Raid viewer / defence preview (complete):** `RaidFightViewer.vue` stages the journal
+   fighters with deterministic rigs (the last revealed hit plays `attack` on its actor and
+   `hit` on its target, and the outcome settles `victory`/`defeat`); `RaidDefencePreview.vue`
+   shows each door guard with an `idle` rig. Both fall back to a silhouette when Living Vault
+   or WebGL is unavailable.
+2. **Vault door and explorer surfaces (complete):** the door-returning explorer anchors in
+   `VaultDoor.vue` and the figures in `ExplorerCard.vue` / `ExplorerSummaryCard.vue` use
+   `DwellerFigure` (animated `VaultActor` rig with the static portrait fallback). Small roster and
+   text rows stay static portraits.
 3. **Map/vault markers:** low-priority; markers are icon-sized and should stay static for legibility.
 4. **Chat/detail portraits:** keep static portraits for text-heavy surfaces; optionally use idle
    loops only in a large focused pane.

@@ -163,7 +163,9 @@ async def test_create_pregnancy_rejects_invalid_parents(
 
 
 async def test_check_for_conception_no_partners(async_session, vault, living_quarters):
-    assert await _roll_for_conception(async_session, vault) == []
+    with patch.object(crud.vault, "lock_population_for_update", new_callable=AsyncMock) as lock:
+        assert await _roll_for_conception(async_session, vault) == []
+    lock.assert_not_awaited()
 
 
 @pytest.mark.parametrize("assignment", ["none", "one"])

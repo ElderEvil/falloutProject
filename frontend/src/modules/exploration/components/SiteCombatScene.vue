@@ -26,7 +26,8 @@ const playback = useCombatPlayback(
     ),
     events: combat.value.events ?? [],
   }),
-  (event) => playSound(combatImpactSound(event.action), 'sfx')
+  (event) => playSound(combatImpactSound(event.action), 'sfx'),
+  (id) => combat.value.fighters.find((fighter) => fighter.id === id)?.pet
 )
 const sceneMusic = () => explorationMusicForScene(props.room.scene_id)
 let combatMusic = false

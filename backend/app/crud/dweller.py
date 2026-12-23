@@ -332,16 +332,22 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
             db_session.add(dweller)
         return len(dwellers)
 
-    async def get_aging_youth(
-        self, db_session: AsyncSession, vault_id: UUID, age_group: AgeGroupEnum, born_before: datetime
+    async def get_due_to_age(
+        self, db_session: AsyncSession, vault_id: UUID, born_before: Mapping[AgeGroupEnum, datetime]
     ) -> Sequence[Dweller]:
-        """Dwellers of one young age group born before the threshold (ready to age up)."""
+        """Dwellers born before their own age group's threshold (ready to age up)."""
         query = (
             select(self.model)
             .where(self.model.vault_id == vault_id)
-            .where(self.model.age_group == age_group)
             .where(self.model.birth_date.is_not(None))
-            .where(self.model.birth_date <= born_before)
+            .where(
+                or_(
+                    *(
+                        and_(self.model.age_group == age_group, self.model.birth_date <= threshold)
+                        for age_group, threshold in born_before.items()
+                    )
+                )
+            )
         )
         return list((await db_session.execute(query)).scalars().all())
 

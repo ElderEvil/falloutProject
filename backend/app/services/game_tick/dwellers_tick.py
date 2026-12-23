@@ -431,49 +431,40 @@ async def process_training(db_session: AsyncSession, vault_id: UUID) -> Training
         # Batch-fetch all dwellers for these training sessions (N+1 optimization)
         dwellers_map = await training_crud.training.get_dwellers_for_trainings(db_session, active_trainings)
 
+        ready, in_progress = [], []
+        for training in active_trainings:
+            (ready if training.is_ready_to_complete() else in_progress).append(training)
+
+        # Unfinished sessions only move a progress bar, so they share one savepoint and one batched write.
+        if in_progress:
+            error = await guard_phase(
+                f"Error advancing training progress for vault {vault_id}",
+                partial(training_service.advance_progress, db_session, in_progress),
+                catch=(SQLAlchemyError, ValueError, RuntimeError),
+                db_session=db_session,
+                savepoint=True,
+            )
+            if error is None:
+                stats["sessions_updated"] += len(in_progress)
+        # A failed completion rolls the session back, so everything staged so far must be durable first.
+        if active_trainings:
+            await db_session.commit()
+
         # Capture ids before the sweep: recover_session expires the ORM instances.
-        training_pairs = [(training.id, training.dweller_id) for training in active_trainings]
+        training_pairs = [(training.id, training.dweller_id) for training in ready]
         for index, (training_id, dweller_id) in enumerate(training_pairs):
-            training = active_trainings[index]
-            if training.is_ready_to_complete():
-                await db_session.commit()
-                error = await guard_phase(
-                    f"Error processing training {training_id}",
-                    partial(
-                        _process_single_training,
-                        db_session,
-                        stats,
-                        dwellers_map,
-                        training,
-                        commit=True,
-                    ),
-                    catch=(SQLAlchemyError, ValueError, RuntimeError),
-                    db_session=db_session,
-                )
-            else:
-                error = await guard_phase(
-                    f"Error processing training {training_id}",
-                    partial(
-                        _process_single_training,
-                        db_session,
-                        stats,
-                        dwellers_map,
-                        training,
-                        commit=False,
-                    ),
-                    catch=(SQLAlchemyError, ValueError, RuntimeError),
-                    db_session=db_session,
-                    savepoint=True,
-                )
+            error = await guard_phase(
+                f"Error processing training {training_id}",
+                partial(_process_single_training, db_session, stats, dwellers_map, ready[index]),
+                catch=(SQLAlchemyError, ValueError, RuntimeError),
+                db_session=db_session,
+            )
             if error is not None:
                 remaining = training_pairs[index + 1 :]
-                await refresh_after_recovery(db_session, active_trainings[index + 1 :])
+                await refresh_after_recovery(db_session, ready[index + 1 :])
                 await refresh_after_recovery(
                     db_session, [dwellers_map[dweller_id] for _, dweller_id in remaining if dweller_id in dwellers_map]
                 )
-
-        if stats["sessions_updated"]:
-            await db_session.commit()
 
     except (SQLAlchemyError, ResourceNotFoundException, ResourceConflictException, VaultOperationException) as e:
         await recover_session(db_session)
@@ -483,18 +474,14 @@ async def process_training(db_session: AsyncSession, vault_id: UUID) -> Training
     return stats
 
 
-async def _process_single_training(
-    db_session, stats: TrainingStats, dwellers_map, training, *, commit: bool = True
-) -> None:
+async def _process_single_training(db_session, stats: TrainingStats, dwellers_map, training) -> None:
     from app.services.training_service import training_service
 
     # Get pre-fetched dweller
     dweller = dwellers_map.get(training.dweller_id)
 
     # Update progress (this will auto-complete if ready)
-    updated_training = await training_service.update_training_progress(
-        db_session, training, dweller=dweller, commit=commit
-    )
+    updated_training = await training_service.update_training_progress(db_session, training, dweller=dweller)
 
     stats["sessions_updated"] += 1
 

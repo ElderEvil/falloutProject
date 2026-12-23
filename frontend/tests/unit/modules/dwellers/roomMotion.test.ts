@@ -5,12 +5,13 @@ import { Pose } from '@fallout/rigby2d'
 import { ASSEMBLED, ASSEMBLED_IDS, createStudySkeleton } from '@fallout/rigby2d/dwellers'
 import { gripPoint, poseGesture } from '../../../../packages/rigby2d/src/gestures'
 import {
+  companionClip,
   faceFor,
   locomotionClip,
   roomClip,
   roomWorkClip,
-  workPoints,
 } from '@/modules/dwellers/models/roomMotion'
+import { workPoints } from '@/modules/dwellers/models/roomWorkPoints'
 
 it.each(['Piper', 'Butch'])(
   'keeps both extinguisher grips closed during the sweep for %s',
@@ -253,6 +254,15 @@ it.each(['piper', 'chet'] as const)(
     }
   }
 )
+
+it('keeps flying room companions on their flight clips while walking or hovering', () => {
+  expect(companionClip('macaw', 'walk', 0.4, 0)).toBe('Run_Fly')
+  expect(companionClip('macaw', 'idle', 0.4, 0)).toBe('Walk_Fly')
+  expect(companionClip('drone', 'walkHappy', 0.4, 0)).toBe('Walk_Fly')
+  expect(companionClip('drone', 'idle', 0.4, 0)).toBe('Walk_Fly')
+  expect(companionClip('dog', 'walk', 0.4, 0)).toBe('Walk')
+  expect(companionClip('dog', 'idle', 0.4, 0)).toBe('Idle04')
+})
 
 it.each(['butch', 'piper'] as const)(
   'keeps %s at the weapon bench with both hands forward',

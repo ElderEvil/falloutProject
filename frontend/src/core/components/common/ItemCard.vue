@@ -64,7 +64,8 @@ const itemTypeDisplay = computed(() => {
   <div class="flex flex-col" :class="variant === 'list' ? 'gap-3' : 'gap-2'">
     <!-- Header: icon + name + optional count badge + type/rarity subtitle -->
     <div v-if="variant === 'list'" class="flex items-center gap-3">
-      <ItemIcon :item="item" :item-type="itemType" />
+      <slot v-if="$slots.media" name="media" />
+      <ItemIcon v-else :item="item" :item-type="itemType" />
       <div class="min-w-0 flex-1">
         <h4
           class="truncate text-lg font-bold text-shadow-[0_0_4px_currentColor]"
@@ -78,7 +79,9 @@ const itemTypeDisplay = computed(() => {
       </div>
     </div>
     <div v-else class="grid grid-cols-[5rem_minmax(0,1fr)] gap-x-3 gap-y-1">
+      <slot v-if="$slots.media" name="media" />
       <ItemIcon
+        v-else
         :item="item"
         :item-type="itemType"
         imgClass="row-span-2 size-20 shrink-0 object-contain drop-shadow-[0_0_4px_var(--color-theme-glow)]"

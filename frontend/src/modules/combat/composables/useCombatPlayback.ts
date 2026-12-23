@@ -1,6 +1,9 @@
+import { creatureSeed } from '@/core/utils/creatureAssets'
+import { petStrike, vaultPet } from '@/modules/pets/models/pet'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useDocumentVisibility } from '@vueuse/core'
 import {
+  hasDamage,
   windupMs,
   impactMs,
   type CombatPlaybackSnapshot,
@@ -13,7 +16,7 @@ const duration = (event: PlayingCombatAction) => windupMs(event) + impactMs(even
 export function useCombatPlayback(
   source: () => CombatPlaybackSnapshot | null,
   onImpact?: (event: PlayingCombatAction) => void,
-  petAttack?: (event: PlayingCombatAction) => PlayingCombatAction['petAttack']
+  petFor?: (ownerId: string) => Parameters<typeof vaultPet>[0] | null | undefined
 ) {
   const health = ref<Record<string, number>>({})
   const active = ref<PlayingCombatAction | null>(null)
@@ -72,10 +75,14 @@ export function useCombatPlayback(
   }
 
   const playNext = () => {
-    const next = queue.shift()
-    // Keep catch-up timing independent of cosmetic assists.
-    const event = next && rate === 1 && petAttack ? { ...next, petAttack: petAttack(next) } : next
+    let event = queue.shift()
     if (event) {
+      // Resolve the assist before scheduling either phase. Catch-up uses the base clock.
+      if (rate === 1 && !event.petAttack && hasDamage(event.action)) {
+        const pet = petFor?.(event.action.actor_id)
+        const look = pet && vaultPet(pet)
+        if (look) event = { ...event, petAttack: petStrike(look.species, creatureSeed(event.id)) }
+      }
       const strike = (strikes.get(event.action.actor_id) ?? 0) + 1
       strikes.set(event.action.actor_id, strike)
       active.value = { ...event, rate, accelerated: rate > 1, strike }

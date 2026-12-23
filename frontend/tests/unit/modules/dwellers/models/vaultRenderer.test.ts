@@ -1,4 +1,4 @@
-import { portraitDye, type HairTraits } from '@fallout/rigby2d/hair'
+import { portraitDye } from '@fallout/rigby2d/hair'
 import { Pose, type Skeleton } from '@fallout/rigby2d'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { creatureFraming, creatureHeight, creatureTextureUrl } from '@fallout/rigby2d/creatures'
@@ -10,6 +10,7 @@ vi.mock('@fallout/rigby2d/renderer', async (importOriginal) => {
 })
 
 import { animateVaultActor, rigOutfitForName } from '@/modules/dwellers/models/vaultRenderer'
+import { rigHeadgearForName, type RigAppearance } from '@/modules/dwellers/models/dwellerRig'
 
 const canvas = () => document.createElement('canvas')
 
@@ -380,11 +381,23 @@ it('pauses covered grid actors and keeps incident playback at full speed', () =>
 function renderResident(
   model: string,
   url: string,
-  traits?: HairTraits,
-  outfit: string | null = null
+  appearance?: RigAppearance,
+  outfit: string | null = null,
+  pregnant = false
 ) {
   const state = () => ({ clip: 'idle', speed: 1 })
-  animateVaultActor(canvas(), model, state, undefined, undefined, url, false, false, outfit, traits)
+  animateVaultActor(
+    canvas(),
+    model,
+    state,
+    undefined,
+    undefined,
+    url,
+    false,
+    pregnant,
+    outfit,
+    appearance
+  )
   return animateRig.mock.lastCall![1]
 }
 
@@ -448,6 +461,124 @@ it.each([
     expect(pages.includes('raider-hair.webp')).toBe(Boolean(features || image('hair')))
   }
 )
+
+it.each([
+  ['Baseball Cap', 'baseballUniform'],
+  ['Combat Helmet', 'combat_armor'],
+  ['Gas Mask', 'hazmat'],
+  ['Cowboy Hat', 'cowboy_hat'],
+  ['Cowboy hat', 'cowboy_hat'],
+  ['Military Beret', 'military_cap'],
+  ['Security Helmet', 'VaultSecurityOutfit_{sex}_helmet'],
+  ['Vault-Tec Helmet', 'VaultSecurityOutfit_{sex}_helmet'],
+  ['NCR ranger helmet', 'ncr_ranger'],
+  ['T-51 helmet', 'PowerArmor_51'],
+  ['Power Armor Helmet', 'PowerArmor_51'],
+  ['Enclave officer cap', 'EnclaveOfficerUniform'],
+  ['Pre-war cowboy hat', 'PrewarCowboyOutfit'],
+  ['Hazmat helmet', 'hazmat'],
+])('maps persisted headgear %s to rig headwear %s', (name, expected) => {
+  expect(rigHeadgearForName(name)).toBe(expected)
+})
+
+it.each([null, undefined, '', '   ', 'None', 'Normal', 'Fedora', 'Ushanka', 'Bowler Hat'])(
+  'leaves unsupported headgear %s unwired',
+  (name) => {
+    expect(rigHeadgearForName(name)).toBeUndefined()
+  }
+)
+
+function attachmentImage(skeleton: ReturnType<typeof renderResident>['skeleton']) {
+  const pose = new Pose(skeleton)
+  pose.reset(skeleton)
+  return (name: string) => {
+    const index = skeleton.slots.findIndex((slot: { name: string }) => slot.name === name)
+    return index < 0 ? undefined : pose.slotAttachment(skeleton, index)?.image
+  }
+}
+
+it('restores the haircut texture when maternity hides saved headgear', () => {
+  const rig = renderResident(
+    'engineer-female',
+    '',
+    {
+      headgear: 'Combat Helmet',
+      hair_style: 'Mohawk',
+    },
+    null,
+    true
+  )
+  expect(attachmentImage(rig.skeleton)('hair')).toBe('female-mohawk')
+  expect(rig.pages).toContain('raider-hair.webp')
+})
+
+it.each([
+  ['Combat Helmet', 'male-beard'],
+  ['Power Armor Helmet', undefined],
+])('respects beard visibility for the bearded cut with %s', (headgear, expected) => {
+  const rig = renderResident('greaser-male', 'resident_CutBearded.webp', { headgear })
+  const image = attachmentImage(rig.skeleton)
+  expect(image('hair')).toBeUndefined()
+  expect(image('features')).toBe(expected)
+  expect(rig.pages.includes('raider-hair.webp')).toBe(Boolean(expected))
+})
+
+it('preserves legendary facial features with a custom cut and no helmet', () => {
+  const rig = renderResident('jericho', '/static/legendary_dweller_images/mohawk/Jericho.webp')
+  expect(attachmentImage(rig.skeleton)('features')).toBe('features-jericho')
+})
+
+it('renders persisted headgear on live rigs and preserves equipped outfits', () => {
+  const { skeleton, pages } = renderResident(
+    'engineer-female',
+    '/variants/adult/FOS_Dw_Default_Human_Female_SkinPale_HairBlack.webp',
+    { headgear: 'Combat Helmet', hair_style: 'Mohawk', hair_color: 'red' },
+    'Lab coat'
+  )
+  const image = attachmentImage(skeleton)
+  expect(image('headwear')).toBe('engineer-female-faces-combat_armor')
+  expect(image('hair')).toBeUndefined()
+  expect(pages).toContain('faces.webp')
+  expect(pages).not.toContain('raider-hair.webp')
+  expect(image('torso')).toContain('-lab-torso')
+})
+
+it('keeps open helmets compatible with facial hair and hides facial hair under sealed helmets', () => {
+  const open = renderResident('greaser-male', 'custom.webp', {
+    headgear: 'Combat Helmet',
+    facial_hair: 'Full Beard',
+    hair_color: 'red',
+  })
+  const openSlot = attachmentImage(open.skeleton)
+  expect(openSlot('headwear')).toBe('greaser-male-faces-combat_armor')
+  expect(openSlot('features')).toBe('features-jericho')
+  expect(open.pages).toContain('raider-hair.webp')
+
+  const sealed = renderResident('greaser-male', 'custom.webp', {
+    headgear: 'Power Armor Helmet',
+    facial_hair: 'Full Beard',
+    hair_color: 'red',
+  })
+  const sealedSlot = attachmentImage(sealed.skeleton)
+  expect(sealedSlot('headwear')).toBe('greaser-male-faces-PowerArmor_51')
+  expect(sealedSlot('features')).toBeUndefined()
+  expect(sealed.pages).not.toContain('raider-hair.webp')
+})
+
+it('drops persisted headgear under the maternity outfit', () => {
+  const rig = renderResident(
+    'piper',
+    '/static/dweller_thumbnails/base/FOS_Dw_Piper.webp',
+    { headgear: 'Combat Helmet' },
+    null,
+    true
+  )
+  const pose = new Pose(rig.skeleton)
+  pose.reset(rig.skeleton)
+  const index = rig.skeleton.slots.findIndex((slot: { name: string }) => slot.name === 'headwear')
+  expect(pose.slotAttachment(rig.skeleton, index)?.image).toBe('piper-faces-none')
+  expect(rig.pages).toContain('outfits-female.webp')
+})
 
 it('keeps paid gradients when older generated traits conflict', () => {
   const url = '/variants/adult/FOS_Dw_Default_Human_Male_SkinPale_HairAurora.webp'

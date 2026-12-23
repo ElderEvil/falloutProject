@@ -35,6 +35,7 @@ the repository root with the local source bundle. They are unnecessary for norma
 | Generator                                                                               | Default output under this package                                   |
 | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | [build_dweller_assets.py](../../../scripts/build_dweller_assets.py)                     | `assets/rigby/characters.{json,webp}`, outfits, faces, masks, tools |
+| [extract_tool_metadata.py](../../../scripts/extract_tool_metadata.py)                   | `assets/rigby/toolMetadata.json`                                    |
 | [extract_fallout_dweller_motion.py](../../../scripts/extract_fallout_dweller_motion.py) | `assets/legendary/{avatarMotion,clips,controllers}.json`            |
 | [extract_pet_motion.py](../../../scripts/extract_pet_motion.py)                         | `assets/pets/{pets.json,pets.webp,petLooks.json}`                   |
 

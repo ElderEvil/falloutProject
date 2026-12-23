@@ -1,0 +1,235 @@
+import { describe, expect, it } from 'vitest'
+import metadataJson from '../../../../../packages/rigby2d/assets/rigby/toolMetadata.json'
+import manifestJson from '../../../../../packages/rigby2d/assets/rigby/characters.json'
+import controllersJson from '../../../../../packages/rigby2d/assets/legendary/controllers.json'
+
+type HandAnchor = {
+  sourceBone: string
+  rigBone: string
+  node: string
+  hook: string
+  path: string
+  localPosition: number[]
+  localRotation: number[]
+  localScale: number[]
+  rig: {
+    offset: number[]
+    rotation: number
+    flipY: boolean
+    axes: number[]
+    units: string
+  }
+}
+
+type ToolEntry = {
+  label: string
+  path: string
+  sourceRect: number[]
+  sourceUv: number[]
+  grip: number[]
+  angle: number
+  handPose: 'open' | 'fist'
+  fxPoint: number[]
+  fxPool: string | null
+  fxAngle: number
+  sound: string | null
+}
+
+type ClipHand = {
+  tool: string
+  visible: boolean
+  start: number
+  end: number
+}
+
+type ClipSex = {
+  rigClips: string[]
+  sourceClip: string
+  duration: number
+  wrapMode: string
+  hands: { left: ClipHand | null; right: ClipHand | null }
+  fxEvents: Array<{ function: string; time: number }>
+}
+
+type ToolMetadata = {
+  source: string
+  units: Record<string, string | number>
+  timing: string
+  handBones: Record<'left' | 'right', string>
+  hands: Record<'m' | 'w', Record<'left' | 'right', HandAnchor>>
+  tools: Record<string, ToolEntry>
+  clips: Record<string, Record<'m' | 'w', ClipSex>>
+}
+
+const metadata = metadataJson as unknown as ToolMetadata
+const manifest = manifestJson as unknown as {
+  tools: Record<string, { label: string; path: string; rect: number[] }>
+}
+const controllers = controllersJson as unknown as {
+  durations: Record<'m' | 'w', Record<string, number>>
+}
+
+describe('work-tool attachment metadata', () => {
+  it('extracts both prefab hand anchors into the Rigby hand frame', () => {
+    expect(metadata.source).toContain('sharedassets261/265.assets')
+    expect(metadata.handBones).toEqual({ left: 'frontHand', right: 'backHand' })
+    for (const sex of ['m', 'w'] as const) {
+      for (const side of ['left', 'right'] as const) {
+        const anchor = metadata.hands[sex][side]
+        expect(anchor.sourceBone).toBe(side === 'left' ? 'L_Hand' : 'R_Hand')
+        expect(anchor.rigBone).toBe(side === 'left' ? 'frontHand' : 'backHand')
+        expect(anchor.node).toBe(side === 'left' ? 'L_Tool_Root' : 'R_Tool_Root')
+        expect(anchor.hook).toBe(side === 'left' ? 'L_Tool' : 'R_Tool')
+        expect(anchor.path).toContain(anchor.node)
+        expect(anchor.localPosition).toHaveLength(3)
+        expect(anchor.localRotation).toHaveLength(4)
+        expect(anchor.localScale).toEqual([1, 1, 1])
+        expect(anchor.rig.offset).toHaveLength(2)
+        expect(anchor.rig.axes).toHaveLength(4)
+        expect(anchor.rig.rotation).toBeGreaterThan(-180)
+        expect(anchor.rig.rotation).toBeLessThanOrEqual(180)
+        expect(anchor.rig.flipY).toBe(true)
+        const [xx, xy, yx, yy] = anchor.rig.axes
+        expect(Math.hypot(xx, xy)).toBeCloseTo(1, 5)
+        expect(Math.hypot(yx, yy)).toBeCloseTo(1, 5)
+        expect(xx * yx + xy * yy).toBeCloseTo(0, 5)
+        expect(xx * yy - xy * yx).toBeLessThan(0)
+      }
+    }
+    expect(metadata.hands.m.left.localPosition).toEqual([-0.111824, 0.011497, 0.025])
+    expect(metadata.hands.m.left.rig.offset).toEqual([0.788, -20.957])
+    expect(metadata.hands.m.left.rig.rotation).toBeCloseTo(98.024, 3)
+    expect(metadata.hands.w.left.rig.offset).toEqual([1.272, -13.399])
+    expect(metadata.hands.w.right.rig.offset).toEqual([-0.636, -17.145])
+  })
+
+  it('extracts grip, rotation, hand pose and FX fields for every tool piece', () => {
+    expect(Object.keys(metadata.tools).sort()).toEqual(Object.keys(manifest.tools).sort())
+    for (const [key, tool] of Object.entries(metadata.tools)) {
+      const piece = manifest.tools[key]!
+      expect(tool.path).toBe(piece.path)
+      expect(tool.label).toBe(piece.label)
+      expect(tool.sourceRect).toHaveLength(4)
+      expect(tool.sourceRect.slice(2)).toEqual(piece.rect.slice(2))
+      expect(tool.sourceUv).toHaveLength(6)
+      expect(tool.grip).toHaveLength(2)
+      expect(tool.grip.every((value) => Number.isFinite(value))).toBe(true)
+      expect(tool.grip[0]).toBeGreaterThanOrEqual(-0.5)
+      expect(tool.grip[0]).toBeLessThanOrEqual(1.5)
+      expect(tool.grip[1]).toBeGreaterThanOrEqual(-0.5)
+      expect(tool.grip[1]).toBeLessThanOrEqual(1.5)
+      expect(tool.angle).toBeGreaterThanOrEqual(-180)
+      expect(tool.angle).toBeLessThanOrEqual(180)
+      expect(['open', 'fist']).toContain(tool.handPose)
+      expect(tool.fxPoint).toHaveLength(2)
+      expect(tool.fxPoint.every((value) => Number.isFinite(value))).toBe(true)
+      expect(typeof tool.fxAngle).toBe('number')
+      expect(tool.fxPool === null || tool.fxPool.startsWith('FxPool')).toBe(true)
+      expect(tool.sound === null || tool.sound.startsWith('AudioObjectEvent_')).toBe(true)
+    }
+    expect(metadata.tools.hammer).toMatchObject({
+      grip: [0.472222, 0.318519],
+      angle: 40,
+      handPose: 'fist',
+      fxPoint: [0, 0],
+      fxPool: null,
+    })
+    expect(metadata.tools.pick_axe).toMatchObject({
+      grip: [0.494413, 0.188889],
+      angle: 0,
+      handPose: 'fist',
+    })
+    expect(metadata.tools.cleaning_tool.handPose).toBe('open')
+    expect(metadata.tools.fire_extinguisher).toMatchObject({
+      grip: [0.914286, 0.690476],
+      angle: 55.45,
+      fxPoint: [0.078571, 0.866667],
+      fxPool: 'FxPoolExtinguisher',
+    })
+    expect(metadata.tools.pistol).toMatchObject({
+      fxPool: 'FxPoolGunshoot',
+      sound: 'AudioObjectEvent_AN_GunShot_Single',
+    })
+    expect(metadata.tools.gauss_pistol_rusty.fxAngle).toBe(30)
+    expect(metadata.tools.invisible_tool.grip).toEqual([0, 0])
+  })
+
+  it('maps source animation states to hands with full-clip visibility timing', () => {
+    expect(metadata.timing).toContain('no tool curve paths')
+    expect(Object.keys(metadata.clips)).toHaveLength(67)
+    const hammer = metadata.clips.WorkingHammering!
+    for (const sex of ['m', 'w'] as const) {
+      expect(hammer[sex].rigClips).toEqual(['work'])
+      expect(hammer[sex].duration).toBeGreaterThan(3)
+      expect(hammer[sex].hands.left).toEqual({
+        tool: 'hammer',
+        visible: true,
+        start: 0,
+        end: hammer[sex].duration,
+      })
+      expect(hammer[sex].hands.right?.tool).toBe('radio')
+      expect(hammer[sex].hands.right?.visible).toBe(true)
+    }
+    expect(metadata.clips.WorkingButcher!.m.hands).toMatchObject({
+      left: { tool: 'meat' },
+      right: { tool: 'butcher_knife' },
+    })
+    expect(metadata.clips.WorkingInventory!.w.hands).toMatchObject({
+      left: { tool: 'paper' },
+      right: { tool: 'pen' },
+    })
+    expect(metadata.clips.IncidentFighting!.m.rigClips).toEqual(['incidentExtinguish'])
+    expect(metadata.clips.IncidentFighting!.m.hands).toMatchObject({
+      left: { tool: 'fire_extinguisher', visible: true },
+      right: null,
+    })
+    expect(metadata.clips.HangLeft!.m.hands.right).toMatchObject({
+      tool: 'invisible_tool',
+      visible: false,
+      start: 0,
+    })
+    expect(metadata.clips.Walking!.m.rigClips).toEqual(['walk', 'walkUnhappy'])
+    expect(metadata.clips.IncidentRun!.m.rigClips).toEqual(['incidentPregnantRun', 'incidentRun'])
+    for (const [state, entry] of Object.entries(metadata.clips)) {
+      for (const sex of ['m', 'w'] as const) {
+        const clip = entry[sex]
+        expect(clip.duration).toBeGreaterThan(0)
+        expect(clip.rigClips.length).toBeGreaterThan(0)
+        for (const rigClip of clip.rigClips) {
+          expect(controllers.durations[sex][rigClip]).toBeCloseTo(clip.duration, 4)
+        }
+        expect(clip.hands.left !== null || clip.hands.right !== null).toBe(true)
+        const hands = [clip.hands.left, clip.hands.right].filter(
+          (hand): hand is ClipHand => hand !== null
+        )
+        for (const hand of hands) {
+          expect(metadata.tools[hand.tool], `${state}/${sex}/${hand.tool}`).toBeDefined()
+          expect(hand.start).toBe(0)
+          expect(hand.end).toBe(clip.duration)
+          expect(hand.visible).toBe(!hand.tool.startsWith('invisible_tool'))
+        }
+        for (const event of clip.fxEvents) {
+          expect(event.time).toBeGreaterThanOrEqual(0)
+          expect(event.time).toBeLessThanOrEqual(clip.duration)
+        }
+      }
+    }
+  })
+
+  it('records tool FX event timing extracted from controller states', () => {
+    expect(metadata.clips.WorkingGun!.m.fxEvents).toMatchObject([
+      { function: 'OnWeaponShootAnimationEvent', time: 0.0621 },
+      { function: 'OnWeaponShootAnimationEvent', time: 0.4467 },
+    ])
+    expect(metadata.clips.WorkingGun!.w.fxEvents).toMatchObject([
+      { function: 'OnWeaponShootAnimationEvent', time: 0.0621 },
+      { function: 'OnWeaponShootAnimationEvent', time: 0.4645 },
+    ])
+    expect(metadata.clips.IncidentExtinguish!.m.fxEvents).toMatchObject([
+      { function: 'PlayToolFx', time: 0.01 },
+    ])
+    expect(metadata.clips.NukaQuantumRush!.w.fxEvents).toMatchObject([
+      { function: 'TriggerNukaQuantumBottle', time: 0.655 },
+    ])
+  })
+})

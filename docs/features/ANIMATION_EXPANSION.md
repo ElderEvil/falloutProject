@@ -87,8 +87,10 @@ Remaining pet polish options:
    across arena, incidents, wasteland/trivia scenes, room previews and Living Vault rooms. Flight
    hover height, gentle bob and facing-aware banking are styled in `CombatPet`; ground pets keep
    their planted shadows and scales.
-2. **Pet carrier / storage UI:** use the idle/stand clips in `PetCarrierOpenModal.vue` and pet cards
-   instead of static art.
+2. **Pet carrier / storage UI (complete):** `PetFigure.vue` backs the carrier reveal
+   (`PetCarrierOpenModal.vue`, `Idle01`) and stored-pet cards (`StorageItemCard.vue`, `Stand`)
+   with the shared pet rig, keeping the catalog image and paw fallback when Living Vault is
+   off, reduced motion is set, or the pet has no rig.
 3. **Pet combat semantics:** map pet attacks to `action.actor_id` hits, keep the owner’s struck pose
    separate, and add pet-specific hit/reaction feedback if a species provides a suitable clip.
 4. **Pet inventory/animation budget:** evaluate one shared stage cost with several pets in a crowd;

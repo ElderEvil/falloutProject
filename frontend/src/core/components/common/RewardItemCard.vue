@@ -93,7 +93,7 @@ const titleClass = computed(() =>
 <template>
   <Card :class="cardClass">
     <CardContent :class="mediaClass">
-      <slot v-if="kind === 'dweller'" name="media" />
+      <slot v-if="kind === 'dweller' || $slots.media" name="media" />
       <Icon
         v-else-if="kind === 'currency'"
         :icon="icon ?? 'mdi:gift'"

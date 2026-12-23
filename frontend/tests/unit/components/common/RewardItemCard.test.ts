@@ -31,4 +31,13 @@ describe('RewardItemCard', () => {
 
     expect(wrapper.find('[data-icon="mdi:gift"]').exists()).toBe(true)
   })
+
+  it('lets a reward supply custom media artwork', () => {
+    const wrapper = mount(RewardItemCard, {
+      props: { kind: 'item', itemType: 'pet', label: 'Companion', name: 'Husky' },
+      slots: { media: '<span data-custom-media />' },
+    })
+
+    expect(wrapper.find('[data-custom-media]').exists()).toBe(true)
+  })
 })

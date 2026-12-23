@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import StorageItemCard from '@/modules/storage/components/StorageItemCard.vue'
+import PetFigure from '@/modules/pets/components/PetFigure.vue'
 
 // jsdom lacks ResizeObserver, which reka-ui's TooltipContent uses to measure
 // itself on mount (same polyfill pattern as AISettingsPanel.test.ts for
@@ -222,5 +223,24 @@ describe('StorageItemCard', () => {
     expect(text).toContain('+25%')
     expect(text).not.toContain('Luck:')
     expect(wrapper.findAll('button')).toHaveLength(0)
+  })
+
+  it('animates stored pets with their standing clip and keeps the catalog image fallback', () => {
+    const wrapper = renderCard(
+      {
+        name: 'Husky',
+        rarity: 'rare',
+        value: 100,
+        image_url: '/static/pet_images/FOS Husky.png',
+        effect: { agility: 2 },
+      },
+      { itemType: 'pet' }
+    )
+
+    const figure = wrapper.findComponent(PetFigure)
+    expect(figure.exists()).toBe(true)
+    expect(figure.props('clip')).toBe('Stand')
+    expect(figure.find('img').attributes('src')).toContain('FOS Husky.png')
+    wrapper.unmount()
   })
 })

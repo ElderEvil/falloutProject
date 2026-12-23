@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createIconifyMock } from '../../helpers/mocks'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import PetCarrierOpenModal from '@/modules/storage/components/PetCarrierOpenModal.vue'
+import PetFigure from '@/modules/pets/components/PetFigure.vue'
 import type { components } from '@/core/types/api.generated'
 
 vi.mock('@iconify/vue/offline', () => createIconifyMock())
@@ -77,6 +78,15 @@ describe('PetCarrierOpenModal', () => {
     expect(wrapper.text()).toContain('A sturdy companion.')
     expect(wrapper.text()).toContain('Agility +2')
     expect(wrapper.text()).toContain('Damage +25%')
+  })
+
+  it('animates the revealed pet with its idle clip', () => {
+    wrapper = mountModal({ result })
+
+    const figure = wrapper.findComponent(PetFigure)
+    expect(figure.exists()).toBe(true)
+    expect(figure.props('clip')).toBe('Idle01')
+    expect(figure.props('pet')).toMatchObject({ name: 'Husky' })
   })
 
   it('closes only after the reveal', async () => {

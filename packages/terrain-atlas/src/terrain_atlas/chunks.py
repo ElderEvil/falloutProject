@@ -215,11 +215,10 @@ def _pick_theme(world: ChunkWorld, cx: int, cy: int, themes: dict[str, Theme]) -
     mean = {name: sum(getattr(region, name) for region in near) / len(near) for name in THEME_FIELDS}
     around = {world.themes.get((cx + dx, cy + dy)) for dx, dy in AROUND}
     weights = {}
-    for name, theme in themes.items():
-        if name not in around:
-            climate = sum(abs(getattr(theme.region, key) - mean[key]) for key in THEME_FIELDS)
-            fits = sum(biome in theme.beside for biome in border) / len(border)
-            weights[name] = math.exp(-4.0 * climate) * (0.01 + fits**3)
+    for name in [name for name in themes if name not in around] or themes:
+        climate = sum(abs(getattr(themes[name].region, key) - mean[key]) for key in THEME_FIELDS)
+        fits = sum(biome in themes[name].beside for biome in border) / len(border)
+        weights[name] = math.exp(-4.0 * climate) * (0.01 + fits**3)
     return g._rng(world.blueprint.seed, f"theme:{cx},{cy}").choices(list(weights), list(weights.values()))[0]
 
 
@@ -228,7 +227,9 @@ def _chunk_region(world: ChunkWorld, theme: g.RegionBlueprint, region_id: str, c
     used = {place.blueprint.name for place in world.places}
 
     def fresh(name: str) -> str:
-        return next((option for option in (name, *(f"{word} {name}" for word in RENAMES)) if option not in used), name)
+        numbered = (f"{name} {number}" for number in itertools.count(2))
+        options = itertools.chain([name], (f"{word} {name}" for word in RENAMES), numbered)
+        return next(option for option in options if option not in used)
 
     return replace(
         theme,

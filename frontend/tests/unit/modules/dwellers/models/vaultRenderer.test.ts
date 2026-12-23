@@ -666,7 +666,7 @@ it('fits both classic male sleeves and trouser legs to their own joints', () => 
   }
 })
 
-it('draws a super mutant from its own atlas, in its own clothes', () => {
+it('draws a super mutant in equipped clothes, a hat and its saved skin tone', () => {
   const outfit = 'Vault Suit'
   const model = 'supermutant-male-average'
   animateVaultActor(
@@ -678,10 +678,21 @@ it('draws a super mutant from its own atlas, in its own clothes', () => {
     '/static/dweller_images/base/FOS_Dw_Default_SuperMutant_Male_Average.webp',
     false,
     false,
-    outfit
+    outfit,
+    { skin_tone: 'Dark Green', headgear: 'Cowboy Hat' }
   )
   const rig = animateRig.mock.lastCall?.[1]
-  expect(rig.pages).toEqual(['race-supermutant.webp', 'weapons.png'])
+  expect(rig.pages).toEqual([
+    'race-supermutant-dark.webp',
+    'race-hats.webp',
+    'outfits.webp',
+    'weapons.png',
+  ])
   expect(rig).toMatchObject({ humanoid: true, sex: 'm', displayScale: 1 })
   expect(rig.skeleton.skin).toBe(model)
+})
+
+it('leaves a ghoul without equipped clothes in those of its state', () => {
+  animateVaultActor(canvas(), 'ghoul-male-feral', () => ({ clip: 'idle', speed: 1 }))
+  expect(animateRig.mock.lastCall?.[1].pages).toEqual(['race-ghoul.webp'])
 })

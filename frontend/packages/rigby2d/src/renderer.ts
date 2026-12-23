@@ -1,6 +1,7 @@
 import { isStudyWeapon, isMeleeWeapon, muzzlePoint, muzzles } from './studyWeapons'
 import { drawGesture, gestures, poseGesture } from './gestures'
 import { Pose, WebGLRenderer, parseAtlas, type Skeleton, type TextureLookup } from '../runtime'
+import { layoutPage } from './raceRig'
 import { REGIONS, ATLAS_IMAGES, atlasPage } from './rigbyStudy'
 import {
   isKickClip,
@@ -85,7 +86,9 @@ function createStage() {
     if (stage?.surface !== surface) return () => null
     const text = atlasPage(page)
     const pageLookup = renderer.atlasTextures(parseAtlas(text), { [page]: image })
-    const entry = pageLookup(Object.keys(REGIONS).find((key) => REGIONS[key]?.page === page)!)
+    const entry = pageLookup(
+      Object.keys(REGIONS).find((key) => REGIONS[key]?.page === layoutPage(page))!
+    )
     if (entry) textures.add(entry.tex.texture)
     return pageLookup
   }
@@ -279,7 +282,8 @@ export function animateRig(
   let previousScale = 0
   const head = skeleton.slots.findIndex((s) => s.name === 'head')
   const hat = skeleton.slots.findIndex((s) => s.name === 'headwear')
-  let facesReady = pages.includes('faces.webp')
+  // Race pages carry their own expressions.
+  let facesReady = pages.some((page) => page === 'faces.webp' || page.startsWith('race-'))
   let lookup: TextureLookup | undefined
   let tools: TextureLookup | undefined
   let requestedTools = false

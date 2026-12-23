@@ -1,314 +1,813 @@
 #!/usr/bin/env python3
-# /// script
-# dependencies = ["pillow>=11", "numpy>=2", "scipy>=1.13"]
-# ///
-"""Pack the ghoul, super mutant and synth layers into rig atlases that play the original dweller clips.
+"""Dress ghouls, super mutants and synths in the original game's own dweller art.
 
-Reads ``scripts/race_rigs/joints.json`` and ``scripts/race_rigs/layers/<body>/<piece>.png`` (layers registered to
-the 300x600 portrait) and writes ``race-<race>.webp`` plus ``races.json`` beside the dweller atlases::
+The original game draws every dweller from one bald head tinted by skin, one expression, an optional face mask and
+an outfit. Its ghouls and synths are only different skins and masks. This script does the same for every race and
+state, so equipped outfits, hats and expressions work on all of them. Super mutants do not exist in the original
+game; theirs is the same body in green with a heavier head.
 
-    uv run scripts/build_race_rigs.py
+Writes ``race-*.webp`` (one page per race and skin tone, all tones share a layout) and ``races.json``::
 
-Every limb is turned to hang straight down from its joint, as in ``characters.json``. Legs take the human length so
-the authored strides still meet the floor. Shoulders, neck and arms keep the portrait's own proportions; the runtime
-adds those differences ("fit") to the resting pose, which every clip moves relative to.
+    uv run --with UnityPy --with pillow --with numpy python scripts/build_race_rigs.py
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import math
+import multiprocessing
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
-from itertools import repeat
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
+import build_dweller_assets as apk
 import numpy as np
-from PIL import Image
-from scipy.spatial import ConvexHull
+from PIL import Image, ImageDraw, ImageFilter
 
-ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "scripts/race_rigs"
-ASSETS = ROOT / "frontend/packages/rigby2d/assets"
-WIDTH = 2048
-# The joint a limb hangs from and the joint it points at. A hand follows its forearm.
-LIMBS = {
-    "upperArm": ("shoulder", "elbow", "frontArm"),
-    "forearm": ("elbow", "wrist", "frontForearm"),
-    "thigh": ("hip", "knee", "frontThigh"),
-    "shin": ("knee", "ankle", "frontShin"),
-}
-BONES = {
-    "torso": "Chest",
-    "pelvis": "Root",
-    "head": "Head",
-    "extras": "L_Skirt",
-    "backExtras": "R_Skirt",
-}
+ASSETS = Path("frontend/packages/rigby2d/assets")
+MOODS = ("normal", "smile", "sad", "angry", "kiss")
+# Ordinary dwellers whose rendered clothes the races share wherever no skin shows.
+DONORS = {"male": "comedian-male", "female": "librarian-female"}
+Color = tuple[float, float, float]
 
 
-def back(name: str) -> str:
-    return "back" + name[0].upper() + name[1:]
+@dataclass(frozen=True)
+class Body:
+    race: str
+    state: str
+    sex: str
+    outfit: str
+    hair: str | None = None
+    hair_color: Color = (1, 1, 1)
 
 
-def rotated(
-    image: Image.Image, origin: np.ndarray, angle: float
-) -> tuple[Image.Image, np.ndarray]:
-    """Turn a layer about a joint; return its trimmed pixels and the joint's position in them."""
-    left, top, right, bottom = image.getbbox() or (0, 0, 1, 1)
-    corners = [
-        (x - origin[0], y - origin[1]) for x in (left, right) for y in (top, bottom)
-    ]
-    size = 2 * math.ceil(max(math.hypot(x, y) for x, y in corners)) + 8
-    canvas = Image.new("RGBA", (size, size))
-    canvas.paste(
-        image.crop((left, top, right, bottom)),
-        (round(size / 2 - origin[0]) + left, round(size / 2 - origin[1]) + top),
+def bodies() -> dict[str, Body]:
+    table = {
+        "ghoul-male-sane": ("wanderer", None),
+        "ghoul-male-sane-alt": ("lucas_simms", "Hair_GhoulKing"),
+        "ghoul-male-wild": ("cromwell", "tufts"),
+        "ghoul-male-wild-alt": ("scorched", "tufts"),
+        "ghoul-male-feral": ("feral", None),
+        "ghoul-male-feral-alt": ("feral", "tufts"),
+        "ghoul-female-sane": ("wanderer", "hair_05"),
+        "ghoul-female-sane-alt": ("surgeon", "hair_09"),
+        "ghoul-female-wild": ("scorched", "tufts"),
+        "ghoul-female-wild-alt": ("RottedDuster", "tufts"),
+        "ghoul-female-feral": ("MoldaversArmor", None),
+        "ghoul-female-feral-alt": ("baseballUniform", "tufts"),
+        "supermutant-male-mild": ("BOSCasual", None),
+        "supermutant-male-mild-alt": ("surgeon", "hair_08"),
+        "supermutant-male-average": ("raider", None),
+        "supermutant-male-average-alt": ("MetalArmor-Male", None),
+        "supermutant-male-behemoth": ("MoldaversArmor", None),
+        "supermutant-male-behemoth-alt": ("robot_armor", None),
+        "supermutant-female-mild": ("BOSCasual", "hair_05"),
+        "supermutant-female-mild-alt": ("surgeon", "hair_09"),
+        "supermutant-female-average": ("raider", None),
+        "supermutant-female-average-alt": ("MetalArmor-Female", None),
+        "supermutant-female-behemoth": ("MoldaversArmor", None),
+        "supermutant-female-behemoth-alt": ("robot_armor", None),
+        "synth-gen1": ("Gen1Synth", None),
+        "synth-gen1-alt": ("synth_armor", None),
+        "synth-male-gen2": ("Gen2Synth", None),
+        "synth-male-gen2-alt": ("institute_jumpsuit", None),
+        "synth-female-gen2": ("synth_armor", None),
+        "synth-female-gen2-alt": ("institute_jumpsuit", None),
+    }
+    result = {}
+    for name, (outfit, hair) in table.items():
+        words = name.removesuffix("-alt").split("-")
+        sex = "female" if "female" in words else "male"
+        color = (0.42, 0.36, 0.33) if words[0] == "ghoul" else (0.45, 0.28, 0.2)
+        result[name] = Body(words[0], words[-1], sex, outfit, hair, color)
+    return result
+
+
+def recolor(factor: Color) -> Callable[[Image.Image], Image.Image]:
+    """Multiply skin the way the original game tints it."""
+    return lambda image: apk.tint(image, list(factor))
+
+
+def glow(image: Image.Image) -> Image.Image:
+    """Map a ghoul's shading onto the sickly green of a Glowing One."""
+    arr = np.array(image).astype(float)
+    light = arr[..., :3].mean(-1, keepdims=True) / 255
+    dark, bright = np.array([16, 34, 10]), np.array([158, 226, 92])
+    arr[..., :3] = np.where(
+        light < 0.12, arr[..., :3], dark + (bright - dark) * light**0.85
     )
-    # Premultiply so transparent pixels never bleed a light rim into the outline.
-    pixels = np.asarray(canvas).astype(np.float32)
-    pixels[..., :3] *= pixels[..., 3:] / 255
-    channels = [
-        Image.fromarray(pixels[..., i]).rotate(angle, Image.Resampling.BICUBIC)
-        for i in range(4)
-    ]
-    pixels = np.stack([np.asarray(c) for c in channels], axis=-1).clip(0, 255)
-    alpha = pixels[..., 3:]
-    pixels[..., :3] = np.where(
-        alpha > 0, pixels[..., :3] * 255 / np.maximum(alpha, 1), 0
-    ).clip(0, 255)
-    turned = Image.fromarray(pixels.round().astype(np.uint8), "RGBA")
-    box = turned.getchannel("A").point(lambda a: 255 if a > 8 else 0).getbbox()
-    if box is None:
-        raise ValueError("empty layer")
-    return turned.crop(box), np.array([size / 2 - box[0], size / 2 - box[1]])
+    return Image.fromarray(arr.clip(0, 255).astype(np.uint8))
 
 
-def sole_angle(image: Image.Image) -> float:
-    """Degrees that lay a foot's sole flat: its longest downward-facing hull edge becomes horizontal."""
-    ys, xs = np.nonzero(np.asarray(image.getchannel("A")) > 128)
-    points = np.stack([xs, ys], axis=1).astype(float)
-    hull = points[ConvexHull(points).vertices]
-    best, angle = 0.0, 0.0
-    centre = hull.mean(axis=0)
-    for a, b in zip(hull, np.roll(hull, -1, axis=0), strict=True):
-        if a[0] > b[0]:
-            a, b = b, a
-        dx, dy = b - a
-        slope = math.degrees(math.atan2(dy, dx))
-        if (
-            (a[1] + b[1]) / 2 > centre[1]
-            and abs(slope) < 60
-            and math.hypot(dx, dy) > best
-        ):
-            best, angle = math.hypot(dx, dy), slope
-    return angle
+# The base tone comes first; the frontend maps saved skin tones onto the others.
+TONES: dict[str, dict[str, Callable[[Image.Image], Image.Image]]] = {
+    "ghoul": {
+        "": recolor((1, 1, 1)),
+        "necrotic": recolor((0.66, 0.63, 0.66)),
+        "glowing": glow,
+    },
+    "supermutant": {
+        "": recolor((0.7, 0.78, 0.5)),
+        "green": recolor((0.55, 0.78, 0.5)),
+        "dark": recolor((0.42, 0.56, 0.46)),
+    },
+    "synth": {
+        "": recolor((1, 1, 1)),
+        "dark": recolor((0.5, 0.4, 0.35)),
+        "metal": recolor((0.7, 0.77, 0.86)),
+    },
+}
 
 
-def build_body(name: str, joints: dict, motion: dict) -> dict:
-    race, *rest = name.split("-")
-    female = "female" in rest
-    human = motion["w" if female else "m"]
-    idle = {
-        bone: (track[0][0], track[1][0])
-        for bone, track in human["clips"]["idle"].items()
-    }
-    lengths = human["lengths"]
-    at = {
-        key: np.array(value, float) for key, value in joints.items() if key != "floor"
-    }
-    folder = SOURCE / "layers" / name
-
-    def span(a: str, b: str) -> float:
-        return float(np.linalg.norm(at[a] - at[b]))
-
-    ankle = 0.156 if female else 0.137
-    legs = [
-        span("hip", "knee") + span("knee", "ankle"),
-        span("backHip", "backKnee") + span("backKnee", "backAnkle"),
-    ]
-    sole = joints["floor"] - max(at["ankle"][1], at["backAnkle"][1])
-    human_leg = (
-        sum(
-            lengths[bone]
-            for bone in ("frontThigh", "frontShin", "backThigh", "backShin")
-        )
-        / 2
-    )
-    unit = (sum(legs) / 2 + sole) / (human_leg + ankle)
-    hip_drop = -(idle["frontThigh"][1] + idle["backThigh"][1]) / 2
-    pelvis = (at["hip"] + at["backHip"]) / 2 - [0, hip_drop * unit]
-
-    def local(point: np.ndarray) -> np.ndarray:
-        return (point - pelvis) * [1, -1] / unit
-
-    box = Image.open(folder / "pelvis.png").convert("RGBA").getchannel("A").getbbox()
-    girth = min(1.3, max(0.8, (box[2] - box[0]) / unit / 0.63))
-
-    # Joint offsets from the human resting pose, in resting pelvis heights.
-    neck = local(at["neck"])
-    chest = np.array(idle["torso"]) + [0, neck[1] - idle["torso"][1] - idle["head"][1]]
-    fit = {
-        "torso": (chest - idle["torso"]).tolist(),
-        "head": (neck - chest - idle["head"]).tolist(),
-    }
-    fit["head"][1] = 0
-    own = dict(lengths)
-    for side, prefix in (("front", str), ("back", back)):
-        fit[side + "Arm"] = (
-            local(at[prefix("shoulder")]) - chest - idle[side + "Arm"]
-        ).tolist()
-        # The portraits stand mid-stride with their hips crossed, so spread the human stance by pelvis width.
-        fit[side + "Thigh"] = [idle[side + "Thigh"][0] * (girth - 1), 0]
-        for limb, (a, b, bone) in LIMBS.items():
-            if limb in ("thigh", "shin"):
-                continue
-            key = side + bone.removeprefix("front")
-            own[key] = span(prefix(a), prefix(b)) / unit
-            fit[side + ("Forearm" if limb == "upperArm" else "Hand")] = [
-                0,
-                lengths[key] - own[key],
-            ]
-
-    images, bindings = {}, {}
-
-    def add(
-        piece: str,
-        bone: str,
-        origin: np.ndarray,
-        angle: float,
-        length: float = 0,
-        shift: float = 0,
-    ) -> None:
-        path = folder / f"{piece}.png"
-        if not path.exists():
-            return
-        image, joint = rotated(Image.open(path).convert("RGBA"), origin, angle)
-        scale = length or unit
-        left, right = -joint[0] / unit, (image.width - joint[0]) / unit
-        top, bottom = (
-            joint[1] / scale + shift,
-            -(image.height - joint[1]) / scale + shift,
-        )
-        images[piece] = image
-        bindings[piece] = {
-            "bone": bone,
-            "xy": [
-                round(float(v), 4)
-                for v in (left, bottom, left, top, right, top, right, bottom)
-            ],
-            "uv": [0, 1, 0, 0, 1, 0, 1, 1],
-        }
-
-    torso_origin = pelvis
-    add("torso", "Chest", torso_origin, 0)
-    add("pelvis", "Root", torso_origin, 0)
-    add("head", "Head", at["neck"], 0)
-    for piece in ("extras", "backExtras"):
-        add(piece, BONES[piece], torso_origin, 0)
-    for side, prefix in (("L", str), ("R", back)):
-        for limb, (a, b, _) in LIMBS.items():
-            dx, dy = at[prefix(b)] - at[prefix(a)]
-            hang = -math.degrees(math.atan2(dx, dy))
-            add(
-                prefix(limb),
-                f"{side}_{limb}",
-                at[prefix(a)],
-                hang,
-                span(prefix(a), prefix(b)),
+def stroke(size: tuple[int, int], lines: list[tuple], blur: float = 0) -> Image.Image:
+    """Tapered brush strokes: (start, bend, end, width, colour)."""
+    k = 6
+    layer = Image.new("RGBA", (size[0] * k, size[1] * k))
+    pen = ImageDraw.Draw(layer)
+    for start, bend, end, width, colour in lines:
+        for t in np.linspace(0, 1, 160):
+            x, y = (
+                (1 - t) ** 2 * np.array(start)
+                + 2 * t * (1 - t) * np.array(bend)
+                + t**2 * np.array(end)
             )
-            if limb == "forearm":
-                for hand in ("hand", "fist"):
-                    add(prefix(hand), f"{side}_Hand", at[prefix("wrist")], hang)
-        foot = prefix("foot")
-        turn = sole_angle(Image.open(folder / f"{foot}.png").convert("RGBA"))
-        image, joint = rotated(
-            Image.open(folder / f"{foot}.png").convert("RGBA"),
-            at[prefix("ankle")],
-            turn,
+            r = width / 2 * (0.2 + 0.8 * np.sin(np.pi * t) ** 0.6)
+            pen.ellipse(
+                [(x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k], fill=colour
+            )
+    if blur:
+        layer = layer.filter(ImageFilter.GaussianBlur(blur * k))
+    return layer.resize(size, Image.Resampling.LANCZOS)
+
+
+def inside(layer: Image.Image, shape: Image.Image) -> Image.Image:
+    alpha = np.minimum(np.array(layer.getchannel("A")), np.array(shape.getchannel("A")))
+    layer.putalpha(Image.fromarray(alpha))
+    return layer
+
+
+@dataclass(frozen=True)
+class Layout:
+    """Where the original expressions put their features, in head canvas pixels."""
+
+    eyes: tuple[tuple[int, int], tuple[int, int]]
+    nose: tuple[int, int]
+    mouth: tuple[int, int]
+    box: tuple[int, int, int, int]
+
+
+LAYOUTS = {
+    "male": Layout(((31, 59), (56, 58)), (37, 69), (42, 82), (18, 12, 100, 103)),
+    "female": Layout(((38, 71), (59, 70)), (43, 83), (50, 98), (27, 29, 106, 119)),
+}
+
+
+class Studio:
+    """Original pieces plus the few sheets the races add, addressed the same way."""
+
+    def __init__(self, bundle: Path) -> None:
+        self.pieces, self.uniques, outer = apk.load_assets(bundle)
+        self.store = apk.TextureStore(outer)
+        self.cache: dict[int, Image.Image] = {}
+        self.next_id = -1
+
+    def art(self, path: str) -> Image.Image:
+        return apk.piece_image(apk.resolve_piece(self.pieces, path), self.store)
+
+    def add(self, like: str, image: Image.Image, path: str | None = None) -> apk.Piece:
+        """Register a sheet that stands in for an original piece."""
+        self.next_id -= 1
+        self.store.cache[self.next_id] = image
+        source = apk.resolve_piece(self.pieces, like)
+        return replace(
+            source,
+            pid=self.next_id,
+            atlas_id=self.next_id,
+            rect=[0, 0, *image.size],
+            path=path or like,
+            refs=[],
         )
-        # Boots differ in height. The sole always sits where the human ankle expects the floor.
-        add(
-            foot,
-            f"{side}_Ankle",
-            at[prefix("ankle")],
-            turn,
-            shift=(image.height - joint[1]) / unit - ankle,
+
+    def head(self, sheet: Image.Image, sex: str) -> Image.Image:
+        labels, parts = apk.connected_components(sheet)
+        head = apk.crop_alpha(apk.slot_canvas(sheet, labels, parts, apk.HEAD_BOX[sex]))
+        canvas = Image.new("RGBA", apk.HEAD_CANVAS[sex])
+        canvas.alpha_composite(head, apk.HEAD_PASTE[sex])
+        return canvas
+
+    def face(
+        self, sex: str, mood: str, nose: bool, mouth: bool = True, lipstick: bool = True
+    ) -> Image.Image:
+        """An original expression, optionally without its nose, mouth or lipstick."""
+        sheet = self.art(f"{apk.FACES_DIR[sex]}/{mood}.png")
+        canvas = Image.new("RGBA", apk.HEAD_CANVAS[sex])
+        canvas.alpha_composite(sheet, (1, 0) if sex == "female" else (0, 0))
+        place = LAYOUTS[sex]
+        arr = np.array(canvas)
+        rows, cols = np.mgrid[: arr.shape[0], : arr.shape[1]]
+        if not nose:
+            x, y = place.nose
+            slope = x + (y - rows) * 0.45
+            arr[(abs(rows - y) < 12) & (abs(cols - slope) < 6.5)] = 0
+        if not mouth:
+            arr[rows > place.mouth[1] - 8] = 0
+        if not lipstick:
+            red = arr[..., 0].astype(int) - arr[..., 1] > 30
+            arr[red, :3] = (arr[red, :1] * np.array([0.8, 0.45, 0.36])).astype(np.uint8)
+        return Image.fromarray(arr)
+
+
+def fitted(
+    image: Image.Image, sex: str, source: tuple[int, int, int, int]
+) -> Image.Image:
+    """Stretch the ``source`` box of an image onto this sex's head."""
+    left, top, right, bottom = LAYOUTS[sex].box
+    canvas = Image.new("RGBA", apk.HEAD_CANVAS[sex])
+    part = image.crop(source).resize(
+        (right - left, bottom - top), Image.Resampling.LANCZOS
+    )
+    canvas.paste(part, (left, top))
+    return canvas
+
+
+def dots(size: tuple[int, int], spots: list[tuple]) -> Image.Image:
+    """Filled ovals: (centre, radii, colour)."""
+    k = 8
+    layer = Image.new("RGBA", (size[0] * k, size[1] * k))
+    pen = ImageDraw.Draw(layer)
+    for (x, y), (rx, ry), colour in spots:
+        pen.ellipse(
+            [(x - rx) * k, (y - ry) * k, (x + rx) * k, (y + ry) * k], fill=colour
         )
-        left, bottom, _, top, right = (bindings[foot]["xy"][i] for i in (0, 1, 2, 3, 4))
-        ys, xs = np.nonzero(np.asarray(image.getchannel("A")) > 128)
-        points = np.stack([xs, ys], axis=1).astype(float)
-        hull = points[ConvexHull(points).vertices]
-        bindings[foot]["outline"] = [
-            [
-                round(left + x / image.width * (right - left), 4),
-                round(top + (y + 1) / image.height * (bottom - top), 4),
-            ]
-            for x, y in hull.tolist()
+    return layer.resize(size, Image.Resampling.LANCZOS)
+
+
+INK = (14, 12, 8, 255)
+
+
+def ghoul_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.Image:
+    sex, place = body.sex, LAYOUTS[body.sex]
+    size = apk.HEAD_CANVAS[sex]
+    if body.state == "feral":
+        sheet = Image.open(ASSETS / "creatures/feral-ghoul.webp").convert("RGBA")
+        head = fitted(sheet, sex, (21, 154, 105, 246))
+    else:
+        head = apk.tint(
+            studio.head(studio.art(f"{sex.title()}/base_body.png"), sex),
+            [0.616, 0.533, 0.545],
+        )
+        # The mask is a whole head with holes for the face. Its ink, not its soft edge, matches the bald head.
+        mask = studio.art("Male/faceMasks/ghoul_face.png")
+        solid = mask.getchannel("A").point(lambda alpha: 255 if alpha > 128 else 0)
+        mask = fitted(mask, sex, solid.getbbox())
+        ink = np.array(mask)[..., 3] > 128
+        within = (
+            np.maximum.accumulate(ink, 1)
+            & np.maximum.accumulate(ink[:, ::-1], 1)[:, ::-1]
+        )
+        arr = np.array(head)
+        arr[~within] = 0
+        head = Image.fromarray(arr)
+        head.alpha_composite(mask)
+    x, y = place.mouth
+    if body.state != "sane":
+        burn = (96, 44, 30, 150)
+        spots = [
+            ((x + 32, y - 20), (9, 7), burn),
+            ((x + 10, y - 52), (13, 6), burn),
+            ((x + 26, y - 4), (7, 5), burn),
         ]
-
-    offsets = {**human["offsets"], "torso": chest.tolist()}
-    crown = neck[1] + bindings["head"]["xy"][3] + 1
-    return {
-        # The game keeps Gen 3 synths human, so only the lab loads their sheet.
-        "page": "race-synth-gen3.webp" if "gen3" in rest else f"race-{race}.webp",
-        "sex": "female" if female else "male",
-        "crown": round(float(crown), 4),
-        "fit": {
-            bone: [round(float(v), 4) for v in value] for bone, value in fit.items()
-        },
-        "lengths": {bone: round(float(value), 4) for bone, value in own.items()},
-        "offsets": offsets,
-        "bindings": bindings,
-        "images": images,
-    }
-
-
-def pack(bodies: dict[str, dict], out: Path) -> None:
-    for page in sorted({body["page"] for body in bodies.values()}):
-        entries = sorted(
-            (
-                (body, piece, image)
-                for body in bodies.values()
-                if body["page"] == page
-                for piece, image in body["images"].items()
-            ),
-            key=lambda entry: -entry[2].height,
+        if body.state == "wild":
+            head.alpha_composite(
+                inside(dots(size, spots).filter(ImageFilter.GaussianBlur(2.2)), head)
+            )
+    if body.state == "feral" and mood == "normal":
+        return tone(head)
+    if body.state == "feral":
+        patch = dots(
+            size,
+            [
+                ((x, y + 2), (21, 9), (142, 98, 80, 255)),
+                *[(e, (6, 9), (150, 118, 98, 255)) for e in place.eyes],
+            ],
         )
-        x = y = row = 0
-        for body, piece, image in entries:
-            if x + image.width > WIDTH:
-                x, y, row = 0, y + row + 2, 0
-            body.setdefault("parts", {})[piece] = [x, y, image.width, image.height]
-            x, row = x + image.width + 2, max(row, image.height)
-        sheet = Image.new("RGBA", (WIDTH, y + row))
-        for body, piece, image in entries:
-            sheet.paste(image, tuple(body["parts"][piece][:2]))
-        sheet.save(out / page, quality=82, alpha_quality=100, method=6)
-        print(f"{page} {sheet.size} {(out / page).stat().st_size / 1e6:.2f} MB")
+        head.alpha_composite(inside(patch.filter(ImageFilter.GaussianBlur(1.6)), head))
+    head = tone(head)
+    head.alpha_composite(
+        studio.face(sex, mood, nose=False, lipstick=body.state == "sane")
+    )
+    clouded = {"sane": (), "wild": place.eyes[1:], "feral": place.eyes}[body.state]
+    head.alpha_composite(
+        dots(
+            size,
+            [((ex, ey + 1), (1.9, 3.6), (232, 226, 186, 255)) for ex, ey in clouded],
+        )
+    )
+    return head
+
+
+def synth_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.Image:
+    sex, place = body.sex, LAYOUTS[body.sex]
+    size = apk.HEAD_CANVAS[sex]
+    if body.state == "gen1":
+        head = Image.new("RGBA", size)
+        head.alpha_composite(studio.art("Male/helmets/Gen1Synth_face.png"))
+        arr = np.array(head).astype(int)
+        # The face is a rigid frame, so its mood shows in the lamps.
+        lamp = (arr[..., 0] > 190) & (arr[..., 1] > 180) & (arr[..., 2] < 90)
+        lamp[: place.eyes[0][1] - 9] = lamp[place.eyes[0][1] + 10 :] = False
+        head = tone(head)
+        arr = np.array(head)
+        colour = {
+            "normal": (245, 232, 40),
+            "smile": (255, 250, 170),
+            "sad": (120, 104, 30),
+            "angry": (240, 52, 30),
+            "kiss": (255, 140, 170),
+        }
+        arr[lamp, :3] = colour[mood]
+        return Image.fromarray(arr)
+    nick = studio.art("Male/NickValentine_skin.png")
+    damage = studio.art("Male/faceMasks/NickValentine_facemask.png")
+    head = studio.head(nick, "male")
+    if not body_is_alt(body):
+        arr = np.array(damage)
+        arr[:, :64] = 0
+        head.alpha_composite(Image.fromarray(arr))
+    if sex == "female":
+        head = inside(
+            fitted(head, sex, LAYOUTS["male"].box),
+            studio.head(studio.art("Female/base_body.png"), sex),
+        )
+    head = tone(head)
+    head.alpha_composite(studio.face(sex, mood, nose=True))
+    irises = [
+        (
+            (ex, ey + (1 if mood in ("sad", "angry") else 0)),
+            (2.3, 3.6),
+            (244, 226, 38, 255),
+        )
+        for ex, ey in place.eyes
+    ]
+    pupils = [(centre, (1.0, 1.9), INK) for centre, _, _ in irises]
+    head.alpha_composite(dots(size, irises + pupils))
+    return head
+
+
+def body_is_alt(body: Body) -> bool:
+    return body.outfit == "institute_jumpsuit"
+
+
+# Jaw width, brow width and how far the brow hangs, by state.
+MUTANT = {
+    "mild": (1.08, 1.0, 0.0),
+    "average": (1.22, 0.96, 1.0),
+    "behemoth": (1.36, 0.92, 2.0),
+}
+
+
+def mutant_shape(head: Image.Image, state: str, place: Layout) -> Image.Image:
+    """Widen the jaw and narrow the crown, keeping the features where hats and expressions expect them."""
+    jaw, crown, _ = MUTANT[state]
+    _, top, _, bottom = place.box
+    k, centre = 4, place.mouth[0] + 8
+    big = np.array(
+        head.resize(
+            (head.width * k, head.height * k), Image.Resampling.LANCZOS
+        ).convert("RGBa")
+    )
+    out = np.zeros_like(big)
+    cols = np.arange(big.shape[1])
+    for row in range(big.shape[0]):
+        t = np.clip((row / k - top) / (bottom - top), 0, 1)
+        scale = crown + (jaw - crown) * np.clip((t - 0.45) / 0.35, 0, 1) ** 1.3
+        # A square chin: the last rows repeat the wide ones above them.
+        source = (
+            row
+            if t < 0.8 or t >= 1
+            else int((top + (bottom - top) * (0.8 + (t - 0.8) * 0.8)) * k)
+        )
+        xs = np.rint((cols - centre * k) / scale + centre * k).astype(int)
+        keep = (xs >= 0) & (xs < big.shape[1])
+        out[row, keep] = big[source, xs[keep]]
+    return (
+        Image.fromarray(out, "RGBa")
+        .convert("RGBA")
+        .resize(head.size, Image.Resampling.LANCZOS)
+    )
+
+
+def grimace(
+    size: tuple[int, int], place: Layout, wide: int, tall: int, bend: int
+) -> Image.Image:
+    """A lipless mouth with a row of blunt teeth, in the ink of the original smile."""
+    k, (x, y) = 8, place.mouth
+    layer = Image.new("RGBA", (size[0] * k, size[1] * k))
+    pen = ImageDraw.Draw(layer)
+    ts = np.linspace(-1, 1, 60)
+    upper = [((x + t * wide) * k, (y - tall / 2 + bend * t * t) * k) for t in ts]
+    lower = [
+        ((x + t * wide) * k, (y + tall / 2 * (1 - t**4) + bend * t * t) * k) for t in ts
+    ]
+    pen.polygon(upper + lower[::-1], fill=(226, 214, 170, 255))
+    for t in np.linspace(-0.72, 0.72, 6):
+        i = int((t + 1) / 2 * 59)
+        pen.line([upper[i], lower[i]], fill=(60, 50, 30, 255), width=int(0.9 * k))
+    pen.line(upper, fill=INK, width=int(2.4 * k), joint="curve")
+    pen.line(lower, fill=INK, width=int(1.7 * k), joint="curve")
+    return layer.resize(size, Image.Resampling.LANCZOS)
+
+
+def mutant_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.Image:
+    sex, state, place = body.sex, body.state, LAYOUTS[body.sex]
+    size = apk.HEAD_CANVAS[sex]
+    _, _, hang = MUTANT[state]
+    head = tone(studio.head(studio.art(f"{sex.title()}/base_body.png"), sex))
+    (ax, ay), (bx, by) = place.eyes
+    nx, ny = place.nose
+    mx, my = place.mouth
+    shade, crease = (34, 44, 12, 105), (34, 42, 14, 200)
+    soft = [
+        ((ax, ay - 1), (8, 6), shade),
+        ((bx, by - 1), (9, 6), shade),
+        ((mx + 26, my - 6), (6, 13), (34, 44, 12, 70)),
+    ]
+    if hang:
+        head.alpha_composite(
+            inside(dots(size, soft).filter(ImageFilter.GaussianBlur(2)), head)
+        )
+        lines = [
+            ((mx + 22, my - 14), (mx + 29, my - 5), (mx + 25, my + 6), 1.6, crease),
+            ((ax - 4, ay - 25), (nx + 8, ay - 30), (bx + 6, by - 26), 1.3, crease),
+            ((ax, ay - 19), (nx + 8, ay - 22), (bx + 1, by - 20), 1.2, crease),
+        ]
+        if hang > 1:
+            lines += [
+                ((mx - 8, my + 11), (mx + 2, my + 14), (mx + 12, my + 10), 1.6, crease)
+            ]
+            lumps = [
+                ((bx + 14, by - 26), (5, 4), shade),
+                ((bx + 24, by + 2), (4, 5), shade),
+                ((ax + 6, ay - 36), (5, 3), shade),
+            ]
+            head.alpha_composite(
+                inside(dots(size, lumps).filter(ImageFilter.GaussianBlur(1)), head)
+            )
+        head.alpha_composite(inside(stroke(size, lines), head))
+    teeth = hang and mood in ("normal", "angry")
+    human = state == "mild"
+    head.alpha_composite(
+        studio.face(sex, mood, nose=human, mouth=not teeth, lipstick=human)
+    )
+    if not human:
+        # A broad, flat nose and one heavy brow replace the human ones.
+        head.alpha_composite(
+            stroke(
+                size,
+                [
+                    ((nx - 4, ny + 3), (nx - 1, ny + 7), (nx + 2, ny + 3), 3.0, INK),
+                    ((nx + 3, ny + 4), (nx + 7, ny + 7), (nx + 9, ny + 1), 3.0, INK),
+                    (
+                        (nx + 8, ny - 2),
+                        (nx + 11, ny - 7),
+                        (nx + 8, ny - 12),
+                        1.6,
+                        crease,
+                    ),
+                ],
+            )
+        )
+        tilt = {"normal": 2, "smile": 0, "sad": -3, "angry": 4, "kiss": 0}[mood]
+        head.alpha_composite(
+            stroke(
+                size,
+                [
+                    (
+                        (ax - 7, ay - 9),
+                        (ax, ay - 12),
+                        (ax + 9, ay - 8 + tilt),
+                        4 + hang,
+                        INK,
+                    ),
+                    (
+                        (bx - 9, by - 8 + tilt),
+                        (bx, by - 13),
+                        (bx + 10, by - 8),
+                        4 + hang,
+                        INK,
+                    ),
+                ],
+            )
+        )
+    head = mutant_shape(head, state, place)
+    if teeth:
+        wide, tall, bend = (17, 7, 2) if mood == "normal" else (20, 11, 3)
+        head.alpha_composite(grimace(size, place, wide, tall, bend))
+    return head
+
+
+HEADS = {"ghoul": ghoul_head, "supermutant": mutant_head, "synth": synth_head}
+
+
+def skin_key(body: Body) -> str:
+    """Bodies that show the same skin share their rendered clothes."""
+    return f"{body.race}-{body.sex}{'-feral' if body.state == 'feral' else ''}"
+
+
+def dress(studio: Studio, body: Body, tone: Callable) -> dict[int, apk.Piece]:
+    """The original pieces with this race's skin in place of the human one."""
+    folder, sex = body.sex.title(), body.sex
+    skin = f"{folder}/base_body.png"
+    feral = Image.open(ASSETS / "creatures/feral-ghoul.webp").convert("RGBA")
+    base = {
+        "ghoul": (0.92, 0.92, 1.0) if body.state == "feral" else (0.72, 0.62, 0.62),
+        "supermutant": (1, 1, 1),
+        "synth": (1.02, 1.03, 1.28),
+    }[body.race]
+    swaps = {}
+    for path in (skin, *apk.HANDS_FILES[sex]):
+        original = path
+        image = studio.art(path)
+        if body.race == "synth" and sex == "male":
+            pose = "Closed" if "fists" in path else "Open"
+            path = skin.replace("base_body", "NickValentine_skin")
+            path = (
+                path
+                if original == skin
+                else f"Male/hands/NickValentine_skin_Hands-{pose}.png"
+            )
+            image = studio.art(path)
+        else:
+            image = apk.tint(image, list(base))
+        swaps[original] = studio.add(original, tone(image))
+    if body.race == "synth":
+        # The original synth bodies are outfits, so they take the shell colour too. Dark ones wear charcoal plastic.
+        shell = recolor((0.42, 0.44, 0.5)) if tone is TONES["synth"]["dark"] else tone
+        for piece in studio.pieces.values():
+            if piece.path in (
+                "Male/outfits/Gen1Synth.png",
+                "Male/outfits/Gen2Synth.png",
+            ):
+                swaps[piece.path] = studio.add(
+                    piece.path, shell(studio.art(piece.path))
+                )
+    pieces = {pid: swaps.get(piece.path, piece) for pid, piece in studio.pieces.items()}
+    if body.outfit == "feral":
+        # The original feral ghoul is drawn on the dweller sheet, so its rags are an outfit.
+        arr, cloth = np.array(tone(feral)), np.array(feral)
+        woven = cloth[..., :3].max(-1) < 125
+        arr[woven] = cloth[woven]
+        rags = Image.fromarray(arr)
+        for path, image in (
+            ("outfits/feral", rags),
+            ("gloves/feral", rags.crop((0, 0, 72, 128))),
+        ):
+            like = (
+                "Male/outfits/raider.png"
+                if "outfits" in path
+                else "Male/hands/normal.png"
+            )
+            piece = studio.add(like, image, f"Male/{path}.png")
+            pieces[piece.pid] = piece
+    return pieces
+
+
+def hair_path(body: Body) -> str | None:
+    """The original hair of a body; the thinnest cuts stand in for a wild ghoul's last tufts."""
+    if not body.hair:
+        return None
+    cut = {"tufts": "hair_13" if body.sex == "male" else "hair_15"}.get(
+        body.hair, body.hair
+    )
+    return f"{body.sex.title()}/hairs/{cut}.png"
+
+
+def hat_key(body: Body) -> str:
+    """Bodies with the same hair share their hats."""
+    return f"race-{body.sex}" + (
+        f"-{body.race}-{body.hair.lower()}" if body.hair else ""
+    )
+
+
+def crop_head(studio: Studio, image: Image.Image, sex: str) -> Image.Image:
+    """Cut a head canvas to the original head mesh."""
+    face = apk.resolve_piece(
+        studio.pieces, f"{sex.title()}/faces/{apk.DEFAULT_FACE}.png"
+    )
+    pad = (image.width - face.rect[2]) // 2
+    uv = studio.store.profiles[sex]["head"].uv - (-pad, 256 - image.height + pad)
+    return image.crop(
+        (*np.floor(uv.min(axis=0)).astype(int), *np.ceil(uv.max(axis=0)).astype(int))
+    )
+
+
+def wear(
+    studio: Studio, body: Body, outfit: str, pieces: dict[int, apk.Piece]
+) -> tuple[dict, dict]:
+    entry: dict[str, Any] = {
+        "id": skin_key(body),
+        "sex": body.sex,
+        "outfit": f"{body.sex.title()}/outfits/{outfit.format(sex=body.sex.title())}.png",
+        "skin": [1, 1, 1, 1],
+        "expression": "normal",
+    }
+    if outfit == "feral":
+        entry |= {
+            "glovesOpen": "Male/gloves/feral.png",
+            "glovesFist": "Male/gloves/feral.png",
+        }
+    recipe = apk.resolve_character(entry, pieces, studio.uniques)
+    parts, meta = apk.assemble_character(recipe, pieces, studio.store, {})
+    del parts["head"]
+    return parts, meta
+
+
+# How much thicker than a human each part of a super mutant is.
+BULK = {
+    "mild": {"torso": 1.08, "arm": 1.12, "hand": 1.08, "leg": 1.04},
+    "average": {"torso": 1.24, "arm": 1.36, "hand": 1.25, "leg": 1.14},
+    "behemoth": {"torso": 1.42, "arm": 1.66, "hand": 1.45, "leg": 1.26},
+}
+
+
+def bulk(body: Body, parts: dict) -> dict[str, float]:
+    if body.race != "supermutant":
+        return {}
+    groups = {
+        "torso": "torso",
+        "pelvis": "leg",
+        "arm": "arm",
+        "hand": "hand",
+        "fist": "hand",
+        "thigh": "leg",
+        "shin": "leg",
+    }
+    found = {}
+    for part in parts:
+        group = next((g for word, g in groups.items() if word in part.lower()), None)
+        if group:
+            found[part] = BULK[body.state][group]
+    return found
+
+
+# Forked workers inherit the opened game bundle here; it cannot be sent to them.
+opened: list[Studio] = []
+
+
+def draw_race(config: dict, race: str, tone: str) -> tuple[dict, dict]:
+    """Every head, worn outfit and skin-bearing piece of clothing of one race in one skin tone."""
+    studio = opened[0]
+    outfits = {
+        "male": list(config["outfits"]),
+        "female": [*config["outfits"], *config["femaleOutfits"]],
+    }
+    recolour = TONES[race][tone]
+    members = {name: body for name, body in bodies().items() if body.race == race}
+    characters: dict[str, dict] = {}
+    groups: dict[str, dict[str, Image.Image]] = {}
+    plain: dict[tuple[str, str], tuple[dict, dict]] = {}
+    for sex in {body.sex for body in members.values()}:
+        # Clothes as an ordinary dweller wears them, to spot the parts that show no skin.
+        entry = next(c for c in config["characters"] if c["id"] == DONORS[sex])
+        for outfit in outfits[sex]:
+            path = f"{sex.title()}/outfits/{outfit.format(sex=sex.title())}.png"
+            recipe = apk.resolve_character(
+                {**entry, "outfit": path}, studio.pieces, studio.uniques
+            )
+            plain[sex, outfit] = apk.assemble_character(
+                recipe, studio.pieces, studio.store, studio.cache
+            )
+    for name, body in members.items():
+        pieces = dress(studio, body, recolour)
+        parts, meta = wear(studio, body, body.outfit, pieces)
+        groups[name] = parts
+        heads = {
+            m: crop_head(studio, HEADS[race](studio, body, m, recolour), body.sex)
+            for m in MOODS
+        }
+        if path := hair_path(body):
+            hair = studio.art(path)
+            heads["none"] = crop_head(
+                studio, apk.tint(hair, list(body.hair_color)), body.sex
+            )
+        groups[f"{name}-faces"] = heads
+        characters[name] = {
+            "name": name.replace("-", " ").capitalize(),
+            "sex": body.sex,
+            "skin": skin_key(body),
+            "hats": hat_key(body),
+            "bulk": bulk(body, parts),
+            "bindings": meta["bindings"],
+        }
+        if f"{skin_key(body)}-{outfits['male'][0]}" in groups:
+            continue
+        for outfit in outfits[body.sex]:
+            clothes, info = wear(studio, body, outfit, pieces)
+            human, original = plain[body.sex, outfit]
+            for part, binding in info["bindings"].items():
+                if part != "head" and binding["xy"] != original["bindings"][part]["xy"]:
+                    raise ValueError(
+                        f"{name} {outfit}: {part} does not fit the shared rig"
+                    )
+            groups[f"{skin_key(body)}-{outfit}"] = {
+                part: image
+                for part, image in clothes.items()
+                if image.tobytes() != human[part].tobytes()
+            }
+    return characters, groups
+
+
+def draw_hats(config: dict) -> dict[str, dict[str, Image.Image]]:
+    """Every hat over every head of race hair, clipped the way the game does it."""
+    studio = opened[0]
+    hats: dict[str, dict[str, Image.Image]] = {}
+    for key, body in {hat_key(body): body for body in bodies().values()}.items():
+        sex, folder = body.sex, body.sex.title()
+        bald = {"id": key, "sex": sex, "outfit": f"{folder}/outfits/raider.png"}
+        if path := hair_path(body):
+            bald |= {"hair": path, "hairColor": [*body.hair_color, 1]}
+        worn = {
+            k: {**bald, "outfit": f"{folder}/outfits/{k}.png"}
+            for k in config["outfitHeadwear"]
+        }
+        worn |= {
+            k: {**bald, "helmet": f"{folder}/helmets/{k.format(sex=folder)}.png"}
+            for k in config["headwear"]
+        }
+        hats[f"{key}-faces"] = {}
+        for hat, entry in worn.items():
+            recipe = apk.resolve_character(entry, studio.pieces, studio.uniques)
+            image, _ = apk.build_head(
+                recipe, studio.pieces, studio.store, studio.cache, "headwear"
+            )
+            hats[f"{key}-faces"][hat] = crop_head(studio, image, sex)
+    return hats
+
+
+def save(page: Image.Image, path: Path) -> None:
+    page.save(path, quality=80, alpha_quality=100, method=6)
+    print(f"{path.name} {page.size} {path.stat().st_size / 1e3:.0f} kB")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
+    parser.add_argument(
+        "--bundle",
+        type=Path,
+        default=Path.home()
+        / "Downloads/fallout-shelter-apk/merged/assets/bin/Data/data.unity3d",
+    )
     parser.add_argument("--out", type=Path, default=ASSETS / "rigby")
     args = parser.parse_args()
-    joints = json.loads((SOURCE / "joints.json").read_text())
-    motion = json.loads((ASSETS / "legendary/avatarMotion.json").read_text())
-    names = sorted(joints)
-    with ProcessPoolExecutor() as pool:
-        built = pool.map(
-            build_body, names, (joints[name] for name in names), repeat(motion)
-        )
-        bodies = dict(zip(names, built, strict=True))
-    pack(bodies, args.out)
-    for body in bodies.values():
-        del body["images"]
+    opened.append(Studio(args.bundle))
+    config = json.loads(Path(__file__).with_name("dweller_characters.json").read_text())
+    characters: dict[str, dict] = {}
+    options: dict[str, dict] = {}
+    with ProcessPoolExecutor(5, mp_context=multiprocessing.get_context("fork")) as pool:
+        jobs = {
+            (race, tone): pool.submit(draw_race, config, race, tone)
+            for race, tones in TONES.items()
+            for tone in tones
+        }
+        hats = pool.submit(draw_hats, config)
+        saves = []
+        rects: dict[str, dict] = {}
+        for (race, tone), job in jobs.items():
+            found, groups = job.result()
+            if not tone:
+                # Every tone reuses the first layout, so the game only swaps the picture.
+                atlas, rects = apk.pack_atlas(groups, max_width=2048)
+                options[f"race-{race}.webp"] = {
+                    group: rect for group, rect in rects.items() if rect
+                }
+                characters |= found
+            page = Image.new("RGBA", atlas.size)
+            for group, parts in groups.items():
+                for part, image in parts.items():
+                    if part in rects[group]:
+                        page.paste(image, tuple(rects[group][part][:2]))
+            saves.append(
+                pool.submit(
+                    save,
+                    page,
+                    args.out / f"race-{race}{'-' if tone else ''}{tone}.webp",
+                )
+            )
+        atlas, options["race-hats.webp"] = apk.pack_atlas(hats.result(), max_width=1024)
+        saves.append(pool.submit(save, atlas, args.out / "race-hats.webp"))
+        for job in saves:
+            job.result()
     (args.out / "races.json").write_text(
-        json.dumps(bodies, separators=(",", ":")) + "\n"
+        json.dumps(
+            {"characters": characters, "options": options}, separators=(",", ":")
+        )
+        + "\n"
     )
-    print(f"{len(bodies)} bodies")
+    print(f"{len(characters)} bodies")
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ import { hairDyes } from '../../packages/rigby2d/src/hair'
 import { test, expect, type Page } from '@playwright/test'
 
 const roster = [
-  ...Object.keys(races).map((id) => id.replaceAll('-', ' ')),
+  ...Object.values(races.characters).map(({ name }) => name),
   ...Object.values(catalog.characters).map(({ name }) => name),
   'Snip Snip',
 ].sort((a, b) => a.localeCompare(b))
@@ -296,11 +296,11 @@ test('selects animated race rigs and returns to a human with wardrobe controls',
   const art = page.getByLabel('Animated dwellers rendered by Rigby2D')
   const frame = () => art.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
   const outfit = page.getByRole('combobox', { name: 'Outfit', exact: true })
-  for (const name of ['ghoul female sane', 'supermutant male average', 'synth gen1', 'Piper']) {
+  for (const name of ['Ghoul female sane', 'Supermutant male average', 'Synth gen1', 'Piper']) {
     const before = await frame()
     await chooseMotion(page, 'Character', name)
     await expect(page.getByRole('combobox', { name: 'Character' })).toHaveText(name)
-    await expect(outfit).toHaveCount(name === 'Piper' ? 1 : 0)
+    await expect(outfit).toHaveCount(1)
     expect(await frame()).not.toBe(before)
   }
 })

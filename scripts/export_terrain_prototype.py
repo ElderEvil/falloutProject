@@ -259,8 +259,10 @@ def _grow(
 ) -> chunks.ChunkWorld:
     """Replay the additions, continuing from the longest prefix found in the cache."""
 
+    version = cache and _code_version()
+
     def cached(count: int) -> Path | None:
-        recipe = repr((_code_version(), blueprint, additions[:count])).encode()
+        recipe = repr((version, blueprint, additions[:count])).encode()
         return (
             cache
             and cache / f"{hashlib.blake2b(recipe, digest_size=16).hexdigest()}.pickle"

@@ -2,6 +2,7 @@
 
 import hashlib
 import math
+import struct
 from dataclasses import replace
 
 import pytest
@@ -444,3 +445,20 @@ def test_a_seed_keeps_giving_the_same_land() -> None:
     world = generator.generate_terrain(replace(generator.load_blueprint(), width=96, height=96))
     heights = bytes(round(value * 255) for value in world.elevation)
     assert hashlib.sha256(heights).hexdigest()[:16] == "160b3a715a761886"
+
+
+def test_noise_blur_and_erosion_match_the_original_python_bit_for_bit() -> None:
+    # The hash comes from the Python version these replaced. No step here calls the platform's math library.
+    noise = generator.ValueNoise("exact")
+    land = [noise.fbm(i % 48 * 0.07, i // 48 * 0.07, 4) for i in range(48 * 40)]
+    generator._box_blur(land, 48, 40, radius=2, passes=1)
+    generator._hydraulic_erosion(land, replace(generator.load_blueprint(), width=48, height=40, seed="exact"))
+    assert hashlib.sha256(struct.pack(f"<{len(land)}d", *land)).hexdigest()[:16] == "2727dcd49b20c20d"
+
+
+@pytest.mark.parametrize(("size", "setting"), [((1, 64), {}), ((9, 9), {}), ((8, 8), {"inertia": math.nan})])
+def test_erosion_refuses_land_and_settings_it_cannot_use(size: tuple[int, int], setting: dict[str, float]) -> None:
+    blueprint = generator.load_blueprint()
+    broken = replace(blueprint, width=size[0], height=size[1], erosion=replace(blueprint.erosion, **setting))
+    with pytest.raises(ValueError, match="grid|finite"):
+        generator._hydraulic_erosion([0.5] * 64, broken)

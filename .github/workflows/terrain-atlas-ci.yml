@@ -41,7 +41,7 @@ jobs:
         working-directory: packages/terrain-atlas
         run: |
           cargo fmt --check
-          cargo clippy --locked --release -- -D warnings
+          uv run --locked cargo clippy --locked --release -- -D warnings
 
       - name: Run tests
         run: uv run --project packages/terrain-atlas pytest packages/terrain-atlas/tests

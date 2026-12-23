@@ -1,6 +1,9 @@
 use std::f64::consts::TAU;
 
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+
+use crate::check_size;
 
 #[derive(FromPyObject)]
 pub struct Settings {
@@ -26,12 +29,27 @@ pub fn erode(
     settings: Settings,
     random: &Bound<'_, PyAny>,
 ) -> PyResult<Vec<f64>> {
+    check_size(&land, width, height)?;
+    let droplets = (width * height) as f64 * settings.droplets_per_cell;
+    let numbers = [
+        droplets,
+        settings.inertia,
+        settings.capacity,
+        settings.erode_speed,
+        settings.deposit_speed,
+        settings.evaporate,
+        settings.gravity,
+    ];
+    if width < 4 || height < 4 || !numbers.iter().all(|number| number.is_finite()) {
+        return Err(PyValueError::new_err(
+            "Erosion needs finite settings and at least 4x4 cells",
+        ));
+    }
     let random = || random.call0()?.extract::<f64>();
     let brush = brush(settings.radius);
     let inertia = settings.inertia;
     let (right, bottom) = (width as f64 - 2.0, height as f64 - 2.0);
-    let droplets = ((width * height) as f64 * settings.droplets_per_cell) as usize;
-    for _ in 0..droplets.max(1) {
+    for _ in 0..(droplets as usize).max(1) {
         let mut x = 1.0 + (right - 1.0) * random()?;
         let mut y = 1.0 + (bottom - 1.0) * random()?;
         let (mut dir_x, mut dir_y) = (0.0, 0.0);

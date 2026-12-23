@@ -7,6 +7,7 @@ mod erosion;
 mod noise;
 mod seam;
 
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 /// Box blur by prefix sums, rows then columns.
@@ -17,7 +18,8 @@ fn box_blur(
     height: usize,
     radius: usize,
     passes: usize,
-) -> Vec<f64> {
+) -> PyResult<Vec<f64>> {
+    check_size(&grid, width, height)?;
     let mut temp = vec![0.0; grid.len()];
     for _ in 0..passes {
         for y in 0..height {
@@ -27,7 +29,15 @@ fn box_blur(
             blur_line(&temp, &mut grid, x, width, height, radius);
         }
     }
-    grid
+    Ok(grid)
+}
+
+fn check_size(grid: &[f64], width: usize, height: usize) -> PyResult<()> {
+    if width.checked_mul(height) == Some(grid.len()) {
+        return Ok(());
+    }
+    let message = format!("{} cells do not fill a {width}x{height} grid", grid.len());
+    Err(PyValueError::new_err(message))
 }
 
 fn blur_line(from: &[f64], to: &mut [f64], start: usize, step: usize, count: usize, radius: usize) {

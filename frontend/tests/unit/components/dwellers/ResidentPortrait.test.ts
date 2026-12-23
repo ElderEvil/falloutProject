@@ -19,6 +19,7 @@ const resident = makeDweller({
     skin_tone: 'Tan',
     hair_style: 'Curly Hair',
     hair_color: 'brown',
+    headgear: 'Combat Helmet',
   },
 })
 
@@ -90,6 +91,7 @@ it('draws a single shared still only when visible and refreshes on a style chang
   reveal()
   await vi.waitFor(() => expect(wrapper.get('img').attributes('src')).toMatch(/^data:/))
   expect(draw.mock.calls[0]![1]).toBe('engineer-female')
+  expect(draw.mock.calls[0]![9]).toMatchObject({ headgear: 'Combat Helmet' })
   expect(stop).toHaveBeenCalledTimes(1)
   await wrapper.setProps({ resident: { ...resident, id: 'different' } })
   await flushPromises()
@@ -102,9 +104,16 @@ it('draws a single shared still only when visible and refreshes on a style chang
   })
   await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(2))
   await wrapper.setProps({
-    thumbnailUrl: '/static/dweller_thumbnails/base/FOS_Dw_Default_Human_Female.webp',
+    resident: {
+      ...resident,
+      visual_attributes: { ...resident.visual_attributes, headgear: 'Cowboy Hat' },
+    },
   })
   await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(3))
+  await wrapper.setProps({
+    thumbnailUrl: '/static/dweller_thumbnails/base/FOS_Dw_Default_Human_Female.webp',
+  })
+  await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(4))
   await wrapper.setProps({ thumbnailUrl: 'https://example.org/custom.png' })
   expect(wrapper.get('img').attributes('src')).toBe('https://example.org/custom.png')
   wrapper.unmount()

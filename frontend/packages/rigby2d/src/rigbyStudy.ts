@@ -1122,7 +1122,7 @@ export function createStudySkeleton(
     } else if (style !== 'bald' || headwear !== 'none') {
       const hair =
         headwear === 'none' && assembled.helmet && !hairSource ? dyedHair + '-none' : dyedHair
-      const path = dye && REGIONS[hair] ? hair : `${body}-faces-${headwear}`
+      const path = headwear === 'none' && dye && REGIONS[hair] ? hair : `${body}-faces-${headwear}`
       // Live expression changes select the original headwear attachment.
       const key = mode === 'live' ? 'original' : 'overlay'
       const overlay = mode === 'live' && hairSource && headwear === 'none' ? alignedHair() : head

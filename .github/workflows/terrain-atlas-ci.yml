@@ -5,10 +5,12 @@ on:
     branches: [ master ]
     paths:
       - 'packages/terrain-atlas/**'
+      - 'scripts/*_terrain_prototype.py'
       - '.github/workflows/terrain-atlas-ci.yml'
   pull_request:
     paths:
       - 'packages/terrain-atlas/**'
+      - 'scripts/*_terrain_prototype.py'
       - '.github/workflows/terrain-atlas-ci.yml'
 
 concurrency:

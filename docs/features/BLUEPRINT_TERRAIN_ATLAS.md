@@ -146,6 +146,10 @@ sample world. To show another world, build a `TerrainDataset` for it; the scene 
 Some scenery placement still looks for the sample world's region and place ids (farms, freight
 depots, militia posts, the raid arc) and is skipped in worlds without them.
 
+Worlds can grow past the 100×100 atlas in chunks (`terrain_atlas/chunks.py`, see the package README). The
+export then carries `size`, `origin`, `chunks` and `expansions`; cells no chunk covers are left undrawn. This
+is generator, scene and editor tooling only: the game, its map API and saved vaults do not use it yet.
+
 ### Blender asset spike (evaluated, not adopted yet)
 
 A headless Blender 5.3.0 (Flatpak) spike generated five optional low-poly GLBs using one mesh, one

@@ -15,7 +15,7 @@ export default defineConfig({
     port: 5187,
     strictPort: true,
     cors: false,
-    fs: { allow: [path('./')] },
+    fs: { allow: [path('./'), path('../packages/terrain-atlas')] },
   },
   resolve: {
     alias: {
@@ -31,11 +31,15 @@ export default defineConfig({
       configureServer(server) {
         server.middlewares.use('/generate', async (req, res) => {
           // Local editor only. Never accept command names, file paths or raw blueprints.
-          const seed = new URL(req.url ?? '/', 'http://localhost').searchParams.get('seed') ?? ''
+          const query = new URL(req.url ?? '/', 'http://localhost').searchParams
+          const seed = query.get('seed') ?? ''
+          const additions = query.getAll('add')
           if (
             req.method !== 'POST' ||
             req.headers['x-world-editor'] !== '1' ||
-            !/^[\w.-]{1,64}$/.test(seed)
+            !/^[\w.-]{1,64}$/.test(seed) ||
+            additions.length > 27 ||
+            !additions.every((step) => /^-?\d{1,2},-?\d{1,2}(:[a-z-]+)?$/.test(step))
           ) {
             res.writeHead(400).end('Use 1–64 letters, numbers, dots, dashes or underscores.')
             return
@@ -56,8 +60,10 @@ export default defineConfig({
                 'scripts/export_terrain_prototype.py',
                 '--stdout',
                 '--seed=' + seed,
+                '--cache=frontend/node_modules/.cache/terrain-atlas',
+                ...additions.map((step) => '--add=' + step),
               ],
-              { cwd: path('../'), maxBuffer: 4000000, timeout: 120000 }
+              { cwd: path('../'), maxBuffer: 16000000, timeout: 300000 }
             )
             res.setHeader('Content-Type', 'application/json')
             res.end(stdout)

@@ -11,7 +11,10 @@ import {
   ruinTerritories,
   terrainAtlas,
   territories,
+  voidBytes,
   waterBytes,
+  worldOrigin,
+  worldSize,
   type TerrainRoute,
 } from './terrainFixture'
 
@@ -60,6 +63,8 @@ export function tradeLoops(roads: readonly TerrainRoute[], tracks: Map<string, T
 
 /** The bundled sample world shown by the viewer and the standalone editor. */
 export const sampleDataset: TerrainDataset = {
+  size: worldSize,
+  voidBytes,
   terrainAtlas,
   elevationBytes,
   waterBytes,
@@ -73,6 +78,6 @@ export const sampleDataset: TerrainDataset = {
     ...landmarks,
   ]),
   // Saltmarsh Coast's inland basin, north of Tidewater Camp.
-  swampCenter: { x: 82.3, y: 23 },
+  swampCenter: { x: 82.3 - worldOrigin[0], y: 23 - worldOrigin[1] },
   caravanLoops: (tracks) => tradeLoops(terrainAtlas.roads, tracks),
 }

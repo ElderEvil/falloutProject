@@ -6,10 +6,11 @@ import { Slider } from '@/core/components/ui/slider'
 import { Button } from '@/core/components/ui/button'
 import { TerrainScene, type HoverInfo } from '../TerrainScene'
 import { sampleDataset } from '../sampleDataset'
-import { terrainAtlas as atlas } from '../terrainFixture'
+import { terrainAtlas as atlas, worldOrigin, worldSize } from '../terrainFixture'
 import { palette, sceneryRadius as radius, type Prop } from '../../terrain/assets'
 import { artwork } from '../landmarks'
 import { createValidator, generate, limit, parseProject } from './world'
+import WorldGrowth from './WorldGrowth.vue'
 
 const viewport = ref<HTMLElement>()
 const { open: openWorld, onChange } = useFileDialog({
@@ -125,20 +126,29 @@ function save() {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
-async function load(file?: File) {
+async function load(file?: File, grown?: string[]) {
   busy.value = true
   status.value = ''
   try {
-    if (file && file.size > 4000000) throw Error('Choose an atlas file under 4 MB.')
+    if (file && file.size > 16000000) throw Error('Choose an atlas file under 16 MB.')
     const project = file ? parseProject(await file.text()) : null
     const nextSeed = project?.seed ?? seed.value.trim()
-    const world = nextSeed === atlas.seed ? atlas : await generate(nextSeed)
+    const expansions = project?.expansions ?? grown ?? []
+    const same = nextSeed === atlas.seed && String(expansions) === String(atlas.expansions ?? [])
+    const world = same ? atlas : await generate(nextSeed, expansions)
     if (
       project &&
       (world.checksum !== project.checksum || world.placementChecksum !== project.placementChecksum)
     )
       throw Error('The world was built with a different blueprint. Draft unchanged.')
-    const scenery = project?.scenery ?? items.value
+    // Growing west or north moves the map's corner, so placed assets move with the land.
+    const [dx, dy] = world.origin ?? [0, 0]
+    const moved = items.value.map((p) => ({
+      ...p,
+      x: +(p.x + worldOrigin[0] - dx).toFixed(2),
+      y: +(p.y + worldOrigin[1] - dy).toFixed(2),
+    }))
+    const scenery = project?.scenery ?? moved
     if (world === atlas) {
       seed.value = atlas.seed
       commit(scenery, -1)
@@ -325,10 +335,20 @@ onBeforeUnmount(() => scene?.dispose())
             >Generate terrain</Button
           >
           <p class="mt-2 text-xs text-muted-foreground">
-            {{ atlas.width }} × {{ atlas.height }} ·
-            {{ ((100 * atlas.stats.waterCells) / (atlas.width * atlas.height)).toFixed(1) }}% water
+            {{ worldSize.toFixed(0) }} × {{ worldSize.toFixed(0) }} units ·
+            {{
+              (
+                (100 * atlas.stats.waterCells) /
+                (atlas.stats.waterCells + atlas.stats.landCells)
+              ).toFixed(1)
+            }}% water
           </p>
         </form>
+        <WorldGrowth
+          :chunks="atlas.chunks"
+          :expansions="atlas.expansions"
+          @change="load(undefined, $event)"
+        />
         <section class="my-5 border-y border-border py-4">
           <h2 class="mb-3 text-xs uppercase tracking-widest text-muted-foreground">Inspector</h2>
           <template v-if="preview">

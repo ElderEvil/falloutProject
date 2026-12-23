@@ -15,3 +15,24 @@ uv run --project packages/terrain-atlas python scripts/export_terrain_prototype.
 # Validate the prototype across deterministic seeds
 uv run --project packages/terrain-atlas python scripts/validate_terrain_prototype.py
 ```
+
+## Growing the world
+
+The atlas is a 3x3 block of chunks, from `0,0` to `2,2`. `terrain_atlas.chunks` adds more, one at a time,
+to any empty spot that touches the map:
+
+```bash
+uv run --project packages/terrain-atlas python scripts/export_terrain_prototype.py \
+  --add 3,1 --add=3,2:glass-crater --add=-1,0 --out /tmp/grown.json
+```
+
+- Existing land never changes. Heights and climate match at the seam and fade into the new theme.
+- Rivers that ran off the map continue in the new chunk. Water only flows downhill, into the sea, a lake
+  or the next map edge.
+- Wet land feeds more rivers than dry land, and land behind a ridge gets less rain (wind blows from the west).
+- Places and roads follow the atlas siting rules and join the existing road network.
+- Without a theme, one that suits the neighbours' climate and height is picked. Themes are data:
+  `src/terrain_atlas/data/themes.json`.
+
+The seed, blueprint and ordered `--add` list reproduce a world exactly. Order matters, because each chunk
+adapts to the ones already there. `pnpm run editor` in `frontend/` does the same with buttons.

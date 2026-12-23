@@ -3,6 +3,9 @@
 Run from the repository root:
     uv run --project packages/terrain-atlas python scripts/export_terrain_prototype.py
 
+Grow the world past the atlas, one chunk per --add, in order (the atlas covers 0,0 to 2,2):
+    ... --add 3,1 --add=3,2:glass-crater --add=-1,0 --out /tmp/grown.json
+
 The standalone terrain-atlas package provides the generator, so this tooling
 does not require a live backend environment (POSTGRES_* etc.) just to draw the
 prototype world.
@@ -12,13 +15,16 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
+import pickle
+import re
 import sys
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from terrain_atlas import generator
+from terrain_atlas import chunks, generator
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_BLUEPRINT = generator.PROTOTYPE_BLUEPRINT
@@ -35,6 +41,78 @@ def _points(points: tuple[tuple[float, float], ...]) -> list[list[float]]:
     return [[round(x, 2), round(y, 2)] for x, y in points]
 
 
+def _layers(elevation: list[float], water: list[float], biome: bytes) -> dict[str, str]:
+    return {
+        "elevation": _b64_bytes(
+            bytes(max(0, min(255, round(value * 255))) for value in elevation)
+        ),
+        "water": _b64_bytes(
+            bytes(
+                0 if level <= 0.0 else max(1, min(255, round(level * 255)))
+                for level in water
+            )
+        ),
+        "biome": _b64_bytes(biome),
+    }
+
+
+def _region(
+    region: generator.RegionBlueprint, mean_elevation: float, shares: dict[str, float]
+) -> dict[str, Any]:
+    return {
+        "id": region.id,
+        "name": region.name,
+        "subtitle": region.subtitle,
+        "lore": region.lore,
+        "label": [round(region.label[0], 2), round(region.label[1], 2)],
+        "polygon": _points(region.polygon),
+        "meanElevation": round(mean_elevation, 3),
+        "biomeShares": {
+            name: round(share, 3)
+            for name, share in sorted(shares.items(), key=lambda item: -item[1])
+            if share >= 0.01
+        },
+    }
+
+
+def _place(generated: generator.GeneratedPlace) -> dict[str, Any]:
+    place = generated.blueprint
+    return {
+        "id": place.id,
+        "name": place.name,
+        "regionId": generated.region_id,
+        "x": round(generated.x, 2),
+        "y": round(generated.y, 2),
+        "elevation": round(generated.elevation, 3),
+        "biome": generated.biome,
+        "category": place.category,
+        "family": place.family,
+        "icon": place.icon,
+        "status": place.status,
+        "description": place.description,
+        "home": place.home,
+        "raidable": place.raidable,
+        "collectible": place.collectible,
+        "role": place.role,
+    }
+
+
+def _route(route: generator.RouteLine) -> dict[str, Any]:
+    corridors = {} if route.kind == "rail" else {"corridorIds": list(route.corridors)}
+    return {
+        "id": route.id,
+        "kind": route.kind,
+        "roadClass": route.road_class,
+        **corridors,
+        "from": route.from_id,
+        "to": route.to_id,
+        "length": round(route.length, 2),
+        "points": _points(route.points),
+        "bridges": [_points(bridge) for bridge in route.bridges],
+        "tunnels": [_points(tunnel) for tunnel in route.tunnels],
+    }
+
+
 def build_fixture(blueprint_path: Path, *, seed: str | None = None) -> dict[str, Any]:
     """Generate a terrain fixture JSON object from a blueprint file."""
     blueprint = generator.load_blueprint(blueprint_path)
@@ -44,68 +122,20 @@ def build_fixture(blueprint_path: Path, *, seed: str | None = None) -> dict[str,
     width = blueprint.width
     height = blueprint.height
 
-    elevation_bytes = bytes(
-        max(0, min(255, round(value * 255))) for value in world.elevation
-    )
-    water_bytes = bytes(
-        0 if level <= 0.0 else max(1, min(255, round(level * 255)))
-        for level in world.water_level
-    )
-    biome_bytes = bytes(world.biome)
-
     places_by_id = {place.blueprint.id: place for place in world.places}
     regions = []
     for region in blueprint.regions:
         summary = world.region_summaries.get(region.id)
         regions.append(
-            {
-                "id": region.id,
-                "name": region.name,
-                "subtitle": region.subtitle,
-                "lore": region.lore,
-                "label": [round(region.label[0], 2), round(region.label[1], 2)],
-                "polygon": [[round(x, 2), round(y, 2)] for x, y in region.polygon],
-                "meanElevation": round(summary.mean_elevation, 3) if summary else 0.0,
-                "biomeShares": (
-                    {
-                        name: round(share, 3)
-                        for name, share in sorted(
-                            summary.biome_shares.items(), key=lambda item: -item[1]
-                        )
-                        if share >= 0.01
-                    }
-                    if summary
-                    else {}
-                ),
-            }
+            _region(
+                region,
+                summary.mean_elevation if summary else 0.0,
+                summary.biome_shares if summary else {},
+            )
         )
 
     population = world.stats["population"]
     network = world.stats["network"]
-    places = []
-    for generated in places_by_id.values():
-        place = generated.blueprint
-        places.append(
-            {
-                "id": place.id,
-                "name": place.name,
-                "regionId": generated.region_id,
-                "x": round(generated.x, 2),
-                "y": round(generated.y, 2),
-                "elevation": round(generated.elevation, 3),
-                "biome": generated.biome,
-                "category": place.category,
-                "family": place.family,
-                "icon": place.icon,
-                "status": place.status,
-                "description": place.description,
-                "home": place.home,
-                "raidable": place.raidable,
-                "collectible": place.collectible,
-                "role": place.role,
-            }
-        )
-
     return {
         "version": blueprint.version,
         "seed": blueprint.seed,
@@ -157,11 +187,9 @@ def build_fixture(blueprint_path: Path, *, seed: str | None = None) -> dict[str,
             "junctions": network["junctions"],
         },
         "biomes": list(blueprint.biomes),
-        "elevation": _b64_bytes(elevation_bytes),
-        "water": _b64_bytes(water_bytes),
-        "biome": _b64_bytes(biome_bytes),
+        **_layers(world.elevation, world.water_level, bytes(world.biome)),
         "regions": regions,
-        "places": places,
+        "places": [_place(place) for place in places_by_id.values()],
         "junctions": [
             {"id": junction_id, "x": round(x, 2), "y": round(y, 2)}
             for junction_id, (x, y) in world.junctions
@@ -170,35 +198,8 @@ def build_fixture(blueprint_path: Path, *, seed: str | None = None) -> dict[str,
             {"width": round(river.width, 3), "points": _points(river.points)}
             for river in world.rivers
         ],
-        "roads": [
-            {
-                "id": road.id,
-                "kind": road.kind,
-                "roadClass": road.road_class,
-                "corridorIds": list(road.corridors),
-                "from": road.from_id,
-                "to": road.to_id,
-                "length": round(road.length, 2),
-                "points": _points(road.points),
-                "bridges": [_points(bridge) for bridge in road.bridges],
-                "tunnels": [_points(tunnel) for tunnel in road.tunnels],
-            }
-            for road in world.roads
-        ],
-        "rails": [
-            {
-                "id": rail.id,
-                "kind": rail.kind,
-                "roadClass": rail.road_class,
-                "from": rail.from_id,
-                "to": rail.to_id,
-                "length": round(rail.length, 2),
-                "points": _points(rail.points),
-                "bridges": [_points(bridge) for bridge in rail.bridges],
-                "tunnels": [_points(tunnel) for tunnel in rail.tunnels],
-            }
-            for rail in world.rails
-        ],
+        "roads": [_route(road) for road in world.roads],
+        "rails": [_route(rail) for rail in world.rails],
         "stats": {
             "landCells": world.stats["land_cells"],
             "waterCells": world.stats["water_cells"],
@@ -206,6 +207,170 @@ def build_fixture(blueprint_path: Path, *, seed: str | None = None) -> dict[str,
             "riverPoints": world.stats["river_points"],
         },
     }
+
+
+def _moved(world: chunks.ChunkWorld, dx: float, dy: float) -> chunks.ChunkWorld:
+    """The same vector features measured from the top-left corner of the grown map."""
+
+    def shift(points: tuple[generator.Point, ...]) -> tuple[generator.Point, ...]:
+        return tuple((x + dx, y + dy) for x, y in points)
+
+    def route(line: generator.RouteLine) -> generator.RouteLine:
+        return replace(
+            line,
+            points=shift(line.points),
+            bridges=tuple(map(shift, line.bridges)),
+            tunnels=tuple(map(shift, line.tunnels)),
+        )
+
+    return replace(
+        world,
+        places=[
+            replace(place, x=place.x + dx, y=place.y + dy) for place in world.places
+        ],
+        roads=[route(line) for line in world.roads],
+        rails=[route(line) for line in world.rails],
+        rivers=[replace(river, points=shift(river.points)) for river in world.rivers],
+        junctions=[(node, shift((point,))[0]) for node, point in world.junctions],
+        craters=[
+            (region_id, shift((point,))[0], crater)
+            for region_id, point, crater in world.craters
+        ],
+        regions={
+            key: replace(
+                region, polygon=shift(region.polygon), label=shift((region.label,))[0]
+            )
+            for key, region in world.regions.items()
+        },
+    )
+
+
+def _code_version() -> str:
+    source = Path(generator.__file__).parent
+    digest = hashlib.blake2b(digest_size=8)
+    for path in sorted([*source.glob("*.py"), *source.glob("data/*.json")]):
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def _grow(
+    blueprint: generator.TerrainBlueprint, additions: list[str], cache: Path | None
+) -> chunks.ChunkWorld:
+    """Replay the additions, continuing from the longest prefix found in the cache."""
+
+    def cached(count: int) -> Path | None:
+        recipe = repr((_code_version(), blueprint, additions[:count])).encode()
+        return (
+            cache
+            and cache / f"{hashlib.blake2b(recipe, digest_size=16).hexdigest()}.pickle"
+        )
+
+    done = next(
+        (
+            k
+            for k in range(len(additions), -1, -1)
+            if (path := cached(k)) and path.exists()
+        ),
+        None,
+    )
+    if done is None:
+        done = 0
+        world = chunks.from_atlas(generator.generate_terrain(blueprint))
+    else:
+        world = pickle.loads(cached(done).read_bytes())  # written below, by this script
+    for count in range(done, len(additions) + 1):
+        if count > done:
+            position, _, theme = additions[count - 1].partition(":")
+            cx, cy = map(int, position.split(","))
+            chunks.add_chunk(world, cx, cy, theme or None)
+        if path := cached(count):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(pickle.dumps(world))
+    return world
+
+
+def build_grown_fixture(
+    blueprint: generator.TerrainBlueprint,
+    additions: list[str],
+    cache: Path | None = None,
+) -> dict[str, Any]:
+    """Generate a world with extra chunks, in the fixture format plus its size and chunk list."""
+    grown = _grow(blueprint, additions, cache)
+    whole = chunks.compose(grown)
+    left, top = whole["origin"]
+    world = _moved(grown, -left, -top)
+    names = blueprint.biomes
+    cells: dict[str, list[tuple[float, int]]] = {key: [] for key in world.regions}
+    for chunk in world.chunks.values():
+        for region_id, height, biome in zip(
+            chunk.region_ids, chunk.elevation, chunk.biome, strict=True
+        ):
+            cells[region_id].append((height, biome))
+    layers = _layers(whole["elevation"], whole["water"], bytes(whole["biome"]))
+    wet = sum(level > 0 for level in whole["water"])
+    return {
+        "version": blueprint.version,
+        "seed": blueprint.seed,
+        "title": blueprint.title,
+        "width": whole["cells"],
+        "height": whole["cells"],
+        "size": round(whole["size"], 3),
+        "origin": [round(left, 3), round(top, 3)],
+        "chunks": [
+            {"x": x, "y": y, "theme": world.themes.get((x, y))} for x, y in world.chunks
+        ],
+        "expansions": additions,
+        "seaLevel": blueprint.sea_level,
+        "checksum": hashlib.blake2b(
+            "".join([*layers.values(), repr(sorted(world.chunks))]).encode(),
+            digest_size=12,
+        ).hexdigest(),
+        "placementChecksum": generator._placement_checksum(
+            grown.places, grown.roads, grown.rails
+        ),
+        "biomes": list(names),
+        **layers,
+        "regions": [
+            _region(
+                region,
+                sum(height for height, _ in cells[key]) / len(cells[key]),
+                {
+                    name: sum(b == i for _, b in cells[key]) / len(cells[key])
+                    for i, name in enumerate(names)
+                },
+            )
+            for key, region in world.regions.items()
+            if cells[key]
+        ],
+        "places": [_place(place) for place in world.places],
+        "hazards": [
+            {"id": f"blast-{region_id}", "x": round(x, 2), "y": round(y, 2)}
+            | {"radius": crater.radius * 1.6, "strength": crater.strength}
+            for region_id, (x, y), crater in world.craters
+        ],
+        "junctions": [
+            {"id": node, "x": round(x, 2), "y": round(y, 2)}
+            for node, (x, y) in world.junctions
+        ],
+        "rivers": [
+            {"width": round(river.width, 3), "points": _points(river.points)}
+            for river in world.rivers
+        ],
+        "roads": [_route(road) for road in world.roads],
+        "rails": [_route(rail) for rail in world.rails],
+        "stats": {
+            "landCells": len(world.chunks) * world.cells**2 - wet,
+            "waterCells": wet,
+            "riverLines": len(world.rivers),
+            "riverPoints": sum(len(river.points) for river in world.rivers),
+        },
+    }
+
+
+def _addition(value: str) -> str:
+    if not re.fullmatch(r"-?\d{1,3},-?\d{1,3}(:[a-z-]+)?", value):
+        raise argparse.ArgumentTypeError("expected X,Y or X,Y:theme")
+    return value
 
 
 def main() -> None:
@@ -217,8 +382,26 @@ def main() -> None:
     parser.add_argument(
         "--stdout", action="store_true", help="Stream JSON without writing a fixture"
     )
+    parser.add_argument(
+        "--add",
+        type=_addition,
+        action="append",
+        default=[],
+        help="Add a chunk: X,Y or X,Y:theme (repeatable)",
+    )
+    parser.add_argument(
+        "--cache",
+        type=Path,
+        help="Keep intermediate grown worlds here, so adding one more is quick",
+    )
     args = parser.parse_args()
-    fixture = build_fixture(args.blueprint, seed=args.seed)
+    if args.add:
+        blueprint = generator.load_blueprint(args.blueprint)
+        if args.seed is not None:
+            blueprint = replace(blueprint, seed=args.seed)
+        fixture = build_grown_fixture(blueprint, args.add, args.cache)
+    else:
+        fixture = build_fixture(args.blueprint, seed=args.seed)
     if args.stdout:
         json.dump(fixture, sys.stdout, separators=(",", ":"))
         return

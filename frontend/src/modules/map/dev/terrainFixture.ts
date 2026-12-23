@@ -1,6 +1,7 @@
 import raw from './terrainAtlasFixture.json'
 import {
   decodeBase64Bytes,
+  emptyCells,
   type HazardZone,
   type TerrainAtlas,
   type TerrainPlace,
@@ -22,6 +23,9 @@ export const terrainAtlas = raw as unknown as TerrainAtlas
 export const elevationBytes = decodeBase64Bytes(terrainAtlas.elevation)
 export const waterBytes = decodeBase64Bytes(terrainAtlas.water)
 export const biomeBytes = decodeBase64Bytes(terrainAtlas.biome)
+export const worldSize = terrainAtlas.size ?? 100
+export const worldOrigin = terrainAtlas.origin ?? [0, 0]
+export const voidBytes = emptyCells(terrainAtlas)
 
 export const biomeCounts = (() => {
   const counts = Object.fromEntries(terrainAtlas.biomes.map((name) => [name, 0])) as Record<
@@ -153,8 +157,8 @@ const ROUTE_CLASS_DANGER: Record<RoadClass, number> = {
 }
 
 /** Deterministic fixture hazard sites shared by terrain/water visuals and travel danger. */
-export const HAZARD_ZONES: readonly HazardZone[] = terrainAtlas.places.flatMap(
-  (place): HazardZone[] => {
+export const HAZARD_ZONES: readonly HazardZone[] = [
+  ...terrainAtlas.places.flatMap((place): HazardZone[] => {
     if (place.id === 'glass-crater') {
       return [
         {
@@ -192,8 +196,9 @@ export const HAZARD_ZONES: readonly HazardZone[] = terrainAtlas.places.flatMap(
       ]
     }
     return []
-  }
-)
+  }),
+  ...(terrainAtlas.hazards ?? []).map((zone): HazardZone => ({ ...zone, kind: 'blast' })),
+]
 
 // Survey reports describe the sample atlas. Only the blast zone affects radiation exposure.
 export const ruinTerritories = [
@@ -303,11 +308,11 @@ export function environmentalHazardAt(x: number, y: number): number {
   }
   const ix = Math.min(
     terrainAtlas.width - 1,
-    Math.max(0, Math.floor((x / 100) * terrainAtlas.width))
+    Math.max(0, Math.floor((x / worldSize) * terrainAtlas.width))
   )
   const iy = Math.min(
     terrainAtlas.height - 1,
-    Math.max(0, Math.floor((y / 100) * terrainAtlas.height))
+    Math.max(0, Math.floor((y / worldSize) * terrainAtlas.height))
   )
   const biome = terrainAtlas.biomes[biomeBytes[iy * terrainAtlas.width + ix]]
   if (biome === 'badlands' || biome === 'marsh') hazard += 0.1

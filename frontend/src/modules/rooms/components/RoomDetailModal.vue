@@ -351,6 +351,8 @@ onUnmounted(() => {
             :available-themes="availableThemes"
             :room-tier="room.tier"
             :is-applying-style="isApplyingStyle"
+            :rushed="roomStore.rushedRoomId === room.id"
+            :rush-outcome="roomStore.rushOutcome"
             @activate="openDwellerDetails"
             @unassign="handleUnassignDweller"
             @assign-worker="assignmentMode = 'worker'"

@@ -8,6 +8,10 @@ import {
 } from '@/modules/dwellers/models/dweller'
 import { getRoomImageUrl, getStaticImageUrl } from '@/core/utils/image'
 import { roomWorkClip } from '@/modules/dwellers/models/roomMotion'
+import {
+  useDwellerReactions,
+  type RushOutcome,
+} from '@/modules/dwellers/composables/useDwellerReactions'
 import { useFallbackImage } from '../composables/useFallbackImage'
 import { RESPONSE_DETAIL_SCENES } from '../models/roomScenes'
 import type { RoomStyleValue } from '../models/room'
@@ -32,6 +36,8 @@ interface Props {
   availableThemes?: RoomStyleValue[]
   roomTier?: number
   isApplyingStyle?: boolean
+  rushed?: boolean
+  rushOutcome?: RushOutcome
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -41,6 +47,8 @@ const props = withDefaults(defineProps<Props>(), {
   assignEnabled: true,
   availableThemes: () => [],
   roomTier: 1,
+  rushed: false,
+  rushOutcome: null,
 })
 const emit = defineEmits<{
   activate: [dwellerId: string]
@@ -73,6 +81,12 @@ const workerDwellers = computed(() =>
   orderedDwellers.value.filter((dweller) => !isApprentice(dweller))
 )
 const apprentice = computed(() => orderedDwellers.value.find(isApprentice))
+const { clipFor: reactionClip } = useDwellerReactions(
+  () => orderedDwellers.value,
+  () => ({ rushed: props.rushed, rushOutcome: props.rushOutcome })
+)
+const slotClip = (dweller: DwellerShort | null | undefined, fallback: string) =>
+  (dweller && reactionClip(dweller.id)) || fallback
 const emptyDwellerSilhouetteUrl = getStaticImageUrl(
   '/static/dweller_images/base/FOS_Dw_Default_Human_Male.webp'
 )
@@ -175,7 +189,7 @@ onMounted(() => {
                 :assign-enabled="assignEnabled"
                 :selection-mode="selectionMode"
                 :room-name="roomName"
-                :clip="roomWorkClip(roomName)"
+                :clip="slotClip(workerDwellers[slot - 1], roomWorkClip(roomName))"
                 :slot-id="slotIdPrefix ? `${slotIdPrefix}-worker-${slot}` : undefined"
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"
@@ -185,6 +199,7 @@ onMounted(() => {
                 v-if="showApprenticeSlot"
                 kind="apprentice"
                 :dweller="apprentice ?? null"
+                :clip="slotClip(apprentice, 'idle')"
                 :assign-enabled="assignEnabled"
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"
@@ -197,7 +212,7 @@ onMounted(() => {
                 :assign-enabled="assignEnabled"
                 :selection-mode="selectionMode"
                 :room-name="roomName"
-                clip="sit"
+                :clip="slotClip(clientSlot, 'sit')"
                 :slot-id="slotIdPrefix ? `${slotIdPrefix}-client` : undefined"
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"

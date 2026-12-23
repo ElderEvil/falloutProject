@@ -557,6 +557,30 @@ it('does not draw weapons for a fire', () => {
   expect(wrapper.getComponent(VaultActor).props('clip')).toBe('incidentExtinguish')
 })
 
+it.each(['child', 'teen'])('shows a fleeing %s outside the response team', (age_group) => {
+  const wrapper = mountScene({
+    dwellers: [
+      dweller({ age_group, weapon_type: 'gun' }),
+      dweller({ id: 'away', age_group, room_id: 'other' }),
+    ],
+  })
+  expect(wrapper.text()).toContain('RESPONDERS · 0')
+  expect(wrapper.find('[data-defender]').exists()).toBe(false)
+  const youth = wrapper.get('[data-evacuee="d1"]').getComponent(VaultActor)
+  expect(youth.props('clip')).toBe('incidentChildRun')
+  expect(youth.props('facing')).toBe('left')
+  expect(youth.props('weapon')).toBeUndefined()
+  expect(wrapper.findAll('[data-evacuee]')).toHaveLength(1)
+})
+
+it('keeps the six responder lanes available even if a teen comes first in the roster', () => {
+  const crew = Array.from({ length: 6 }, (_, i) => dweller({ id: 'adult-' + i }))
+  const scene = mountScene({ dwellers: [dweller({ age_group: 'teen' }), ...crew] })
+  expect(scene.findAll('[data-defender]')).toHaveLength(6)
+  expect(scene.find('[data-evacuee]').exists()).toBe(false)
+  expect(scene.text()).toContain('RESPONDERS · 6')
+})
+
 it('plays the panic sprint for a pregnant responder without holding a weapon', () => {
   const hazardScene = mountScene({
     incident: hazard(),
@@ -571,6 +595,51 @@ it('plays the panic sprint for a pregnant responder without holding a weapon', (
   })
   expect(raidScene.getComponent(VaultActor).props('clip')).toBe('incidentPregnantRun')
   expect(raidScene.getComponent(VaultActor).props('weapon')).toBeUndefined()
+})
+
+it('holds the fallen pose without a weapon when a responder reaches zero HP', async () => {
+  vi.useFakeTimers()
+  try {
+    const wrapper = mountScene({
+      dwellers: [dweller({ health: 100, max_health: 100, weapon_type: 'gun' })],
+    })
+    expect(wrapper.getComponent(VaultActor).props('clip')).toBe('idle')
+    await wrapper.setProps({
+      incident: incident({
+        events: [
+          {
+            id: 'fatal-hit',
+            kind: 'hit',
+            message: 'Fatal hit',
+            data: null,
+            action: {
+              actor_id: 'threat',
+              effect: 'strike',
+              skill: null,
+              targets: [
+                {
+                  target_id: 'd1',
+                  damage: 100,
+                  health_before: 100,
+                  health_after: 0,
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    })
+    await vi.advanceTimersByTimeAsync(150)
+    await nextTick()
+    const actor = wrapper.getComponent(VaultActor)
+    expect(actor.props('clip')).toBe('deathWasteland')
+    expect(actor.props('weapon')).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(400)
+    await nextTick()
+    expect(wrapper.getComponent(VaultActor).props('clip')).toBe('deathWasteland')
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('shows a pregnant responder’s real strike and weapon when she participates', async () => {

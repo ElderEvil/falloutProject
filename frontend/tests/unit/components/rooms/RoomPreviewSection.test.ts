@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import RoomPreviewSection from '@/modules/rooms/components/RoomPreviewSection.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 
@@ -223,4 +224,72 @@ describe('RoomPreviewSection room work clips', () => {
     const wrapper = mountPreview({ roomName: 'Diner', assignedDwellers: [worker] })
     expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workButcher')
   })
+})
+
+describe('RoomPreviewSection event reactions', () => {
+  const worker = {
+    ...dweller('d1', 'Ada'),
+    age_group: 'adult',
+    gender: 'female',
+    rarity: 'common',
+    level: 5,
+    health: 80,
+    max_health: 100,
+    radiation: 0,
+    happiness: 90,
+    status: 'working',
+    room_id: 'room-1',
+  }
+
+  it('plays a level-up beat when an assigned resident levels and then returns to the room clip', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = mountPreview({ roomName: 'Diner', assignedDwellers: [worker] })
+      expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workButcher')
+
+      await wrapper.setProps({ assignedDwellers: [{ ...worker, level: 6 }] })
+      await nextTick()
+      expect(wrapper.getComponent(VaultActor).props('clip')).toBe('levelUp')
+
+      vi.advanceTimersByTime(1600)
+      await nextTick()
+      expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workButcher')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not replay the last rush when the preview reopens', () => {
+    const wrapper = mountPreview({
+      roomName: 'Diner',
+      assignedDwellers: [worker],
+      rushed: true,
+      rushOutcome: 'success',
+    })
+    expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workButcher')
+  })
+
+  it.each([
+    ['success', 'nukaRush', 3600],
+    ['failure', 'awkward', 1400],
+  ] as const)(
+    'plays the %s rush beat in the open room preview',
+    async (outcome, clip, duration) => {
+      vi.useFakeTimers()
+      try {
+        const wrapper = mountPreview({ roomName: 'Diner', assignedDwellers: [worker] })
+        expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workButcher')
+
+        await wrapper.setProps({ rushed: true, rushOutcome: outcome })
+        await nextTick()
+        expect(wrapper.getComponent(VaultActor).props('clip')).toBe(clip)
+
+        vi.advanceTimersByTime(duration)
+        await nextTick()
+        expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workButcher')
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
 })

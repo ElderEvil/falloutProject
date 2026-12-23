@@ -28,6 +28,7 @@ import VaultDoor from './VaultDoor.vue'
 import DwellerPortrait from './DwellerPortrait.vue'
 import VaultActor from './VaultActor.vue'
 import { dwellerRigModel } from '../models/dwellerRig'
+import { canDefendRoom } from '@/modules/combat/models/incident'
 import { roomWeapon } from '@/modules/combat/models/playback'
 import { incidentPanicClip, isIncidentPanicClip } from '../models/roomMotion'
 import { vaultPetHeight, vaultPet } from '@/modules/pets/models/pet'
@@ -170,36 +171,37 @@ const remaining = computed(() => {
   return count - invadersDown(fight.progress, count)
 })
 const effects = ref<HTMLCanvasElement | null>(null)
+const defenders = computed(() => {
+  const eligible = roomDwellers.value.filter(canDefendRoom)
+  return side.value === 'left' ? eligible : eligible.reverse()
+})
 const step = useRoomExchange(
   // Re-form before striking again if a combatant leaves during a shot.
   () =>
-    remaining.value && roomDwellers.value.length
-      ? [scene.value?.id, side.value, remaining.value, ...roomDwellers.value.map((d) => d.id)].join(
+    remaining.value && defenders.value.length
+      ? [scene.value?.id, side.value, remaining.value, ...defenders.value.map((d) => d.id)].join(
           ':'
         )
       : undefined,
   effects
 )
-function defenderRank(index: number) {
-  return side.value === 'left' ? index : roomDwellers.value.length - 1 - index
+function defenderRank(dweller: DwellerShort) {
+  const rank = defenders.value.indexOf(dweller)
+  return rank < 0 ? undefined : rank
 }
 function defenderAction(index: number) {
   const dweller = roomDwellers.value[index]
-  if (dweller?.status === 'dead') return { clip: 'deathWasteland' }
+  if (dweller && (dweller.status === 'dead' || dweller.health <= 0))
+    return { clip: 'deathWasteland' }
   if (firefighting.value) {
     return { clip: incidentPanicClip(dweller) ?? 'extinguish' }
   }
   if (intrusion.value) {
     const panic = incidentPanicClip(dweller)
     // Children and teens never join the backend defense; they flee instead.
-    if (panic === 'incidentChildRun') return { clip: panic }
-    const action = exchangeAction(
-      step.value,
-      defenderRank(index),
-      false,
-      roomDwellers.value.length,
-      remaining.value
-    )
+    const rank = dweller && defenderRank(dweller)
+    if (rank === undefined) return { clip: panic, facing: 'left' as const }
+    const action = exchangeAction(step.value, rank, false, defenders.value.length, remaining.value)
     if (panic && action.clip === 'idle') return { clip: panic }
     return action
   }
@@ -470,7 +472,8 @@ function wanderStyle(dweller: DwellerShort): Record<string, string> {
   const style: Record<string, string> = {
     '--occupants': String(occupants),
     '--figure-scale': String(getDwellerFigureScale(dweller)),
-    '--play': motion?.paused.value ? 'paused' : 'running',
+    '--play':
+      motion?.paused.value || (!fighting.value && reactionClip(dweller.id)) ? 'paused' : 'running',
     '--speed': String(motion?.speed.value ?? 1),
     '--wander-span':
       bounds !== undefined
@@ -541,7 +544,7 @@ const handleDragEnd = () => {
       :key="scene.id"
       :incident="scene"
       :step="step"
-      :defenders="roomDwellers.length"
+      :defenders="defenders.length"
       :side="side"
       :nearby="scene.room_id !== roomId"
     />
@@ -563,13 +566,17 @@ const handleDragEnd = () => {
           :style="livingVault ? wanderStyle(dweller) : undefined"
           v-bind="{
             'data-dweller-id': dweller.id,
-            'data-defender': intrusion ? defenderRank(index) : undefined,
+            'data-defender': intrusion ? defenderRank(dweller) : undefined,
             'data-ambient': conversation.get(dweller.id),
             'data-activity': livingVault && !fighting && !outcome ? activity(dweller) : undefined,
             'data-onboarding': canDepartToWasteland(dweller) ? 'dweller-drag-source' : undefined,
           }"
           :class="{
             'dweller-avatar--figure': livingVault,
+            'order-first':
+              intrusion && side === 'right' && incidentPanicClip(dweller) === 'incidentChildRun',
+            'order-last':
+              intrusion && side === 'left' && incidentPanicClip(dweller) === 'incidentChildRun',
             'dweller-avatar--still': livingVault && wanderBounds[dweller.id]?.stride === 0,
             'dweller-avatar--apprentice': isApprentice(dweller),
             'dweller-avatar--selected': isSelected(dweller.id),

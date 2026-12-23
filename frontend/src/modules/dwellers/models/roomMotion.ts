@@ -14,6 +14,7 @@ export function faceFor(clip: string, happiness?: number, defending = false): Ex
     clip === 'awkward' ||
     clip === 'defeat' ||
     clip === 'extinguish' ||
+    isIncidentPanicClip(clip) ||
     clip.startsWith('hit') ||
     clip.startsWith('death')
   )

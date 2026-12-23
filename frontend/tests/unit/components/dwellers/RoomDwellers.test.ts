@@ -515,9 +515,24 @@ it.each(['child', 'teen'] as const)(
     const room = mountRoom({ incident: raid, roomX: 0, shaftX: 6 })
     const actor = room.get('.dweller-avatar').getComponent(VaultActor)
     expect(actor.props('clip')).toBe('incidentChildRun')
+    expect(room.find('[data-defender]').exists()).toBe(false)
+    expect(actor.props('facing')).toBe('left')
     expect(actor.props('weapon')).toBeUndefined()
   }
 )
+
+it('ranks only living adults when a mixed room defends against a raid', () => {
+  setFilteredDwellers([
+    { ...alice, id: 'teen', age_group: 'teen' },
+    { ...alice, id: 'dead', status: 'dead' },
+    { ...alice, id: 'fallen', health: 0 },
+    alice,
+  ])
+  const room = mountRoom({ incident: raid, roomX: 0, shaftX: 6 })
+  expect(room.findAll('[data-defender]')).toHaveLength(1)
+  expect(room.get('[data-defender="0"]').attributes('data-dweller-id')).toBe(alice.id)
+  expect(room.getComponent({ name: 'RoomIncidentLife' }).props('defenders')).toBe(1)
+})
 
 it('panics youth during fire instead of extinguishing and keeps adults on the hose', () => {
   setFilteredDwellers([
@@ -631,6 +646,9 @@ it('plays a level-up beat once when a resident levels and then returns to work',
     setFilteredDwellers([{ ...alice, level: 4 }])
     await nextTick()
     expect(actor().props('clip')).toBe('levelUp')
+    const play = () =>
+      (room.get('.dweller-avatar').element as HTMLElement).style.getPropertyValue('--play')
+    expect(play()).toBe('paused')
 
     vi.advanceTimersByTime(1599)
     await nextTick()
@@ -638,6 +656,7 @@ it('plays a level-up beat once when a resident levels and then returns to work',
     vi.advanceTimersByTime(1)
     await nextTick()
     expect(actor().props('clip')).toBeUndefined()
+    expect(play()).toBe('running')
   } finally {
     vi.useRealTimers()
     localStorage.removeItem('visual-effects:living-vault-choice')

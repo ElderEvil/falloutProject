@@ -152,6 +152,8 @@ it('uses mood between tasks and lets incidents and results override it', () => {
   expect(faceFor('attackRifle', 95)).toBe('angry')
   expect(faceFor('attack', 95, true)).toBe('normal')
   expect(faceFor('idle', 95, true)).toBe('normal')
+  expect(faceFor('incidentChildRun', 95, true)).toBe('sad')
+  expect(faceFor('incidentPregnantRun', 95, true)).toBe('sad')
   expect(faceFor('hit', 95, true)).toBe('sad')
   expect(faceFor('extinguish', 95)).toBe('sad')
   expect(faceFor('defeat', 95)).toBe('sad')

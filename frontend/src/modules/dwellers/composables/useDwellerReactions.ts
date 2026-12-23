@@ -28,7 +28,6 @@ export function useDwellerReactions(
 ) {
   const reactions = reactive(new Map<string, DwellerReactionClip>())
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
-  const levels = new Map<string, number>()
 
   function trigger(id: string, clip: DwellerReactionClip) {
     const pending = timers.get(id)
@@ -48,24 +47,23 @@ export function useDwellerReactions(
   }
 
   watch(
-    () =>
-      dwellers()
-        .filter((dweller): dweller is Pick<DwellerShort, 'id' | 'level'> => !!dweller)
-        .map((dweller) => `${dweller.id}:${dweller.level ?? 1}`)
-        .join('|'),
     () => {
-      const entries = dwellers()
-        .filter((dweller): dweller is Pick<DwellerShort, 'id' | 'level'> => !!dweller)
-        .map((dweller) => [dweller.id, dweller.level ?? 1] as const)
-      const present = new Set(entries.map(([id]) => id))
-      for (const id of [...levels.keys()]) if (!present.has(id)) levels.delete(id)
-      for (const [id, level] of entries) {
-        const previous = levels.get(id)
-        if (previous !== undefined && level > previous) trigger(id, 'levelUp')
-        levels.set(id, level)
-      }
+      const levels = new Map<string, number>()
+      for (const dweller of dwellers()) if (dweller) levels.set(dweller.id, dweller.level ?? 1)
+      return levels
     },
-    { immediate: true }
+    (levels, previous) => {
+      for (const [id, level] of levels) {
+        const before = previous.get(id)
+        if (before !== undefined && level > before) trigger(id, 'levelUp')
+      }
+      for (const [id, timer] of timers) {
+        if (levels.has(id)) continue
+        clearTimeout(timer)
+        timers.delete(id)
+        reactions.delete(id)
+      }
+    }
   )
 
   watch(
@@ -75,8 +73,7 @@ export function useDwellerReactions(
     },
     (outcome) => {
       if (outcome) triggerAll(outcome === 'success' ? 'nukaRush' : 'awkward')
-    },
-    { immediate: true }
+    }
   )
 
   onScopeDispose(() => {

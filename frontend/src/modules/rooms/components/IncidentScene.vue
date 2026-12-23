@@ -8,7 +8,12 @@ import { Progress } from '@/core/components/ui/progress'
 import DwellerNameBadge from '@/modules/dwellers/components/DwellerNameBadge.vue'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
-import { getDwellerPortraitScale, getEffectiveMaxHealth } from '@/modules/dwellers/models/dweller'
+import {
+  getDwellerDisplayName,
+  getDwellerPortraitScale,
+  getEffectiveMaxHealth,
+  isMature,
+} from '@/modules/dwellers/models/dweller'
 import {
   getIncidentParticipants,
   getIncidentIcon,
@@ -279,7 +284,23 @@ const fireFlames = ['hazard-flame--side', 'hazard-flame--main', 'hazard-flame--t
 // compact +N chip instead of cards too small to read.
 const MAX_VISIBLE_RESPONDERS = 6
 const dogHeight = `${vaultPetHeight('dog') * 100}%`
-const visibleResponders = computed(() => responders.value.slice(0, MAX_VISIBLE_RESPONDERS))
+type SceneResident = Pick<IncidentParticipant, 'id' | 'name' | 'dweller'> & { evacuee?: boolean }
+const visibleResidents = computed(() => {
+  // Reserve lanes for responders before showing anyone fleeing the room.
+  const visible: SceneResident[] = responders.value.slice(0, MAX_VISIBLE_RESPONDERS)
+  for (const dweller of props.dwellers) {
+    if (visible.length === MAX_VISIBLE_RESPONDERS) break
+    if (
+      dweller.room_id === props.incident.room_id &&
+      !isMature(dweller) &&
+      dweller.health > 0 &&
+      dweller.status !== 'dead'
+    ) {
+      visible.push({ id: dweller.id, name: getDwellerDisplayName(dweller), dweller, evacuee: true })
+    }
+  }
+  return visible
+})
 // Remember reach rather than pixels. Rebuild from the untransformed slots
 // when the room resizes, the front raider falls or a new turn starts.
 const { width: laneWidth, height: laneHeight } = useElementSize(lanes)
@@ -287,7 +308,7 @@ const engaged = new Map<string, number>()
 const assisting = new Set<string>()
 const petSpacing = (id: string, width: number) =>
   width * 0.46 + Math.max(0, [...assisting].indexOf(id)) * width * 0.55
-const formation = computed(() => visibleResponders.value.map((r) => r.id).join(','))
+const formation = computed(() => visibleResidents.value.map((r) => r.id).join(','))
 const fightKey = computed(() => `${props.incident.id}:${props.incident.room_id}`)
 const finished = computed(
   () => !playback.isPlaying.value && ['resolved', 'failed'].includes(props.incident.status)
@@ -330,7 +351,7 @@ watch(
     if (!front) return
     const actors = new Map(
       Array.from(
-        row.querySelectorAll<HTMLElement>('.incident-actor'),
+        row.querySelectorAll<HTMLElement>('.incident-actor[data-defender]'),
         (el) => [el.dataset.defender!, el] as const
       )
     )
@@ -450,21 +471,21 @@ watch(
 
 const hiddenResponders = computed(() => responders.value.slice(MAX_VISIBLE_RESPONDERS))
 const hiddenNames = computed(() => hiddenResponders.value.map((responder) => responder.name))
-const isCompact = computed(() => visibleResponders.value.length > 3)
+const isCompact = computed(() => visibleResidents.value.length > 3)
 const responderSizeClass = computed(() => {
-  const count = visibleResponders.value.length
+  const count = visibleResidents.value.length
   if (count === 3) return 'responder-cell--3'
   return count > 3 ? 'responder-cell--4' : ''
 })
 // The portrait frame keeps the room's 2:3 body ratio and body-size scale, so a
 // super mutant reads larger and a figure never floats above the lane floor when
 // the cell gets narrow. The frame owns the geometry; the artwork fills it.
-const actorStyle = (responder: IncidentParticipant) => ({
+const actorStyle = (responder: SceneResident) => ({
   '--dweller-body-scale': String(
     responder.dweller ? getDwellerPortraitScale(responder.dweller) : 1
   ),
 })
-function responderClip(responder: IncidentParticipant) {
+function responderClip(responder: SceneResident) {
   if (responder.dweller && displayedHealth(responder.dweller) <= 0) return 'deathWasteland'
   const panic = incidentPanicClip(responder.dweller)
   if (isFire.value) return panic ?? 'incidentExtinguish'
@@ -479,7 +500,7 @@ function responderClip(responder: IncidentParticipant) {
   if (panic && clip === 'idle') return panic
   return clip
 }
-function responderWeapon(responder: IncidentParticipant) {
+function responderWeapon(responder: SceneResident) {
   if (isFire.value || !responder.dweller || !dwellerRigModel(responder.dweller)) return undefined
   const clip = responderClip(responder)
   if (isIncidentPanicClip(clip) || clip === 'deathWasteland') return undefined
@@ -545,11 +566,12 @@ function responderWeapon(responder: IncidentParticipant) {
           class="responder-row flex w-full min-w-0 items-end justify-evenly gap-1 pt-6 pb-1 sm:gap-2"
         >
           <div
-            v-for="responder in visibleResponders"
+            v-for="responder in visibleResidents"
             :key="responder.id"
             class="incident-responder relative flex min-w-0 flex-col items-center gap-1"
             :class="[
               responderSizeClass,
+              { 'order-first': responder.evacuee },
               {
                 'opacity-40 grayscale':
                   responder.dweller && displayedHealth(responder.dweller) <= 0,
@@ -564,7 +586,12 @@ function responderWeapon(responder: IncidentParticipant) {
               :max-health="responder.dweller ? healthCeiling(responder.dweller) : null"
             />
             <IncidentCare
-              v-if="careVaultId && responder.dweller && displayedHealth(responder.dweller) > 0"
+              v-if="
+                !responder.evacuee &&
+                careVaultId &&
+                responder.dweller &&
+                displayedHealth(responder.dweller) > 0
+              "
               :vault-id="careVaultId"
               :room-id="incident.room_id"
               :target="responder.dweller"
@@ -582,13 +609,17 @@ function responderWeapon(responder: IncidentParticipant) {
             <div
               class="incident-actor relative flex items-end justify-center"
               :class="{ 'actor-ground-shadow': creatureKey === 'raider' }"
-              v-bind="{ 'data-defender': responder.id }"
+              v-bind="
+                responder.evacuee
+                  ? { 'data-evacuee': responder.id }
+                  : { 'data-defender': responder.id }
+              "
               :style="actorStyle(responder)"
             >
               <CombatantMotion
                 :fighter-id="responder.id"
                 facing="right"
-                :action="activeAction"
+                :action="responder.evacuee ? null : activeAction"
                 :phase="combatPhase"
               >
                 <VaultActor
@@ -599,7 +630,7 @@ function responderWeapon(responder: IncidentParticipant) {
                   :outfit="responder.dweller?.outfit_name"
                   :weapon="responderWeapon(responder)"
                   :clip="responderClip(responder)"
-                  facing="right"
+                  :facing="responder.evacuee ? 'left' : 'right'"
                   :label="responder.name"
                   variant="fill"
                 >
@@ -626,7 +657,7 @@ function responderWeapon(responder: IncidentParticipant) {
               />
               <CombatPet
                 incident
-                v-if="responder.dweller?.pet"
+                v-if="!responder.evacuee && responder.dweller?.pet"
                 :pet="responder.dweller.pet"
                 :owner-name="responder.name"
                 :owner-id="responder.id"

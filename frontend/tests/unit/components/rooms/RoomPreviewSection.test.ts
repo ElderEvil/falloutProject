@@ -259,6 +259,16 @@ describe('RoomPreviewSection event reactions', () => {
     }
   })
 
+  it('does not replay the last rush when the preview reopens', () => {
+    const wrapper = mountPreview({
+      roomName: 'Diner',
+      assignedDwellers: [worker],
+      rushed: true,
+      rushOutcome: 'success',
+    })
+    expect(wrapper.getComponent(VaultActor).props('clip')).toBe('workButcher')
+  })
+
   it.each([
     ['success', 'nukaRush', 3600],
     ['failure', 'awkward', 1400],

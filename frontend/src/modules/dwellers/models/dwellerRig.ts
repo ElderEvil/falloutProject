@@ -238,8 +238,50 @@ export function dwellerRigModel(dweller: RigDweller | null | undefined): string 
   )
 }
 
-export type RigAppearance = HairTraits & { skin_tone?: string | null }
+export type RigAppearance = HairTraits & {
+  skin_tone?: string | null
+  /**
+   * Persisted narrative headgear. Expressions stay out of this contract because
+   * live actors derive them from temporary gameplay/mood state.
+   */
+  headgear?: string | null
+}
 export type FighterAppearances = ReadonlyMap<string, RigAppearance | null | undefined>
+
+const RIG_HEADGEAR_BY_NAME: Readonly<Record<string, string>> = {
+  'baseball cap': 'baseballUniform',
+  'combat helmet': 'combat_armor',
+  'cowboy hat': 'cowboy_hat',
+  'duster hat': 'RottedDuster',
+  'enclave officer cap': 'EnclaveOfficerUniform',
+  'gas mask': 'hazmat',
+  'hazmat helmet': 'hazmat',
+  'military beret': 'military_cap',
+  'military cap': 'military_cap',
+  'military helmet': 'military',
+  'ncr ranger helmet': 'ncr_ranger',
+  'power armor helmet': 'PowerArmor_51',
+  'pre war cowboy hat': 'PrewarCowboyOutfit',
+  'prewar cowboy hat': 'PrewarCowboyOutfit',
+  'security helmet': 'VaultSecurityOutfit_{sex}_helmet',
+  't 51 helmet': 'PowerArmor_51',
+  'vault security helmet': 'VaultSecurityOutfit_{sex}_helmet',
+  'vault tec helmet': 'VaultSecurityOutfit_{sex}_helmet',
+}
+
+/**
+ * Map persisted appearance headgear onto the nearest assembled rig headwear key.
+ * Unknown/cosmetic options stay unwired rather than inventing artwork.
+ */
+export function rigHeadgearForName(name: string | null | undefined): string | undefined {
+  const key = name?.trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ')
+  return key ? RIG_HEADGEAR_BY_NAME[key] : undefined
+}
+
+/** Full-face rig helmets cover the head; facial-hair layers must not draw over them. */
+export function rigHeadgearCoversFace(rigHeadwear: string | undefined): boolean {
+  return rigHeadwear === 'hazmat' || rigHeadwear === 'ncr_ranger' || rigHeadwear === 'PowerArmor_51'
+}
 
 export interface ArenaRigFighter extends PortraitIdentity {
   id: string

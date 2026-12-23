@@ -5,7 +5,7 @@ import { isCreatureRigKey, isRaiderLook, type RaiderLook } from '@/core/utils/cr
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { combatBeat } from '@/modules/combat/models/playback'
 import type { PlaybackState } from '@fallout/rigby2d/renderer'
-import type { HairTraits } from '@fallout/rigby2d/hair'
+import type { RigAppearance } from '../models/dwellerRig'
 import type { PetLook } from '@fallout/rigby2d/pets'
 import { isMeleeWeapon, type StudyWeapon } from '@fallout/rigby2d/weapons'
 import { companionClip, faceFor, locomotionClip, roomClip } from '../models/roomMotion'
@@ -22,7 +22,7 @@ const props = defineProps<{
   outfit?: string | null
   roomName?: string
   portraitUrl?: string | null
-  appearance?: HairTraits | null
+  appearance?: RigAppearance | null
   weapon?: StudyWeapon
   clip?: string
   roomBeat?: PlaybackState['beat']
@@ -67,6 +67,7 @@ watch(
     () => props.appearance?.hair_color,
     () => props.appearance?.hair_style,
     () => props.appearance?.facial_hair,
+    () => props.appearance?.headgear,
   ],
   async (
     [target, shown, weapon, key, reduced, active, portraitUrl, pregnant, outfit],

@@ -16,16 +16,17 @@ function recipe(resident: Dweller | DwellerShort, source: string) {
   const model = dwellerRigModel(resident)
   if (!model || !isGenericRigModel(model)) return undefined
   const attrs = resident.visual_attributes
-  const hair = {
+  const appearance = {
     hair_style: typeof attrs?.hair_style === 'string' ? attrs.hair_style : undefined,
     hair_color: typeof attrs?.hair_color === 'string' ? attrs.hair_color : undefined,
     facial_hair: typeof attrs?.facial_hair === 'string' ? attrs.facial_hair : undefined,
+    headgear: typeof attrs?.headgear === 'string' ? attrs.headgear : undefined,
   }
   const outfit = 'outfit' in resident ? resident.outfit?.name : resident.outfit_name
   const pregnant = 'is_pregnant' in resident && resident.is_pregnant
   return {
     model,
-    hair,
+    appearance,
     outfit,
     pregnant,
     source: source.replace('/dweller_thumbnails/', '/dweller_images/'),
@@ -35,7 +36,7 @@ function recipe(resident: Dweller | DwellerShort, source: string) {
 type Recipe = NonNullable<ReturnType<typeof recipe>>
 
 async function capture(
-  { model, hair, outfit, pregnant, source }: Recipe,
+  { model, appearance, outfit, pregnant, source }: Recipe,
   animateVaultActor: typeof import('../models/vaultRenderer').animateVaultActor
 ) {
   const canvas = document.createElement('canvas')
@@ -53,7 +54,7 @@ async function capture(
         true,
         pregnant,
         outfit,
-        hair
+        appearance
       )
       if (!stop) resolve(false)
     })

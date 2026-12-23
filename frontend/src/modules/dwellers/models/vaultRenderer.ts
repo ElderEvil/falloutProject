@@ -1,4 +1,4 @@
-import { ordinaryHair, portraitCut, portraitDye, type HairTraits } from '@fallout/rigby2d/hair'
+import { ordinaryHair, portraitCut, portraitDye } from '@fallout/rigby2d/hair'
 import {
   attackVariantClip,
   equipmentClip,
@@ -25,7 +25,12 @@ import {
   isCreatureKey,
 } from '@fallout/rigby2d/creatures'
 import { animateRig, type AtlasPage, type PlaybackState } from '@fallout/rigby2d/renderer'
-import { isGenericRigModel } from './dwellerRig'
+import {
+  isGenericRigModel,
+  rigHeadgearCoversFace,
+  rigHeadgearForName,
+  type RigAppearance,
+} from './dwellerRig'
 import { raiderAtlasPages, raiderBody, raiderRig } from './raiderRig'
 
 // Alternate names used by the vault's legendary templates.
@@ -153,7 +158,7 @@ export function animateVaultActor(
   arena = false,
   pregnant = false,
   outfitName?: string | null,
-  appearance?: HairTraits | null
+  appearance?: RigAppearance | null
 ) {
   const raider = isRaiderLook(model)
   const creature = typeof model === 'string' && isCreatureKey(model) ? model : undefined
@@ -176,13 +181,15 @@ export function animateVaultActor(
         (ordinary || !outfitName?.trim() ? 'Vault33Suit_{sex}' : undefined))
       : undefined
   const armored = character?.outfit?.endsWith('/power_armor.png')
+  const headwear = maternity ? 'none' : (rigHeadgearForName(appearance?.headgear) ?? 'none')
+  const sealedHeadwear = rigHeadgearCoversFace(headwear)
   const look =
-    character && (cut || rigOutfit)
+    character && (cut || rigOutfit || headwear !== 'none')
       ? {
-          hair: cut ?? 'none',
+          hair: sealedHeadwear ? 'none' : (cut ?? 'none'),
           hairSource: traits?.hairSource,
-          facialHair: traits ? (traits.facialHair ?? null) : undefined,
-          headwear: 'none',
+          facialHair: sealedHeadwear ? null : traits ? (traits.facialHair ?? null) : undefined,
+          headwear,
           outfit: rigOutfit ?? 'original',
           expression: character.expression,
         }
@@ -201,7 +208,9 @@ export function animateVaultActor(
       : [robot ? 'cast.webp' : body ? 'characters.webp' : 'pets.webp']
   if (look) {
     pages.push('faces.webp')
-    if ((cut && cut !== 'bald') || traits?.facialHair) pages.push('raider-hair.webp')
+    // The assembled slots account for maternity, built-in beards and helmet coverage.
+    if (skeleton.slots.some(({ name }) => name === 'hair' || name === 'features'))
+      pages.push('raider-hair.webp')
     if (rigOutfit)
       pages.push(bodySex(body ?? 'male') === 'w' ? 'outfits-female.webp' : 'outfits.webp')
   }

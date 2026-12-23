@@ -1353,6 +1353,21 @@ it.each(ASSEMBLED_IDS)(
   }
 )
 
+it('keeps equipped headwear above dyed hair on live rigs', () => {
+  const rig = createStudySkeleton(
+    'greaser-male',
+    false,
+    { outfit: 'original', expression: 'smile', headwear: 'combat_armor', hair: 'none' },
+    undefined,
+    'live',
+    'red'
+  )
+  const pose = new Pose(rig)
+  pose.reset(rig)
+  const headwear = rig.slots.findIndex((slot) => slot.name === 'headwear')
+  expect(pose.slotAttachment(rig, headwear)?.image).toBe('greaser-male-faces-combat_armor')
+})
+
 it.each(['piper', 'jericho'] as const)(
   'has playable specialist motions and timed attack markers for %s',
   (body) => {

@@ -31,7 +31,7 @@ import { useCombatPulse } from '../composables/useCombatPulse'
 import { useFallbackImage } from '../composables/useFallbackImage'
 import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlayback'
 import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
-import { petStrike, vaultPet, vaultPetHeight } from '@/modules/pets/models/pet'
+import { vaultPetHeight } from '@/modules/pets/models/pet'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import { invaderKeys } from '@/modules/dwellers/models/roomIncident'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
@@ -71,13 +71,10 @@ const playback = useCombatPlayback(
     }
   },
   (event) => playSound(combatImpactSound(activeAction.value?.action ?? event.action), 'sfx'),
-  ({ id, action }) => {
-    if (motion.value === 'reduce' || props.incident.type === 'fire' || !action.targets[0]?.damage)
-      return
-    const pet = props.dwellers.find((d) => d.id === action.actor_id)?.pet
-    const look = pet && vaultPet(pet)
-    return look ? petStrike(look.species, creatureSeed(id)) : undefined
-  }
+  (id) =>
+    motion.value === 'reduce' || props.incident.type === 'fire'
+      ? undefined
+      : props.dwellers.find((d) => d.id === id)?.pet
 )
 const structured = computed(() => props.incident.events.some((event) => event.action))
 // Raider events use a shared "shot" even when only a melee raider remains.

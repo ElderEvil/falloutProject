@@ -25,6 +25,9 @@ export interface CombatPlaybackEvent {
   action?: CombatAction | null
 }
 
+export const hasDamage = (action: CombatAction) =>
+  action.targets.some((target) => target.damage > 0)
+
 export interface CombatPlaybackSnapshot {
   key: string
   health: Record<string, number>

@@ -91,7 +91,7 @@ Remaining pet polish options:
    (`PetCarrierOpenModal.vue`, `Idle01`) and stored-pet cards (`StorageItemCard.vue`, `Stand`)
    with the shared pet rig, keeping the catalog image and paw fallback when Living Vault is
    off, reduced motion is set, or the pet has no rig.
-3. **Pet combat semantics (partial):** `CombatPet.vue` derives the companion strike beat from the
+3. **Pet combat semantics (partial):** `useCombatPlayback` schedules the companion strike before windup from the
    owner’s authoritative damaging `action.actor_id` across Arena, incidents and expedition sites,
    and keeps hits on the owner out of the pet’s attack state. No species ships a hit-reaction clip,
    and actual pet damage/targeting still requires server-authored combat events.

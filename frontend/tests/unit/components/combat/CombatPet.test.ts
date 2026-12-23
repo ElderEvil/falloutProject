@@ -5,7 +5,6 @@ import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
 import type { PlayingCombatAction } from '@/modules/combat/models/playback'
 import { petStrike } from '@/modules/pets/models/pet'
-import { creatureSeed } from '@/core/utils/creatureAssets'
 
 vi.mock('@iconify/vue/offline', () => ({
   Icon: { props: ['icon'], template: '<span :data-icon="icon" />' },
@@ -107,23 +106,22 @@ describe('CombatPet flight', () => {
     expect(wrapper.get('[data-test="actor"]').attributes('data-clip')).toBe('Idle01')
   })
 
-  it('derives the companion strike beat from the owner’s authoritative Arena action', async () => {
-    const event = action()
-    const wrapper = mountPet({ ownerId: 'd1', arena: true, action: event, phase: 'impact' })
-    await nextTick()
+  it.each([{ arena: true }, { incident: true }, {}])(
+    'plays the scheduled variant through both phases in %o',
+    async (scene) => {
+      const event = action({ petAttack: petStrike('macaw', 2) })
+      const wrapper = mountPet({ ...scene, ownerId: 'd1', action: event, phase: 'prepare' })
+      const clip = () => wrapper.get('[data-test="actor"]').attributes('data-clip')
+      expect(clip()).toBe('Fight_Attack_03')
+      await wrapper.setProps({ phase: 'impact' })
+      expect(clip()).toBe('Fight_Attack_03')
+      expect(wrapper.getComponent(CombatantMotion).props('action')?.petAttack).toEqual(
+        event.petAttack
+      )
+    }
+  )
 
-    expect(wrapper.getComponent(CombatantMotion).props('action')?.petAttack).toEqual(
-      petStrike('macaw', creatureSeed(event.id))
-    )
-    expect(wrapper.get('[data-test="actor"]').attributes('data-clip')).toBe('Fight_Attack')
-  })
-
-  it('assigns pet attacks only to the owner’s damaging action, never to hits on the owner', async () => {
-    const attacked = action()
-    const attacker = mountPet({ ownerId: 'd1', arena: true, action: attacked, phase: 'impact' })
-    await nextTick()
-    expect(attacker.getComponent(CombatantMotion).props('action')?.petAttack).toBeDefined()
-
+  it('does not strike on incoming hits or zero damage', async () => {
     const incoming: PlayingCombatAction = action({
       action: {
         actor_id: 'threat',
@@ -153,6 +151,7 @@ describe('CombatPet flight', () => {
     })
     const missed = mountPet({ ownerId: 'd1', arena: true, action: empty, phase: 'impact' })
     await nextTick()
-    expect(missed.getComponent(CombatantMotion).props('action')?.petAttack).toBeUndefined()
+    expect(missed.find('.combat-body--attack').exists()).toBe(false)
+    expect(missed.get('[data-test="actor"]').attributes('data-clip')).not.toContain('Fight_Attack')
   })
 })

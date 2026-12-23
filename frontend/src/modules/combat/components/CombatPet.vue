@@ -9,17 +9,20 @@ import {
   groundPetScale,
   isFlyingPet,
   isFlyingSpecies,
-  petStrike,
   vaultPet,
   type FlyingPetPhase,
 } from '@/modules/pets/models/pet'
-import { creatureSeed } from '@/core/utils/creatureAssets'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { useFallbackImage } from '@/modules/rooms/composables/useFallbackImage'
 import type { components } from '@/core/types/api.generated'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import CombatantMotion from './CombatantMotion.vue'
-import { combatActorClip, isMeleeEffect, type PlayingCombatAction } from '../models/playback'
+import {
+  combatActorClip,
+  hasDamage,
+  isMeleeEffect,
+  type PlayingCombatAction,
+} from '../models/playback'
 
 const props = defineProps<{
   pet: components['schemas']['CombatPet']
@@ -37,27 +40,16 @@ const species = computed(() => model.value?.species)
 const flying = computed(() => isFlyingSpecies(species.value) || isFlyingPet(props.pet))
 const label = computed(() => `${props.pet.name}, ${props.ownerName}’s pet`)
 
-/** Authoritative owner action → deterministic companion attack beat for every scene. */
-const ownerStrike = computed(() => {
+const ownerAction = computed(() => {
   const event = props.action
-  const current = event?.action
-  if (
-    !event ||
-    event.accelerated ||
-    !current ||
-    !species.value ||
-    !props.ownerId ||
-    current.actor_id !== props.ownerId ||
-    !current.targets.some((target) => target.damage > 0)
-  )
-    return undefined
-  return event.petAttack ?? petStrike(species.value, creatureSeed(event.id))
-})
-const stagedAction = computed(() => {
-  const event = props.action
-  return event && ownerStrike.value && !event.petAttack
-    ? { ...event, petAttack: ownerStrike.value }
-    : event
+  return event &&
+    !event.accelerated &&
+    !props.ownerDown &&
+    props.ownerId &&
+    event.action.actor_id === props.ownerId &&
+    hasDamage(event.action)
+    ? event
+    : undefined
 })
 
 const flightPhase = ref<FlyingPetPhase>('ground')
@@ -120,16 +112,14 @@ const clip = computed(() => {
   const isFlying = flying.value
   const phase = flightPhase.value
   const flightClip = isFlying ? flyingPetClip(species.value, phase) : undefined
-  const action = props.action?.action
-  const acting = !props.action?.accelerated && action?.actor_id === owner
+  const acting = ownerAction.value
+  if (acting?.running) return isFlying ? flyingPetClip(species.value, 'hover', true) : 'Run'
+  if (acting?.petAttack) return acting.petAttack.clip
   if ((!props.arena && !props.incident) || !props.ownerId) {
-    if (!isFlying) return combatActorClip(props.action, props.phase, owner, true)
+    if (!isFlying) return combatActorClip(acting, props.phase, owner, true)
     if (props.ownerDown) return phase === 'landing' ? 'Fly_To_Walk' : 'Stand_Sad'
     if (phase === 'takeoff' || phase === 'landing') return flightClip
-    if (acting) {
-      if (props.action?.running) return flyingPetClip(species.value, 'hover', true)
-      return 'Fight_Attack'
-    }
+    if (acting) return 'Fight_Attack'
     return flightClip ?? 'Walk_Fly'
   }
   if (props.ownerDown) {
@@ -137,14 +127,12 @@ const clip = computed(() => {
     return 'Stand_Sad'
   }
   if (acting) {
-    if (props.action?.running) return isFlying ? flyingPetClip(species.value, 'hover', true) : 'Run'
-    if (props.incident && ownerStrike.value) return ownerStrike.value.clip
     if (props.incident && props.phase === 'prepare') {
       return isFlying ? flyingPetClip(species.value, 'hover', species.value === 'macaw') : 'Run'
     }
     if (props.phase === 'prepare') {
       if (isFlying) return flyingPetClip(species.value, 'hover', species.value === 'macaw')
-      return isMeleeEffect(action.effect) ? 'Run' : 'Fight_Stand'
+      return isMeleeEffect(acting.action.effect) ? 'Run' : 'Fight_Stand'
     }
     return 'Fight_Attack'
   }
@@ -186,7 +174,7 @@ const { url, onError } = useFallbackImage(() => [getStaticImageUrl(props.pet.ima
       "
       :fighter-id="ownerId ?? ''"
       :facing="facing"
-      :action="stagedAction"
+      :action="ownerAction"
       :phase="phase"
       companion
     >

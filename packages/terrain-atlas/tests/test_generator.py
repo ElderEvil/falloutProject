@@ -384,6 +384,16 @@ def test_multi_seed_validation_keeps_world_invariants() -> None:
         assert all(route.tunnels == () for route in world.roads if route.kind == "trail")
 
 
+def test_every_river_reaches_water_another_river_or_the_map_edge() -> None:
+    world = generator.generate_terrain(_small_blueprint(width=96, height=96))
+    lines = [river.points for river in world.rivers]
+    for line in lines:
+        x, y = line[-1]
+        cell = int(y * 0.96) * 96 + int(x * 0.96)
+        joins = any(line is not other and (x, y) in other for other in lines)
+        assert joins or world.water_level[cell] > 0 or min(x, y, 100 - x, 100 - y) < 1
+
+
 def test_required_corridor_failure_reports_id_and_leg() -> None:
     blueprint = _small_blueprint(width=48, height=48)
     broken = replace(

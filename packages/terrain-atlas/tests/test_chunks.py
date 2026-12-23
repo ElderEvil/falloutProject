@@ -200,3 +200,35 @@ def test_a_picked_theme_fits_the_biomes_on_its_border(atlas: generator.Generated
         edge.biome[:] = [biome] * len(edge.biome)
         edge.water[:] = [0.0] * len(edge.water)
         assert name in themes[chunks._pick_theme(world, 3, 1, themes)].beside
+
+
+def test_two_rivers_can_enter_a_new_chunk_through_the_same_corner(atlas: generator.GeneratedTerrain) -> None:
+    world = chunks.from_atlas(atlas)
+    n = world.cells
+    chunks.add_chunk(world, -1, 0)
+    corner = [(-1, 0), (0, -1)]  # both touch the cell (-1, -1)
+    chunks.add_chunk(world, 0, -1)
+    for exit_cell in corner:
+        world.exits[exit_cell] = float(n * n)
+    before = len(world.rivers)
+    chunks.add_chunk(world, -1, -1)
+    starts = {_cell(world, river.points[0]) for river in world.rivers[before:]}
+    assert starts >= set(corner)
+
+
+def test_a_chunk_ringed_by_every_theme_still_gets_one(atlas: generator.GeneratedTerrain) -> None:
+    world = chunks.from_atlas(atlas)
+    themes = list(chunks.load_themes())
+    ring = [(3, 1), (3, 2), (3, 3), (4, 1), (4, 3), (5, 1), (5, 2)]
+    for (cx, cy), theme in zip(ring, themes, strict=True):
+        chunks.add_chunk(world, cx, cy, theme)
+    chunks.add_chunk(world, 4, 2)
+    assert world.themes[4, 2] in themes
+
+
+def test_place_names_stay_unique_however_often_a_theme_repeats(atlas: generator.GeneratedTerrain) -> None:
+    world = chunks.from_atlas(atlas)
+    for cx, cy in ((3, 1), (3, 2), (3, 3), (4, 3), (4, 2), (4, 1), (5, 1), (5, 2)):
+        chunks.add_chunk(world, cx, cy, "red-mesas")
+    names = [place.blueprint.name for place in world.places]
+    assert len(names) == len(set(names))

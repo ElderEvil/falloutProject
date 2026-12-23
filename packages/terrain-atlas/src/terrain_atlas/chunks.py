@@ -215,11 +215,10 @@ def _pick_theme(world: ChunkWorld, cx: int, cy: int, themes: dict[str, Theme]) -
     mean = {name: sum(getattr(region, name) for region in near) / len(near) for name in THEME_FIELDS}
     around = {world.themes.get((cx + dx, cy + dy)) for dx, dy in AROUND}
     weights = {}
-    for name, theme in themes.items():
-        if name not in around:
-            climate = sum(abs(getattr(theme.region, key) - mean[key]) for key in THEME_FIELDS)
-            fits = sum(biome in theme.beside for biome in border) / len(border)
-            weights[name] = math.exp(-4.0 * climate) * (0.01 + fits**3)
+    for name in [name for name in themes if name not in around] or themes:
+        climate = sum(abs(getattr(themes[name].region, key) - mean[key]) for key in THEME_FIELDS)
+        fits = sum(biome in themes[name].beside for biome in border) / len(border)
+        weights[name] = math.exp(-4.0 * climate) * (0.01 + fits**3)
     return g._rng(world.blueprint.seed, f"theme:{cx},{cy}").choices(list(weights), list(weights.values()))[0]
 
 
@@ -228,7 +227,9 @@ def _chunk_region(world: ChunkWorld, theme: g.RegionBlueprint, region_id: str, c
     used = {place.blueprint.name for place in world.places}
 
     def fresh(name: str) -> str:
-        return next((option for option in (name, *(f"{word} {name}" for word in RENAMES)) if option not in used), name)
+        numbered = (f"{name} {number}" for number in itertools.count(2))
+        options = itertools.chain([name], (f"{word} {name}" for word in RENAMES), numbered)
+        return next(option for option in options if option not in used)
 
     return replace(
         theme,
@@ -556,7 +557,9 @@ def _run_water(
     lake_of, surfaces = _find_lakes(win, cells, filled, floor, dry_rim)
     threshold = max(8, int(size * size * g.RIVER_THRESHOLD_FRACTION))
     level: dict[int, float] = {}
-    entry_level = {cell: elevation[source] for source, (cell, _) in inflow.items()}
+    entry_level: dict[int, float] = {}
+    for source, (cell, _) in inflow.items():
+        entry_level[cell] = min(elevation[source], entry_level.get(cell, math.inf))
     settled = False
     while not settled:  # lowering a lake can only lower the water below it, so this ends
         settled = True
@@ -674,7 +677,11 @@ def _river_lines(
 ) -> list[g.RiverLine]:
     log_lo = math.log1p(threshold)
     log_span = max(1e-6, math.log1p(max(world.max_flow, threshold)) - log_lo)
-    came_from = {cell: source for source, (cell, _) in inflow.items()}
+    came_from: dict[int, int] = {}
+    meeting: list[tuple[int, int]] = []  # at a corner, two rivers can enter through the same cell
+    for source, (cell, _) in inflow.items():
+        if came_from.setdefault(cell, source) != source:
+            meeting.append((source, cell))
     fed = {downstream[cell] for cell in order if win.river[cell]}
     # Rivers that enter from outside come first, so they stay one line and others join them.
     heads = [cell for cell in reversed(order) if win.river[cell] and (cell in came_from or cell not in fed)]
@@ -698,6 +705,7 @@ def _river_lines(
 
     # A river that left the old map right beside open water only needs its last step drawn.
     paths += [([source, cell], flow[cell]) for cell, source in came_from.items() if win.water[cell]]
+    paths += [([source, cell], inflow[source][1]) for source, cell in meeting]
     joined = {path[-1] for path, _ in paths if len(path) >= g.MIN_RIVER_POINTS or path[0] in inflow}
     lines = []
     for path, peak in paths:

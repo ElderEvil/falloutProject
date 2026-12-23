@@ -69,7 +69,10 @@ describe('RealisticTerrainPreview travel playtests', () => {
       .find((button) => button.text().includes('Territories'))!
       .trigger('click')
     const reports = wrapper.get('[aria-label="Territory reports"]')
-    expect(reports.findAll('button')).toHaveLength(0)
+    // The Railroad safehouse is the one stronghold within reach of a new vault.
+    expect(reports.findAll('button').map((entry) => entry.text())).toEqual([
+      expect.stringContaining('Old North Safehouse'),
+    ])
     routeQuery.scenario = 'unveiled'
     await flushPromises()
     const entries = reports.findAll('button')

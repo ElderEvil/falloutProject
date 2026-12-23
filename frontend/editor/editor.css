@@ -1,3 +1,4 @@
 @import "../src/assets/tailwind.css";
+@source "./*.html";
 @source "../src/modules/map/dev/editor";
 @source "../src/core/components/ui/button";

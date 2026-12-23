@@ -20,10 +20,12 @@ import {
   palette as sceneryPalette,
 } from '../terrain/assets'
 import { mergePainted, paintGeometry } from '../terrain/assets/painting'
-import { THEME_SCENERY } from '../terrain/assets/themed'
+import { THEME_SCENERY, THEMED_GEOMETRY_BUILDERS } from '../terrain/assets/themed'
 
 const HEIGHT_SCALE = 18
 const BASE_Y = -2.5
+/** How far baked scenery leans north per unit of its height. */
+const BAKE_LEAN = 0.75
 
 /** Whether the grid square whose top-left vertex is (ix, iy) lies fully on generated land. */
 function landQuad(voidBytes: Uint8Array | undefined, width: number, ix: number, iy: number) {
@@ -602,6 +604,8 @@ export function buildWaterGeometry(dataset: TerrainDataset) {
 }
 
 class TerrainScene {
+  /** Settles once the modelled landmarks have replaced their stand-ins. */
+  readonly landmarksReady: Promise<void>
   private readonly container: HTMLElement
   private readonly callbacks: TerrainSceneCallbacks
   private readonly renderer: THREE.WebGLRenderer
@@ -757,7 +761,7 @@ class TerrainScene {
 
     this.buildDetailScatter()
     this.updateEffects = attachSettlementEffects(this.detailSpecs)
-    void this.loadLandmarks().catch((error) => {
+    this.landmarksReady = this.loadLandmarks().catch((error) => {
       console.warn('Terrain atlas using procedural landmarks after GLB load failure', error)
     })
     this.buildVaultSpurs()
@@ -3456,6 +3460,24 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       return false
     }
 
+    // Strongholds and militia posts first: houses, pens and turbines can settle for whatever ground is left.
+    for (const { place, kind } of surveyedTerritories(territories, terrainAtlas.places)) {
+      if (buckets[kind].length) continue
+      if (!placeNearPlace(place, kind, 0.86, 1.04, 1.7, 4.3, 0.22, 1.6, 240))
+        placeNearPlace(place, kind, 0.65, 0.82, 2, 6, 0.3, 1.45, 600)
+      // Leave a short sightline from the inspection camera to the entrance.
+      for (const site of buckets[kind]) {
+        const x = site.x + 1.34 * Math.sin(site.rotation + 0.38)
+        const y = site.y + 1.34 * Math.cos(site.rotation + 0.38)
+        buckets.tree = buckets.tree.filter((tree) => Math.hypot(tree.x - x, tree.y - y) > 1.65)
+      }
+    }
+
+    for (const place of terrainAtlas.places) {
+      if (place.id === 'tidewater' || place.id === 'divide-minor-settlement-01')
+        placeNearPlace(place, 'militiaPost', 0.74, 0.86, 2, 5.3, 0.24, 1.4, 500)
+    }
+
     const coveragePlan: Partial<Record<string, { kind: DetailKind; want: number }[]>> = {
       'major-town': [
         { kind: 'house', want: 4 },
@@ -3531,7 +3553,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
             5.2,
             maxSlope,
             1.15,
-            260
+            1000
           )
           if (!placed) break
           present += 1
@@ -3599,7 +3621,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       ) {
         continue
       }
-      placeNearPlace(place, 'salvageYard', 0.92, 1.08, 2.6, 4.2, 0.24, 2.3, 55)
+      placeNearPlace(place, 'salvageYard', 0.92, 1.08, 2.6, 4.2, 0.24, 2.3, 400)
     }
     const freightPlaceIds = [
       'stackyards-industry-01',
@@ -3612,7 +3634,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     for (const id of freightPlaceIds) {
       const place = terrainAtlas.places.find((entry) => entry.id === id)
       if (!place) continue
-      placeNearPlace(place, 'freightDepot', 0.9, 1.06, 3.0, 4.9, 0.22, 2.8, 70)
+      placeNearPlace(place, 'freightDepot', 0.9, 1.06, 3.0, 6.5, 0.22, 2.8, 400)
     }
 
     // Partial fortified scrap-wall rings around settlements, woven around roads
@@ -3625,7 +3647,7 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       for (let step = 0; step < target * 12 && wallCount < target; step++) {
         const angle =
           angleOffset + ((step % (target * 2)) / (target * 2)) * tau + (rng() - 0.5) * 0.2
-        const radii = [2.35, 2.75, 3.15, 3.55, 3.95, 4.35, 4.75]
+        const radii = [2.35, 2.75, 3.15, 3.55, 3.95, 4.35, 4.75, 5.15, 5.55]
         for (const radius of radii) {
           const x = place.x + Math.cos(angle) * radius
           const y = place.y + Math.sin(angle) * radius
@@ -3797,23 +3819,6 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
       ) {
         placeNearPlace(place, 'windTurbine', 0.9, 1.15, 2.5, 6, 0.16, 1.5, 240)
       }
-    }
-
-    for (const { place, kind } of surveyedTerritories(territories, terrainAtlas.places)) {
-      if (buckets[kind].length) continue
-      if (!placeNearPlace(place, kind, 0.86, 1.04, 1.7, 4.3, 0.22, 1.6, 240))
-        placeNearPlace(place, kind, 0.65, 0.82, 2, 6, 0.3, 1.45, 600)
-      // Leave a short sightline from the inspection camera to the entrance.
-      for (const site of buckets[kind]) {
-        const x = site.x + 1.34 * Math.sin(site.rotation + 0.38)
-        const y = site.y + 1.34 * Math.cos(site.rotation + 0.38)
-        buckets.tree = buckets.tree.filter((tree) => Math.hypot(tree.x - x, tree.y - y) > 1.65)
-      }
-    }
-
-    for (const place of terrainAtlas.places) {
-      if (place.id === 'tidewater' || place.id === 'divide-minor-settlement-01')
-        placeNearPlace(place, 'militiaPost', 0.74, 0.86, 2, 5.3, 0.24, 1.4, 500)
     }
 
     for (const post of buckets.militiaPost) clearNaturalAround(post.x, post.y, 1.4)
@@ -4418,6 +4423,47 @@ for (int i=0; i<${this.territoryZones.length}; ++i) {
     if (Math.abs(distance - this.lastReportedDistance) < 0.5) return
     this.lastReportedDistance = distance
     this.callbacks.onCameraDistance?.(distance)
+  }
+
+  /**
+   * The world as a flat map image, straight from above. Scenery leans north so its sides show, while the
+   * ground stays in place, so map coordinates still land on the right pixel. Leaves the scene unusable for
+   * live viewing: bake with a throwaway scene.
+   */
+  bakeMap(pixels: number, withPlaces: boolean): string {
+    this.updateReveal({ knownPlaces: [], revealedRoads: [], clearAll: true })
+    this.setLayerVisibility('fog', false)
+    this.setLayerVisibility('regions', false)
+    this.scene.fog = null
+    const wild = new Set<string>([...naturalKinds, ...Object.keys(THEMED_GEOMETRY_BUILDERS)])
+    const meshes = new Set<THREE.Object3D>(this.detailSpecs.map(({ mesh }) => mesh))
+    for (const child of this.detailGroup.children) if (!meshes.has(child)) child.visible = false
+    this.vaultSpurGroup.visible = withPlaces
+    for (const { kind, mesh } of this.detailSpecs) {
+      mesh.visible = withPlaces || wild.has(kind)
+      mesh.frustumCulled = false
+      const { array } = mesh.instanceMatrix
+      for (let i = 0; i < mesh.count * 16; i += 16)
+        for (const column of [0, 4, 8]) array[i + column + 2] -= BAKE_LEAN * array[i + column + 1]
+      mesh.instanceMatrix.needsUpdate = true
+    }
+    const camera = new THREE.OrthographicCamera(
+      -this.half,
+      this.half,
+      this.half,
+      -this.half,
+      1,
+      400
+    )
+    camera.position.set(0, 200, 0)
+    camera.up.set(0, 0, -1)
+    camera.lookAt(0, 0, 0)
+    this.renderer.setPixelRatio(1)
+    this.renderer.setSize(pixels, pixels, false)
+    this.renderer.toneMappingExposure = 1.45
+    this.renderer.shadowMap.needsUpdate = true
+    this.renderer.render(this.scene, camera)
+    return this.renderer.domElement.toDataURL('image/webp', 0.86)
   }
 
   dispose(): void {

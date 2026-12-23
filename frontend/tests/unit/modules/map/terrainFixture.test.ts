@@ -164,21 +164,28 @@ describe('blueprint terrain fixture', () => {
     for (const route of trailRoutes) expect(route.tunnels).toHaveLength(0)
   })
 
-  it('takes the depot highway across the slope twice before reaching the crest', () => {
-    const climb = terrainAtlas.roads.find(
-      (road) => road.from === 'saltmarsh-industry-01' && road.to === 'stackyards-industry-01'
+  it('climbs to Tirefire Yard in bends rather than straight up the slope', () => {
+    const climb = roadRouteBetween(
+      terrainAtlas.roads,
+      'saltmarsh-industry-01',
+      'stackyards-industry-02'
     )!
-    const xs = climb.points.map(([x]) => x)
-    expect(Math.min(...xs)).toBeLessThan(xs[0] - 1)
-    expect(Math.max(...xs)).toBeGreaterThan(xs[xs.length - 1] + 1)
-    expect(climb.bridges).toHaveLength(0)
-    expect(climb.tunnels).toHaveLength(0)
+    const [from, to] = ['saltmarsh-industry-01', 'stackyards-industry-02'].map((id) =>
+      placeById(id)!
+    )
+    expect(climb.length).toBeGreaterThan(1.3 * Math.hypot(to.x - from.x, to.y - from.y))
+    const road = terrainAtlas.roads.find(({ id }) => id === climb.segments[0]!.routeId)!
+    expect(road.bridges).toHaveLength(0)
+    expect(road.tunnels).toHaveLength(0)
   })
 
   it('gives Vault 42 one access road and a straight paved run from Coyote Wash to Bazaar', () => {
     const roads = terrainAtlas.roads
     expect(roads.filter((r) => r.from === 'home' || r.to === 'home')).toHaveLength(1)
-    expect(roads.find((r) => r.from === 'coyote-wash' && r.to === 'bazaar')?.points).toHaveLength(2)
+    const run = roadRouteBetween(roads, 'coyote-wash', 'bazaar')!
+    const [wash, bazaar] = ['coyote-wash', 'bazaar'].map((id) => placeById(id)!)
+    expect(run.length).toBeLessThan(1.1 * Math.hypot(bazaar.x - wash.x, bazaar.y - wash.y))
+    expect(run.segments.every(({ roadClass }) => roadClass === 'highway')).toBe(true)
   })
 
   it('connects major towns without Vault 42 and keeps the eastern corridor short', () => {

@@ -6,9 +6,9 @@ const raiderBodies: Record<RaiderVariant, AssembledBody> = {
   sable: 'red',
   rook: 'moldaver',
   jinx: 'bittercup',
-  gristle: 'jericho',
-  brick: 'preston-garvey',
-  cutter: 'james',
+  gristle: 'eulogy-jones',
+  brick: 'quest-wyatt',
+  cutter: 'chet',
 }
 
 export function raiderBody(variant: RaiderVariant): AssembledBody {
@@ -23,6 +23,7 @@ export function raiderRig(look: RaiderLook) {
       outfit: 'raider',
       expression: 'angry',
       headwear: 'none',
+      hair: look.variant === 'jinx' ? 'mohawk' : undefined,
     },
     undefined,
     'live'
@@ -34,9 +35,11 @@ export function raiderRig(look: RaiderLook) {
 
 export function raiderAtlasPages(look: RaiderLook): AtlasPage[] {
   const body = raiderBody(look.variant)
-  return [
+  const pages: AtlasPage[] = [
     'faces.webp',
     bodySex(body) === 'w' ? 'outfits-female.webp' : 'outfits.webp',
     'weapons.png',
   ]
+  if (look.variant === 'jinx') pages.push('raider-hair.webp')
+  return pages
 }

@@ -1564,6 +1564,12 @@ it('maps every extracted breed label to its own species and coat', () => {
   }
 })
 
+it('uses the pink mohawk for Jinx', () => {
+  const rig = raiderRig(raiderLookFor('jinx'))
+  const hair = rig.slots.findIndex((slot) => slot.name === 'hair')
+  expect(new Pose(rig).slotAttachment(rig, hair)?.image).toBe('female-mohawk')
+})
+
 it.each(['sable', 'rook', 'jinx', 'gristle', 'brick', 'cutter'] as const)(
   'builds the %s raider rig with raider outfit, weapon and special clip',
   (variant) => {
@@ -1605,6 +1611,7 @@ it.each(['sable', 'rook', 'jinx', 'gristle', 'brick', 'cutter'] as const)(
     const { skeleton } = readSkeletonJson(json)
     skeleton.skin = body
     const pages = raiderAtlasPages(look)
+    expect(pages.includes('raider-hair.webp')).toBe(variant === 'jinx')
     expect(pages).toContain('faces.webp')
     expect(pages).toContain(bodySex(body) === 'w' ? 'outfits-female.webp' : 'outfits.webp')
     expect(pages).toContain('weapons.png')

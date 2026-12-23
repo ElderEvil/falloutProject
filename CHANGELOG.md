@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.184.0 (2026-12-23)
+
+### Features
+
+* **combat:** derive pet strike beats from owner actions ([#2053](https://github.com/ElderEvil/falloutProject/issues/2053)) 929db89
+
 ## 3.183.0 (2026-12-23)
 
 ### Features

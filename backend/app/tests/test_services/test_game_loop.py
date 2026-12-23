@@ -31,6 +31,7 @@ from app.core.enums import (
     TrainingStatus,
 )
 from app.core.game_config import game_config
+from app.crud import game_state_crud
 from app.crud import training as training_crud
 from app.crud.relationship import relationship_crud
 from app.models.crafting_order import CraftingOrder
@@ -52,6 +53,7 @@ from app.services.relationship_service import relationship_service
 from app.services.training_service import training_service
 from app.tests.factory.dwellers import create_fake_dweller
 from app.tests.factory.rooms import create_fake_room
+from app.tests.utils.query_counter import count_sql_statements
 from app.utils.exceptions import NoLivingSpaceError, VaultOperationException
 from app.utils.time import utcnow
 
@@ -543,6 +545,46 @@ class TestProcessTraining:
             assert (result["sessions_updated"], result["completed"]) == (1, 1)
         else:
             assert result["active_count"] == 2
+
+    async def test_progress_costs_the_same_statements_for_any_number_of_trainees(self, async_session, vault):
+        await self._seed_trainings(async_session, vault, count=2)
+        with count_sql_statements(async_session) as two:
+            await game_loop_service._process_training(async_session, vault.id)
+        await self._seed_trainings(async_session, vault, count=6)
+        with count_sql_statements(async_session) as eight:
+            result = await game_loop_service._process_training(async_session, vault.id)
+
+        assert result["sessions_updated"] == 8
+        assert eight.value == two.value
+
+    async def test_failed_completion_keeps_the_progress_of_unfinished_sessions(self, async_session, vault):
+        finishing, *unfinished = await self._seed_trainings(async_session, vault)
+        now = utcnow()
+        finishing.started_at, finishing.estimated_completion_at = now - timedelta(hours=2), now - timedelta(hours=1)
+        for training in unfinished:
+            training.started_at = now - timedelta(hours=1)
+        await async_session.commit()
+
+        with patch.object(training_service, "complete_training", side_effect=SQLAlchemyError("late failure")):
+            result = await game_loop_service._process_training(async_session, vault.id)
+
+        assert (result["sessions_updated"], result["completed"]) == (2, 0)
+        for training in (finishing, *unfinished):
+            await async_session.refresh(training)
+        assert (finishing.status, finishing.progress) == (TrainingStatus.ACTIVE, 0.0)
+        assert [training.progress for training in unfinished] == [pytest.approx(0.5, abs=0.01)] * 2
+
+    async def test_vault_paused_mid_tick_freezes_progress(self, async_session, vault):
+        trainings = await self._seed_trainings(async_session, vault)
+        for training in trainings:
+            training.started_at = utcnow() - timedelta(hours=1)
+        await game_state_crud.pause(async_session, vault.id)
+
+        await game_loop_service._process_training(async_session, vault.id)
+
+        for training in trainings:
+            await async_session.refresh(training)
+        assert [training.progress for training in trainings] == [0.0] * 3
 
 
 class TestUpdateRoomRelationships:

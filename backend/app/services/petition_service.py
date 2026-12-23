@@ -197,7 +197,8 @@ class PetitionService:
             raise ResourceNotFoundException(Vault, vault.id)
         _overseer, capacity = await seat(db_session, locked)
         # Pairs are re-read under the lock (a ruling may have moved affinity); the tick's roster is reused.
-        board = (await PetitionService._ranked_cases(db_session, vault.id, dwellers=dwellers))[:capacity]
+        pairs = await relationship_crud.get_by_vault(db_session, vault.id)
+        board = (await PetitionService._ranked_cases(db_session, vault.id, pairs=pairs, dwellers=dwellers))[:capacity]
 
         soured = 0
         for pair, _case in board:
@@ -214,9 +215,11 @@ class PetitionService:
                 )
                 soured += 1
 
-        cleared = await relationship_crud.reset_neglected_ticks(
-            db_session, vault.id, keep=[pair.id for pair, _case in board]
-        )
+        on_board = {pair.id for pair, _case in board}
+        left_board = [pair for pair in pairs if pair.neglected_ticks > 0 and pair.id not in on_board]
+        for pair in left_board:
+            pair.neglected_ticks = 0
+        cleared = len(left_board)
         if commit and (board or cleared):
             await db_session.commit()
         return NeglectStats(ignored=len(board), soured=soured, cleared=cleared)

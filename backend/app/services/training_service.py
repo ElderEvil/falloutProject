@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -272,8 +272,6 @@ class TrainingService:
         db_session: AsyncSession,
         training: Training,
         dweller: Dweller | None = None,
-        *,
-        commit: bool = True,
     ) -> Training:
         """Update training progress based on elapsed time.
         Auto-completes training if duration has elapsed.
@@ -293,17 +291,30 @@ class TrainingService:
         if now >= training.estimated_completion_at:
             return await self.complete_training(db_session, training.id, dweller=dweller)
 
-        total_duration = (training.estimated_completion_at - training.started_at).total_seconds()
-        elapsed = (now - training.started_at).total_seconds()
-        progress = min(1.0, elapsed / total_duration)
-
-        training.progress = progress
+        training.progress = self._elapsed_progress(training, now)
         db_session.add(training)
-        if commit:
-            await db_session.commit()
-            await db_session.refresh(training)
+        await db_session.commit()
+        await db_session.refresh(training)
 
         return training
+
+    @staticmethod
+    def _elapsed_progress(training: Training, now: datetime) -> float:
+        total_duration = (training.estimated_completion_at - training.started_at).total_seconds()
+        return min(1.0, (now - training.started_at).total_seconds() / total_duration)
+
+    async def advance_progress(self, db_session: AsyncSession, trainings: Sequence[Training]) -> None:
+        """Stage the elapsed progress of one vault's unfinished sessions as a single batched write.
+
+        The pause state is read once for the batch; a paused vault leaves every row untouched.
+        """
+        game_state = await game_state_crud.get_by_vault_id(db_session, trainings[0].vault_id)
+        if game_state is not None and game_state.is_paused:
+            return
+        now = utcnow()
+        for training in trainings:
+            training.progress = self._elapsed_progress(training, now)
+        await db_session.flush()
 
     async def complete_training(
         self,

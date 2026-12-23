@@ -3,7 +3,7 @@
 from datetime import timedelta
 from uuid import UUID
 
-from sqlmodel import select
+from sqlmodel import and_, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import PregnancyStatusEnum
@@ -44,25 +44,18 @@ class CRUDPregnancy(CRUDBase[Pregnancy, PregnancyCreate, PregnancyUpdate]):
         """Mothers who cannot conceive now: pregnant, or delivered within the post-birth cooldown."""
         cooldown_start = utcnow() - timedelta(hours=cooldown_hours)
 
-        pregnant_query = (
+        query = (
             select(Pregnancy.mother_id)
             .join(Dweller, Pregnancy.mother_id == Dweller.id)
             .where(Dweller.vault_id == vault_id)
-            .where(Pregnancy.status == PregnancyStatusEnum.PREGNANT)
+            .where(
+                or_(
+                    Pregnancy.status == PregnancyStatusEnum.PREGNANT,
+                    and_(Pregnancy.status == PregnancyStatusEnum.DELIVERED, Pregnancy.updated_at >= cooldown_start),
+                )
+            )
         )
-        pregnant_ids = set((await db_session.execute(pregnant_query)).scalars().all())
-
-        postpartum_query = (
-            select(Pregnancy.mother_id)
-            .join(Dweller, Pregnancy.mother_id == Dweller.id)
-            .where(Dweller.vault_id == vault_id)
-            .where(Pregnancy.status == PregnancyStatusEnum.DELIVERED)
-            .where(Pregnancy.updated_at.is_not(None))
-            .where(Pregnancy.updated_at >= cooldown_start)
-        )
-        postpartum_ids = set((await db_session.execute(postpartum_query)).scalars().all())
-
-        return pregnant_ids | postpartum_ids
+        return set((await db_session.execute(query)).scalars().all())
 
     async def get_due_by_vault(self, db_session: AsyncSession, vault_id: UUID) -> list[Pregnancy]:
         """Pregnancies in a vault whose due date has passed."""

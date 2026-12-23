@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.183.0 (2026-12-23)
+
+### Features
+
+* **dwellers:** render persisted headgear on live rigs ([#2050](https://github.com/ElderEvil/falloutProject/issues/2050)) 02c2b72
+
 ## 3.182.0 (2026-12-23)
 
 ### Features

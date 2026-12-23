@@ -14,6 +14,7 @@ import {
   createStudySkeleton,
 } from '@fallout/rigby2d/dwellers'
 import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
+import type { RobotTools } from '@fallout/rigby2d/cast'
 import { petRig, type PetLook } from '@fallout/rigby2d/pets'
 export { petClipKey } from '@fallout/rigby2d/pets'
 import {
@@ -158,7 +159,8 @@ export function animateVaultActor(
   arena = false,
   pregnant = false,
   outfitName?: string | null,
-  appearance?: RigAppearance | null
+  appearance?: RigAppearance | null,
+  robotTools?: RobotTools
 ) {
   const raider = isRaiderLook(model)
   const creature = typeof model === 'string' && isCreatureKey(model) ? model : undefined
@@ -197,7 +199,7 @@ export function animateVaultActor(
   const skeleton = creature
     ? creatureRig(creature)
     : typeof model === 'string'
-      ? createStudySkeleton(body!, false, look, undefined, 'live', dye)
+      ? createStudySkeleton(body!, false, look, robotTools, 'live', dye)
       : raider
         ? raiderRig(model)
         : petRig(model)

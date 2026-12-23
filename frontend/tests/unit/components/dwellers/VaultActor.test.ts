@@ -42,7 +42,13 @@ afterEach(() => {
 })
 
 function mountActor(
-  options: { provideMotion?: boolean; model?: string; clip?: string; pregnant?: boolean } = {}
+  options: {
+    provideMotion?: boolean
+    model?: string
+    clip?: string
+    pregnant?: boolean
+    robotTools?: { left: boolean; saw: boolean }
+  } = {}
 ) {
   const Host = defineComponent({
     components: { VaultActor },
@@ -58,10 +64,11 @@ function mountActor(
         model: options.model ?? 'piper',
         clip: options.clip,
         pregnant: options.pregnant ?? false,
+        robotTools: options.robotTools,
       }
     },
     template:
-      '<VaultActor :model="model" :clip="clip" :pregnant="pregnant" label="Piper"><span data-fallback>Portrait</span></VaultActor>',
+      '<VaultActor :model="model" :clip="clip" :pregnant="pregnant" :robot-tools="robotTools" label="Piper"><span data-fallback>Portrait</span></VaultActor>',
   })
   return mount(Host, { attachTo: document.body })
 }
@@ -94,6 +101,14 @@ describe('VaultActor', () => {
     lookup.mockReturnValue([])
     state()
     expect(lookup).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('passes Snip Snip tool toggles to the renderer', async () => {
+    const wrapper = mountActor({ model: 'Snip Snip', robotTools: { left: false, saw: true } })
+    await settle()
+    expect(animateVaultActor).toHaveBeenCalled()
+    expect(animateVaultActor.mock.lastCall![10]).toEqual({ left: false, saw: true })
     wrapper.unmount()
   })
 

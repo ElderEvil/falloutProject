@@ -152,6 +152,8 @@ rigged characters and writes the generated files beside the pages above:
   `scripts/extract_tool_metadata.py`.
 - `outfit-masks.webp` — 37 tintable `DwellerOutfitColoringMask` regions plus the `outfitMasks` source-outfit mapping.
 - `characters.json` — per-character rectangles, palette, provenance, helmet/outfit masks, source bones, local vertices and UVs.
+  The two `DwellerLargeHeadgear` pieces are resolved from their source outfits: the bishop's
+  `mitre` is the default headwear and the mayor's `top_hat` is layered over the monocle.
 
 The recipes live in `scripts/dweller_characters.json`. One hundred and six entries resolve APK presets by
 `UniqueDwellerData` name, covering all 105 presets (58 legendary, 20 generic and 27 quest).

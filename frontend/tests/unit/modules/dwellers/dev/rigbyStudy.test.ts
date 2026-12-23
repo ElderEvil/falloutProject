@@ -1838,6 +1838,29 @@ it('ships all remaining APK piece classes: tools, helmet masks and outfit colori
   expect(ASSEMBLED.characters['sarah-lyons'].outfitMask).toBe('Female/outfits/power_armor_mask.png')
 })
 
+it('resolves the two DwellerLargeHeadgear pieces for the bishop and the mayor', () => {
+  const cleric = ASSEMBLED.characters['cleric-male']
+  expect(cleric.helmet).toBe('Tools/mitre.png')
+  expect(cleric.largeHeadgear).toBeNull()
+  const mayor = ASSEMBLED.characters['the-mayor-male']
+  expect(mayor.helmet).toBe('Male/faceMasks/monocle.png')
+  expect(mayor.largeHeadgear).toBe('Tools/top_hat.png')
+  for (const body of ['cleric-male', 'the-mayor-male'] as const) {
+    const rig = createStudySkeleton(
+      body,
+      false,
+      { outfit: 'original', expression: 'smile', headwear: 'original' },
+      undefined,
+      'live'
+    )
+    const pose = new Pose(rig)
+    pose.reset(rig)
+    const headwear = rig.slots.findIndex((entry) => entry.name === 'headwear')
+    expect(pose.slotAttachment(rig, headwear)?.image).toBe(`${body}-faces-original`)
+    expect(REGIONS[`${body}-faces-original`]?.page).toBe('faces.webp')
+  }
+})
+
 it('attaches a selected tool prop to the front hand and round-trips it', () => {
   const rig = createStudySkeleton('piper', false, {
     expression: 'smile',

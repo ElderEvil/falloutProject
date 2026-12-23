@@ -201,8 +201,10 @@ Options:
    adult human/synth dwellers now get a stable id-hashed generic preset across rooms, incidents,
    arena and exploration; named rare/quest templates keep their exact preset. Non-human races,
    children and teens stay on the portrait fallback.
-6. **Snip Snip and large headgear:** the robot rig already exists; expose both tool toggles as props
-   in combat/wasteland and check the two `DwellerLargeHeadgear` pieces for unique hats.
+6. **Snip Snip and large headgear (complete):** the robot rig exposes both tool toggles as
+   `robotTools` props on `VaultActor` / `animateVaultActor`, defaulting to both shown. The two
+   `DwellerLargeHeadgear` pieces resolve from their source outfits — `mitre` for the bishop outfit
+   and `top_hat` (layered with the monocle) for the mayor outfit.
 7. **Per-character aliases:** the production vault has three display-name aliases (`Colonel
    Autumn`, `Dr. Li`, `Elder Lyons`) plus backend naming differences. Keep an explicit alias table
    and add tests as new presets are wired.

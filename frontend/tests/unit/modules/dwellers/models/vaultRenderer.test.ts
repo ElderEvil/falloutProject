@@ -63,6 +63,27 @@ it('loads the work-tool atlas for humanoid rigs', () => {
   )
 })
 
+it('passes Snip Snip tool toggles through to the robot rig', () => {
+  animateVaultActor(
+    canvas(),
+    'Snip Snip',
+    () => ({ clip: 'idle', speed: 1 }),
+    undefined,
+    undefined,
+    undefined,
+    false,
+    false,
+    undefined,
+    undefined,
+    { left: false, saw: true }
+  )
+  const rig = animateRig.mock.lastCall?.[1]
+  const names = rig.skeleton.slots.map((slot: { name: string }) => slot.name)
+  expect(names).not.toContain('farArm')
+  expect(names).toContain('farLeg')
+  expect(names).toContain('nearLeg')
+})
+
 describe('animateVaultActor pregnant rigs', () => {
   beforeEach(() => {
     animateRig.mockClear()

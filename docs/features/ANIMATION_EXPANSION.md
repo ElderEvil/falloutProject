@@ -82,9 +82,11 @@ breeds and named companions from `petLooks.json`.
 
 Remaining pet polish options:
 
-1. **Flying behavior:** hover height, banking/facing, and takeoff/landing transitions for Macaw and
-   Floating Drone in arena, incidents and wasteland scenes. The flight clips are present on their
-   skeletons; production currently selects the normalized ground `Walk`/`Idle01` keys.
+1. **Flying behavior (complete):** Macaw and Floating Drone use their `Walk_To_Fly` /
+   `Fly_To_Walk` takeoff/landing transitions, `Walk_Fly` hover and `Run_Fly` macaw movement clips
+   across arena, incidents, wasteland/trivia scenes, room previews and Living Vault rooms. Flight
+   hover height, gentle bob and facing-aware banking are styled in `CombatPet`; ground pets keep
+   their planted shadows and scales.
 2. **Pet carrier / storage UI:** use the idle/stand clips in `PetCarrierOpenModal.vue` and pet cards
    instead of static art.
 3. **Pet combat semantics:** map pet attacks to `action.actor_id` hits, keep the owner’s struck pose

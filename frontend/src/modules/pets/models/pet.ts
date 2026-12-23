@@ -11,6 +11,28 @@ export const groundPetScale = (species: PetLook['species']) => (species === 'dog
 export const vaultPetHeight = (species: PetLook['species']) =>
   species === 'dog' || species === 'cat' ? combatPetHeight * groundPetScale(species) : 0.5
 
+export type FlyingPetPhase = 'ground' | 'takeoff' | 'hover' | 'landing'
+
+export const isFlyingSpecies = (species: PetLook['species'] | undefined): boolean =>
+  species === 'macaw' || species === 'drone'
+
+/** Hover lift as a fraction of the owner's height in the unified pet stage. */
+export const flyingPetHover = (species: PetLook['species'] | undefined): number =>
+  species === 'drone' ? 0.38 : 0.4
+
+/** Flight clips available on both flying skeletons; ground clips stay for landing. */
+export function flyingPetClip(
+  species: PetLook['species'] | undefined,
+  phase: FlyingPetPhase,
+  moving = false
+): string {
+  if (!isFlyingSpecies(species)) return 'Stand'
+  if (phase === 'takeoff') return 'Walk_To_Fly'
+  if (phase === 'landing') return 'Fly_To_Walk'
+  if (phase === 'ground') return 'Stand'
+  return moving && species === 'macaw' ? 'Run_Fly' : 'Walk_Fly'
+}
+
 /** Named parrots use their breed artwork; retain hovering for missing-image fallbacks. */
 export function isFlyingPet(pet: Pick<Pet, 'name' | 'image_url'>): boolean {
   return (

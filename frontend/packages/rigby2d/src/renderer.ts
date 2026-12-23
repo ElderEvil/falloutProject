@@ -281,6 +281,27 @@ export function animateRig(
   const hat = skeleton.slots.findIndex((s) => s.name === 'headwear')
   let facesReady = pages.includes('faces.webp')
   let lookup: TextureLookup | undefined
+  let tools: TextureLookup | undefined
+  let requestedTools = false
+  let repaint = false
+  // Only visible attachments request their page. A missing entry skips just that attachment.
+  const artwork: TextureLookup = (name) => {
+    const entry = lookup?.(name)
+    if (entry || REGIONS[name]?.page !== 'tools.webp') return entry ?? null
+    if (tools) return tools(name)
+    if (!requestedTools) {
+      requestedTools = true
+      shared
+        .lookup('tools.webp')
+        .then((value) => {
+          tools = value
+          repaint = true
+          return undefined
+        })
+        .catch((error) => console.warn('Rigby2D tools unavailable', error))
+    }
+    return null
+  }
   // Spread busy grids over successive frames. Dialogs and combat keep the
   // regular 20 Hz cadence, independent of how many rooms are visible.
   let last = 0
@@ -318,7 +339,9 @@ export function animateRig(
       return
     }
     const clip = guard || gesture ? requested : animation.name
-    if (!speed && previous === clip) return
+    if (!speed && previous === clip && !repaint) return
+    repaint = false
+    if (previous !== clip) requestedTools = false
     if (previous !== clip || previousPhase !== beat?.phase) time = 0
     previousPhase = beat?.phase
     let sample = clipSampleTime(clip, time, animation.duration)
@@ -377,7 +400,7 @@ export function animateRig(
     const pixels = batch && window.devicePixelRatio <= 1 ? 128 : frame * (rig.resolution ?? 1)
     const { x, y } = shared.viewport(pixels, batch)
     renderer.begin(frame, frame, { x: frame / 2, y: frame / 2, zoom: 1 })
-    renderer.drawSkeleton(skeleton, pose, lookup)
+    renderer.drawSkeleton(skeleton, pose, artwork)
     renderer.end()
     if (canvas.width !== pixels) canvas.width = canvas.height = pixels
     if (previousScale !== frameScale) {

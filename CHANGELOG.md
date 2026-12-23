@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.195.0 (2026-12-23)
+
+### Features
+
+* **dwellers:** build race rigs from the original game art ([#2075](https://github.com/ElderEvil/falloutProject/issues/2075)) 89bc82f
+
 ## 3.194.0 (2026-12-23)
 
 ### Features

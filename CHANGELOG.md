@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.187.0 (2026-12-23)
+
+### Features
+
+* **map:** grow the terrain atlas chunk by chunk ([#2055](https://github.com/ElderEvil/falloutProject/issues/2055)) 7f0cbbc
+
 ## 3.186.0 (2026-12-23)
 
 ### Features

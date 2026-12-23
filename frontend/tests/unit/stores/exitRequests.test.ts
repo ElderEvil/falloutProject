@@ -3,6 +3,7 @@ import { createAxiosMock, createIconifyMock, createToastMock } from '../helpers/
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 import axios from '@/core/plugins/axios'
+import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useExitRequestStore } from '@/modules/dwellers/stores/exitRequests'
 import ExitRequestModal from '@/modules/dwellers/components/modals/ExitRequestModal.vue'
 
@@ -18,8 +19,9 @@ vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<div class="mock-icon" :data-icon="icon"></div>' })
 )
 
+const vault = vi.hoisted(() => ({ activeVaultId: 'vault-1' }))
 vi.mock('@/modules/vault/stores/vault', () => ({
-  useVaultStore: () => ({ activeVaultId: 'vault-1' }),
+  useVaultStore: () => vault,
 }))
 
 const pendingRequest = {
@@ -32,6 +34,7 @@ const pendingRequest = {
 
 describe('useExitRequestStore', () => {
   beforeEach(() => {
+    vault.activeVaultId = 'vault-1'
     setActivePinia(createPinia())
     vi.clearAllMocks()
   })
@@ -59,6 +62,17 @@ describe('useExitRequestStore', () => {
     )
   })
 
+  it.each(['vault', 'account'])('discards a grant after switching %s', async (context) => {
+    const store = useExitRequestStore()
+    vi.mocked(axios.post).mockResolvedValue({ data: pendingRequest })
+    const grant = store.grant(pendingRequest.dweller_id)
+    if (context === 'vault') vault.activeVaultId = 'vault-2'
+    else useAuthStore().sessionGeneration++
+    expect(await grant).toBe(false)
+    expect(axios.get).not.toHaveBeenCalled()
+    expect(toastMock.warning).not.toHaveBeenCalled()
+  })
+
   it('grants an exit request and removes the dweller from the pending list', async () => {
     const store = useExitRequestStore()
     store.requests = [pendingRequest]
@@ -66,7 +80,14 @@ describe('useExitRequestStore', () => {
       data: { dweller_id: 'dweller-1', dweller_name: 'Alice Smith', granted: true, happiness: 30 },
     })
 
+    const refreshing: (string | null)[] = []
+    vi.mocked(axios.get).mockImplementation(async () => {
+      refreshing.push(store.grantedExitId)
+      return { data: [] }
+    })
     const result = await store.grant('dweller-1')
+    expect(refreshing).toContain('dweller-1')
+    expect(store.grantedExitId).toBeNull()
     expect(axios.post).toHaveBeenCalledWith('/api/v1/dwellers/dweller-1/grant-exit')
     expect(result).toBe(true)
     expect(store.requests).toEqual([])
@@ -109,6 +130,7 @@ const mountModal = () =>
 
 describe('ExitRequestModal', () => {
   beforeEach(() => {
+    vault.activeVaultId = 'vault-1'
     setActivePinia(createPinia())
     vi.clearAllMocks()
     localStorage.clear()

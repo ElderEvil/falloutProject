@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { defineComponent, nextTick, provide, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
-import { vaultMotion } from '@/modules/dwellers/composables/useDwellerTravel'
+import { travelRenderers, vaultMotion } from '@/modules/dwellers/composables/useDwellerTravel'
 
 const animateVaultActor = vi.hoisted(() => vi.fn())
 vi.mock('@/modules/dwellers/models/vaultRenderer', () => ({ animateVaultActor }))
@@ -137,6 +137,53 @@ describe('VaultActor', () => {
     expect(wrapper.find('[data-fallback]').exists()).toBe(false)
     wrapper.unmount()
     expect(stop).toHaveBeenCalled()
+  })
+
+  it('can start travel from a room that never entered the viewport', async () => {
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class extends VisibleObserver {
+        observe() {}
+      }
+    )
+    const wrapper = mountActor({ provideMotion: true })
+    await settle()
+    expect(animateVaultActor).not.toHaveBeenCalled()
+    const source = wrapper.get('canvas').element as HTMLCanvasElement
+    const render = travelRenderers.get(source)!
+    wrapper.unmount()
+    const dispose = render(document.createElement('canvas'), {
+      stride: 1,
+      running: false,
+      evict: true,
+    })
+    await settle()
+    expect(animateVaultActor.mock.lastCall![2]().clip).toBe('walkEvict')
+    dispose?.()
+  })
+
+  it('uses the evict walk and a sad face for a departing travel copy', async () => {
+    const wrapper = mountActor({ provideMotion: true, clip: 'idle' })
+    await settle()
+    const canvas = wrapper.get('canvas').element as HTMLCanvasElement
+    const render = travelRenderers.get(canvas)!
+    render(document.createElement('canvas'), { stride: 1, running: false, evict: true })
+    await settle()
+    const playback = animateVaultActor.mock.lastCall![2]()
+    expect(playback.clip).toBe('walkEvict')
+    expect(playback.expression).toBe('sad')
+    wrapper.unmount()
+  })
+
+  it('does not start a renderer after the travel copy was discarded', async () => {
+    const wrapper = mountActor({ provideMotion: true })
+    await settle()
+    const render = travelRenderers.get(wrapper.get('canvas').element as HTMLCanvasElement)!
+    const dispose = render(document.createElement('canvas'), { stride: 1, running: false })
+    dispose?.()
+    await settle()
+    expect(animateVaultActor).toHaveBeenCalledOnce()
+    wrapper.unmount()
   })
 
   it('passes pregnancy state through to the renderer', async () => {

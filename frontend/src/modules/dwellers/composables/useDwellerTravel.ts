@@ -17,12 +17,14 @@ interface Placed {
 }
 
 interface Controls {
+  grantedExitId?: Ref<string | null>
   paused?: Ref<boolean>
   speed?: Ref<number>
   debug?: Ref<boolean>
 }
 
 export const vaultMotion: InjectionKey<{
+  grantedExitId?: Ref<string | null>
   enabled: Ref<boolean>
   paused: Ref<boolean>
   speed: Ref<number>
@@ -34,7 +36,7 @@ export const travelRenderers = new WeakMap<
   HTMLCanvasElement,
   (
     copy: HTMLCanvasElement,
-    options: { stride: number; running: boolean }
+    options: { stride: number; running: boolean; evict?: boolean }
   ) => (() => void) | undefined
 >()
 
@@ -52,7 +54,7 @@ export function useDwellerTravel(
   const hidden = ref(false)
   const paused = computed(() => hidden.value || !!controls.paused?.value)
   const speed = controls.speed ?? ref(1)
-  provide(vaultMotion, { enabled, paused, speed })
+  provide(vaultMotion, { enabled, paused, speed, grantedExitId: controls.grantedExitId })
   const walks = new Map<string, () => void>()
   const animations = new Set<Animation>()
   const stopAll = () => [...walks.values()].forEach((stop) => stop())
@@ -90,13 +92,20 @@ export function useDwellerTravel(
       cleanup(() => {
         stale = true
       })
+      const dropped = [...before.keys()].filter((id) => !rooms.has(id))
       for (const [id, was] of before) {
         const room = rooms.get(id)
-        if (room === was) continue
+        const removed = !rooms.has(id)
+        if (!removed && room === was) continue
         walks.get(id)?.()
-        if (!rooms.has(id)) continue
-        const leaving = room === outside
-        const returning = was === outside
+        // Filter changes and deaths also remove residents from the roster.
+        if (
+          removed &&
+          (controls.grantedExitId?.value !== id || dropped.length !== 1 || !rooms.size)
+        )
+          continue
+        const leaving = removed || room === outside
+        const returning = !removed && was === outside
         if (!leaving && !returning && (!room || !was)) continue
         const door =
           leaving || returning ? document.querySelector<HTMLElement>('[data-vault-door]') : null
@@ -109,10 +118,9 @@ export function useDwellerTravel(
         const sourceRoom = roomBox(from)
         void nextTick(() => {
           if (stale || !enabled.value) return
-          const to = avatarOf(id)
+          const to = removed ? null : avatarOf(id)
           const traveller = (returning ? to : from) ?? source ?? explorerOf(id)
           if (!traveller || (!to && !door)) return
-          to?.classList.add('arriving')
           const endBox = to?.getBoundingClientRect()
           const threshold =
             door && doorThreshold(door, endBox ?? startBox ?? traveller.getBoundingClientRect())
@@ -120,10 +128,10 @@ export function useDwellerTravel(
           const inner =
             threshold &&
             new DOMRect(threshold.right + 50, threshold.top, threshold.width, threshold.height)
-          const start = returning ? threshold : (startBox ?? inner)
-          const end = endBox ?? (leaving ? threshold : inner)
+          const start = returning ? threshold : removed && !was ? inner : (startBox ?? inner)
+          const end = removed ? threshold : (endBox ?? (leaving ? threshold : inner))
           if (!start || !end) return
-          walk(id, traveller, start, end, to, door, leaving, sourceRoom)
+          walk(id, traveller, start, end, to, door, leaving, sourceRoom, removed)
         })
       }
     }
@@ -137,7 +145,8 @@ export function useDwellerTravel(
     to: HTMLElement | null,
     door: HTMLElement | null,
     leaving: boolean,
-    sourceRoom?: DOMRect
+    sourceRoom?: DOMRect,
+    evict = false
   ) {
     // The walk lives in the grid's stacking context, so modals and the control bar paint over it.
     const scene = (to ?? door)?.closest<HTMLElement>('[data-vault-scene]')
@@ -152,11 +161,13 @@ export function useDwellerTravel(
     const originals = traveller.querySelectorAll('canvas')
     ghost.querySelectorAll('canvas').forEach((copy, index) => {
       const source = originals[index]
-      if (!source?.dataset.clip) return
-      // cloneNode leaves the bitmap blank. Keep a frame while the walk loads.
-      copy.classList.remove('invisible')
-      copy.getContext('2d')?.drawImage(source, 0, 0)
-      const dispose = travelRenderers.get(source)?.(copy, { stride, running })
+      if (!source) return
+      // A modal can pause the room before its first frame. Start the walk even then.
+      if (source.dataset.clip) {
+        copy.classList.remove('invisible')
+        copy.getContext('2d')?.drawImage(source, 0, 0)
+      }
+      const dispose = travelRenderers.get(source)?.(copy, { stride, running, evict })
       if (dispose) stopActors.push(dispose)
     })
     const sceneOrigin = () => {
@@ -185,6 +196,7 @@ export function useDwellerTravel(
     const origin = points[0]
     const anchor = to?.getAttribute('data-onboarding')
     if (to) {
+      to.classList.add('arriving')
       to.removeAttribute('data-onboarding')
       to.style.visibility = 'hidden'
     }
@@ -230,7 +242,7 @@ export function useDwellerTravel(
       corridor.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${walls.join(',')})`
     corridor.append(ghost)
     scene.append(corridor)
-    const path = import.meta.env.DEV && controls.debug?.value ? drawRoute(points) : null
+    if (import.meta.env.DEV && controls.debug?.value) corridor.append(drawRoute(points, o))
     const active: Animation[] = []
     function play(node: Element, frames: Keyframe[], ms = duration) {
       const animation = node.animate(frames, { duration: ms })
@@ -267,16 +279,17 @@ export function useDwellerTravel(
         { offset: Math.min(1, peak + DOOR_CLOSE_MS / duration), transform: 'none' },
       ])
     }
-    // A crowded destination can fit a smaller figure. Scale around its soles.
-    if (start.height && start.height !== end.height) {
-      play(ghost, [{ scale: '1' }, { scale: String(end.height / start.height) }])
-    }
+    // Scale around the soles after translating. A separate CSS scale would also
+    // shrink the distance travelled when a crowded room fits smaller figures.
+    const resize = start.height ? end.height / start.height - 1 : 0
     const trip = play(
       ghost,
       (leaving ? [...points, { ...points.at(-1)!, offset: 1 }] : points).map(
         ({ x, y, offset, ride }) => ({
           offset,
-          transform: `translate(${x - origin.x}px, ${y - origin.y}px)`,
+          transform:
+            `translate(${x - origin.x}px, ${y - origin.y}px)` +
+            (resize ? ` scale(${1 + resize * offset})` : ''),
           easing: ride ? 'ease-in-out' : 'linear',
         })
       )
@@ -322,11 +335,11 @@ export function useDwellerTravel(
         const spans = next === undefined ? [0, 2, 4].map((n) => on + pulse * n) : [on]
         play(
           lamp,
-          spans.flatMap((start) => [
-            { offset: Math.min(1, start), opacity: 0 },
-            { offset: Math.min(1, start), opacity: 1 },
-            { offset: Math.min(1, next ?? start + pulse), opacity: 1 },
-            { offset: Math.min(1, next ?? start + pulse), opacity: 0 },
+          spans.flatMap((onset) => [
+            { offset: Math.min(1, onset), opacity: 0 },
+            { offset: Math.min(1, onset), opacity: 1 },
+            { offset: Math.min(1, next ?? onset + pulse), opacity: 1 },
+            { offset: Math.min(1, next ?? onset + pulse), opacity: 0 },
           ])
         )
       })
@@ -351,7 +364,6 @@ export function useDwellerTravel(
     function reveal() {
       for (const dispose of stopActors.splice(0)) dispose()
       cancelAnimationFrame(follow)
-      path?.remove()
       corridor.remove()
       if (!to) return
       to.classList.remove('arriving')
@@ -393,16 +405,15 @@ export function useDwellerTravel(
 const DOOR_OPEN_MS = 2000
 const DOOR_CLOSE_MS = 1200
 
-function drawRoute(points: { x: number; y: number }[]) {
+function drawRoute(points: { x: number; y: number }[], origin: { x: number; y: number }) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('class', 'fixed inset-0 z-50 size-full pointer-events-none')
+  svg.setAttribute('class', 'absolute inset-0 z-50 size-full pointer-events-none')
   const path = document.createElementNS(svg.namespaceURI, 'polyline')
-  path.setAttribute('points', points.map(({ x, y }) => `${x},${y}`).join(' '))
+  path.setAttribute('points', points.map(({ x, y }) => `${x - origin.x},${y - origin.y}`).join(' '))
   path.setAttribute('fill', 'none')
   path.setAttribute('stroke', 'var(--color-warning)')
   path.setAttribute('stroke-dasharray', '6 3')
   svg.append(path)
-  document.body.append(svg)
   return svg
 }
 

@@ -36,8 +36,10 @@ The middle 40% is for stationary activity. A tight slot can skip walking entirel
   sit-writing, serving, drinking and butchering as it grows; Medbay, Science Lab, water,
   garden, storage, workshop, Lounge, Game room and training rooms use their authored work
   states (bartending, singing, boxing, treadmill, teaching, cards, hammering and so on).
-- Room previews use the same slot clip table as the grid; each slot receives its own
-  footprint/tier work animation.
+- Room previews use the same slot clip table as the grid. Each slot receives its own
+  footprint and tier work animation.
+- Granting an exit request sends the dweller through the vault door with `walkEvict`
+  when the living vault is on. Their pet follows with its walk loop.
 - Room walks and transfers show severe radiation first, then health below 50%, then
   high happiness. Pets keep their own gait while following the dweller.
 - Pairs in living quarters face each other, trade speaking turns, then sit or doze.

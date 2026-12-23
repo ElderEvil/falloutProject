@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
-import { useDwellerTravel } from '@/modules/dwellers/composables/useDwellerTravel'
+import { travelRenderers, useDwellerTravel } from '@/modules/dwellers/composables/useDwellerTravel'
 
 const roster = ref([
   { id: 'amy', room_id: 'kitchen' },
@@ -18,6 +18,7 @@ const Grid = defineComponent({
     return { roster }
   },
   template: `<div data-vault-scene>
+    <div data-vault-door />
     <section v-for="room in ['kitchen', 'diner']" :key="room" :data-room="room">
       <div
         v-for="d in roster.filter((x) => x.room_id === room)"
@@ -196,6 +197,79 @@ it('routes through the shaft and cleans up a detached destination immediately', 
   await nextTick()
   expect(ghosts()).toHaveLength(0)
   expect(target.style.visibility).toBe('')
+})
+
+it.each([true, false])(
+  'walks a granted exit through the door with a painted room frame: %s',
+  async (painted) => {
+    const DepartureGrid = defineComponent({
+      setup() {
+        useDwellerTravel(roster, enabled, { grantedExitId: ref('amy') })
+        return { roster }
+      },
+      template: `<div data-vault-scene>
+      <div data-vault-door />
+      <section data-room="kitchen">
+        <div
+          v-for="d in roster.filter((x) => x.room_id === 'kitchen')"
+          :key="d.id"
+          :data-dweller-id="d.id"
+        >
+          <canvas data-clip="walk" />
+        </div>
+      </section>
+    </div>`,
+    })
+    const wrapper = mount(DepartureGrid, { attachTo: document.body })
+    const source = wrapper.get('[data-dweller-id="amy"] canvas').element as HTMLCanvasElement
+    if (!painted) delete source.dataset.clip
+    const stop = vi.fn()
+    const render = vi.fn(() => stop)
+    travelRenderers.set(source, render)
+    const getContext = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue(null as unknown as CanvasRenderingContext2D)
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.hasAttribute('data-vault-scene')) return new DOMRect(0, 0, 400, 300)
+        if (this.hasAttribute('data-vault-door')) return new DOMRect(0, 0, 40, 20)
+        return new DOMRect(0, 0, 20, 20)
+      })
+
+    roster.value = [{ id: 'bob', room_id: 'kitchen' }]
+    await nextTick()
+    await nextTick()
+
+    expect(ghosts()).toHaveLength(1)
+    expect(render).toHaveBeenCalledWith(
+      expect.any(HTMLCanvasElement),
+      expect.objectContaining({ running: false, evict: true })
+    )
+    landed()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(stop).toHaveBeenCalled()
+    expect(ghosts()).toHaveLength(0)
+    rect.mockRestore()
+    getContext.mockRestore()
+  }
+)
+
+it('does not walk a dweller out when a roster filter hides them', async () => {
+  mount(Grid, { attachTo: document.body })
+  roster.value = [roster.value[1]!]
+  await nextTick()
+  await nextTick()
+  expect(ghosts()).toHaveLength(0)
+})
+
+it('does not treat a bulk roster replacement as a departure walk', async () => {
+  const wrapper = mount(Grid, { attachTo: document.body })
+  roster.value = [{ id: 'new', room_id: 'kitchen' }]
+  await nextTick()
+  await nextTick()
+  expect(ghosts()).toHaveLength(0)
+  wrapper.unmount()
 })
 
 it('keeps the size of an explorer returning without a room after its portrait unmounts', async () => {

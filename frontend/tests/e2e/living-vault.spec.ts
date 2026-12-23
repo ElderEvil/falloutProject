@@ -10,8 +10,18 @@ import { json, mockApi, serveStatic, sse } from './support/api'
 import { GRID_CONFIG, standardApi, vault } from './support/data'
 import { openAs } from './support/session'
 
+// Lab scenes use the built-in residents even when no backend is running.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/dwellers/read_data/', (route) => route.fulfill({ json: [] }))
+})
+
 /** The real vault page over a mocked API: a diner with a child, an adult and a behemoth. */
-async function openVault(page: Page, incidents: unknown[] = [], livingVault = true) {
+async function openVault(
+  page: Page,
+  incidents: unknown[] = [],
+  livingVault = true,
+  exitRequested?: 'assigned' | 'unassigned'
+) {
   const room = (name: string, coordinate_x: number, coordinate_y: number, size: number) => ({
     id: name.toLowerCase().replaceAll(' ', '-') + coordinate_y,
     name,
@@ -47,7 +57,7 @@ async function openVault(page: Page, incidents: unknown[] = [], livingVault = tr
     makeDweller({
       ...data,
       id: 'd' + i,
-      room_id: 'diner0',
+      room_id: exitRequested === 'unassigned' && i === 1 ? null : 'diner0',
       thumbnail_url: '/static/dweller_thumbnails/figure.webp',
     })
   )
@@ -82,7 +92,36 @@ async function openVault(page: Page, incidents: unknown[] = [], livingVault = tr
         }),
       },
       { path: '/api/v1/rooms/vault/vault-1/', reply: json(rooms) },
-      { path: '/api/v1/dwellers/vault/vault-1/', reply: json(roster) },
+      { path: '/api/v1/dwellers/vault/vault-1/', reply: () => json(roster) },
+      {
+        path: '/api/v1/dwellers/vault/vault-1/exit-requests',
+        reply: json(
+          exitRequested
+            ? [
+                {
+                  dweller_id: 'd1',
+                  dweller_name: 'Alice Smith',
+                  level: 5,
+                  happiness: 30,
+                  refusal_happiness_penalty: 10,
+                },
+              ]
+            : []
+        ),
+      },
+      {
+        path: '/api/v1/dwellers/d1/grant-exit',
+        method: 'POST',
+        reply: () => {
+          roster.splice(1, 1)
+          return json({
+            dweller_id: 'd1',
+            dweller_name: 'Alice Smith',
+            granted: true,
+            happiness: 30,
+          })
+        },
+      },
       {
         path: '/api/v1/dwellers/d1/move_to/medbay1',
         reply: json({ ...roster[1], room_id: 'medbay1' }),
@@ -102,6 +141,31 @@ async function openVault(page: Page, incidents: unknown[] = [], livingVault = tr
   await openAs(page, '/vault/vault-1', {
     token: 'deterministic-e2e-token',
     settle: false,
+  })
+}
+
+for (const placement of ['assigned', 'unassigned'] as const) {
+  test(`granting an exit walks the ${placement} dweller and dog through the door`, async ({
+    page,
+  }) => {
+    await openVault(page, [], true, placement)
+    await expect(page.locator('[data-vault-door]')).toBeAttached()
+    const adult = page.locator('[data-dweller-id="d1"]')
+    if (placement === 'assigned') {
+      await expect(adult.locator('canvas[data-body]')).toBeAttached()
+      await expect(adult.locator('canvas[data-pet]')).toBeAttached()
+    }
+    await page.getByRole('button', { name: 'Let Them Go' }).click()
+    const ghost = page.locator('[data-vault-scene] > div > [inert].walking')
+    await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'walkEvict')
+    await expect(ghost.locator('canvas[data-pet]')).toHaveAttribute('data-clip', 'Walk')
+    await expect(ghost.locator('canvas[data-body]')).toBeVisible()
+    await expect(ghost.locator('canvas[data-pet]')).toBeVisible()
+    await expect(
+      ghost.locator('.portrait-clip-all, .dweller-pet').filter({ visible: true })
+    ).toHaveCount(0)
+    await expect(ghost).toHaveCount(0, { timeout: 10000 })
+    await expect(adult).toHaveCount(0)
   })
 }
 
@@ -426,6 +490,71 @@ test('room wander and room travel keep the pet beside its owner in both directio
       })
     )
     .toBe(true)
+})
+
+test('room motion keeps playing when the transfer scene is unavailable', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 1100 })
+  await page.goto('/dev/living-vault')
+  await page
+    .locator('[data-vault-scene]')
+    .evaluate((scene) => scene.removeAttribute('data-vault-scene'))
+  await page.getByRole('button', { name: 'Move to room' }).click()
+  const resident = page
+    .locator('section')
+    .filter({ hasText: 'Medbay' })
+    .locator('[data-dweller-id="lab-0"]')
+  await expect(resident).toBeVisible()
+  await expect
+    .poll(() =>
+      resident.evaluate((el) =>
+        el.getAnimations().some((animation) => animation.playState === 'running')
+      )
+    )
+    .toBe(true)
+})
+
+test('the debug route stays aligned with the vault when the page scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 940, height: 800 })
+  await page.goto('/dev/living-vault')
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  await page.getByRole('switch', { name: 'Debug routes' }).click()
+  await page.getByRole('button', { name: 'Move to room' }).click()
+  const line = page.locator('polyline[stroke-dasharray="6 3"]')
+  const offset = () =>
+    line.evaluate((el) => {
+      const scene = document.querySelector('[data-vault-scene]')!
+      return el.getBoundingClientRect().top - scene.getBoundingClientRect().top
+    })
+  const before = await offset()
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  expect(await offset()).toBeCloseTo(before)
+})
+
+test('a dweller lands on the floor when a narrower room shrinks the figure', async ({ page }) => {
+  await page.setViewportSize({ width: 940, height: 990 })
+  await page.goto('/dev/living-vault')
+  await page.getByRole('combobox', { name: 'Dweller', exact: true }).click()
+  await page.getByRole('option', { name: /Amata/ }).click()
+  await page.getByRole('combobox', { name: 'Destination' }).click()
+  await page.getByRole('option', { name: 'Storage', exact: true }).click()
+  await page.getByRole('button', { name: 'Move to room' }).click()
+  const landing = await page.locator('[data-vault-scene] [inert].walking').evaluate((ghost) => {
+    const destination = document.querySelector('.arriving')!.getBoundingClientRect()
+    // Seek to just before the copy hands over to the room avatar.
+    for (const animation of ghost.getAnimations()) {
+      animation.pause()
+      animation.currentTime = animation.effect!.getComputedTiming().endTime - 0.1
+    }
+    const box = ghost.getBoundingClientRect()
+    return {
+      shrink: ghost.offsetHeight - destination.height,
+      dx: box.left + box.width / 2 - destination.left - destination.width / 2,
+      dy: box.bottom - destination.bottom,
+    }
+  })
+  expect(landing.shrink).toBeGreaterThan(10)
+  expect(Math.abs(landing.dy)).toBeLessThan(1)
+  expect(Math.abs(landing.dx)).toBeLessThan(1)
 })
 
 test('keeps a trailing pet inside a narrow Storage room', async ({ page }) => {

@@ -49,7 +49,10 @@ const props = withDefaults(defineProps<Props>(), {
   label: undefined,
 })
 
-const model = computed(() => (props.resident?.id ? dwellerRigModel(props.resident) : undefined))
+const isDead = computed(() => props.dead || props.resident?.status === 'dead')
+const model = computed(() =>
+  props.resident?.id && !isDead.value ? dwellerRigModel(props.resident) : undefined
+)
 const appearance = computed<RigAppearance | null | undefined>(() => {
   const attrs = props.resident?.visual_attributes
   return attrs ? (attrs as RigAppearance) : undefined
@@ -74,7 +77,6 @@ const fallbackThumbnailUrl = computed(
   () => props.thumbnailUrl ?? props.resident?.thumbnail_url ?? null
 )
 const portraitUrl = computed(() => fallbackThumbnailUrl.value ?? fallbackImageUrl.value)
-const fallbackDead = computed(() => props.dead || props.resident?.status === 'dead')
 </script>
 
 <template>
@@ -110,7 +112,7 @@ const fallbackDead = computed(() => props.dead || props.resident?.status === 'de
         :prefer-thumbnail="preferThumbnail"
         :full-figure="fullFigure"
         :zoom="zoom"
-        :dead="fallbackDead"
+        :dead="isDead"
         :object-position="objectPosition"
         :scale="scale"
       />

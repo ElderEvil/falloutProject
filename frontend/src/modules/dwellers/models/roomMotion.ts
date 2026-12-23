@@ -39,7 +39,14 @@ export function faceFor(clip: string, happiness?: number, defending = false): Ex
   )
     return 'smile'
   if (clip === 'walkHappy') return 'smile'
-  if (clip === 'walkPoisoned' || clip === 'walkCrippled' || clip === 'walkUnhappy') return 'sad'
+  if (
+    clip === 'walkPoisoned' ||
+    clip === 'walkCrippled' ||
+    clip === 'walkUnhappy' ||
+    clip === 'walkEvict' ||
+    clip === 'runEvict'
+  )
+    return 'sad'
   if (clip !== 'idle' && clip !== 'walk' && clip !== 'talk') return 'normal'
   const mood = getHappinessLevel(happiness)
   return mood === 'high' ? 'smile' : mood === 'medium' ? 'normal' : 'sad'

@@ -255,9 +255,11 @@ Options:
    combo variants, reactions, weapon kicks and armed locomotion. Remaining controller states are
    extracted too: unarmed/incident fight idles, generic/extra work loops, and the woman-only
    unhappy walk; duplicate state aliases reuse their existing clips.
-3. **Locomotion states:** use `walk_happy`, `walk_unhappy`, `walk_concussed`, `walk_crippled`,
-   `walk_poisoned`, `run_evict`, `walk_evict` based on dweller health/happiness/status; use
-   `pregnant_incident_run` and incident reactions in room scenes.
+3. **Locomotion states (partial):** room walks and transfers use `walk_happy`, `walk_unhappy`,
+   `walk_crippled` and `walk_poisoned`; granted exit requests walk out through the vault door with
+   `walk_evict`. `walk_concussed`, `run_evict` and `idle_evict` stay motion-lab-only because no
+   gameplay state selects them yet. `pregnant_incident_run` and incident reactions are wired in
+   room scenes.
 4. **Incident/death/level-up reactions (complete):** `extinguish`, outcome cheers/slumps,
    room rush results, roster level-ups, youth/pregnancy panic sprints, the incident death pose,
    unarmed incident kicks and `incidentUnsheathe` / `incidentSheathe` weapon transitions are wired;

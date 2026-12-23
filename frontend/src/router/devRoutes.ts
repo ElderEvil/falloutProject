@@ -62,7 +62,7 @@ const DEV_PAGES: DevPage[] = [
     path: 'living-vault',
     name: 'living-vault-lab',
     title: 'Living vault',
-    description: 'Route dwellers through a three-floor vault and inspect their motion.',
+    description: 'Move dwellers between rooms and inspect their motion on each floor.',
     group: 'Art and motion',
     component: () => import('@/modules/dwellers/views/LivingVaultLab.vue'),
   },

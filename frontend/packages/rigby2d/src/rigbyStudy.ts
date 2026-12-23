@@ -1148,10 +1148,11 @@ export function createStudySkeleton(
     Object.fromEntries(
       Object.entries(firearms).map(([path, { x, y, width, height }]) => {
         if (path !== 'fatMan') return [path, { path, x, y, width, height, scaleX: -1 }]
-        // The spare projectile shares the lower right corner of the launcher region.
-        // Mirror the mesh about the grip, keeping the notch under the stock.
+        // The APK DwellerTool launcher faces right like the actor, unlike the
+        // left-facing icons around it, so keep the mesh unmirrored. The stepped
+        // silhouette trims the spare projectile in the lower-right corner.
         const uvs = [0, 0, 1, 0, 1, 0.67, 0.68, 0.67, 0.68, 1, 0, 1]
-        const vertices = uvs.map((v, i) => (i % 2 ? y + (0.5 - v) * height : x + (0.5 - v) * width))
+        const vertices = uvs.map((v, i) => (i % 2 ? y + (0.5 - v) * height : x + (v - 0.5) * width))
         const triangles = [0, 1, 3, 1, 2, 3, 0, 3, 5, 3, 4, 5]
         return [path, { type: 'mesh', path, width, height, vertices, triangles, uvs }]
       })

@@ -5,7 +5,7 @@ import { coats, PET_SPECIES, petMotion, petRig, petAttacks, petIdles } from '@fa
 import pets from '../../../../../packages/rigby2d/assets/pets/pets.json'
 import { raiderAtlasPages, raiderBody, raiderRig } from '@/modules/dwellers/models/raiderRig'
 import { raiderLookFor } from '@/core/utils/creatureAssets'
-import { firearms, isStudyWeapon } from '@fallout/rigby2d/weapons'
+import { firearms, isStudyWeapon, muzzlePoint } from '@fallout/rigby2d/weapons'
 import { cast, legendaryRig, clipSeconds } from '@fallout/rigby2d/cast'
 import { describe, expect, it } from 'vitest'
 import { Pose, readSkeletonJson, writeSkeletonJson, type Skeleton } from '@fallout/rigby2d'
@@ -1372,14 +1372,21 @@ it.each(['piper', 'jericho'] as const)(
   }
 )
 
-it('frames the loaded Fat Man without the spare mini-nuke below the stock', () => {
+it('keeps the Fat Man trigger behind the muzzle and excludes the spare mini-nuke', () => {
   const rig = createStudySkeleton('piper')
   const { json } = writeSkeletonJson(rig)
-  const skin = (json as { skins: { attachments: { weapon: { fatMan: { uvs: number[] } } } }[] })
-    .skins[0].attachments
+  const skin = (
+    json as {
+      skins: { attachments: { weapon: { fatMan: { uvs: number[]; vertices: number[] } } } }[]
+    }
+  ).skins[0].attachments
   const [x, y, width, height] = firearms.fatMan.rect
   expect([x, y, width, height]).toEqual([107, 181, 350, 141])
-  const { uvs } = skin.weapon.fatMan
+  const { uvs, vertices } = skin.weapon.fatMan
+  // The trigger is on the low-U end. The actor faces right before scene mirroring.
+  expect(vertices[0]).toBeLessThan(vertices[2])
+  const muzzle = muzzlePoint('fatMan', { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 })
+  expect(muzzle.x).toBe(vertices[2])
   for (let i = 0; i < uvs.length; i += 2) {
     expect(x + uvs[i] * width < 355 || y + uvs[i + 1] * height < 277).toBe(true)
   }

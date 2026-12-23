@@ -23,7 +23,7 @@ from app.cli.backfill_common import (
     validate_vault_uuid,
 )
 from app.db.session import async_session_maker
-from app.schemas.world_snapshot import WorldRoadConnectionsResult
+from app.schemas.world_snapshot import WorldImport, WorldRoadConnectionsResult
 from app.services.bio_place_backfill_service import bio_place_backfill_service
 from app.services.discovery_backfill_service import discovery_backfill_service
 from app.services.dweller_name_backfill_service import dweller_name_backfill_service
@@ -87,6 +87,21 @@ def build_world(
 
     checksum = asyncio.run(_run())
     typer.echo(f"World v{version} ready (checksum {checksum}); set ATLAS_WORLD_VERSION={version} to switch to it.")
+
+
+@app.command(name="import-world")
+def import_world(
+    file: Annotated[Path, typer.Argument(help="Map data written by export_terrain_prototype.py --game-map")],
+    version: Annotated[int, typer.Option(help="The world version to store it as")] = 3,
+) -> None:
+    """Store a world from packages/terrain-atlas next to the current one. The game keeps using the current one."""
+    data = WorldImport.model_validate_json(file.read_text())
+
+    async def _run() -> str:
+        async with async_session_maker() as session:
+            return (await world_snapshot_service.import_world(session, data, version)).snapshot_checksum
+
+    typer.echo(f"World v{version} stored (checksum {asyncio.run(_run())}). It is not active.")
 
 
 @app.command(name="export-world")

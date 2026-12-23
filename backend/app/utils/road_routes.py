@@ -119,7 +119,7 @@ def on_route(found: list[Booth], route: list[list[float]] | None) -> list[Booth]
     return list(dict.fromkeys(order))
 
 
-def _clear(snapshot: TerrainSnapshot, a: Point, b: Point) -> bool:
+def line_clear(snapshot: TerrainSnapshot, a: Point, b: Point) -> bool:
     """True when the straight walk is on land all the way, sampled like movement (every half unit)."""
     steps = max(1, int(math.dist(a, b) / 0.5))
     return not any(
@@ -144,7 +144,7 @@ def plan(
     the road within LINK of it: those vertices are never walked, joined or left from, and the start may cross up
     to twice LINK off-road to get past them, so going around always costs a walk off the road.
     """
-    direct = math.dist(start, goal) if _clear(snapshot, start, goal) else math.inf
+    direct = math.dist(start, goal) if line_clear(snapshot, start, goal) else math.inf
     best: tuple[list[Point], float] | None = ([start, goal], direct) if direct < math.inf else None
     if not roads:
         return best
@@ -154,7 +154,7 @@ def plan(
     usable = {v for v, links in edges.items() if v not in avoid and any(index in found for _, _, index in links)}
 
     def links(point: Point, reach: float = LINK) -> dict[Point, float]:
-        return {v: d for v in usable if (d := math.dist(point, v)) <= reach and _clear(snapshot, point, v)}
+        return {v: d for v in usable if (d := math.dist(point, v)) <= reach and line_clear(snapshot, point, v)}
 
     exits = links(goal)
     if not exits:

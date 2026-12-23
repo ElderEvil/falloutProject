@@ -11,6 +11,13 @@ import heapq
 from collections import Counter
 from typing import Any
 
+ROAD_KINDS = {
+    "highway": "highway",
+    "regional": "highway",
+    "local": "country",
+    "trail": "country",
+    "rail": "railroad",
+}
 TILES_PER_CHUNK = 27  # close to the game's 80 tiles across the first three chunks
 TERRAIN = {
     "alpine": "mountains",
@@ -101,8 +108,12 @@ def game_world(world: dict[str, Any]) -> dict[str, Any]:
         "elevation": heights,
         "rivers": [scaled(river["points"]) for river in world["rivers"]],
         "roads": [
-            {"kind": route["kind"], "from": route["from"], "to": route["to"], "points": scaled(route["points"])}
-            for route in world["roads"]
+            {
+                "id": route["id"],
+                "kind": ROAD_KINDS.get(route["roadClass"], "railroad"),
+                "points": scaled(route["points"]),
+            }
+            for route in (*world["roads"], *world["rails"])
         ],
         "places": [
             {"id": p["id"], "name": p["name"], "role": p["role"], "x": p["x"] / size * 100, "y": p["y"] / size * 100}

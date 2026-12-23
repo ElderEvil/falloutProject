@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 from dataclasses import asdict
+from itertools import pairwise
 from typing import TYPE_CHECKING, cast
 
 from sqlalchemy.exc import IntegrityError
@@ -22,7 +23,9 @@ from app.models.world_location import WorldLocation
 from app.models.world_snapshot import WorldSnapshot
 from app.schemas.world_snapshot import (
     RiverCourseRead,
+    WorldImport,
     WorldRoadConnectionsResult,
+    WorldRoadRead,
     WorldRoadsRead,
     WorldSlotRead,
     WorldSnapshotRead,
@@ -30,16 +33,19 @@ from app.schemas.world_snapshot import (
 from app.services.map.heightmap import river_courses, v2_anchors
 from app.services.map.road_generation import ROAD_VERSION, RoadPlan, generate_roads, place_access_road, place_on_road
 from app.services.map.world_generation import (
+    TRAVEL_COST,
     WORLD_ID,
     GeneratedWorld,
     TerrainType,
     WorldConfig,
     WorldRecipe,
     _largest_traversable_component,
+    generate_slots,
     generate_world,
     snapshot_checksum,
 )
 from app.utils.exceptions import ResourceConflictException, ValidationException, ensure_found
+from app.utils.road_routes import line_clear
 
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -47,6 +53,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 LIVE_SEED = "wasteland-atlas-v1"
+# Later versions hold imported worlds, which this backend cannot generate or redraw.
+GENERATED_VERSIONS = 2
 
 
 def active_version() -> int:
@@ -74,6 +82,22 @@ def road_plan(snapshot: WorldSnapshot) -> RoadPlan | None:
         return [(a["coord_x"], a["coord_y"]) for a in snapshot.anchors if a["id"].startswith(f"place:{role}:")]
 
     return RoadPlan(elevation=snapshot.elevation, hubs=points("hub"), stops=points("stop"))
+
+
+def _require_generated(generator_version: int) -> None:
+    if generator_version > GENERATED_VERSIONS:
+        raise ResourceConflictException(
+            f"World v{generator_version} is imported: its land and roads match its picture and are never redrawn"
+        )
+
+
+def _sealed_roads(roads: WorldRoadsRead) -> dict:
+    """The stored form of a road layer, with its checksum brought up to date."""
+    payload = roads.model_dump(mode="json", exclude={"checksum"}, exclude_none=True)
+    roads.checksum = hashlib.blake2b(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode(), digest_size=16
+    ).hexdigest()
+    return roads.model_dump(mode="json", exclude_none=True)
 
 
 class WorldSnapshotService:
@@ -115,12 +139,62 @@ class WorldSnapshotService:
         await self.connect_places(db_session, generator_version=generator_version)
         return snapshot
 
+    async def import_world(self, db_session: AsyncSession, data: WorldImport, generator_version: int) -> WorldSnapshot:
+        """Store a world drawn by packages/terrain-atlas as its own version, without switching the game to it.
+
+        Unlike ``build``, its land is not shaped around the vaults and places that already exist.
+        Idempotent: importing the same world again returns the stored row.
+        """
+        if generator_version <= GENERATED_VERSIONS:
+            raise ValidationException(f"Versions up to {GENERATED_VERSIONS} belong to the built-in generators")
+        if unknown := set(data.terrain) - TRAVEL_COST.keys():
+            raise ValidationException(f"Unknown terrain: {', '.join(sorted(unknown))}")
+        recipe = WorldRecipe(
+            seed=data.seed,
+            config=WorldConfig(width=data.width, height=data.height),
+            generator_version=generator_version,
+        )
+        terrain = cast("list[TerrainType]", data.terrain)
+        try:
+            slots = await asyncio.to_thread(generate_slots, recipe, terrain)
+        except RuntimeError as error:
+            raise ValidationException(f"This world cannot hold every vault: {error}") from error
+        world = GeneratedWorld(
+            recipe_fingerprint=data.checksum,
+            generator_version=generator_version,
+            width=data.width,
+            height=data.height,
+            terrain=terrain,
+            slots=slots,
+            elevation=data.elevation,
+            rivers=data.rivers,
+        )
+        checksum = snapshot_checksum(world)
+        roads = _sealed_roads(
+            WorldRoadsRead(
+                version=ROAD_VERSION,
+                base_checksum=checksum,
+                checksum="",
+                segments=[WorldRoadRead(id=r.id, kind=r.kind, points=r.points) for r in data.roads],
+            )
+        )
+        candidate = self._row(recipe, world, checksum, roads)
+        for road in data.roads:
+            if road.kind != "railroad" and not all(line_clear(candidate, a, b) for a, b in pairwise(road.points)):
+                raise ValidationException(f"Road {road.id} crosses water or mountains")
+        stored = await self._store_transaction(db_session, candidate)
+        if (stored.recipe_fingerprint, stored.snapshot_checksum, stored.roads) != (data.checksum, checksum, roads):
+            raise ResourceConflictException(f"World v{generator_version} already holds a different world")
+        return stored
+
     async def connect_places(
         self, db_session: AsyncSession, *, refresh: bool = False, generator_version: int | None = None
     ) -> WorldRoadConnectionsResult:
         """Add public-place access roads atomically; preserve the existing network."""
+        generator_version = generator_version or active_version()
+        _require_generated(generator_version)
         snapshot = await snapshot_crud.get_version(
-            db_session, world_id=WORLD_ID, generator_version=generator_version or active_version(), for_update=True
+            db_session, world_id=WORLD_ID, generator_version=generator_version, for_update=True
         )
         if snapshot is None or snapshot.roads is None:
             raise ResourceConflictException("Generate the shared road network first")
@@ -163,11 +237,7 @@ class WorldSnapshotService:
             roads.segments.append(access)
             added += 1
         if added or removed:
-            payload = roads.model_dump(mode="json", exclude={"checksum"}, exclude_none=True)
-            roads.checksum = hashlib.blake2b(
-                json.dumps(payload, sort_keys=True, separators=(",", ":")).encode(), digest_size=16
-            ).hexdigest()
-            snapshot.roads = roads.model_dump(mode="json", exclude_none=True)
+            snapshot.roads = _sealed_roads(roads)
             db_session.add(snapshot)
             await db_session.commit()
         return WorldRoadConnectionsResult(
@@ -223,6 +293,7 @@ class WorldSnapshotService:
     ) -> WorldSnapshot:
         """Own one locked, atomic road-payload write; existing geography is untouched."""
         generator_version = generator_version or active_version()
+        _require_generated(generator_version)
         snapshot = await snapshot_crud.get_version(
             db_session, world_id=world_id, generator_version=generator_version, for_update=True
         )
@@ -267,10 +338,26 @@ class WorldSnapshotService:
         if existing is not None:
             return existing
 
+        _require_generated(recipe.generator_version)
         # Terrain generation and road routing are seconds of pure CPU; running
         # them inline would stall every other request on this worker.
         world = await asyncio.to_thread(generate_world, recipe)
         snapshot = await asyncio.to_thread(self._to_model, recipe, world)
+        stored = await self._store_transaction(db_session, snapshot)
+        if stored is snapshot:
+            logger.info(
+                "Generated world snapshot %s v%s (fingerprint=%s)",
+                recipe.world_id,
+                recipe.generator_version,
+                world.recipe_fingerprint,
+            )
+        return stored
+
+    @staticmethod
+    async def _store_transaction(db_session: AsyncSession, snapshot: WorldSnapshot) -> WorldSnapshot:
+        """Persist and commit a new world version, or return the row that already holds it."""
+        # A rollback expires the row, so remember what to look for.
+        world_id, generator_version = snapshot.world_id, snapshot.generator_version
         try:
             await snapshot_crud.create(db_session, snapshot=snapshot)
             await db_session.commit()
@@ -278,18 +365,10 @@ class WorldSnapshotService:
             # Lost a creation race: another writer persisted this version first.
             # The unique constraint kept it to one row; return the winner.
             await db_session.rollback()
-            winner = await snapshot_crud.get_version(
-                db_session, world_id=recipe.world_id, generator_version=recipe.generator_version
-            )
+            winner = await snapshot_crud.get_version(db_session, world_id=world_id, generator_version=generator_version)
             if winner is None:
                 raise
             return winner
-        logger.info(
-            "Generated world snapshot %s v%s (fingerprint=%s)",
-            recipe.world_id,
-            recipe.generator_version,
-            world.recipe_fingerprint,
-        )
         return snapshot
 
     @staticmethod
@@ -305,7 +384,13 @@ class WorldSnapshotService:
 
     @classmethod
     def _to_model(cls, recipe: WorldRecipe, world: GeneratedWorld) -> WorldSnapshot:
-        snapshot = WorldSnapshot(
+        snapshot = cls._row(recipe, world, snapshot_checksum(world))
+        snapshot.roads = cls._roads(snapshot)
+        return snapshot
+
+    @staticmethod
+    def _row(recipe: WorldRecipe, world: GeneratedWorld, checksum: str, roads: dict | None = None) -> WorldSnapshot:
+        return WorldSnapshot(
             world_id=recipe.world_id,
             generator_version=recipe.generator_version,
             seed=recipe.seed,
@@ -313,15 +398,14 @@ class WorldSnapshotService:
             # silently diverge from the fingerprint input.
             config=asdict(recipe.config),
             recipe_fingerprint=world.recipe_fingerprint,
-            snapshot_checksum=snapshot_checksum(world),
+            snapshot_checksum=checksum,
             terrain=list(world.terrain),
             slots=[asdict(slot) for slot in world.slots],
             anchors=[{"id": a.id, "coord_x": a.coord_x, "coord_y": a.coord_y} for a in recipe.anchors],
             elevation=world.elevation or None,
             rivers=[[list(point) for point in line] for line in world.rivers] or None,
+            roads=roads,
         )
-        snapshot.roads = cls._roads(snapshot)
-        return snapshot
 
 
 world_snapshot_service = WorldSnapshotService()

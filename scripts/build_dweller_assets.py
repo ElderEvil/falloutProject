@@ -492,6 +492,12 @@ def resolve_character(
 
     refs = [pieces[rid] for rid in outfit_piece.refs if rid in pieces]
     helmet_piece = next((p for p in refs if p.cls == "DwellerHelmet"), None)
+    large_headgear_piece = next(
+        (p for p in refs if p.cls == "DwellerLargeHeadgear"), None
+    )
+    if large_headgear_piece and helmet_piece is None:
+        helmet_piece = large_headgear_piece
+        large_headgear_piece = None
     glove_open = next(
         (
             p
@@ -507,6 +513,10 @@ def resolve_character(
     explicit_helmet = config.get("helmet")
     if explicit_helmet:
         helmet_piece = resolve_piece(pieces, explicit_helmet)
+        large_headgear_piece = None
+    explicit_large_headgear = config.get("largeHeadgear")
+    if explicit_large_headgear:
+        large_headgear_piece = resolve_piece(pieces, explicit_large_headgear)
     explicit_mask = config.get("helmetMask")
     helmet_mask_piece = None
     if explicit_mask:
@@ -548,6 +558,7 @@ def resolve_character(
         "facemask": resolve_piece(pieces, facemask_path) if facemask_path else None,
         "helmet": helmet_piece,
         "helmet_mask": helmet_mask_piece,
+        "large_headgear": large_headgear_piece,
         "outfit_mask": outfit_mask_piece,
         "glove_open": glove_open,
         "glove_fist": glove_fist,
@@ -652,6 +663,11 @@ def build_head(
             helmet_piece.pid, piece_image(helmet_piece, store)
         )
         canvas.alpha_composite(helmet_sheet, (0, 0))
+
+    if recipe.get("large_headgear"):
+        large_piece = recipe["large_headgear"]
+        large_sheet = cache.setdefault(large_piece.pid, piece_image(large_piece, store))
+        canvas.alpha_composite(large_sheet, (0, 0))
 
     return canvas, canvas_size
 
@@ -798,6 +814,9 @@ def assemble_character(
         "faceMask": recipe["facemask"].path if recipe["facemask"] else None,
         "helmet": recipe["helmet"].path if recipe["helmet"] else None,
         "helmetMask": recipe["helmet_mask"].path if recipe["helmet_mask"] else None,
+        "largeHeadgear": (
+            recipe["large_headgear"].path if recipe.get("large_headgear") else None
+        ),
         "outfitMask": recipe["outfit_mask"].path if recipe["outfit_mask"] else None,
         "skinParts": skin_parts,
         "extras": extras_count,
@@ -929,7 +948,14 @@ def main() -> None:
         part_images[key] = parts
         metadata[key] = meta
         sex = recipe["sex"].capitalize()
-        hats = {"none": {**recipe, "helmet": None, "helmet_mask": None}}
+        hats = {
+            "none": {
+                **recipe,
+                "helmet": None,
+                "helmet_mask": None,
+                "large_headgear": None,
+            }
+        }
         outfit_labels = dict(config.get("outfits", {}))
         if sex == "Female":
             outfit_labels.update(config.get("femaleOutfits", {}))

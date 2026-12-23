@@ -11,6 +11,7 @@
     "./dwellers": "./src/rigbyStudy.ts",
     "./cast": "./src/legendaryRig.ts",
     "./motion": "./src/sourceMotion.ts",
+    "./tools": "./src/toolMotion.ts",
     "./weapons": "./src/studyWeapons.ts",
     "./pets": "./src/petRig.ts",
     "./hair": "./src/hair.ts",

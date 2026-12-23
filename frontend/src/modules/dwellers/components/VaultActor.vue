@@ -5,6 +5,7 @@ import { isCreatureRigKey, isRaiderLook, type RaiderLook } from '@/core/utils/cr
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { combatBeat } from '@/modules/combat/models/playback'
 import type { PlaybackState } from '@fallout/rigby2d/renderer'
+import type { RobotTools } from '@fallout/rigby2d/cast'
 import type { RigAppearance } from '../models/dwellerRig'
 import type { PetLook } from '@fallout/rigby2d/pets'
 import { isMeleeWeapon, type StudyWeapon } from '@fallout/rigby2d/weapons'
@@ -35,6 +36,7 @@ const props = defineProps<{
   speed?: number
   facing?: 'left' | 'right'
   variant?: 'vault' | 'fill' | 'arena'
+  robotTools?: RobotTools
   label?: string
 }>()
 const beat = inject(combatBeat, null)
@@ -141,6 +143,8 @@ watch(
     () => props.appearance?.hair_style,
     () => props.appearance?.facial_hair,
     () => props.appearance?.headgear,
+    () => props.robotTools?.left,
+    () => props.robotTools?.saw,
   ],
   async (
     [target, shown, weapon, key, reduced, active, portraitUrl, pregnant, outfit],
@@ -247,7 +251,8 @@ watch(
           props.variant === 'arena',
           pregnant,
           outfit,
-          appearance
+          appearance,
+          props.robotTools
         )
       })
       stop = animateVaultActor(
@@ -262,7 +267,8 @@ watch(
         props.variant === 'arena',
         pregnant,
         outfit,
-        appearance
+        appearance,
+        props.robotTools
       )
       if (!stop) ready.value = false
     } catch (error) {

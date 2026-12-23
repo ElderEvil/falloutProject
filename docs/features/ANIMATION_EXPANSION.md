@@ -180,8 +180,11 @@ Options:
    preset’s outfit, hair, body, face mask, hands, skin/hair color, SPECIAL and card weights.
 2. **Complete piece coverage (complete):** the local piece catalog has **767 unique pieces from
    831 records** across all 12 classes, and `build_dweller_assets.py` now consumes all of them.
-   - 90 `DwellerTool` pieces pack into `tools.webp` and the `tools` manifest for hand-held props
-     (the motion lab exposes a Tool prop selector and exports the tool slot).
+   - 90 `DwellerTool` pieces pack into `tools.webp` and the `tools` manifest, while
+     `toolMetadata.json` carries the prefab hand anchors, grip anchors, rotations, hand poses,
+     per-state tool mapping and FX timing; humanoid rigs expose `workToolLeft`/`workToolRight`
+     slots that show the source tools during work clips (the motion lab also exposes a Tool prop
+     selector and exports the tool slot).
    - 74 `DwellerHelmetMask` pieces now resolve from helmet references and clip hair inside open
      helmets during `build_head`.
    - 37 `DwellerOutfitColoringMask` pieces pack into tintable `outfit-masks.webp` with an
@@ -198,8 +201,10 @@ Options:
    adult human/synth dwellers now get a stable id-hashed generic preset across rooms, incidents,
    arena and exploration; named rare/quest templates keep their exact preset. Non-human races,
    children and teens stay on the portrait fallback.
-6. **Snip Snip and large headgear:** the robot rig already exists; expose both tool toggles as props
-   in combat/wasteland and check the two `DwellerLargeHeadgear` pieces for unique hats.
+6. **Snip Snip and large headgear (complete):** the robot rig exposes both tool toggles as
+   `robotTools` props on `VaultActor` / `animateVaultActor`, defaulting to both shown. The two
+   `DwellerLargeHeadgear` pieces resolve from their source outfits — `mitre` for the bishop outfit
+   and `top_hat` (layered with the monocle) for the mayor outfit.
 7. **Per-character aliases:** the production vault has three display-name aliases (`Colonel
    Autumn`, `Dr. Li`, `Elder Lyons`) plus backend naming differences. Keep an explicit alias table
    and add tests as new presets are wired.
@@ -227,9 +232,12 @@ The complete clip library has 244 clips per gender across these families:
 
 Options:
 
-1. **Room activity to rig clips:** map production room categories/abilities to work clips
-   (`bartender`, `chemistry`, `hammering`, `dancing`, `sit`, `talk`, `eating`, etc.) instead of the
-   current generic `work` loop; keep the CSS activity accents as overlays.
+1. **Room activity to rig clips:** production room slots map most production rooms to work
+   clips (`workLever`, `workWater`, `workButcher`, `workHarvest`, `workChemistry`, `workMusic`,
+   `workOutfitTailoring`, `workInventory`, etc.) and draw the source work tools from
+   `toolMetadata.json` with the extracted hand anchors, grips, rotations and hand poses.
+   Remaining room-specific clip coverage such as bartending/eating/computer typing still reuses
+   the nearest shared work loop; keep the CSS activity accents as overlays.
 2. **Weapon-aware combat:** `studyWeapons.ts` defines 12 firearms (pistol, revolver, scoped
    revolver, laser pistol, alien blaster; hunting/assault/sniper/shotgun/combat shotgun/lever-action/
    laser rifle) plus 7 melee weapons (bat, cleaver, sword, pipe, pickaxe, fire hydrant bat, kitchen

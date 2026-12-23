@@ -12,6 +12,7 @@ Run `pnpm install --frozen-lockfile` from `frontend/`. No separate build or regi
 | `@fallout/rigby2d/dwellers`  | Assembled bodies, equipment, atlas pages and skeleton construction                                                       |
 | `@fallout/rigby2d/cast`      | Legendary cast and robot tools                                                                                           |
 | `@fallout/rigby2d/motion`    | Source clips, durations, controller states and attack timing                                                             |
+| `@fallout/rigby2d/tools`     | Work-tool anchors, grip metadata, clip assignments and slot attachment helpers                                           |
 | `@fallout/rigby2d/weapons`   | Weapon families, grip metadata and selection helpers                                                                     |
 | `@fallout/rigby2d/pets`      | Pet rigs, species, coats and clips                                                                                       |
 | `@fallout/rigby2d/pet-looks` | Small JSON lookup for breed and companion aliases                                                                        |
@@ -35,6 +36,7 @@ the repository root with the local source bundle. They are unnecessary for norma
 | Generator                                                                               | Default output under this package                                   |
 | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | [build_dweller_assets.py](../../../scripts/build_dweller_assets.py)                     | `assets/rigby/characters.{json,webp}`, outfits, faces, masks, tools |
+| [extract_tool_metadata.py](../../../scripts/extract_tool_metadata.py)                   | `assets/rigby/toolMetadata.json`                                    |
 | [extract_fallout_dweller_motion.py](../../../scripts/extract_fallout_dweller_motion.py) | `assets/legendary/{avatarMotion,clips,controllers}.json`            |
 | [extract_pet_motion.py](../../../scripts/extract_pet_motion.py)                         | `assets/pets/{pets.json,pets.webp,petLooks.json}`                   |
 

@@ -51,9 +51,11 @@ The [asset guide](../../frontend/packages/rigby2d/assets/rigby/README.md) covers
   rooms and open room previews, then return to the resident's normal room clip. During incidents,
   children and teens use the `incidentChildRun` panic sprint instead of fighting, pregnant
   responders keep `incidentPregnantRun`, and a responder reduced to zero HP holds `deathWasteland`
-  without a weapon in the live incident scene. The full extracted library contains **244 clips per
-  gender** across 18 legacy controller mappings and 13 families, plus the 10 opt-in streamed
-  mysterious-stranger and Nuka truck driver clips.
+  without a weapon in the live incident scene. Armed room defenders draw with `incidentUnsheathe`
+  as an intrusion opens, and live rigs play `incidentUnsheathe` / `incidentSheathe` one-shots when
+  an equipped weapon changes (holding the old weapon through the sheathe). The full extracted
+  library contains **244 clips per gender** across 18 legacy controller mappings and 13 families,
+  plus the 10 opt-in streamed mysterious-stranger and Nuka truck driver clips.
 - **Pregnancy appearance:** `DwellerReadLess.is_pregnant` marks active mothers on roster reads;
   female assembled rigs carry the APK maternity outfit (`pregnant.png`), keep their normal face,
   hair, dye and custom cut, and drop headgear while pregnant. Ordinary walking stays on the normal
@@ -238,10 +240,10 @@ Options:
 3. **Locomotion states:** use `walk_happy`, `walk_unhappy`, `walk_concussed`, `walk_crippled`,
    `walk_poisoned`, `run_evict`, `walk_evict` based on dweller health/happiness/status; use
    `pregnant_incident_run` and incident reactions in room scenes.
-4. **Incident/death/level-up reactions (partial):** `extinguish`, outcome cheers/slumps,
-   room rush results, roster level-ups, youth/pregnancy panic sprints and the incident death
-   pose are wired. Remaining candidates are `fight_kick` and `sheathe/unsheathe` equipment
-   transitions; progression visibility still follows the existing modal/toast contract.
+4. **Incident/death/level-up reactions (complete):** `extinguish`, outcome cheers/slumps,
+   room rush results, roster level-ups, youth/pregnancy panic sprints, the incident death pose,
+   unarmed incident kicks and `incidentUnsheathe` / `incidentSheathe` weapon transitions are wired;
+   progression visibility still follows the existing modal/toast contract.
 5. **Mysterious visitors (clips extracted):** the seven mysterious-stranger clips and three
    Nuka truck driver clips are sampled from the APK's streamed Mecanim data into `clips.json` /
    `avatarMotion.json`, exposed as opt-in Flavor motions in the motion lab (`?clip=`) and kept out

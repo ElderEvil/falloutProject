@@ -203,6 +203,8 @@ function defenderAction(index: number) {
     if (rank === undefined) return { clip: panic, facing: 'left' as const }
     const action = exchangeAction(step.value, rank, false, defenders.value.length, remaining.value)
     if (panic && action.clip === 'idle') return { clip: panic }
+    if (dweller && step.value < 3 && action.clip === 'idle' && roomWeapon(dweller) !== 'none')
+      return { clip: 'incidentUnsheathe' }
     return action
   }
   const reaction = dweller && reactionClip(dweller.id)

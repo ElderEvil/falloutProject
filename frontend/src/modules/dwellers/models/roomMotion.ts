@@ -44,6 +44,9 @@ export function faceFor(clip: string, happiness?: number, defending = false): Ex
   return mood === 'high' ? 'smile' : mood === 'medium' ? 'normal' : 'sad'
 }
 
+/** Weapon draw/sheathe one-shots stay within the shorter authored incident clip. */
+export const WEAPON_TRANSITION_MS = { unsheathe: 1200, sheathe: 900 } as const
+
 export type IncidentPanicDweller = Pick<DwellerShort, 'age_group' | 'is_pregnant'>
 
 /**

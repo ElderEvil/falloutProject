@@ -508,6 +508,13 @@ it('panics without a weapon during a raid when a pregnant resident cannot fight'
   expect(actor.props('weapon')).toBeUndefined()
 })
 
+it('draws an armed defender weapon as room combat opens', () => {
+  setFilteredDwellers([{ ...alice, weapon_type: 'gun' }])
+  const room = mountRoom({ incident: raid, roomX: 0, shaftX: 6 })
+  const actor = room.get('.dweller-avatar').getComponent(VaultActor)
+  expect(actor.props('clip')).toBe('incidentUnsheathe')
+})
+
 it.each(['child', 'teen'] as const)(
   'panics without a weapon during a raid when a %s resident cannot fight',
   (age_group) => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { getDwellerFigureScale, type DwellerShort } from '../models/dweller'
-import DwellerPortrait from './DwellerPortrait.vue'
+import DwellerFigure from './DwellerFigure.vue'
 
 defineProps<{ explorers: DwellerShort[] }>()
 </script>
@@ -35,7 +35,8 @@ defineProps<{ explorers: DwellerShort[] }>()
         </g>
       </svg>
     </div>
-    <!-- Returning explorers can be idle with no room to supply their portrait. -->
+    <!-- Returning explorers stay in the layout at the door; the travel ghost
+         copies this rig canvas while crossing the vault. -->
     <div
       v-for="d in explorers"
       :key="d.id"
@@ -44,10 +45,11 @@ defineProps<{ explorers: DwellerShort[] }>()
       class="invisible absolute bottom-[5px] left-0 h-[calc(var(--adult-height)*var(--figure-scale))] aspect-[1/2]"
       aria-hidden="true"
     >
-      <DwellerPortrait
+      <DwellerFigure
         :resident="d"
         :thumbnail-url="d.thumbnail_url"
         alt=""
+        class="size-full"
         full-figure
         image-class="size-full"
         fallback-class="size-10 text-theme-primary"

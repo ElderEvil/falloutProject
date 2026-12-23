@@ -82,9 +82,11 @@ breeds and named companions from `petLooks.json`.
 
 Remaining pet polish options:
 
-1. **Flying behavior:** hover height, banking/facing, and takeoff/landing transitions for Macaw and
-   Floating Drone in arena, incidents and wasteland scenes. The flight clips are present on their
-   skeletons; production currently selects the normalized ground `Walk`/`Idle01` keys.
+1. **Flying behavior (complete):** Macaw and Floating Drone use their `Walk_To_Fly` /
+   `Fly_To_Walk` takeoff/landing transitions, `Walk_Fly` hover and `Run_Fly` macaw movement clips
+   across arena, incidents, wasteland/trivia scenes, room previews and Living Vault rooms. Flight
+   hover height, gentle bob and facing-aware banking are styled in `CombatPet`; ground pets keep
+   their planted shadows and scales.
 2. **Pet carrier / storage UI:** use the idle/stand clips in `PetCarrierOpenModal.vue` and pet cards
    instead of static art.
 3. **Pet combat semantics:** map pet attacks to `action.actor_id` hits, keep the owner’s struck pose
@@ -248,9 +250,10 @@ Priority order for extending wiring beyond the current seven surfaces:
    `hit` on its target, and the outcome settles `victory`/`defeat`); `RaidDefencePreview.vue`
    shows each door guard with an `idle` rig. Both fall back to a silhouette when Living Vault
    or WebGL is unavailable.
-2. **Vault door and unassigned dwellers:** animate the explorer figure in `VaultDoor.vue` and
-   `ExplorerCard`/`ExplorerSummaryCard` when the figure is large enough to read; keep small rows as
-   portraits.
+2. **Vault door and explorer surfaces (complete):** the door-returning explorer anchors in
+   `VaultDoor.vue` and the figures in `ExplorerCard.vue` / `ExplorerSummaryCard.vue` use
+   `DwellerFigure` (animated `VaultActor` rig with the static portrait fallback). Small roster and
+   text rows stay static portraits.
 3. **Map/vault markers:** low-priority; markers are icon-sized and should stay static for legibility.
 4. **Chat/detail portraits:** keep static portraits for text-heavy surfaces; optionally use idle
    loops only in a large focused pane.

@@ -15,7 +15,7 @@ import {
   tollMinutesLeft,
   useExplorationProgress,
 } from '@/modules/exploration/composables/useExplorationProgress'
-import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
+import DwellerFigure from '@/modules/dwellers/components/DwellerFigure.vue'
 import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
 import { Button } from '@/core/components/ui/button'
 import { Card } from '@/core/components/ui/card'
@@ -123,10 +123,13 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
           :aria-label="`Open ${dwellerName}'s dweller page`"
           @click.stop
         >
-          <DwellerPortrait
+          <DwellerFigure
             :image-url="dweller?.image_url"
             v-bind="getRosterPortraitProps(dweller)"
             prefer-thumbnail
+            clip="idle"
+            class="size-16 shrink-0 rounded-md"
+            :label="dwellerName"
             :alt="`${dwellerName} portrait`"
             image-class="dweller-portrait size-16 rounded-md object-cover"
             fallback-class="h-12 w-12 text-theme-primary drop-shadow-[0_0_6px_var(--color-theme-glow)]"

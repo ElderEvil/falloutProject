@@ -10,11 +10,13 @@ import {
   ASSEMBLED,
   ASSEMBLED_IDS,
   bodySex,
+  isAssembledBody,
   type AssembledBody,
   createStudySkeleton,
 } from '@fallout/rigby2d/dwellers'
 import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import type { RobotTools } from '@fallout/rigby2d/cast'
+import { isRaceBody, racePage, RACES, type RaceBody } from '@fallout/rigby2d/races'
 import { petRig, type PetLook } from '@fallout/rigby2d/pets'
 export { petClipKey } from '@fallout/rigby2d/pets'
 import {
@@ -41,8 +43,9 @@ const aliases = new Map([
   ['elder lyons', 'owyn lyons'],
 ])
 
-function resolveBody(model: string): AssembledBody | 'snip-snip' | undefined {
+function resolveBody(model: string): AssembledBody | RaceBody | 'snip-snip' | undefined {
   const key = model.trim().toLowerCase()
+  if (isRaceBody(key)) return key
   if (key === 'snip snip') return 'snip-snip'
   const name = aliases.get(key) ?? key
   return ASSEMBLED_IDS.find(
@@ -170,11 +173,12 @@ export function animateVaultActor(
   const sex = bodySex(raider ? raiderBody(model.variant) : (body ?? 'male'))
   // Match the incoming id, since named rares can share an underlying generic body.
   const ordinary = typeof model === 'string' && isGenericRigModel(model)
-  const character = body && !robot ? ASSEMBLED.characters[body] : undefined
+  const race = body && isRaceBody(body) ? RACES[body] : undefined
+  const character = body && isAssembledBody(body) ? ASSEMBLED.characters[body] : undefined
   const traits =
     ordinary && character ? ordinaryHair(character.sex, appearance, portraitUrl) : undefined
   const cut = traits ? traits.cut : portraitCut(portraitUrl)
-  const dye = traits ? traits.dye : body ? portraitDye(portraitUrl) : undefined
+  const dye = traits ? traits.dye : character ? portraitDye(portraitUrl) : undefined
   const maternity = pregnant && character?.sex === 'female'
   const rigOutfit = maternity
     ? 'pregnant'
@@ -207,7 +211,15 @@ export function animateVaultActor(
     ? []
     : raider
       ? raiderAtlasPages(model)
-      : [robot ? 'cast.webp' : body ? 'characters.webp' : 'pets.webp']
+      : [
+          robot
+            ? 'cast.webp'
+            : body && isRaceBody(body)
+              ? racePage(body)
+              : body
+                ? 'characters.webp'
+                : 'pets.webp',
+        ]
   if (look) {
     pages.push('faces.webp')
     // The assembled slots account for maternity, built-in beards and helmet coverage.
@@ -221,7 +233,17 @@ export function animateVaultActor(
   const images = creature
     ? { [creatureImageName(creature)]: creatureTextureUrl(creature) ?? '' }
     : undefined
-  const height = creature ? creatureHeight(creature) : robot ? 300 : body || raider ? 390 : 460
+  // A human stands 2.2 pelvis heights tall in a 390 unit frame. Fit every race to the same frame;
+  // getDwellerFigureScale already sets how tall each one stands.
+  const height = creature
+    ? creatureHeight(creature)
+    : race
+      ? (390 * race.crown) / 2.2
+      : robot
+        ? 300
+        : body || raider
+          ? 390
+          : 460
   const framing = creature ? creatureFraming(creature) : undefined
   const hand = skeleton.slots.find((slot) => slot.name === 'weapon')
   const equipped = hand && weapon

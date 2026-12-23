@@ -39,6 +39,7 @@ import {
 import weaponsUrl from '../assets/rigby/weapons.png'
 import charactersUrl from '../assets/rigby/characters.webp'
 import charactersJson from '../assets/rigby/characters.json'
+import { isRaceBody, raceImages, raceRegions, RACES, type RaceBody } from './raceRig'
 import { setWorkTools, toolAttachment, toolSlotAttachments } from './toolMotion'
 
 type AssembledCharacter = {
@@ -128,11 +129,12 @@ export function isAssembledBody(body: string): body is AssembledBody {
   return Object.hasOwn(ASSEMBLED.characters, body)
 }
 export function bodySex(body: StudyBody): 'm' | 'w' {
+  if (isRaceBody(body)) return RACES[body].sex === 'female' ? 'w' : 'm'
   if (isAssembledBody(body)) return ASSEMBLED.characters[body].sex === 'female' ? 'w' : 'm'
   return body === 'female' || body === 'lucy' ? 'w' : 'm'
 }
 
-export type ModularBody = AssembledBody | 'snip-snip'
+export type ModularBody = AssembledBody | RaceBody | 'snip-snip'
 export type StudyBody = ModularBody | 'lucy' | 'butch' | 'male' | 'female'
 export type StudyClip = EquipmentClip
 export type { StudyWeapon } from './studyWeapons'
@@ -149,6 +151,7 @@ export const CLIP_SECONDS: Record<'idle' | 'walk' | 'attack', number> = {
   attack: sourceDuration('w', 'attack'),
 }
 export const ATLAS_IMAGES = {
+  ...raceImages,
   'adornments.svg': adornmentsUrl,
   'raider-hair.webp': raiderHairUrl,
   'pets.webp': petsUrl,
@@ -240,6 +243,7 @@ export const REGIONS: Record<string, Region> = Object.fromEntries([
     ])
   ),
   ...petRegions,
+  ...raceRegions,
   ...castRegions,
   ...portraitRegions('amata'),
   ...portraitRegions('lucy'),
@@ -773,7 +777,9 @@ export function createStudySkeleton(
     )
   if (portrait || body === 'lucy')
     return portraitRig(body === 'lucy' ? 'lucy' : 'amata', CLIP_SECONDS.walk, CLIP_SECONDS.idle)
-  const assembled = isAssembledBody(body) ? ASSEMBLED.characters[body] : undefined
+  const race = isRaceBody(body) ? RACES[body] : undefined
+  const human = isAssembledBody(body) ? ASSEMBLED.characters[body] : undefined
+  const assembled = human ?? race
   const outfitKey = look && look.outfit !== 'original' ? `${body}-${look.outfit}` : body
   const clothing = ASSEMBLED.bindings[ASSEMBLED.wardrobe[outfitKey]] ?? assembled?.bindings
   const face = look ? `${body}-faces-${look.expression}` : ''
@@ -838,6 +844,18 @@ export function createStudySkeleton(
     }
   }
   bones.push({ name: 'weapon', parent: 'backHand', y: -9 })
+  // Clips move relative to the resting pose. Moving its joints fits every human clip to
+  // another build without copying the shared timelines.
+  const resting = race
+    ? bones.map((bone) => {
+        const [x, y] = race.fit[bone.name] ?? [0, 0]
+        return {
+          ...bone,
+          x: (bone.x ?? 0) + x * pelvisHeightAtRest,
+          y: (bone.y ?? 0) + y * pelvisHeightAtRest,
+        }
+      })
+    : bones
   const slots: Array<{ name: string; bone: string; attachment: string | null; color?: string }> = []
   const defaults: Record<string, Record<string, AttachmentJson>> = {}
   const skins: Record<string, Record<string, Record<string, AttachmentJson>>> = assembled
@@ -864,12 +882,12 @@ export function createStudySkeleton(
     const head = piece === 'head'
     const { xy, uv, bone } = (head ? assembled.bindings : clothing)[piece]
     const path = head ? (REGIONS[face] ? face : `${body}-head`) : `${outfitKey}-${piece}`
-    const lengths: Record<string, number> = profile.lengths
+    const lengths: Record<string, number> = race?.lengths ?? profile.lengths
     const length = (joint ? (lengths[joint] ?? 1) : 1) * pelvisHeightAtRest
     const [, , width, height] = REGIONS[path].rect
     const vertices: number[] = [],
       triangles: number[] = []
-    const offsets: Record<string, number[]> = profile.offsets
+    const offsets: Record<string, number[]> = race?.offsets ?? profile.offsets
     const [dx, dy] = bone.endsWith('_Skirt')
       ? offsets[bone === 'L_Skirt' ? 'frontSkirt' : 'backSkirt']
       : [0, 0]
@@ -1040,7 +1058,7 @@ export function createStudySkeleton(
     },
     'head'
   )
-  if (assembled && mode === 'live') {
+  if (human && mode === 'live') {
     for (const emotion of ['normal', 'smile', 'sad', 'angry']) {
       defaults.head[emotion] = { ...bound('head'), path: `${body}-faces-${emotion}` }
     }
@@ -1053,7 +1071,7 @@ export function createStudySkeleton(
   function alignedHair() {
     const headwear = bound('head')
     // Align the visible hair layer even when it replaces a preset helmet.
-    const source = hairSource ? ASSEMBLED.characters[hairSource] : assembled
+    const source = hairSource ? ASSEMBLED.characters[hairSource] : human
     if (!female && source?.hair && !source.helmet) {
       const { vertices } = headwear
       // Male head quads run bottom left, top left, top right, bottom right.
@@ -1072,7 +1090,7 @@ export function createStudySkeleton(
     }
     return headwear
   }
-  if (assembled && !look && mode === 'live') {
+  if (human && !look && mode === 'live') {
     slot(
       'headwear',
       'head',
@@ -1082,13 +1100,13 @@ export function createStudySkeleton(
           path:
             dye && REGIONS[dyedHair]
               ? dyedHair
-              : `${body}-faces-${assembled.helmet ? 'original' : 'none'}`,
+              : `${body}-faces-${human.helmet ? 'original' : 'none'}`,
         },
       },
       null
     )
   }
-  if (assembled && look) {
+  if (human && look) {
     // Mirror the face sheet's pixel coordinates into the head's bind space.
     const head = bound('head')
     const { vertices, width, height } = head
@@ -1127,7 +1145,7 @@ export function createStudySkeleton(
     const cut =
       style &&
       style !== 'none' &&
-      Object.hasOwn(hairChoices(assembled.sex), style) &&
+      Object.hasOwn(hairChoices(human.sex), style) &&
       headwear === 'none'
     // The default headwear sheet includes the hair silhouette, even without a hat.
     jewel(
@@ -1138,10 +1156,10 @@ export function createStudySkeleton(
       16
     )
     if (cut) {
-      slot('hair', 'head', { cut: { ...head, path: assembled.sex + '-' + style } }, 'cut')
+      slot('hair', 'head', { cut: { ...head, path: human.sex + '-' + style } }, 'cut')
     } else if (style !== 'bald' || headwear !== 'none') {
       const hair =
-        headwear === 'none' && assembled.helmet && !hairSource ? dyedHair + '-none' : dyedHair
+        headwear === 'none' && human.helmet && !hairSource ? dyedHair + '-none' : dyedHair
       const path = headwear === 'none' && dye && REGIONS[hair] ? hair : `${body}-faces-${headwear}`
       // Live expression changes select the original headwear attachment.
       const key = mode === 'live' ? 'original' : 'overlay'
@@ -1220,7 +1238,7 @@ export function createStudySkeleton(
   }
   const baseJson = {
     skeleton: { spine: '3.8', name: `dweller-quarter-${body}` },
-    bones,
+    bones: resting,
     slots,
     skins: { default: defaults, ...skins },
   }

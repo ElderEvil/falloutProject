@@ -665,3 +665,23 @@ it('fits both classic male sleeves and trouser legs to their own joints', () => 
     }
   }
 })
+
+it('draws a super mutant from its own atlas, in its own clothes', () => {
+  const outfit = 'Vault Suit'
+  const model = 'supermutant-male-average'
+  animateVaultActor(
+    canvas(),
+    model,
+    () => ({ clip: 'walk', speed: 1 }),
+    undefined,
+    'rifle',
+    '/static/dweller_images/base/FOS_Dw_Default_SuperMutant_Male_Average.webp',
+    false,
+    false,
+    outfit
+  )
+  const rig = animateRig.mock.lastCall?.[1]
+  expect(rig.pages).toEqual(['race-supermutant.webp', 'weapons.png'])
+  expect(rig).toMatchObject({ humanoid: true, sex: 'm', displayScale: 1 })
+  expect(rig.skeleton.skin).toBe(model)
+})

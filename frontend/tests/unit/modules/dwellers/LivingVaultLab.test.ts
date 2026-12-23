@@ -44,7 +44,7 @@ it('mounts four floors and nineteen fallback residents without a backend', async
   wrapper.unmount()
 })
 
-it('keeps fallback thumbnails for residents without a rig while humanoid residents render', async () => {
+it('keeps fallback thumbnails behind every rendered resident, human or not', async () => {
   const thumbnail_url = '/static/dweller_thumbnails/base/resident.webp'
   templates.mockResolvedValueOnce([
     { image_url: '/large.webp' },
@@ -65,7 +65,7 @@ it('keeps fallback thumbnails for residents without a rig while humanoid residen
   expect(
     wrapper.get('[data-dweller-id="lab-2"]').find('canvas[data-body]').attributes('data-body')
   ).toBe('teen-female')
-  expect(wrapper.findAll('canvas[data-body]')).toHaveLength(15)
+  expect(wrapper.findAll('canvas[data-body]')).toHaveLength(19)
   expect(
     wrapper.get('[data-body="piper"]').element.parentElement?.querySelector('[data-pet="dog"]')
   ).toBeTruthy()

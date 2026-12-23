@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.188.1 (2026-12-23)
+
+### Bug Fixes
+
+* **map:** restrict the terrain atlas preview to admins ([#2060](https://github.com/ElderEvil/falloutProject/issues/2060)) 17be516
+* **rigby2d:** align heavy melee grips and raider appearances ([#2061](https://github.com/ElderEvil/falloutProject/issues/2061)) 10b5c3f
+
+### Documentation
+
+* **frontend:** add VoidZero perf agent prompts for test suite and bundle audits ([#2059](https://github.com/ElderEvil/falloutProject/issues/2059)) d9b6f70
+
 ## 3.188.0 (2026-12-23)
 
 ### Features

@@ -199,8 +199,11 @@ Options:
    headwear, expressions and color masks are still lab-only.
 5. **Generic random dwellers:** the 20 generic and 27 quest presets are assembled, and ordinary
    adult human/synth dwellers now get a stable id-hashed generic preset across rooms, incidents,
-   arena and exploration; named rare/quest templates keep their exact preset. Non-human races,
-   children and teens stay on the portrait fallback.
+   arena and exploration; named rare/quest templates keep their exact preset. Ghouls, super
+   mutants and Gen 1/2 synths use layered rigs cut from their own portraits (34 bodies, `races.json`),
+   play the same shared clips, and keep their portrait's clothes instead of the equipped outfit.
+   Gen 3 synths keep a human rig in the game so their identity stays hidden; their own layers are
+   lab-only. Non-human children stay on the portrait fallback.
 6. **Snip Snip and large headgear (complete):** the robot rig exposes both tool toggles as
    `robotTools` props on `VaultActor` / `animateVaultActor`, defaulting to both shown. The two
    `DwellerLargeHeadgear` pieces resolve from their source outfits — `mitre` for the bishop outfit
@@ -232,12 +235,19 @@ The complete clip library has 244 clips per gender across these families:
 
 Options:
 
-1. **Room activity to rig clips:** production room slots map most production rooms to work
-   clips (`workLever`, `workWater`, `workButcher`, `workHarvest`, `workChemistry`, `workMusic`,
-   `workOutfitTailoring`, `workInventory`, etc.) and draw the source work tools from
-   `toolMetadata.json` with the extracted hand anchors, grips, rotations and hand poses.
-   Remaining room-specific clip coverage such as bartending/eating/computer typing still reuses
-   the nearest shared work loop; keep the CSS activity accents as overlays.
+1. **Room activity to rig clips (complete for APK rooms):** `roomWorkClips.json` maps all
+   22 rooms with `RoomDwellerPosition` data — production, training, crafting, storage,
+   Barbershop, Lounge and Game room — by merged footprint, upgrade tier and ordered worker
+   slot. It is extracted by `scripts/extract_room_work_clips.py` from the APK room section
+   prefabs, and `roomWorkClip`/`roomClip` pick each dweller's tier/size/slot clip
+   deterministically (for example Diner shifts through cleaning, sit-writing, inventory,
+   cooking and butchering as the room grows and upgrades; power, water, science, lounge and
+   workshop behaviors use their authored controls/computer/pipes/bartender/singing states).
+   Slots draw the source work tools from `toolMetadata.json` with the extracted hand anchors,
+   grips, rotations and hand poses. `BuildingGun` is substituted with `workInventory` in
+   fixed room slots because it travels between stations; rooms without APK position data
+   (Arena, Response Station, Living Quarters social beats) keep their previous fallbacks and
+   the CSS activity accents stay as overlays.
 2. **Weapon-aware combat:** `studyWeapons.ts` defines 12 firearms (pistol, revolver, scoped
    revolver, laser pistol, alien blaster; hunting/assault/sniper/shotgun/combat shotgun/lever-action/
    laser rifle) plus 7 melee weapons (bat, cleaver, sword, pipe, pickaxe, fire hydrant bat, kitchen

@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.193.1 (2026-12-23)
+
+### Bug Fixes
+
+* **dwellers:** connect race rigs and room motions across the vault and lab ([#2073](https://github.com/ElderEvil/falloutProject/issues/2073)) 82e5dfc
+
+## 3.193.0 (2026-12-23)
+
+### Features
+
+* **dwellers:** map APK room work animations per tier and slot ([#2072](https://github.com/ElderEvil/falloutProject/issues/2072)) 27f28c6
+
 ## 3.192.1 (2026-12-23)
 
 ### Bug Fixes

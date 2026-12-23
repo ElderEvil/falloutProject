@@ -167,11 +167,13 @@ onMounted(() => {
             @error="imageFailed"
           />
           <div class="room-image-placeholder" :class="{ 'has-image': imageReady }">
-            <template v-if="!sceneImageUrl">
-              <Icon icon="mdi:home-variant-outline" class="h-16 w-16 opacity-30" />
-              <p class="placeholder-text">Room Sprite</p>
-              <p class="placeholder-subtext">No Image Available</p>
-            </template>
+            <p
+              v-if="!sceneImageUrl"
+              class="absolute inset-x-1 top-1 flex items-center justify-center gap-1 text-xs text-theme-primary/70"
+            >
+              <Icon icon="mdi:image-outline" aria-hidden="true" />
+              No Image Available
+            </p>
 
             <div
               v-if="previewReady"
@@ -189,7 +191,16 @@ onMounted(() => {
                 :assign-enabled="assignEnabled"
                 :selection-mode="selectionMode"
                 :room-name="roomName"
-                :clip="slotClip(workerDwellers[slot - 1], roomWorkClip(roomName))"
+                :clip="
+                  slotClip(
+                    workerDwellers[slot - 1],
+                    roomWorkClip(roomName, 'idle', {
+                      tier: roomTier,
+                      size: roomUnits,
+                      slot: slot - 1,
+                    })
+                  )
+                "
                 :slot-id="slotIdPrefix ? `${slotIdPrefix}-worker-${slot}` : undefined"
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"
@@ -379,21 +390,6 @@ onMounted(() => {
 
 .room-image-placeholder.has-image {
   background: transparent;
-}
-
-.placeholder-text {
-  margin: 1rem 0 0.25rem;
-  color: var(--color-theme-primary);
-  font-size: 1.125rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.placeholder-subtext {
-  color: var(--color-gray-500);
-  font-size: 0.875rem;
-  font-style: italic;
 }
 
 .dweller-sprites-overlay {

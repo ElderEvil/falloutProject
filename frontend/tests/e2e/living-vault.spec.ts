@@ -38,7 +38,11 @@ async function openVault(page: Page, incidents: unknown[] = [], livingVault = tr
       weapon_type: 'gun',
       pet: { id: 'd', name: 'Dogmeat (Fallout 4)' },
     },
-    { visual_attributes: { race: 'super_mutant', state_of_being: 'behemoth' } },
+    {
+      first_name: 'Una',
+      last_name: 'Stone',
+      visual_attributes: { race: 'super_mutant', state_of_being: 'behemoth' },
+    },
   ].map((data, i) =>
     makeDweller({
       ...data,
@@ -120,6 +124,7 @@ test('the actual vault starts with scaled figures and routes a move through the 
   const dog = figure(1).locator('canvas[data-pet="dog"]')
   await expect(figure(0).locator('canvas[data-pet="cat"]')).toBeVisible()
   await expect(figure(1).locator('canvas[data-body]')).toBeVisible()
+  await expect(figure(2).locator('canvas[data-body="supermutant-female-behemoth"]')).toBeVisible()
   await expect(dog).toBeVisible()
   const petFrame = () => dog.evaluate((el: HTMLCanvasElement) => el.toDataURL())
   const initial = await petFrame()
@@ -532,14 +537,14 @@ test('room routines share the walk clock and yield to fire response', async ({ p
     }, cycle)
   await seek(0.4)
   await expect(actor('betty')).toHaveAttribute('data-expression', 'normal')
-  await expect(actor('betty')).toHaveAttribute('data-clip', 'workLever')
-  await expect(actor('maximus')).toHaveAttribute('data-clip', 'lift')
-  await expect(actor('ma june')).toHaveAttribute('data-clip', 'workButcher')
-  await expect(actor('moira brown')).toHaveAttribute('data-clip', 'workHarvest')
-  await expect(actor('three dog')).toHaveAttribute('data-clip', 'workMusic')
-  await expect(actor('butch')).toHaveAttribute('data-clip', 'workWater')
-  await expect(actor('norm')).toHaveAttribute('data-clip', 'workTeaching')
-  await expect(actor('chet')).toHaveAttribute('data-clip', 'attack')
+  await expect(actor('betty')).toHaveAttribute('data-clip', 'workComputer')
+  await expect(actor('maximus')).toHaveAttribute('data-clip', 'workSitUps')
+  await expect(actor('ma june')).toHaveAttribute('data-clip', 'workCleaning')
+  await expect(actor('moira brown')).toHaveAttribute('data-clip', 'workInventory')
+  await expect(actor('three dog')).toHaveAttribute('data-clip', 'workSitWriting')
+  await expect(actor('butch')).toHaveAttribute('data-clip', 'workHatch')
+  await expect(actor('norm')).toHaveAttribute('data-clip', 'workComputer')
+  await expect(actor('chet')).toHaveAttribute('data-clip', 'workInventory')
   await expect(actor('amata')).toHaveAttribute('data-clip', 'talk')
   await expect(actor('james')).toHaveAttribute('data-clip', 'idleRifle')
   const dog = page.locator('canvas[data-pet="dog"]')
@@ -557,7 +562,7 @@ test('room routines share the walk clock and yield to fire response', async ({ p
   await expect(dog).toHaveAttribute('data-clip', 'Walk')
   expect(await panel.boundingBox()).toEqual(station)
   await seek(1.4)
-  await expect(actor('betty')).toHaveAttribute('data-clip', 'work')
+  await expect(actor('betty')).toHaveAttribute('data-clip', 'workComputer')
   await expect(actor('amata')).toHaveAttribute('data-clip', 'talk')
   await expect(dog).toHaveAttribute('data-clip', 'Idle05')
   await seek(3.4)
@@ -629,6 +634,10 @@ test('the insect gait follows the lab playback controls', async ({ page }) => {
 })
 
 test('the vault grid suspends behind room details and resumes on close', async ({ page }) => {
+  // Exercise portrait alignment even after the last resident gained an animated rig.
+  await page.route('**/race-supermutant.webp*', (route) =>
+    route.request().resourceType() === 'image' ? route.abort() : route.continue()
+  )
   await openVault(page)
   const resident = page.locator('[data-dweller-id="d1"]')
   await page
@@ -637,6 +646,7 @@ test('the vault grid suspends behind room details and resumes on close', async (
     .first()
     .click({ position: { x: 10, y: 10 } })
   await expect(resident).toHaveCSS('animation-play-state', 'paused')
+  await expect(page.locator('.room-image-frame canvas[data-body]').first()).toBeVisible()
   const portrait = page.locator('.room-image-frame .scene-dweller-portrait').last()
   await expect(portrait).toBeVisible()
   const bootGap = await portrait.evaluate((image) => {
@@ -648,4 +658,35 @@ test('the vault grid suspends behind room details and resumes on close', async (
   expect(Math.abs(bootGap)).toBeLessThan(3)
   await page.keyboard.press('Escape')
   await expect(resident).not.toHaveCSS('animation-play-state', 'paused')
+})
+
+test('active incident details fit without widening a narrow vault', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 })
+  await openVault(page, [raid, { ...raid, id: 'second', room_id: 'medbay1' }])
+  const alert = page.locator('.incident-alert')
+  await expect(alert).toContainText('2 ACTIVE')
+  const layout = await alert.evaluate((button) => {
+    const box = button.getBoundingClientRect()
+    return {
+      fits: box.left >= 0 && box.right <= innerWidth,
+      visible: [...button.children].every((child) => {
+        const rect = child.getBoundingClientRect()
+        return (
+          rect.left >= box.left &&
+          rect.right <= box.right &&
+          rect.top >= box.top &&
+          rect.bottom <= box.bottom
+        )
+      }),
+    }
+  })
+  expect(layout).toEqual({ fits: true, visible: true })
+
+  const nav = page.getByRole('navigation', { name: 'Main navigation' })
+  for (const width of [320, 390, 640]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(nav.getByRole('button', { name: /User menu for/ })).toBeInViewport({ ratio: 1 })
+    await expect(nav.getByRole('group', { name: 'Vault currency' })).toBeInViewport({ ratio: 1 })
+    await expect(nav.getByRole('group', { name: 'Vault population' })).toBeInViewport({ ratio: 1 })
+  }
 })

@@ -263,6 +263,42 @@ it('lets dwellers wander their room only when the living vault is on', () => {
   expect(first).not.toBe(second)
 })
 
+it('passes room tier, size and worker slot for the room work clip', () => {
+  localStorage.setItem('visual-effects:living-vault-choice', 'true')
+  setFilteredDwellers([
+    { ...alice, id: 'w1', first_name: 'Ada', level: 10, status: 'working' },
+    { ...alice, id: 'w2', first_name: 'Grace', level: 5, status: 'working' },
+  ])
+  const wrapper = mount(
+    defineComponent({
+      components: { RoomDwellers, TooltipProvider },
+      template: `<TooltipProvider><RoomDwellers room-id="r1" :room="{name:'Diner',category:'production',ability:'agility',tier:2,size:6}" /></TooltipProvider>`,
+    })
+  )
+  localStorage.removeItem('visual-effects:living-vault-choice')
+  const actors = wrapper.findAllComponents(VaultActor)
+  expect(actors[0].props('roomTier')).toBe(2)
+  expect(actors[0].props('roomSize')).toBe(6)
+  expect(actors[0].props('roomSlot')).toBe(0)
+  expect(actors[1].props('roomSlot')).toBe(1)
+})
+
+it.each([
+  ['Theme workshop', "{name:'Theme workshop',category:'theme'}"],
+  ['Barbershop', "{name:'Barbershop',category:'Misc.',ability:'Charisma'}"],
+])('assigns %s work to the crafting activity', (_, room) => {
+  localStorage.setItem('visual-effects:living-vault-choice', 'true')
+  setFilteredDwellers([{ ...alice, status: 'working' }])
+  const wrapper = mount(
+    defineComponent({
+      components: { RoomDwellers, TooltipProvider },
+      template: `<TooltipProvider><RoomDwellers room-id="r1" :room="${room}" /></TooltipProvider>`,
+    })
+  )
+  localStorage.removeItem('visual-effects:living-vault-choice')
+  expect(wrapper.get('[data-activity]').attributes('data-activity')).toBe('glint')
+})
+
 it('assigns storage work to a capacity room with Endurance', () => {
   localStorage.setItem('visual-effects:living-vault-choice', 'true')
   setFilteredDwellers([{ ...alice, status: 'working' }])

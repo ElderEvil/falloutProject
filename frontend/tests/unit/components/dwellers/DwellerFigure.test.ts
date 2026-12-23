@@ -98,7 +98,7 @@ describe('DwellerFigure', () => {
     expect(actor.props('pregnant')).toBe(false)
   })
 
-  it('keeps non-human residents on the static portrait', () => {
+  it('animates non-human residents over their own portrait', () => {
     const ghoul = makeDweller({
       id: 'ghoul-1',
       first_name: 'Ghoul',
@@ -107,7 +107,7 @@ describe('DwellerFigure', () => {
     }) as DwellerShort
     const wrapper = mountFigure({ resident: ghoul })
 
-    expect(wrapper.findComponent(VaultActor).props('model')).toBeUndefined()
+    expect(wrapper.findComponent(VaultActor).props('model')).toBe('ghoul-female-sane')
     expect(wrapper.findComponent(DwellerPortrait).exists()).toBe(true)
     expect(wrapper.find('img').exists()).toBe(true)
   })

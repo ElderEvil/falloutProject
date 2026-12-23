@@ -7,6 +7,7 @@ import {
   NEEDS_CARE_HEALTH_PERCENT,
   type DwellerShort,
 } from './dweller'
+import roomWorkClipData from './roomWorkClips.json'
 
 export function faceFor(clip: string, happiness?: number, defending = false): Expression {
   if (clip === 'victory') return 'smile'
@@ -122,7 +123,8 @@ export function roomClip(
   canWalk: boolean,
   ambient?: string,
   state?: DwellerMotionState,
-  roomName?: string
+  roomName?: string,
+  room?: RoomWorkClipOptions
 ) {
   if (canWalk && ((phase >= 0.1 && phase < 0.3) || (phase >= 0.7 && phase < 0.9)))
     return locomotionClip(state)
@@ -146,40 +148,73 @@ export function roomClip(
     case 'rest':
       return cycle % 2 ? 'stretch' : 'idle'
     case 'power':
-      return cycle % 2 ? 'work' : 'workLever'
+      return roomName
+        ? roomWorkClip(roomName, cycle % 2 ? 'work' : 'workLever', room)
+        : cycle % 2
+          ? 'work'
+          : 'workLever'
   }
   const fallback = workDefaults[activity]
   if (!fallback) return 'idle'
-  return roomName ? roomWorkClip(roomName, fallback) : fallback
+  return roomName ? roomWorkClip(roomName, fallback, room) : fallback
 }
 
-const ROOM_WORK_CLIPS: Record<string, string> = {
-  'power generator': 'workLever',
-  'nuclear reactor': 'workLever',
-  'water treatment': 'workWater',
-  'water purification': 'workWater',
-  diner: 'workButcher',
-  garden: 'workHarvest',
-  'radio studio': 'workMusic',
-  'science lab': 'workChemistry',
-  medbay: 'workComputer',
-  'outfit workshop': 'workOutfitTailoring',
-  // BuildingGun travels between stations and reaches behind the fixed room slot.
-  'weapon workshop': 'workInventory',
-  barbershop: 'workBarberHaircut',
-  classroom: 'workTeaching',
-  'weight room': 'lift',
-  'fitness room': 'workTreadmill',
-  'athletics room': 'workTreadmill',
-  'game room': 'workCards',
-  storage: 'workInventory',
-  'storage room': 'workInventory',
-  armory: 'attack',
+export interface RoomWorkClipOptions {
+  tier?: number
+  /** Room footprint size in grid units (3, 6 or 9). */
+  size?: number | null
+  /** Zero-based worker slot in the room's ordered occupancy. */
+  slot?: number
 }
 
-/** Detail cards lack a room activity, so unknown rooms default to idle. */
-export function roomWorkClip(roomName: string, fallback = 'idle'): string {
-  return ROOM_WORK_CLIPS[roomName.trim().toLowerCase()] ?? fallback
+type RoomWorkClipTable = Record<string, Record<string, Record<string, string[]>>>
+const roomClipTable = (roomWorkClipData as { rooms: RoomWorkClipTable }).rooms
+const ROOM_ALIASES: Record<string, string> = { storage: 'storage room' }
+// BuildingGun travels between stations and reaches behind the fixed room slot.
+const ROOM_CLIP_OVERRIDES: Record<string, string> = { workBuildingGun: 'workInventory' }
+
+function nearestKey(keys: number[], wanted: number) {
+  return keys.reduce((best, key) => (Math.abs(key - wanted) < Math.abs(best - wanted) ? key : best))
+}
+
+function roomWorkClips(roomName: string, options: RoomWorkClipOptions) {
+  const name = roomName.trim().toLowerCase()
+  const room = roomClipTable[ROOM_ALIASES[name] ?? name]
+  if (!room) return undefined
+  const sections = Math.min(3, Math.max(1, Math.ceil((options.size ?? 3) / 3)))
+  const sectionKey = String(
+    nearestKey(
+      Object.keys(room)
+        .map(Number)
+        .sort((a, b) => a - b),
+      sections
+    )
+  )
+  const tiers = room[sectionKey]
+  if (!tiers) return undefined
+  const tier = Math.min(3, Math.max(1, Math.round(options.tier ?? 1)))
+  const tierKey = String(
+    nearestKey(
+      Object.keys(tiers)
+        .map(Number)
+        .sort((a, b) => a - b),
+      tier
+    )
+  )
+  return tiers[tierKey]
+}
+
+/** Pick the room's APK work clip for the room tier, footprint and worker slot. */
+export function roomWorkClip(
+  roomName: string,
+  fallback = 'idle',
+  options: RoomWorkClipOptions = {}
+): string {
+  const clips = roomWorkClips(roomName, options)
+  if (!clips?.length) return fallback
+  const slot = Math.max(0, Math.floor(options.slot ?? 0))
+  const clip = clips[slot % clips.length]
+  return ROOM_CLIP_OVERRIDES[clip] ?? clip
 }
 
 // The same numbered idle is a different action for each species. Avoid travelling

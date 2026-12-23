@@ -128,15 +128,64 @@ it.each([
 })
 
 it.each([
-  ['Diner', 'workButcher'],
-  ['Water Treatment', 'workWater'],
+  ['Diner', 'workCleaning'],
+  ['Water Treatment', 'workPipes'],
+  ['Water purification', 'workWater'],
+  ['Nuka-Cola bottler', 'workInventory'],
   ['Barbershop', 'workBarberHaircut'],
-  ['Weight room', 'lift'],
-  ['Armory', 'attack'],
-  ['Weapon Workshop', 'workInventory'],
+  ['Weight room', 'workHammerCurls'],
+  ['Armory', 'workInventory'],
+  ['Weapon Workshop', 'workWeaponMachinery'],
   ['Mystery Room', 'idle'],
 ])('maps %s detail cards to a work clip', (roomName, clip) => {
   expect(roomWorkClip(roomName)).toBe(clip)
+})
+
+it('maps every APK room and worker slot through tier and footprint', () => {
+  const apkRooms = [
+    'Power Generator',
+    'Nuclear reactor',
+    'Diner',
+    'Water Treatment',
+    'Water purification',
+    'Medbay',
+    'Science Lab',
+    'Radio studio',
+    'Garden',
+    'Nuka-Cola bottler',
+    'Weapon workshop',
+    'Outfit workshop',
+    'Theme workshop',
+    'Weight room',
+    'Athletics room',
+    'Armory',
+    'Classroom',
+    'Fitness room',
+    'Lounge',
+    'Game room',
+    'Storage room',
+    'Barbershop',
+  ]
+  for (const room of apkRooms) expect(roomWorkClip(room)).not.toBe('idle')
+  expect(roomWorkClip('Diner', 'idle', { size: 3, tier: 1, slot: 0 })).toBe('workCleaning')
+  expect(roomWorkClip('Diner', 'idle', { size: 3, tier: 1, slot: 1 })).toBe('workSitWriting')
+  expect(roomWorkClip('Diner', 'idle', { size: 9, tier: 1, slot: 0 })).toBe('workButcher')
+  expect(roomWorkClip('Diner', 'idle', { size: 9, tier: 3, slot: 4 })).toBe('workSitWriting')
+  expect(roomWorkClip('Water Treatment', 'idle', { size: 9, tier: 1, slot: 1 })).toBe('workWater')
+  expect(roomWorkClip('Water purification', 'idle', { size: 3, tier: 1, slot: 0 })).toBe(
+    'workWater'
+  )
+  expect(roomWorkClip('Nuka-Cola bottler', 'idle', { size: 9, tier: 1, slot: 3 })).toBe('workPipes')
+  expect(roomWorkClip('Weight room', 'idle', { size: 6, tier: 1, slot: 0 })).toBe('workSitUps')
+  expect(roomWorkClip('Athletics room', 'idle', { size: 6, tier: 1, slot: 0 })).toBe('workBoxing')
+  expect(roomWorkClip('Fitness room', 'idle', { size: 9, tier: 2, slot: 2 })).toBe('workBicycle')
+  expect(roomWorkClip('Lounge', 'idle', { size: 9, tier: 3, slot: 0 })).toBe('workSinging')
+  expect(roomWorkClip('Game room', 'idle', { size: 9, tier: 3, slot: 1 })).toBe('workBowling')
+  expect(roomWorkClip('Barbershop', 'idle', { size: 6, tier: 2, slot: 0 })).toBe('workBarberFace')
+  // BuildingGun travels between stations; its slot stays at the fixed bench.
+  expect(roomWorkClip('Weapon workshop', 'idle', { size: 9, tier: 1, slot: 2 })).toBe(
+    'workInventory'
+  )
 })
 
 it.each(['Piper', 'Butch'])(
@@ -175,26 +224,47 @@ it.each([
 })
 
 it.each([
-  ['Science Lab', 'bubble', 'workChemistry'],
-  ['Diner', 'cook', 'workButcher'],
+  ['Science Lab', 'bubble', 'workInventory'],
+  ['Diner', 'cook', 'workCleaning'],
   ['Storage Room', 'glint', 'workInventory'],
-  ['Classroom', 'read', 'workTeaching'],
-  ['Weight room', 'lift', 'lift'],
-  ['Armory', 'box', 'attack'],
+  ['Classroom', 'read', 'sit'],
+  ['Weight room', 'lift', 'workHammerCurls'],
+  ['Armory', 'box', 'workInventory'],
   ['Storage', 'glint', 'workInventory'],
   ['Mystery Room', 'bubble', 'workComputer'],
 ])('uses the %s room work clip for grid actors', (roomName, task, clip) => {
   expect(roomClip(task, 0.4, 0, true, undefined, undefined, roomName)).toBe(clip)
 })
 
-it.each(['Power generator', 'Nuclear reactor'])(
-  'alternates controls and maintenance in %s',
-  (name) => {
-    expect(
-      [0, 1].map((cycle) => roomClip('power', 0.4, cycle, true, undefined, undefined, name))
-    ).toEqual(['workLever', 'work'])
-  }
-)
+it('selects a worker slot clip from the room tier and footprint', () => {
+  expect(
+    roomClip('cook', 0.4, 0, true, undefined, undefined, 'Diner', {
+      size: 9,
+      tier: 1,
+      slot: 0,
+    })
+  ).toBe('workButcher')
+  expect(
+    roomClip('read', 0.4, 0, true, undefined, undefined, 'Classroom', {
+      size: 3,
+      tier: 1,
+      slot: 1,
+    })
+  ).toBe('workTeaching')
+})
+
+it.each([
+  ['Power generator', 'workComputer'],
+  ['Nuclear reactor', 'workChecking'],
+])('uses the APK work clip for %s instead of cycling', (name, clip) => {
+  expect(
+    [0, 1].map((cycle) => roomClip('power', 0.4, cycle, true, undefined, undefined, name))
+  ).toEqual([clip, clip])
+})
+
+it('keeps the fallback power cycle when no room is known', () => {
+  expect([0, 1].map((cycle) => roomClip('power', 0.4, cycle, true))).toEqual(['workLever', 'work'])
+})
 
 it('keeps social, rest and idle stops ahead of room work clips', () => {
   expect(roomClip('speaker', 0.4, 0, true, 'bonding', undefined, 'Barbershop')).toBe('talk')
@@ -331,8 +401,12 @@ it.each(['butch', 'piper'] as const)(
   (id) => {
     const rig = createStudySkeleton(id, false, undefined, undefined, 'live')
     const pose = new Pose(rig)
-    const name = roomWorkClip('Weapon workshop')
-    expect(roomClip('glint', 0.4, 0, true, undefined, undefined, 'Weapon workshop')).toBe(name)
+    const room = { size: 9, tier: 1, slot: 4 }
+    const name = roomWorkClip('Weapon workshop', 'idle', room)
+    expect(name).toBe('workInventory')
+    expect(roomClip('glint', 0.4, 0, true, undefined, undefined, 'Weapon workshop', room)).toBe(
+      name
+    )
     const clip = rig.animations.find((a) => a.name === name)!
     const hands = ['frontHand', 'backHand'].map((hand) =>
       rig.bones.findIndex((bone) => bone.name === hand)

@@ -256,7 +256,7 @@ onUnmounted(() => {
 <template>
   <nav
     ref="navRoot"
-    class="fixed left-0 right-0 top-0 z-50 bg-surface-warm p-3 shadow-lg sm:px-0 sm:py-4"
+    class="fixed left-0 right-0 top-0 z-50 bg-surface-warm p-3 shadow-lg md:px-0 md:py-4"
     :class="{ flicker: isFlickering && flickerOpacity === undefined }"
     :style="flickerOpacity !== undefined ? { opacity: flickerOpacity } : {}"
     role="navigation"
@@ -275,7 +275,12 @@ onUnmounted(() => {
       Skip to main content
     </a>
 
-    <div class="flex w-full items-center gap-3 sm:gap-0">
+    <div
+      class="flex w-full items-center gap-2 sm:gap-0"
+      :class="{
+        'max-md:grid max-md:grid-cols-[auto_minmax(0,1fr)_auto]': isVaultRoute && isAuthenticated,
+      }"
+    >
       <div
         class="flex shrink-0 items-center gap-2 lg:w-60 lg:px-4"
         role="group"
@@ -300,8 +305,11 @@ onUnmounted(() => {
       </div>
       <div
         class="container mx-auto flex min-w-0 flex-1 items-center gap-5 px-0 sm:gap-6 sm:px-4 lg:px-8"
+        :class="{ 'max-md:contents': isVaultRoute && isAuthenticated }"
       >
-        <div class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto lg:gap-5">
+        <div
+          class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto max-md:col-span-2 max-md:row-start-2 lg:gap-5"
+        >
           <div
             v-if="isVaultRoute && isAuthenticated"
             class="flex shrink-0 items-center gap-2 lg:gap-3"
@@ -422,7 +430,7 @@ onUnmounted(() => {
           </div>
         </div>
         <div
-          class="ml-auto flex min-w-0 shrink-0 items-center gap-2 sm:gap-4"
+          class="ml-auto flex min-w-0 shrink-0 items-center gap-1 max-md:col-start-2 max-md:col-end-4 max-md:row-start-1 sm:gap-4"
           role="group"
           aria-label="Account and notifications"
         >

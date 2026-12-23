@@ -1919,3 +1919,25 @@ it.each(['piper', 'jericho'] as const)(
     }
   }
 )
+
+it('stows equipped weapons for work and restores them when interrupted', () => {
+  const rig = createStudySkeleton('piper', false, undefined, undefined, 'live')
+  const slot = rig.slots.findIndex((part) => part.name === 'weapon')
+  rig.slots[slot]!.attachment = 'rifle'
+  const pose = new Pose(rig)
+  const equipped = (clip: string) => {
+    pose.reset(rig)
+    pose.apply(
+      rig,
+      rig.animations.find((a) => a.name === clip)!,
+      0.1,
+      1
+    )
+    return pose.slotAttachment(rig, slot)?.image
+  }
+  expect(equipped('idle')).toBe('rifle')
+  expect(equipped('workChemistry')).toBeUndefined()
+  expect(equipped('attackRifle')).toBe('rifle')
+  expect(equipped('workButcher')).toBeUndefined()
+  expect(equipped('walk')).toBe('rifle')
+})

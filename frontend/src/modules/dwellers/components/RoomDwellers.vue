@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onMounted, onScopeDispose, reactive, ref, watch } from 'vue'
 import { useRoomExchange } from '../composables/useRoomExchange'
+import { useSound } from '@/core/composables/useSound'
 import { Icon } from '@iconify/vue/offline'
 import { RouterLink } from 'vue-router'
 import { isStorageRoom } from '@/modules/rooms/models/roomParts'
@@ -162,6 +163,7 @@ const remaining = computed(() => {
   return count - invadersDown(fight.progress, count)
 })
 const effects = ref<HTMLCanvasElement | null>(null)
+const { playSound } = useSound()
 const step = useRoomExchange(
   // Re-form before striking again if a combatant leaves during a shot.
   () =>
@@ -170,7 +172,12 @@ const step = useRoomExchange(
           ':'
         )
       : undefined,
-  effects
+  effects,
+  () => {
+    // The open incident scene plays its own impact cues; the covered grid behind it stays quiet.
+    if (effects.value?.closest('.room-grid--covered')) return
+    playSound('incidentHit', 'sfx')
+  }
 )
 function defenderRank(index: number) {
   return side.value === 'left' ? index : roomDwellers.value.length - 1 - index

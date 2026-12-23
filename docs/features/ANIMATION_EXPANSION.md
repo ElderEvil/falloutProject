@@ -268,8 +268,10 @@ Priority order for extending wiring beyond the current seven surfaces:
    attacks and deaths plus dig-in/out, revive, extinguish, turn-on/off, go-left/right and working.
    Production wiring cycles attack/hit/death variants, plays dig-in/out for burrowing incidents and
    uses robot working, power-on/off and movement clips in Arena and incidents.
-6. **Audio sync:** the APK also holds 1,217 `AudioClip` objects and controller timed events;
-   combine later with a curated audio subset rather than bundling everything.
+6. **Audio sync (partial):** the existing curated audio manager now backs combat impact and
+   outcome cues across Arena, wasteland sites, incident scenes, visible grid skirmishes and the
+   raid journal replay. The APK also holds 1,217 `AudioClip` objects and controller timed events;
+   any further extracted audio needs an approved curated subset rather than bundling everything.
 
 ## Suggested sequencing and acceptance
 

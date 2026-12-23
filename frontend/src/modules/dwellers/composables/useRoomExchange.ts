@@ -7,7 +7,8 @@ import { vaultMotion } from './useDwellerTravel'
 // Keep both sides on one clock, without re-rendering the room on every frame.
 export function useRoomExchange(
   exchange: () => string | undefined,
-  effects?: Ref<HTMLCanvasElement | null>
+  effects?: Ref<HTMLCanvasElement | null>,
+  onImpact?: () => void
 ) {
   const motion = inject(vaultMotion, null)
   const step = ref(-1)
@@ -32,7 +33,9 @@ export function useRoomExchange(
         // Measure once after the launch frame has painted, outside the RAF loop.
         if (tick >= 3) {
           launch = setTimeout(() => {
-            if (effects.value) draw = roomStrike(effects.value, tick)
+            if (!effects.value) return
+            draw = roomStrike(effects.value, tick)
+            if (draw) onImpact?.()
           }, 0)
         }
       }

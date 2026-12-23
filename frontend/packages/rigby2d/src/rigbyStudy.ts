@@ -328,9 +328,13 @@ const meleeGrip = (clip: SourceClip) =>
   isMeleeAttack(clip) || families.some((family) => clip.endsWith(family))
 
 // Raised grips otherwise swing long props back across the face. Point the tip
-// forward during travel without changing the wrist or the attack arc.
+// forward during travel and leave room for both ends of the pickaxe.
 const meleeGripAngle = (clip: SourceClip) =>
-  clip === 'runSword' || /^(walk|run)(Bat|Pipe|Pickaxe|Hydrant)$/.test(clip) ? 140 : -90
+  /^(idle|attack)Pickaxe/.test(clip)
+    ? -113
+    : clip === 'runSword' || /^(walk|run)(Bat|Pipe|Pickaxe|Hydrant)$/.test(clip)
+      ? 140
+      : -90
 
 // The lab exports every variant. Live actors keep their source motion bank,
 // weapon-aware locomotion, combo swings and the reaction clips they select.
@@ -601,16 +605,20 @@ function buildAvatarAnimations(
         key.angle = (key.angle ?? 0) - (sex === 'w' ? 22 : 40)
     }
     const chain = ['pelvis', 'torso', 'backArm', 'backForearm', 'backHand']
+    const raisedHydrant = /^(idle|attack)Hydrant/.test(clip)
     const weapon =
-      meleeGrip(clip) || clip === 'hitMelee'
+      !raisedHydrant && (meleeGrip(clip) || clip === 'hitMelee')
         ? [meleeGripAngle(clip)]
-        : keys(tracks.pelvis[2]).map(
-            (_, i) =>
-              -chain.reduce((sum, name) => {
-                const turns = tracks[name][2]
-                return sum + turns[i % turns.length]
-              }, 0)
-          )
+        : keys(tracks.pelvis[2]).map((_, i) => {
+            const wrist = chain.reduce((sum, name) => {
+              const turns = tracks[name][2]
+              return sum + turns[i % turns.length]
+            }, 0)
+            // The hydrant rests above the shoulder. Limit the backswing in world
+            // space so the shaft stays in front of the face through the windup.
+            if (raisedHydrant) return -90 - Math.max(0, turn(wrist, 65))
+            return -wrist
+          })
     bones.weapon = { rotate: unwrap(weapon).map((angle, i) => ({ time: i / 30, angle })) }
     const animation: AnimationJson = { bones }
     setHandPose(clip, animation)
@@ -1155,11 +1163,14 @@ export function createStudySkeleton(
     'weapon',
     Object.fromEntries(
       Object.entries(firearms).map(([path, { x, y, width, height }]) => {
-        if (path !== 'fatMan') return [path, { path, x, y, width, height, scaleX: -1 }]
+        if (path !== 'fatMan' && path !== 'pickaxe')
+          return [path, { path, x, y, width, height, scaleX: -1 }]
         // The APK DwellerTool launcher faces right like the actor, unlike the
         // left-facing icons around it, so keep the mesh unmirrored. The stepped
         // silhouette trims the spare projectile in the lower-right corner.
-        const uvs = [0, 0, 1, 0, 1, 0.67, 0.68, 0.67, 0.68, 1, 0, 1]
+        // The full pickaxe head extends over the neighbouring cleaver.
+        const [right, bottom] = path === 'pickaxe' ? [0.78, 0.19] : [0.68, 0.67]
+        const uvs = [0, 0, 1, 0, 1, bottom, right, bottom, right, 1, 0, 1]
         const vertices = uvs.map((v, i) => (i % 2 ? y + (0.5 - v) * height : x + (v - 0.5) * width))
         const triangles = [0, 1, 3, 1, 2, 3, 0, 3, 5, 3, 4, 5]
         return [path, { type: 'mesh', path, width, height, vertices, triangles, uvs }]

@@ -37,8 +37,8 @@ export const firearms = {
   cleaver: firearm('Cleaver', 'melee', [1693, 76, 64, 179], 12, 52, 50),
   sword: firearm('Sword', 'melee', [1499, 284, 84, 451], 10, 90, 40),
   pipe: firearm('Pipe', 'melee', [1516, 939, 23, 212], 10, 82, 22),
-  pickaxe: firearm('Pickaxe', 'melee', [1548, 28, 88, 238], 10, 69, 64),
-  hydrant: firearm('Fire hydrant bat', 'melee', [1612, 316, 133, 423], 10, 61, 50),
+  pickaxe: firearm('Pickaxe', 'melee', [1547, 28, 178, 238], -3, 49, 129),
+  hydrant: firearm('Fire hydrant bat', 'melee', [1612, 316, 133, 423], -4, 61, 50),
   knife: firearm('Kitchen knife', 'melee', [1148, 1136, 67, 96], 11, 13, 44),
 }
 

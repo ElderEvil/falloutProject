@@ -1564,6 +1564,12 @@ it('maps every extracted breed label to its own species and coat', () => {
   }
 })
 
+it('uses the pink mohawk for Jinx', () => {
+  const rig = raiderRig(raiderLookFor('jinx'))
+  const hair = rig.slots.findIndex((slot) => slot.name === 'hair')
+  expect(new Pose(rig).slotAttachment(rig, hair)?.image).toBe('female-mohawk')
+})
+
 it.each(['sable', 'rook', 'jinx', 'gristle', 'brick', 'cutter'] as const)(
   'builds the %s raider rig with raider outfit, weapon and special clip',
   (variant) => {
@@ -1605,6 +1611,7 @@ it.each(['sable', 'rook', 'jinx', 'gristle', 'brick', 'cutter'] as const)(
     const { skeleton } = readSkeletonJson(json)
     skeleton.skin = body
     const pages = raiderAtlasPages(look)
+    expect(pages.includes('raider-hair.webp')).toBe(variant === 'jinx')
     expect(pages).toContain('faces.webp')
     expect(pages).toContain(bodySex(body) === 'w' ? 'outfits-female.webp' : 'outfits.webp')
     expect(pages).toContain('weapons.png')
@@ -1869,3 +1876,46 @@ it('keeps Butch’s boots inside the live frame throughout idle', () => {
   }
   expect(bottom).toBeGreaterThan(4)
 })
+
+it('includes both pickaxe tips without sampling the adjacent cleaver', () => {
+  const { json } = writeSkeletonJson(createStudySkeleton('piper'))
+  const skin = (json as { skins: { attachments: { weapon: { pickaxe: { uvs: number[] } } } }[] })
+    .skins[0].attachments
+  const [x, y, w, h] = firearms.pickaxe.rect
+  expect(x).toBeLessThanOrEqual(1550)
+  expect(x + w).toBeGreaterThanOrEqual(1723)
+  const { uvs } = skin.weapon.pickaxe
+  for (let i = 0; i < uvs.length; i += 2) {
+    expect(x + uvs[i]! * w < 1693 || y + uvs[i + 1]! * h < 76).toBe(true)
+  }
+})
+
+it.each(['piper', 'jericho'] as const)(
+  'keeps the raised hydrant clear of %s and the pickaxe between both fists',
+  (body) => {
+    const rig = createStudySkeleton(body)
+    const pose = new Pose(rig)
+    const bone = (name: string) => pose.world[rig.bones.findIndex((b) => b.name === name)]!
+    const weaponAtStart = (name: string) => {
+      const a = rig.animations.find((c) => c.name === name)!
+      pose.reset(rig)
+      pose.apply(rig, a, 0, 1)
+      pose.updateWorld(rig)
+      return bone('weapon')
+    }
+    for (const name of ['idlePickaxe', 'attackPickaxe', 'attackPickaxe2', 'attackPickaxe3']) {
+      const w = weaponAtStart(name)
+      const hand = bone('frontHand')
+      const dx = hand.tx - 9 * hand.c - w.tx
+      const dy = hand.ty - 9 * hand.d - w.ty
+      const { x, y, height } = firearms.pickaxe
+      expect(Math.abs(dx * w.a + dy * w.b - x)).toBeLessThan(12)
+      expect(dx * w.c + dy * w.d).toBeGreaterThan(y - height / 2)
+    }
+    for (const name of ['idleHydrant', 'attackHydrant', 'attackHydrant2']) {
+      const w = weaponAtStart(name)
+      expect(w.c).toBeGreaterThan(0)
+      expect(w.d).toBeGreaterThan(0)
+    }
+  }
+)

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.182.0 (2026-12-23)
+
+### Features
+
+* **pets:** animate pet carrier and stored pet cards ([#2046](https://github.com/ElderEvil/falloutProject/issues/2046)) 46f0302
+
 ## 3.181.0 (2026-12-23)
 
 ### Features

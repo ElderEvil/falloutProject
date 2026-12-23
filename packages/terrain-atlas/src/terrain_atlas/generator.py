@@ -764,8 +764,9 @@ def _hydraulic_erosion(elevation: list[float], blueprint: TerrainBlueprint) -> N
 
 
 def _fill_depressions(
-    elevation: list[float], width: int, height: int, sea_level: float
+    elevation: list[float], width: int, height: int, sea_level: float, lakes: list[float] | None = None
 ) -> tuple[list[float], list[int]]:
+    """Lowest level at which water leaves each cell for the map edge or a lake, and the cell it leaves through."""
     n = width * height
     filled = [math.inf] * n
     parent = [-1] * n
@@ -784,6 +785,10 @@ def _fill_depressions(
                 level = max(elevation[i], sea_level)
                 filled[i] = level
                 heapq.heappush(heap, (level, i))
+    for i, level in enumerate(lakes or ()):
+        if level > 0.0 and level < filled[i]:
+            filled[i] = level
+            heapq.heappush(heap, (level, i))
     while heap:
         level, i = heapq.heappop(heap)
         if level > filled[i]:
@@ -875,7 +880,8 @@ def _hydrology(
     min_inland_cells = max(8, int(n * MIN_INLAND_LAKE_AREA_FRACTION))
     water_level = _limit_inland_lakes(elevation, filled, width, height, max_inland_cells, min_inland_cells)
     water_mask = [level > 0.0 for level in water_level]
-    levels = [water_level[i] if water_mask[i] else elevation[i] for i in range(n)]
+    # Water crosses small dips at the level they spill over, so a river only ever ends in water or off the map.
+    spill, outlet = _fill_depressions(elevation, width, height, 0.0, water_level)
 
     receiver = [-1] * n
     neighbors = ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1))
@@ -885,32 +891,40 @@ def _hydrology(
             i = row + ix
             if water_mask[i]:
                 continue
-            best_level = levels[i]
-            best = -1
+            best_level = spill[i]
+            best = outlet[i]
             for dx, dy in neighbors:
                 nx = ix + dx
                 ny = iy + dy
                 if nx < 0 or nx >= width or ny < 0 or ny >= height:
                     continue
                 j = ny * width + nx
-                candidate = levels[j]
-                if candidate < best_level - 1e-9:
-                    best_level = candidate
+                if spill[j] < best_level - 1e-9:
+                    best_level = spill[j]
                     best = j
             receiver[i] = best
 
-    order = sorted(range(n), key=lambda i: levels[i], reverse=True)
     flow = [1] * n
-    for i in order:
+    waiting = [0] * n
+    for target in receiver:
+        if target >= 0:
+            waiting[target] += 1
+    ready = [i for i in range(n) if not waiting[i]]
+    while ready:
+        i = ready.pop()
         target = receiver[i]
         if target >= 0:
             flow[target] += flow[i]
+            waiting[target] -= 1
+            if not waiting[target]:
+                ready.append(target)
 
     river_threshold = max(8, int(n * RIVER_THRESHOLD_FRACTION))
     river_cells = bytearray(n)
     for i in range(n):
         if not water_mask[i] and flow[i] >= river_threshold:
             river_cells[i] = 1
+            elevation[i] = spill[i]  # the bed silts up level across a dip
     # Complete the mask before finding heads: checking upstream while painting made
     # head detection depend on row-major scan order.
     river_heads: list[int] = []
@@ -937,7 +951,7 @@ def _hydrology(
     log_lo = math.log1p(river_threshold)
     log_span = max(1e-6, math.log1p(max_flow) - log_lo)
 
-    rivers: list[RiverLine] = []
+    courses: list[tuple[list[int], int]] = []
     visited = bytearray(n)
     for head in river_heads:
         if visited[head]:
@@ -954,7 +968,13 @@ def _hydrology(
         # stay visually connected instead of stopping one cell short.
         if cursor >= 0 and (river_cells[cursor] or water_mask[cursor]):
             path.append(cursor)
-        if len(path) < MIN_RIVER_POINTS:
+        courses.append((path, peak))
+
+    rivers: list[RiverLine] = []
+    joined = {path[-1] for path, _ in courses if len(path) >= MIN_RIVER_POINTS}
+    for path, peak in courses:
+        # Skip stubs, but not one that a longer river runs into.
+        if len(path) < MIN_RIVER_POINTS and joined.isdisjoint(path[:-1]):
             continue
         points = tuple(
             (
@@ -2808,8 +2828,9 @@ def generate_terrain(blueprint: TerrainBlueprint) -> GeneratedTerrain:
     # Snap places onto dry gentle cells and report their final terrain.
     places: list[GeneratedPlace] = []
     place_by_id: dict[str, GeneratedPlace] = {}
+    wet = [bool(water or river) for water, river in zip(water_mask, river_cells, strict=True)]
     for place in blueprint.places:
-        cell = _snap_place_cell(place, elevation, water_mask, width, height, blueprint.sea_level)
+        cell = _snap_place_cell(place, elevation, wet, width, height, blueprint.sea_level)
         cx = cell % width
         cy = cell // width
         x = (cx + 0.5) / width * 100.0

@@ -8,13 +8,14 @@ const roster = ref([
   { id: 'bob', room_id: 'kitchen' },
 ])
 const enabled = ref(true)
+const revertedMoves = new Set<string>()
 let landed: () => void
 let animate: ReturnType<typeof vi.fn>
 
 // Two room cards, each listing its dwellers the way RoomDwellers tags them.
 const Grid = defineComponent({
   setup() {
-    useDwellerTravel(roster, enabled)
+    useDwellerTravel(roster, enabled, { revertedMoves })
     return { roster }
   },
   template: `<div data-vault-scene>
@@ -41,6 +42,7 @@ beforeEach(() => {
     { id: 'bob', room_id: 'kitchen' },
   ]
   enabled.value = true
+  revertedMoves.clear()
   animate = vi.fn(
     () =>
       ({
@@ -125,7 +127,7 @@ it('keeps the walking copy and the hidden arrival out of focus and onboarding', 
   expect(avatar('diner').getAttribute('data-onboarding')).toBe('dweller-drag-source')
 })
 
-it('replaces a walk that is rolled back mid-way with a visible walk home', async () => {
+it('replaces a walk with a visible walk home when the player sends the dweller back', async () => {
   mount(Grid, { attachTo: document.body })
   await move('diner')
   await move('kitchen')
@@ -134,6 +136,17 @@ it('replaces a walk that is rolled back mid-way with a visible walk home', async
   expect(all).toHaveLength(1)
   expect(all[0]!.style.visibility).toBe('')
   expect(avatar('kitchen').style.visibility).toBe('hidden')
+})
+
+it('puts a dweller whose move was refused straight back without walking home', async () => {
+  mount(Grid, { attachTo: document.body })
+  await move('diner')
+  expect(ghosts()).toHaveLength(1)
+  revertedMoves.add('amy')
+  await move('kitchen')
+
+  expect(ghosts()).toHaveLength(0)
+  expect(avatar('kitchen').style.visibility).toBe('')
 })
 
 it('drops walks in flight when the prototype turns off or the grid goes away', async () => {

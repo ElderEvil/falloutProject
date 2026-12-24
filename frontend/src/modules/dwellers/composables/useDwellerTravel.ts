@@ -22,6 +22,8 @@ interface Controls {
   grantedExitId?: Ref<string | null>
   /** Residents whose request to leave is still unanswered. */
   leavingIds?: Ref<ReadonlySet<string>>
+  /** Residents put back because their move was refused; they never really left. */
+  revertedMoves?: ReadonlySet<string>
   paused?: Ref<boolean>
   speed?: Ref<number>
   debug?: Ref<boolean>
@@ -121,6 +123,7 @@ export function useDwellerTravel(
         const removed = !rooms.has(id)
         if (!removed && room === was) continue
         walks.get(id)?.()
+        if (controls.revertedMoves?.has(id)) continue
         // Filter changes and deaths also remove residents from the roster.
         if (
           removed &&

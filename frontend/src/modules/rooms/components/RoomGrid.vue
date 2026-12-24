@@ -89,6 +89,7 @@ useDwellerTravel(roster, livingVault, {
   paused: vaultPaused,
   grantedExitId,
   leavingIds,
+  revertedMoves: dwellerManagementStore.revertedMoves,
 })
 const trainingStore = useTrainingStore()
 const toast = useToast()

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createAxiosMock, createToastMock } from '../helpers/mocks'
 import { createPinia, setActivePinia } from 'pinia'
+import { nextTick, watch } from 'vue'
 import axios from '@/core/plugins/axios'
 import { audioManager } from '@/core/audio/audioManager'
 import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
@@ -235,6 +236,29 @@ describe('useDwellerManagementStore', () => {
     pending.reject({ response: { status: 400, data: { detail: 'Room is full' } } })
     await expect(first).rejects.toBeTruthy()
     expect(filter.dwellers[0]).toMatchObject({ room_id: 'room-3', status: 'working' })
+  })
+
+  it('marks an undone move only while the roster shows the undo', async () => {
+    const filter = useDwellerFilterStore()
+    const management = useDwellerManagementStore()
+    filter.allDwellers = [{ id: 'd1', room_id: 'room-1', status: 'working' }] as never
+    const seen: [string | null | undefined, boolean][] = []
+    watch(
+      () => filter.allDwellers[0]?.room_id,
+      (room) => seen.push([room, management.revertedMoves.has('d1')])
+    )
+    const pending = deferred<{ data: unknown }>()
+    vi.mocked(axios.post).mockReturnValueOnce(pending.promise as never)
+    const call = management.assignDwellerToRoom('d1', 'room-2')
+    await nextTick()
+    pending.reject({ response: { status: 400, data: { detail: 'Room is full' } } })
+    await expect(call).rejects.toBeTruthy()
+    await nextTick()
+    expect(seen).toEqual([
+      ['room-2', false],
+      ['room-1', true],
+    ])
+    expect(management.revertedMoves.size).toBe(0)
   })
 
   it('restores the confirmed room when overlapping assignments both fail', async () => {

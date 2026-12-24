@@ -1,0 +1,9 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "terrain-native"
+version = "0.1.0"
+requires-python = ">=3.14"
+description = "Native kernels for the blueprint terrain generator (experiment)"

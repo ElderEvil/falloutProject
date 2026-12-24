@@ -1,0 +1,242 @@
+/// Droplet hydraulic erosion, ported from `_hydraulic_erosion` in
+/// `backend/app/services/map/blueprint_terrain.py`. Reads one binary job on stdin (see `bridge.py`)
+/// and writes the eroded height field to stdout as little-endian f64.
+namespace terrain
+
+/// CPython's `random.Random` (MT19937), resumed from `getstate()`.
+pub struct Mt {
+    pub state: Vec<u32>
+    pub pos: u64
+}
+
+@overflow(wrap)
+fn mt_mix(hi: u32, lo: u32, far: u32) -> u32 {
+    let y: u32 = (hi & 0x80000000) | (lo & 0x7fffffff)
+    let mag: u32 = if y & 1 == 1 { 0x9908b0df } else { 0 }
+    far ^ (y >> 1) ^ mag
+}
+
+fn mt_refill(mut m: Mt) {
+    for i in 0..624u64 {
+        let next = (i + 1) % 624
+        let far = (i + 397) % 624
+        m.state[i] = mt_mix(m.state[i], m.state[next], m.state[far])
+    }
+    m.pos = 0
+}
+
+@overflow(wrap)
+fn mt_next(mut m: Mt) -> u32 {
+    if m.pos >= 624 { mt_refill(mut m) }
+    let y = m.state[m.pos]
+    m.pos += 1
+    y ^= y >> 11
+    y ^= (y << 7) & 0x9d2c5680
+    y ^= (y << 15) & 0xefc60000
+    y ^ (y >> 18)
+}
+
+/// `random.random()`.
+fn mt_random(mut m: Mt) -> f64 {
+    let a = (mt_next(mut m) >> 5).to_f64()
+    let b = (mt_next(mut m) >> 6).to_f64()
+    (a * 67108864.0 + b) * (1.0 / 9007199254740992.0)
+}
+
+/// CPython's `math.hypot(x, y)`, which is not the libm one. Tiny inputs return 0: every caller
+/// treats anything below 1e-12 the same way.
+fn py_hypot(x: f64, y: f64) -> f64 {
+    let ax = x.abs()
+    let ay = y.abs()
+    let top = if ax > ay { ax } else { ay }
+    if top < 1e-290 { return 0.0 }
+    let exp = (top.to_bits() >> 52) & 2047
+    let scale = std.f64.from_bits((2045 - exp) << 52)
+    let sx = ax * scale
+    let sy = ay * scale
+    let p1 = sx * sx
+    let s1 = 1.0 + p1
+    let p2 = sy * sy
+    let s2 = s1 + p2
+    let frac1 = std.f64.fma(sx, sx, -p1) + std.f64.fma(sy, sy, -p2)
+    let frac2 = ((1.0 - s1) + p1) + ((s1 - s2) + p2)
+    let h = (s2 - 1.0 + (frac1 + frac2)).sqrt()
+    let p3 = -h * h
+    let s3 = s2 + p3
+    frac1 += std.f64.fma(-h, h, -p3)
+    frac2 += (s2 - s3) + p3
+    (h + (s3 - 1.0 + (frac1 + frac2)) / (2.0 * h)) / scale
+}
+
+@derive(Copy)
+pub struct Stamp {
+    pub ox: i64
+    pub oy: i64
+    pub weight: f64
+}
+
+@derive(Copy)
+pub struct Config {
+    pub width: u64
+    pub height: u64
+    pub droplets: u64
+    pub steps: u64
+    pub inertia: f64
+    pub capacity: f64
+    pub erode_speed: f64
+    pub deposit_speed: f64
+    pub evaporate: f64
+    pub gravity: f64
+}
+
+fn droplet(mut h: [f64], cfg: Config, brush: [Stamp], mut rng: Mt) {
+    let w = cfg.width
+    let max_x = w.to_f64() - 2.0
+    let max_y = cfg.height.to_f64() - 2.0
+    let wi = w.to_i64()
+    let hi = cfg.height.to_i64()
+    let px = 1.0 + (max_x - 1.0) * mt_random(mut rng)
+    let py = 1.0 + (max_y - 1.0) * mt_random(mut rng)
+    let dir_x = 0.0f64
+    let dir_y = 0.0f64
+    let speed = 1.0f64
+    let water = 1.0f64
+    let sediment = 0.0f64
+    for _ in 0..cfg.steps {
+        let ix = px.to_u64()
+        let iy = py.to_u64()
+        let fx = px - ix.to_f64()
+        let fy = py - iy.to_f64()
+        let idx = iy * w + ix
+        let h00 = h[idx]
+        let h10 = h[idx + 1]
+        let h01 = h[idx + w]
+        let h11 = h[idx + w + 1]
+        let gx = (h10 - h00) * (1.0 - fy) + (h11 - h01) * fy
+        let gy = (h01 - h00) * (1.0 - fx) + (h11 - h10) * fx
+        dir_x = dir_x * cfg.inertia - gx * (1.0 - cfg.inertia)
+        dir_y = dir_y * cfg.inertia - gy * (1.0 - cfg.inertia)
+        let length = py_hypot(dir_x, dir_y)
+        if length < 1e-12 {
+            let angle = mt_random(mut rng) * 6.283185307179586
+            dir_x = angle.cos()
+            dir_y = angle.sin()
+        } else {
+            dir_x /= length
+            dir_y /= length
+        }
+        let new_x = px + dir_x
+        let new_y = py + dir_y
+        if new_x < 1.0 || new_x >= max_x || new_y < 1.0 || new_y >= max_y { break }
+        let nix = new_x.to_u64()
+        let niy = new_y.to_u64()
+        let nfx = new_x - nix.to_f64()
+        let nfy = new_y - niy.to_f64()
+        let nidx = niy * w + nix
+        let old_height = h00 * (1.0 - fx) * (1.0 - fy) + h10 * fx * (1.0 - fy) + h01 * (1.0 - fx) * fy + h11 * fx * fy
+        let new_height = h[nidx] * (1.0 - nfx) * (1.0 - nfy) + h[nidx + 1] * nfx * (1.0 - nfy) + h[nidx + w] * (1.0 - nfx) * nfy + h[nidx + w + 1] * nfx * nfy
+        let delta = new_height - old_height
+        let raw = -delta * speed * water * cfg.capacity
+        let capacity = if raw < 0.0001 { 0.0001 } else { raw }
+        if sediment > capacity || delta > 0.0 {
+            let deposit = if delta > 0.0 { if sediment < delta { sediment } else { delta } } else { (sediment - capacity) * cfg.deposit_speed }
+            sediment -= deposit
+            h[idx] += deposit * (1.0 - fx) * (1.0 - fy)
+            h[idx + 1] += deposit * fx * (1.0 - fy)
+            h[idx + w] += deposit * (1.0 - fx) * fy
+            h[idx + w + 1] += deposit * fx * fy
+        } else {
+            let want = (capacity - sediment) * cfg.erode_speed
+            let erode = if -delta < want { -delta } else { want }
+            if erode > 0.0 {
+                let actual = 0.0f64
+                for k in 0..brush.len() {
+                    let s = brush[k]
+                    let bx = ix.to_i64() + s.ox
+                    let by = iy.to_i64() + s.oy
+                    if bx < 0 || bx >= wi || by < 0 || by >= hi { continue }
+                    let bi = (by * wi + bx).to_u64()
+                    let room = h[bi] - 0.02
+                    let part = erode * s.weight
+                    let take = if part < room { part } else { room }
+                    if take > 0.0 {
+                        h[bi] -= take
+                        actual += take
+                    }
+                }
+                sediment += actual
+            }
+        }
+        let energy = speed * speed - delta * cfg.gravity
+        speed = (if energy > 0.0 { energy } else { 0.0 }).sqrt()
+        water *= 1.0 - cfg.evaporate
+        px = new_x
+        py = new_y
+    }
+}
+
+pub fn erode(mut h: [f64], cfg: Config, brush: [Stamp], mut rng: Mt) {
+    for _ in 0..cfg.droplets { droplet(mut h, cfg, brush, mut rng) }
+    for i in 0..h.len() {
+        let v = h[i]
+        let low = if v > 0.02 { v } else { 0.02 }
+        h[i] = if low < 0.99 { low } else { 0.99 }
+    }
+}
+
+fn next_f64(mut r: std.bytes.Reader) -> f64 fails { NotFound } {
+    std.f64.from_bits(next_u64(mut r)?)
+}
+
+fn next_u64(mut r: std.bytes.Reader) -> u64 fails { NotFound } {
+    let .Some(x) = r.u64_le() else { fail NotFound {} }
+    x
+}
+
+pub fn run(src: [u8]) -> std.bytes.Bytes fails { NotFound } {
+    let r = std.bytes.Reader.new(src)
+    let cfg = Config {
+        width: next_u64(mut r)?
+        height: next_u64(mut r)?
+        droplets: next_u64(mut r)?
+        steps: next_u64(mut r)?
+        inertia: next_f64(mut r)?
+        capacity: next_f64(mut r)?
+        erode_speed: next_f64(mut r)?
+        deposit_speed: next_f64(mut r)?
+        evaporate: next_f64(mut r)?
+        gravity: next_f64(mut r)?
+    }
+    let state: Vec<u32> = []
+    for _ in 0..624u64 { state.push(next_u64(mut r)?.to_u32()) }
+    let pos = next_u64(mut r)?
+    let rng = Mt { state: move state, pos }
+    let brush: Vec<Stamp> = []
+    let stamps = next_u64(mut r)?
+    for _ in 0..stamps {
+        brush.push(Stamp { ox: next_u64(mut r)?.to_i64(), oy: next_u64(mut r)?.to_i64(), weight: next_f64(mut r)? })
+    }
+    let cells = cfg.width * cfg.height
+    let h = Vec.with_capacity<f64>(cells)
+    for _ in 0..cells { h.push(next_f64(mut r)?) }
+    erode(mut h, cfg, brush, mut rng)
+    let out = std.bytes.Bytes.with_capacity(cells * 8)
+    for i in 0..cells { out.push_u64_le(h[i].to_bits()) }
+    out
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let src = std.sys.Stdio.read_all_bytes(1073741824)?
+    let out = try { run(src)? } catch { NotFound {} => { return 2 } }
+    std.sys.Stdio.write_out(out)?
+    0
+}
+
+test "hypot of a 3-4-5 triangle" {
+    assert py_hypot(3.0, -4.0) == 5.0
+    assert py_hypot(0.0, 0.0) == 0.0
+}
+
+test "a truncated job is refused" {
+    assert try { run(b"short")?; false } catch { NotFound {} => true }
+}

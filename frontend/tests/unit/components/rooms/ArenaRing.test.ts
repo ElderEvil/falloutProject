@@ -104,6 +104,34 @@ describe('Arena ring', () => {
     expect(wrapper.find('[aria-label="CX404, Alpha’s pet"]').exists()).toBe(false)
   })
 
+  it('scales dwellers by body size and saved height', () => {
+    const mutant = fighter('Alpha', { race: 'super_mutant' })
+    const wrapper = mount(ArenaRing, {
+      props: {
+        state: state([mutant, fighter('Charlie')], [fighter('Bravo'), fighter('Delta')]),
+        skillEnabled: true,
+        pendingSkills: new Set<string>(),
+        attackingTeam: null,
+        attackingFighterId: null,
+        damageNumbers: [],
+        activeAction: null,
+        combatPhase: null,
+        appearances: new Map([
+          ['Alpha', { height: 'tall' }],
+          ['Charlie', { height: 'short' }],
+          ['Bravo', { height: 'tall' }],
+        ]),
+      },
+    })
+    const scales = wrapper
+      .findAll<HTMLElement>('.fighter-portrait')
+      .map(({ element }) => Number(element.style.getPropertyValue('--dweller-body-scale')))
+    expect(scales).toHaveLength(4)
+    ;[1.18 * 1.04, 0.96, 1.04, 1].forEach((scale) =>
+      expect(scales.some((actual) => Math.abs(actual - scale) < 1e-6)).toBe(true)
+    )
+  })
+
   it('anchors dweller portraits at the top so faces remain visible', () => {
     const wrapper = render(
       state(

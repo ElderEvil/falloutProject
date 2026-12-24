@@ -575,9 +575,61 @@ it('applies saved makeup, distinguishing features and build to human rigs', () =
   expect(image('faceDetail0')).toBe('face-detail-female-glitter')
   expect(image('faceDetail1')).toBe('face-detail-female-scar')
   expect(rig.pages).toContain('face-details.webp')
+  expect(rig.pages).toContain('adornments.svg')
   expect(image('septum')).toBe('ring')
   expect(image('lip')).toBe('labret')
   expect(image('frontArmInk')).toBe('rose-upperArm')
+})
+
+it.each([
+  ['piper', "Piper's outfit"],
+  ['legate', 'Legate armor'],
+  ['three dog', "Three Dog's outfit"],
+  ['butch', "Tunnel Snakes' outfit"],
+  ['Akira Katana', 'Ninja outfit'],
+  ['Carlos the Great', 'Medieval ruler outfit'],
+])('keeps the signature head and headwear of %s when a build is saved', (model, outfit) => {
+  const head = (appearance?: RigAppearance) => {
+    const { skeleton } = renderResident(model, '', appearance, outfit)
+    const drawn = (name: string) =>
+      skeleton.slots
+        .find((slot: { name: string }) => slot.name === name)
+        ?.attachments.map(({ image, vertices, uvs }: Record<string, unknown>) => ({
+          image,
+          vertices,
+          uvs,
+        }))
+    // Butch's default head is a differently named copy of his smiling face.
+    return [
+      drawn('head')?.map(({ vertices }: { vertices: unknown }) => vertices),
+      drawn('headwear'),
+    ]
+  }
+  const signature = head()
+  expect(signature[1]).toHaveLength(1)
+  expect(head({ build: 'average' })).toEqual(signature)
+  expect(head({ build: 'slim' })).toEqual(signature)
+  expect(head({ distinguishing_features: ['scar'] })).toEqual(signature)
+})
+
+it('shows a new haircut instead of the signature hat', () => {
+  const url = '/variants/cuts/FOS_Dw_Default_Human_Female_SkinTan_CutFlat.webp'
+  const { skeleton } = renderResident('piper', url, { build: 'slim' }, "Piper's outfit")
+  const names = skeleton.slots.map((slot: { name: string }) => slot.name)
+  expect(names).toContain('hair')
+  expect(names).not.toContain('headwear')
+})
+
+it('still lets saved headgear and mapped outfits replace signature headwear', () => {
+  const headwear = (appearance: RigAppearance, outfit: string) => {
+    const { skeleton } = renderResident('piper', '', appearance, outfit)
+    return JSON.stringify(
+      skeleton.slots.find((slot: { name: string }) => slot.name === 'headwear')?.attachments
+    )
+  }
+  const saved = headwear({ build: 'slim', headgear: 'Combat Helmet' }, "Piper's outfit")
+  expect(saved).toContain('piper-faces-combat_armor')
+  expect(headwear({ build: 'slim' }, 'Combat armor')).toContain('piper-faces-none')
 })
 
 it('widens the human rig for heavier builds without changing the average rig', () => {
@@ -595,6 +647,29 @@ it('widens the human rig for heavier builds without changing the average rig', (
   const heavy = renderResident('greaser-male', '', { build: 'overweight' })
   expect(torsoWidth(slim)).toBeLessThan(torsoWidth(average))
   expect(torsoWidth(heavy)).toBeGreaterThan(torsoWidth(average))
+})
+
+it.each(['ear piercing', 'septum piercing', 'lip ring', 'rose tattoo'])(
+  'loads the adornment art for %s and skips it otherwise',
+  (feature) => {
+    const pages = (distinguishing_features: string[]) =>
+      renderResident('greaser-male', '', { distinguishing_features }).pages
+    expect(pages([feature])).toContain('adornments.svg')
+    expect(pages(['scar'])).not.toContain('adornments.svg')
+  }
+)
+
+it.each([
+  ['Prospero Leonard', 'Sci-fi fan outfit', ['frontArmInk', 'frontForearmInk']],
+  ['Brandy Valentino', 'Movie fan outfit', ['frontArmInk', 'frontForearmInk']],
+  ['Akira Katana', 'Ninja outfit', ['frontArmInk', 'torsoInk']],
+  ['Shamus Rumple', 'Mayor outfit', []],
+])('inks only the bare skin of %s in their own costume', (model, outfit, expected) => {
+  const rig = renderResident(model, '', { distinguishing_features: ['rose tattoo'] }, outfit)
+  const inked = rig.skeleton.slots
+    .map((slot: { name: string }) => slot.name)
+    .filter((name: string) => /^(front|torso).*Ink$/.test(name))
+  expect(inked.toSorted()).toEqual(expected)
 })
 
 it('does not apply human face details or build scaling to race rigs', () => {

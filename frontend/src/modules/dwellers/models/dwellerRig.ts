@@ -291,9 +291,22 @@ export interface RigAppearanceDetails {
   tattoo?: string
 }
 
+const normalizeTrait = (value?: string | null) =>
+  (value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[-_\s]+/g, ' ')
+
+// The art only covers the head, so marks placed elsewhere stay descriptive.
+const OFF_FACE =
+  /\b(arms?|forearms?|hands?|wrists?|fingers?|knuckles?|legs?|thighs?|knees?|foot|feet|chest|back|neck|shoulders?|torso|stomach|abdomen|ribs?|hips?)\b/
+const JEWELRY =
+  /pierc|\brings?\b|earring|\bhoops?\b|\bstuds?\b|\bcuff\b|horseshoe|labret|snake ?bites?\b/
+const UNDRAWN_PIERCING = /\b(eyebrow|brow|tongue|navel|belly|cheek|nipple|bridge)\b/
+
 /** Map the free-form makeup field onto an extracted face-mask overlay. */
 export function makeupFaceDetail(makeup?: string | null): string | undefined {
-  const value = makeup?.trim().toLowerCase()
+  const value = normalizeTrait(makeup)
   if (!value || ['none', 'no makeup', 'natural', 'bare'].includes(value)) return undefined
   if (/glitter|sparkle|shimmer/.test(value)) return 'glitter'
   if (/skull|skeleton|bone/.test(value)) return 'skull'
@@ -325,38 +338,35 @@ export function rigDetailsForAppearance(appearance?: RigAppearance | null): RigA
   }
   addDetail(makeupFaceDetail(appearance?.makeup))
   for (const raw of appearance?.distinguishing_features ?? []) {
-    const feature = String(raw).trim().toLowerCase()
-    if (!feature) continue
-    if (feature.includes('scar')) addDetail('scar')
-    if (/eye\s*patch/.test(feature)) addDetail('eyepatch')
-    if (/freckle|\bmole(s)?\b/.test(feature)) addDetail('freckles')
-    if (/war\s*paint|face\s*paint/.test(feature)) addDetail('face-paint')
-    if (/skull/.test(feature)) addDetail('skull')
-    if (/tattoo|\bink\b/.test(feature)) {
+    const feature = normalizeTrait(raw)
+    if (/\b(tattoo(s|ed)?|ink)\b/.test(feature)) {
       if (/atom|orbit|science/.test(feature)) tattoo ??= 'atom'
       else if (/bolt|lightning|voltage/.test(feature)) tattoo ??= 'bolt'
       else tattoo ??= 'rose'
+      continue
     }
-    if (/pierc|septum|labret|horseshoe|\bring\b|\bcuff\b|\bstud\b|\bbites\b/.test(feature)) {
-      let placed = false
-      if (/septum|nose/.test(feature)) {
-        septum ??= /horseshoe/.test(feature) ? 'horseshoe' : 'ring'
-        placed = true
-      }
-      if (/lip|labret|snake|cuff|bites/.test(feature)) {
-        lip ??= /cuff/.test(feature) ? 'cuff' : /bite|snake/.test(feature) ? 'bites' : 'labret'
-        placed = true
-      }
-      if (/ear/.test(feature)) {
-        earrings ??= /hoop|ring/.test(feature)
-          ? 'hoop'
-          : /drop|garnet/.test(feature)
-            ? 'drop'
-            : 'stud'
-        placed = true
-      }
-      if (!placed) earrings ??= 'stud'
+    if (!OFF_FACE.test(feature)) {
+      if (/\bscar(s|red|ring)?\b/.test(feature)) addDetail('scar')
+      if (/\bfreckle(s|d)?\b|\bmoles?\b/.test(feature)) addDetail('freckles')
     }
+    if (/\beye ?patch\b/.test(feature)) addDetail('eyepatch')
+    if (/\b(war|face) ?paint\b/.test(feature)) addDetail('face-paint')
+    if (/^skull$|\bskull\b.*\b(paint|makeup)\b/.test(feature)) addDetail('skull')
+    if (/\b(nose|septum)\b/.test(feature) && JEWELRY.test(feature))
+      septum ??= /horseshoe/.test(feature) ? 'horseshoe' : 'ring'
+    else if (/\bear(s|lobes?|rings?)?\b/.test(feature) && JEWELRY.test(feature))
+      earrings ??= /\bhoops?\b|\bring\b/.test(feature)
+        ? 'hoop'
+        : /\bdrops?\b|garnet/.test(feature)
+          ? 'drop'
+          : 'stud'
+    else if (
+      /\blips?\b|labret|snake ?bites?\b|\bcuff piercing\b/.test(feature) &&
+      JEWELRY.test(feature)
+    )
+      lip ??= /cuff/.test(feature) ? 'cuff' : /bite/.test(feature) ? 'bites' : 'labret'
+    else if (/^(\w+ )?(piercings?|pierced)$/.test(feature) && !UNDRAWN_PIERCING.test(feature))
+      earrings ??= 'stud'
   }
   return {
     faceDetails,

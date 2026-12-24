@@ -239,6 +239,34 @@ describe('rig appearance details', () => {
     expect(rigDetailsForAppearance({})).toEqual({ faceDetails: [] })
   })
 
+  it.each([
+    ['skull tattoo', { faceDetails: [], tattoo: 'rose' }],
+    ['skull face paint', { faceDetails: ['face-paint', 'skull'] }],
+    ['skull', { faceDetails: ['skull'] }],
+    ['skull necklace', { faceDetails: [] }],
+    ['red scarf', { faceDetails: [] }],
+    ['scar on left arm', { faceDetails: [] }],
+    ['burn_scar', { faceDetails: ['scar'] }],
+    ['Scarred cheek', { faceDetails: ['scar'] }],
+    ['mole on neck', { faceDetails: [] }],
+    ['eye_patch', { faceDetails: ['eyepatch'] }],
+    ['piercing eyes', { faceDetails: [] }],
+    ['piercing blue gaze', { faceDetails: [] }],
+    ['piercing', { faceDetails: [], earrings: 'stud' }],
+    ['multiple piercings', { faceDetails: [], earrings: 'stud' }],
+    ['eyebrow piercing', { faceDetails: [] }],
+    ['earrings', { faceDetails: [], earrings: 'stud' }],
+    ['gold hoop earrings', { faceDetails: [], earrings: 'hoop' }],
+    ['ear cuff', { faceDetails: [], earrings: 'stud' }],
+    ['nose_ring', { faceDetails: [], septum: 'ring' }],
+    ['heart lip ring', { faceDetails: [], lip: 'labret' }],
+    ['snake bites', { faceDetails: [], lip: 'bites' }],
+    ['mosquito bites', { faceDetails: [] }],
+    ['wedding ring', { faceDetails: [] }],
+  ])('maps the feature %j without false matches', (feature, expected) => {
+    expect(rigDetailsForAppearance({ distinguishing_features: [feature] })).toEqual(expected)
+  })
+
   it('keeps missing and unsupported features out of the rig look', () => {
     expect(rigDetailsForAppearance(null)).toEqual({ faceDetails: [] })
     expect(

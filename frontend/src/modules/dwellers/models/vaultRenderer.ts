@@ -190,7 +190,11 @@ export function animateVaultActor(
       : // Without an equipped outfit a race keeps the clothes of its state of being.
         race && rigOutfitForName(outfitName)
   const armored = character?.outfit?.endsWith('/power_armor.png')
-  const headwear = maternity ? 'none' : (rigHeadgearForName(appearance?.headgear, !race) ?? 'none')
+  // A named dweller in their own costume keeps its helmet, unless they chose a new haircut.
+  const ownHeadwear = character?.helmet && !rigOutfit && !cut ? 'original' : 'none'
+  const headwear = maternity
+    ? 'none'
+    : (rigHeadgearForName(appearance?.headgear, !race) ?? ownHeadwear)
   const sealedHeadwear = rigHeadgearCoversFace(headwear)
   const details = race ? undefined : rigDetailsForAppearance(appearance)
   const hasDetails = Boolean(
@@ -234,6 +238,7 @@ export function animateVaultActor(
   if (look) {
     if (!race) pages.push('faces.webp')
     if (look.faceDetails?.length) pages.push('face-details.webp')
+    if (look.earrings || look.septum || look.lip || look.tattoo) pages.push('adornments.svg')
     if (race && headwear !== 'none') pages.push('race-hats.webp')
     // The assembled slots account for maternity, built-in beards and helmet coverage.
     if (skeleton.slots.some(({ name }) => name === 'hair' || name === 'features'))
@@ -256,7 +261,7 @@ export function animateVaultActor(
     canvas.dataset.weapon = equipped
   } else delete canvas.dataset.weapon
   // The enclosed power helmet sits lower than the hair on the standard rig.
-  const displayScale = arena && armored && !look ? 1.1 : 1
+  const displayScale = arena && armored && (!look || headwear === 'original') ? 1.1 : 1
   const grid = canvas.closest('.room-grid')
   const room = grid && canvas.closest('.room-dwellers')
   const cadence = grid

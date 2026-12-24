@@ -8,7 +8,6 @@ import type { ArenaFighter, ArenaRoomState } from '../api/arena'
 import { creatureKeyOf } from '../models/arena'
 import {
   creatureSeed,
-  getActorModelSizeClass,
   getCreatureImagePath,
   getCreatureHoverClass,
   getCreatureModelSizeClass,
@@ -181,15 +180,25 @@ const raiderClip = (fighter: ArenaFighter) => {
       )
     : undefined
 }
+const isDweller = (fighter: ArenaFighter) => !fighter.is_creature && !fighter.is_robot
 const actorSizeClass = (fighter: ArenaFighter) =>
-  fighter.is_creature || fighter.is_robot
-    ? getCreatureModelSizeClass(creatureKeyOf(fighter.id))
-    : getActorModelSizeClass(
-        getDwellerPortraitScale({
-          age_group: fighter.age_group,
-          visual_attributes: fighter.race ? { race: fighter.race } : null,
-        })
-      )
+  isDweller(fighter)
+    ? 'size-[calc(var(--scene-actor-height,7rem)*var(--dweller-body-scale,1))]'
+    : getCreatureModelSizeClass(creatureKeyOf(fighter.id))
+const actorStyle = (fighter: ArenaFighter) =>
+  isDweller(fighter)
+    ? {
+        '--dweller-body-scale': String(
+          getDwellerPortraitScale({
+            age_group: fighter.age_group,
+            visual_attributes: {
+              race: fighter.race,
+              height: props.appearances?.get(fighter.id)?.height,
+            },
+          })
+        ),
+      }
+    : undefined
 
 const isAttacking = (fighter: ArenaFighter, side: 'A' | 'B') =>
   fighter.health > 0 &&
@@ -387,6 +396,7 @@ const actionFor = (fighter: ArenaFighter) => {
               v-bind="{ 'data-arena-actor': fixedControls ? fighter.id : undefined }"
               class="fighter-portrait relative flex shrink-0 items-end justify-center"
               :class="actorSizeClass(fighter)"
+              :style="actorStyle(fighter)"
             >
               <div
                 v-if="readySkills.length"

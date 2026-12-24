@@ -804,21 +804,44 @@ export function bakeActiveSkinAttachments(skeleton: Skeleton) {
 }
 
 // Only expose ink where the clothing sheet leaves bare skin.
+// Presets whose own costume leaves skin bare for ink.
+const BARE_ARMS = new Set([
+  'comedian-male',
+  'dr.-henry',
+  'empress-female',
+  'lucy-new-vegas',
+  'maximus',
+  'movie-fan-female',
+  'quest-dweller-retiree-woman',
+  'quest-melancholic-old-woman',
+  'quest-nvb-slave-03',
+  'quest-wyatt',
+  'scifi-fan-male',
+  'surgeon-female',
+])
+const BARE_UPPER_ARMS = new Set([
+  'bittercup',
+  'cait',
+  'conrad-kellogg',
+  'moldaver',
+  'quest-generic-railroad',
+  'three-dog',
+])
+const RAIDER_COSTUMES = new Set(['ninja-male', 'wrestler-male'])
+
 export function tattooAreas(body: string, outfit: string) {
   const original = outfit === 'original'
-  const sleeveless =
+  const raider = outfit === 'raider' || (original && RAIDER_COSTUMES.has(body))
+  const bareArms =
     outfit === 'combat_armor' ||
-    (outfit === 'gambler' && (isAssembledBody(body) || isRaceBody(body)) && bodySex(body) === 'w')
+    (outfit === 'gambler' &&
+      (isAssembledBody(body) || isRaceBody(body)) &&
+      bodySex(body) === 'w') ||
+    (original && BARE_ARMS.has(body))
   return {
-    upperArm:
-      sleeveless ||
-      outfit === 'raider' ||
-      (original &&
-        ['bittercup', 'conrad-kellogg', 'dr.-henry', 'maximus', 'moldaver', 'three-dog'].includes(
-          body
-        )),
-    forearm: sleeveless || (original && ['dr.-henry', 'maximus'].includes(body)),
-    torso: outfit === 'raider',
+    upperArm: bareArms || raider || (original && BARE_UPPER_ARMS.has(body)),
+    forearm: bareArms,
+    torso: raider,
   }
 }
 
@@ -1240,12 +1263,14 @@ export function createStudySkeleton(
     if (cut) {
       slot('hair', 'head', { cut: { ...head, path: assembled.sex + '-' + style } }, 'cut')
     } else if (headwear !== 'none' || (style !== 'bald' && !bald)) {
+      const own = headwear === 'none' || headwear === 'original'
       const hair =
         headwear === 'none' && assembled.helmet && !hairSource ? dyedHair + '-none' : dyedHair
-      const path = headwear === 'none' && dye && REGIONS[hair] ? hair : headRegion(body, headwear)
+      const path = own && dye && REGIONS[hair] ? hair : headRegion(body, headwear)
       // Live expression changes select the original headwear attachment.
       const key = mode === 'live' ? 'original' : 'overlay'
-      const overlay = mode === 'live' && hairSource && headwear === 'none' ? alignedHair() : head
+      const aligned = mode === 'live' && own && (hairSource || look.outfit === 'original')
+      const overlay = aligned ? alignedHair() : head
       slot('headwear', 'head', { [key]: { ...overlay, path } }, key)
     }
     const features = bearded

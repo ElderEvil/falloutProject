@@ -745,6 +745,18 @@ for (const [incident, key] of [
   })
 }
 
+test('mole rats stand on the room floor once they have surfaced', async ({ page }) => {
+  await page.goto('/dev/living-vault')
+  await page.getByRole('button', { name: 'mole rat attack', exact: true }).click()
+  const rat = page.locator('.invader-art canvas[data-creature="mole-rat"]').first()
+  await expect(rat).toHaveAttribute('data-clip', /idle|attack/i, { timeout: 15000 })
+  const sunk = await rat.evaluate(
+    (canvas) =>
+      canvas.getBoundingClientRect().bottom - canvas.parentElement!.getBoundingClientRect().bottom
+  )
+  expect(sunk).toBeLessThan(2)
+})
+
 test('the insect gait follows the lab playback controls', async ({ page }) => {
   await page.goto('/dev/living-vault')
   await page.getByRole('button', { name: 'radroach infestation' }).click()
@@ -793,6 +805,8 @@ test('room details preserve grid workstation directions, heights and worker acti
     expect(Math.abs(actor.ratio - work[i]!.ratio)).toBeLessThan(0.02)
   }
   const worker = actors.nth(1)
+  // Hovering a worker pauses the walk, and the click left the pointer over the dialog.
+  await page.mouse.move(0, 0)
   const seek = (progress: number) =>
     worker.evaluate((el, phase) => {
       const walker = el.closest('.scene-walker')!

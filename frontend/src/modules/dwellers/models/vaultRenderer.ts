@@ -184,8 +184,7 @@ export function animateVaultActor(
   const rigOutfit = maternity
     ? 'pregnant'
     : character
-      ? (rigOutfitForName(outfitName) ??
-        (ordinary || !outfitName?.trim() ? 'Vault33Suit_{sex}' : undefined))
+      ? (rigOutfitForName(outfitName) ?? (ordinary || !outfitName?.trim() ? 'jumpsuit' : undefined))
       : // Without an equipped outfit a race keeps the clothes of its state of being.
         race && rigOutfitForName(outfitName)
   const armored = character?.outfit?.endsWith('/power_armor.png')

@@ -1,6 +1,13 @@
 import { Pose } from '@fallout/rigby2d'
 import { ASSEMBLED, createStudySkeleton, REGIONS, tattooAreas } from '@fallout/rigby2d/dwellers'
-import { layoutPage, RACE_IDS, raceImages, RACES, racePage } from '@fallout/rigby2d/races'
+import {
+  layoutPage,
+  RACE_IDS,
+  raceImages,
+  raceRegions,
+  RACES,
+  racePage,
+} from '@fallout/rigby2d/races'
 import { describe, expect, it } from 'vite-plus/test'
 
 const limbs = ['thigh', 'shin', 'foot', 'upperArm', 'forearm', 'hand', 'fist']
@@ -180,3 +187,10 @@ it('paints saved skin tones on pages that share the base layout', () => {
   const described = new Set(Object.values(REGIONS).map(({ page }) => page))
   for (const page of Object.keys(raceImages)) expect(described).toContain(layoutPage(page))
 })
+
+it.each(RACE_IDS.filter((id) => id.startsWith('supermutant-female')))(
+  '%s ties back her hair like her stock portrait',
+  (id) => {
+    expect(raceRegions.some(([name]) => name === `${id}-faces-none`)).toBe(true)
+  }
+)

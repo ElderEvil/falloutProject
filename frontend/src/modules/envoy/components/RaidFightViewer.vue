@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useIntervalFn } from '@vueuse/core'
+import { useIntervalFn, usePreferredReducedMotion, useTimeout } from '@vueuse/core'
 import { Icon } from '@iconify/vue/offline'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import { Badge } from '@/core/components/ui/badge'
@@ -25,6 +25,9 @@ const entries = computed<RaidJournalEntry[]>(() => props.raid?.journal ?? [])
 /** How much of the recording has been shown so far. */
 const revealed = ref(0)
 const playing = ref(false)
+const beatMs = 700
+const reducedMotion = usePreferredReducedMotion()
+const finalHit = useTimeout(beatMs, { controls: true, immediate: false })
 
 const finished = computed(() => revealed.value >= entries.value.length)
 const empty = computed(() => entries.value.length === 0)
@@ -90,7 +93,7 @@ const heaviest = computed(() =>
 
 const visibleLog = computed(() => entries.value.slice(0, revealed.value))
 const result = computed(() => {
-  if (!props.raid || !finished.value) return null
+  if (!props.raid || !finished.value || !finalHit.ready.value) return null
   return {
     won: props.raid.outcome === (incoming.value ? 'defender' : 'attacker'),
     detail: raidResultLabel(props.raid, props.lethal),
@@ -149,7 +152,10 @@ function step(): void {
   }
   const entry = entries.value[revealed.value]
   revealed.value += 1
-  if (entry?.kind === 'hit') playSound('incidentHit', 'sfx')
+  if (entry?.kind === 'hit') {
+    if (finished.value && reducedMotion.value !== 'reduce') finalHit.start()
+    playSound('incidentHit', 'sfx')
+  }
   if (finished.value) playing.value = false
 }
 
@@ -158,16 +164,22 @@ watch(result, (next, previous) => {
   playSound(next.won ? 'incidentVictory' : 'incidentDefeat', 'sfx')
 })
 
-const { pause: pauseTicker, resume: resumeTicker } = useIntervalFn(step, 700, { immediate: false })
+const { pause: pauseTicker, resume: resumeTicker } = useIntervalFn(step, beatMs, {
+  immediate: false,
+})
 
 watch(playing, (on) => (on ? resumeTicker() : pauseTicker()))
 
 function togglePlay(): void {
-  if (finished.value) revealed.value = 0
+  if (finished.value) {
+    finalHit.stop()
+    revealed.value = 0
+  }
   playing.value = !playing.value
 }
 
 function skip(): void {
+  finalHit.stop()
   playing.value = false
   revealed.value = entries.value.length
 }
@@ -175,6 +187,7 @@ function skip(): void {
 watch(
   () => props.open,
   (open) => {
+    finalHit.stop()
     playing.value = false
     revealed.value = 0
     if (!open) pauseTicker()
@@ -299,7 +312,7 @@ watch(
         </span>
         <div v-if="!empty" class="flex items-center gap-2">
           <Button variant="outline" size="sm" :disabled="finished" @click="step">STEP</Button>
-          <Button variant="outline" size="sm" :disabled="finished" @click="skip">SKIP</Button>
+          <Button variant="outline" size="sm" :disabled="!!result" @click="skip">SKIP</Button>
           <Button variant="default" size="sm" @click="togglePlay">
             <Icon :icon="playing ? 'mdi:pause' : 'mdi:play'" class="mr-1 h-4 w-4" />
             {{ finished ? 'REPLAY' : playing ? 'PAUSE' : 'PLAY' }}

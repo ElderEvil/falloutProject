@@ -278,12 +278,12 @@ svg.invader-art[data-creature] {
 .invader-art--creature :deep(canvas) {
   inset: auto;
   left: 50%;
-  top: 50%;
+  bottom: 0;
   width: max(100cqw, 100cqh);
   height: max(100cqw, 100cqh);
   max-width: none;
   max-height: none;
-  translate: -50% -50%;
+  translate: -50% 0;
 }
 /* Beaten invaders keel over and fade; the rest fight on. */
 .invader.down .invader-art {

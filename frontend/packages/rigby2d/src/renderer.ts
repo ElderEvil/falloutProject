@@ -1,5 +1,5 @@
 import { isStudyWeapon, isMeleeWeapon, muzzlePoint, muzzles } from './studyWeapons'
-import { drawGesture, gestures, poseGesture } from './gestures'
+import { drawGesture, gestures, poseGesture, seated } from './gestures'
 import { Pose, WebGLRenderer, parseAtlas, type Skeleton, type TextureLookup } from '../runtime'
 import { layoutPage } from './raceRig'
 import { REGIONS, ATLAS_IMAGES, atlasPage } from './rigbyStudy'
@@ -399,7 +399,7 @@ export function animateRig(
       const point = muzzlePoint(weapon, pose.world[weaponSlot.bone])
       muzzles.set(canvas, { x: point.x / frame, y: 1 - point.y / frame })
     }
-    const batch = ambient && frame <= tile && rig.resolution !== 2 && !gesture && clip !== 'sit'
+    const batch = ambient && frame <= tile && rig.resolution !== 2 && !gesture && !seated.has(clip)
     // Grid adults display at about 68 CSS pixels. Keep full detail on high-DPI screens.
     const pixels = batch && window.devicePixelRatio <= 1 ? 128 : frame * (rig.resolution ?? 1)
     const { x, y } = shared.viewport(pixels, batch)
@@ -413,7 +413,7 @@ export function animateRig(
       previousScale = frameScale
     }
     ctx.clearRect(0, 0, canvas.width, canvas.height)
-    if (gesture || clip === 'sit') {
+    if (gesture || seated.has(clip)) {
       drawGesture(ctx, surface, pose, skeleton, clip, time, frame, pad)
     } else if (batch) {
       shared.copies.push(() => ctx.drawImage(surface, x, y, pixels, pixels, 0, 0, pixels, pixels))

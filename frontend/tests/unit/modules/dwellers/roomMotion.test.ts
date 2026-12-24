@@ -16,7 +16,8 @@ import { muzzlePoint } from '@fallout/rigby2d/weapons'
 import { expect, it } from 'vitest'
 import { Pose } from '@fallout/rigby2d'
 import { ASSEMBLED, ASSEMBLED_IDS, createStudySkeleton } from '@fallout/rigby2d/dwellers'
-import { gripPoint, poseGesture } from '../../../../packages/rigby2d/src/gestures'
+import roomWorkClipData from '@/modules/dwellers/models/roomWorkClips.json'
+import { gripPoint, poseGesture, seated } from '../../../../packages/rigby2d/src/gestures'
 import {
   companionClip,
   faceFor,
@@ -133,13 +134,31 @@ it.each([
   ['Water Treatment', 'workPipes'],
   ['Water purification', 'workWater'],
   ['Nuka-Cola bottler', 'workInventory'],
-  ['Barbershop', 'workBarberHaircut'],
+  ['Barbershop', 'workFactoryMend'],
   ['Weight room', 'workHammerCurls'],
   ['Armory', 'workInventory'],
   ['Weapon Workshop', 'workWeaponMachinery'],
   ['Mystery Room', 'idle'],
 ])('maps %s detail cards to a work clip', (roomName, clip) => {
   expect(roomWorkClip(roomName)).toBe(clip)
+})
+
+it('never leaves a worker floating on equipment the room art lacks', () => {
+  const unsupported =
+    /^work(LegMachine|Bicycle|Stair|Rope|Bar|BarberFace|BarberHaircut|BuildingGun)$/
+  for (const [name, sizes] of Object.entries(roomWorkClipData.rooms))
+    for (const [sections, tiers] of Object.entries(sizes))
+      for (const [tier, clips] of Object.entries(tiers))
+        clips.forEach((_, slot) => {
+          const clip = roomWorkClip(name, 'idle', {
+            size: Number(sections) * 3,
+            tier: Number(tier),
+            slot,
+          })
+          expect(clip).not.toMatch(unsupported)
+          // Every seated work clip brings its own chair.
+          if (/^workSit(?!Ups)|^workCards$|^sit$/.test(clip)) expect(seated.has(clip)).toBe(true)
+        })
 })
 
 it('maps every APK room and worker slot through tier and footprint', () => {
@@ -179,10 +198,9 @@ it('maps every APK room and worker slot through tier and footprint', () => {
   expect(roomWorkClip('Nuka-Cola bottler', 'idle', { size: 9, tier: 1, slot: 3 })).toBe('workPipes')
   expect(roomWorkClip('Weight room', 'idle', { size: 6, tier: 1, slot: 0 })).toBe('workSitUps')
   expect(roomWorkClip('Athletics room', 'idle', { size: 6, tier: 1, slot: 0 })).toBe('workBoxing')
-  expect(roomWorkClip('Fitness room', 'idle', { size: 9, tier: 2, slot: 2 })).toBe('workBicycle')
+  expect(roomWorkClip('Fitness room', 'idle', { size: 9, tier: 2, slot: 2 })).toBe('workTreadmill')
   expect(roomWorkClip('Lounge', 'idle', { size: 9, tier: 3, slot: 0 })).toBe('workSinging')
   expect(roomWorkClip('Game room', 'idle', { size: 9, tier: 3, slot: 1 })).toBe('workBowling')
-  expect(roomWorkClip('Barbershop', 'idle', { size: 6, tier: 2, slot: 0 })).toBe('workBarberFace')
   // BuildingGun travels between stations; its slot stays at the fixed bench.
   expect(roomWorkClip('Weapon workshop', 'idle', { size: 9, tier: 1, slot: 2 })).toBe(
     'workInventory'

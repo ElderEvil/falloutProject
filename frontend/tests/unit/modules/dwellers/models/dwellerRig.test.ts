@@ -53,6 +53,14 @@ describe('generic dweller rigs', () => {
     ).toBe('colonel autumn')
   })
 
+  it('animates legendary dwellers who have no preset of their own', () => {
+    // Bred and promoted legendaries keep ordinary names; they used to freeze into a still portrait.
+    for (const first_name of ['Christopher', 'Nicholas']) {
+      const model = dwellerRigModel(dweller({ rarity: 'legendary', first_name, last_name: null }))
+      expect(isGenericRigModel(model!)).toBe(true)
+    }
+  })
+
   it('maps ordinary adult humanoids and human-passing synths to generic rigs', () => {
     expect(dwellerRigModel(dweller())).toBe(genericRigModel(dweller().id, 'male'))
     expect(dwellerRigModel(dweller({ age_group: 'elder', gender: 'female' }))).toBe(

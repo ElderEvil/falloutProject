@@ -443,9 +443,7 @@ it('gives an ordinary elder a vault suit and gray hair and dresses named residen
   const pose = new Pose(rig.skeleton)
   pose.reset(rig.skeleton)
   const torso = rig.skeleton.slots.findIndex((slot) => slot.name === 'torso')
-  expect(pose.slotAttachment(rig.skeleton, torso)?.image).toBe(
-    'sports-fan-male-Vault33Suit_{sex}-torso'
-  )
+  expect(pose.slotAttachment(rig.skeleton, torso)?.image).toBe('sports-fan-male-jumpsuit-torso')
   expect(renderResident('Frank Blitzer', '').pages).toContain('outfits.webp')
 })
 
@@ -656,7 +654,7 @@ it('keeps paid gradients when older generated traits conflict', () => {
 })
 
 it.each(['Piper', 'Butch', 'Sarah Lyons', 'engineer-female', 'greaser-male'])(
-  'returns %s to Vault 33 after unequipping the classic jumpsuit',
+  'returns %s to the classic jumpsuit after unequipping the Vault 33 suit',
   (model) => {
     function torsoImage(outfit: string | null) {
       const { skeleton } = renderResident(model, '', undefined, outfit)
@@ -665,9 +663,9 @@ it.each(['Piper', 'Butch', 'Sarah Lyons', 'engineer-female', 'greaser-male'])(
       const torso = skeleton.slots.findIndex((slot) => slot.name === 'torso')
       return pose.slotAttachment(skeleton, torso)?.image
     }
-    expect(torsoImage('Advanced jumpsuit')).toContain('-jumpsuit-torso')
-    expect(torsoImage(null)).toContain('-Vault33Suit_{sex}-torso')
-    expect(torsoImage('Vault 33 suit')).toBe(torsoImage(null))
+    expect(torsoImage('Vault 33 suit')).toContain('-Vault33Suit_{sex}-torso')
+    expect(torsoImage(null)).toContain('-jumpsuit-torso')
+    expect(torsoImage('Advanced jumpsuit')).toBe(torsoImage(null))
   }
 )
 

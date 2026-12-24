@@ -13,7 +13,7 @@ export const vaultPetHeight = (species: PetLook['species']) =>
 
 export type FlyingPetPhase = 'ground' | 'takeoff' | 'hover' | 'landing'
 
-export const isFlyingSpecies = (species: PetLook['species'] | undefined): boolean =>
+export const isFlyingSpecies = (species: string | undefined): boolean =>
   species === 'macaw' || species === 'drone'
 
 /** Hover lift as a fraction of the owner's height in the unified pet stage. */

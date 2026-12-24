@@ -15,6 +15,7 @@ import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
 import { residentWeapon } from '@/modules/combat/models/playback'
+import WorkStation from '@/modules/dwellers/components/WorkStation.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 
 const props = withDefaults(
@@ -89,6 +90,13 @@ const activate = () => {
         :full-name="name"
       />
       <span v-else-if="selectionMode" class="h-4" aria-hidden="true" />
+      <WorkStation
+        v-if="dweller && pose?.station && !clip"
+        class="scene-station"
+        :class="`scene-station--${pose.station}`"
+        :planter="pose.station === 'planter'"
+        :style="{ ...pose.style, '--figure-scale': getDwellerFigureScale(dweller) }"
+      />
       <div
         :class="pose ? 'scene-walker' : 'contents'"
         :style="pose?.style"
@@ -251,7 +259,8 @@ const activate = () => {
   height: 100%;
 }
 
-.scene-walker {
+.scene-walker,
+.scene-station {
   --wander-span: calc(
     var(--wander-face) *
       min(
@@ -259,6 +268,29 @@ const activate = () => {
         max(0px, (var(--frame-width) / var(--slot-count) - 100%) / 2)
       )
   );
+}
+
+/* Stand where the worker's hands stop. The grid measures reach in its narrower 1:2
+   frame, so these are the same distances in shares of this 2:3 slot. */
+.scene-station {
+  bottom: 0;
+  left: calc(
+    50% + var(--wander-span) + var(--wander-face) * var(--hand-reach) * var(--figure-scale)
+  );
+  width: calc(30% * var(--figure-scale));
+}
+
+.scene-station--panel {
+  --hand-reach: 38%;
+  height: calc(50% * var(--figure-scale));
+}
+
+.scene-station--planter {
+  --hand-reach: 61%;
+  height: calc(11% * var(--figure-scale));
+}
+
+.scene-walker {
   animation: dweller-wander calc(var(--wander-duration) / var(--speed)) ease-in-out
     calc(var(--wander-delay) / var(--speed)) infinite var(--play);
 }

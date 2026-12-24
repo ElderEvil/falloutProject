@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { getAbilityConfig, type SpecialKey } from '@/modules/dwellers/models/dweller'
 import { eligibleDwellers } from '@/modules/dwellers/models/eligibility'
@@ -38,6 +38,9 @@ const rosterSource = useVaultRoster()
 type AssignmentMode = 'worker' | 'apprentice'
 
 const assignmentMode = defineModel<AssignmentMode | null>('assignmentMode', { default: null })
+const picker = useTemplateRef<HTMLElement>('picker')
+// The slot that opens the picker can sit at the bottom edge of the dialog.
+watch(picker, (element) => element?.scrollIntoView?.({ block: 'nearest' }))
 
 // The room's own SPECIAL drives the ranking, so the best fit is offered first.
 const abilityKey = computed<SpecialKey | null>(() => {
@@ -83,7 +86,7 @@ const currentRoomName = (dweller: (typeof dwellerStore.dwellers)[number]): strin
 </script>
 
 <template>
-  <div v-if="assignmentMode" class="dweller-picker">
+  <div v-if="assignmentMode" ref="picker" class="dweller-picker">
     <div class="picker-header sticky top-0 z-10 bg-surface-sunken">
       <span class="picker-title">{{ pickerTitle }}</span>
       <button

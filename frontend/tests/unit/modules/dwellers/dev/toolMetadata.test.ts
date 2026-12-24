@@ -244,7 +244,10 @@ describe('work-tool attachment metadata', () => {
           const attachment = toolAttachment(key, sex, side)!
           expect(attachment).toBeDefined()
           expect(attachment.path).toBe(`tool-${key}`)
-          expect(attachment.width).toBeGreaterThanOrEqual(36)
+          if (key === 'pen') {
+            const paper = toolAttachment('paper', sex, side)!
+            expect(attachment.height).toBeCloseTo(paper.height)
+          } else expect(attachment.width).toBeGreaterThanOrEqual(36)
           expect(attachment.height).toBeGreaterThan(0)
           expect(attachment.scaleX).toBe(1)
           expect(attachment.scaleY).toBe(anchor.rig.flipY ? -1 : 1)

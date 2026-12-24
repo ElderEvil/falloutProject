@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.199.1 (2026-12-24)
+
+### Bug Fixes
+
+* close the re-marriage loophole and five smaller bugs ([#2090](https://github.com/ElderEvil/falloutProject/issues/2090)) 457550b, closes #2081 #2080
+
 ## 3.199.0 (2026-12-24)
 
 ### Features

@@ -132,12 +132,17 @@ export function getNotificationRoute(notification: NotificationNavigationContext
     }
     case 'room_unlocked':
       return vaultPath
+    case 'baby_born': {
+      const childId = metadataString(notification, 'child_id') ?? dwellerId
+      return childId
+        ? `${vaultPath}/dwellers/${encodeURIComponent(childId)}`
+        : `${vaultPath}/dwellers`
+    }
     case 'level_up':
     case 'hazard_team_joined':
     case 'dweller_died':
     case 'dweller_injured':
     case 'dweller_exit_requested':
-    case 'baby_born':
     case 'relationship_formed':
     case 'pregnancy_detected':
     case 'radio_new_dweller':

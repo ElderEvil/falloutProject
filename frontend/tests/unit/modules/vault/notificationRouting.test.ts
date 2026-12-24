@@ -12,6 +12,20 @@ const route = (payload: Record<string, unknown>) =>
 describe('getNotificationRoute', () => {
   it.each([
     [
+      'the newborn instead of the announcing parent',
+      {
+        notification_type: 'baby_born',
+        from_dweller_id: 'mother',
+        meta_data: { child_id: 'baby' },
+      },
+      '/vault/vault-1/dwellers/baby',
+    ],
+    [
+      'the parent for a legacy birth notice',
+      { notification_type: 'baby_born', from_dweller_id: 'mother' },
+      '/vault/vault-1/dwellers/mother',
+    ],
+    [
       'the reported journey site, preserving the older update fallback',
       {
         notification_type: 'exploration_update',

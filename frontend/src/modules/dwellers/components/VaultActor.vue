@@ -147,6 +147,7 @@ watch(
     () => props.appearance?.facial_hair,
     () => props.appearance?.headgear,
     () => props.appearance?.skin_tone,
+    () => props.appearance?.expression,
     () => props.robotTools?.left,
     () => props.robotTools?.saw,
   ],
@@ -229,7 +230,12 @@ watch(
         typeof model === 'string'
           ? {
               ...playback,
-              expression: faceFor(moodClip, props.happiness, props.fighting),
+              expression: faceFor(
+                moodClip,
+                props.happiness,
+                props.fighting,
+                props.appearance?.expression
+              ),
             }
           : playback
       travelRenderers.set(target, (copy, { stride, running, evict }) => {

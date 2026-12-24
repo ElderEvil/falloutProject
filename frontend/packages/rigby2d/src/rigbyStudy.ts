@@ -65,6 +65,7 @@ type AssembledCharacter = {
   helmetMask: string | null
   largeHeadgear?: string | null
   outfitMask: string | null
+  outfitColors: number[][]
   skinParts: string[]
   extras: number
   headCanvas: [number, number]

@@ -2,6 +2,7 @@ import { computed, ref, watch, type Ref } from 'vue'
 import { createSharedComposable, useIntersectionObserver } from '@vueuse/core'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { dwellerRigModel, isGenericRigModel } from '../models/dwellerRig'
+import { faceFor } from '../models/roomMotion'
 import type { Dweller, DwellerShort } from '../models/dweller'
 
 const useEffects = createSharedComposable(useVisualEffects)
@@ -21,6 +22,8 @@ function recipe(resident: Dweller | DwellerShort, source: string) {
     hair_color: typeof attrs?.hair_color === 'string' ? attrs.hair_color : undefined,
     facial_hair: typeof attrs?.facial_hair === 'string' ? attrs.facial_hair : undefined,
     headgear: typeof attrs?.headgear === 'string' ? attrs.headgear : undefined,
+    skin_tone: typeof attrs?.skin_tone === 'string' ? attrs.skin_tone : undefined,
+    expression: typeof attrs?.expression === 'string' ? attrs.expression : undefined,
   }
   const outfit = 'outfit' in resident ? resident.outfit?.name : resident.outfit_name
   const pregnant = 'is_pregnant' in resident && resident.is_pregnant
@@ -40,7 +43,11 @@ async function capture(
   animateVaultActor: typeof import('../models/vaultRenderer').animateVaultActor
 ) {
   const canvas = document.createElement('canvas')
-  const state = () => ({ clip: 'idle', speed: 0, expression: 'smile' as const })
+  const state = () => ({
+    clip: 'idle',
+    speed: 0,
+    expression: faceFor('idle', undefined, false, appearance.expression),
+  })
   let stop: (() => void) | undefined
   try {
     const ready = await new Promise<boolean>((resolve) => {

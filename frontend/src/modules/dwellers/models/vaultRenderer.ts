@@ -189,7 +189,7 @@ export function animateVaultActor(
       : // Without an equipped outfit a race keeps the clothes of its state of being.
         race && rigOutfitForName(outfitName)
   const armored = character?.outfit?.endsWith('/power_armor.png')
-  const headwear = maternity ? 'none' : (rigHeadgearForName(appearance?.headgear) ?? 'none')
+  const headwear = maternity ? 'none' : (rigHeadgearForName(appearance?.headgear, !race) ?? 'none')
   const sealedHeadwear = rigHeadgearCoversFace(headwear)
   const look =
     (character || race) && (cut || rigOutfit || headwear !== 'none')

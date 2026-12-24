@@ -9,7 +9,40 @@ import {
 } from './dweller'
 import roomWorkClipData from './roomWorkClips.json'
 
-export function faceFor(clip: string, happiness?: number, defending = false): Expression {
+const SAVED_EXPRESSION_FACES: Readonly<Record<string, Expression>> = {
+  neutral: 'normal',
+  stoic: 'normal',
+  smiling: 'smile',
+  laughing: 'smile',
+  proud: 'smile',
+  heroic: 'smile',
+  mischievous: 'smile',
+  flirty: 'smile',
+  angry: 'angry',
+  frustrated: 'angry',
+  determined: 'angry',
+  skeptical: 'angry',
+  suspicious: 'angry',
+  sad: 'sad',
+  terrified: 'sad',
+  shocked: 'sad',
+  confused: 'sad',
+  awkward: 'sad',
+}
+
+/** Map the persisted appearance expression onto the nearest authored rig face. */
+export function faceForExpression(expression?: string | null): Expression | undefined {
+  const key = expression?.trim().toLowerCase()
+  return key ? SAVED_EXPRESSION_FACES[key] : undefined
+}
+
+export function faceFor(
+  clip: string,
+  happiness?: number,
+  defending = false,
+  savedExpression?: string | null
+): Expression {
+  const saved = faceForExpression(savedExpression)
   if (clip === 'victory') return 'smile'
   if (
     clip === 'awkward' ||
@@ -47,7 +80,8 @@ export function faceFor(clip: string, happiness?: number, defending = false): Ex
     clip === 'runEvict'
   )
     return 'sad'
-  if (clip !== 'idle' && clip !== 'walk' && clip !== 'talk') return 'normal'
+  if (clip !== 'idle' && clip !== 'walk' && clip !== 'talk') return saved ?? 'normal'
+  if (saved) return saved
   const mood = getHappinessLevel(happiness)
   return mood === 'high' ? 'smile' : mood === 'medium' ? 'normal' : 'sad'
 }

@@ -20,6 +20,7 @@ import { gripPoint, poseGesture } from '../../../../packages/rigby2d/src/gesture
 import {
   companionClip,
   faceFor,
+  faceForExpression,
   incidentPanicClip,
   isIncidentPanicClip,
   locomotionClip,
@@ -270,6 +271,40 @@ it('keeps social, rest and idle stops ahead of room work clips', () => {
   expect(roomClip('speaker', 0.4, 0, true, 'bonding', undefined, 'Barbershop')).toBe('talk')
   expect(roomClip('rest', 0.4, 1, true, undefined, undefined, 'Diner')).toBe('stretch')
   expect(roomClip('look', 0.4, 0, true, undefined, undefined, 'Science Lab')).toBe('idle')
+})
+
+it.each([
+  ['neutral', 'normal'],
+  ['stoic', 'normal'],
+  ['smiling', 'smile'],
+  ['laughing', 'smile'],
+  ['proud', 'smile'],
+  ['heroic', 'smile'],
+  ['mischievous', 'smile'],
+  ['flirty', 'smile'],
+  ['angry', 'angry'],
+  ['frustrated', 'angry'],
+  ['determined', 'angry'],
+  ['skeptical', 'angry'],
+  ['suspicious', 'angry'],
+  ['sad', 'sad'],
+  ['terrified', 'sad'],
+  ['shocked', 'sad'],
+  ['confused', 'sad'],
+  ['awkward', 'sad'],
+] as const)('maps persisted expression %s to the %s rig face', (saved, expected) => {
+  expect(faceForExpression(saved)).toBe(expected)
+  expect(faceFor('idle', 95, false, saved)).toBe(expected)
+})
+
+it('keeps action and mood faces ahead of the saved resting expression', () => {
+  expect(faceFor('attack', 50, false, 'sad')).toBe('angry')
+  expect(faceFor('victory', 10, false, 'sad')).toBe('smile')
+  expect(faceFor('hit', 95, true, 'smile')).toBe('sad')
+  expect(faceFor('walkHappy', 50, false, 'sad')).toBe('smile')
+  expect(faceFor('operate', 95, false, 'stoic')).toBe('normal')
+  expect(faceFor('idle', 95, false, 'unknown')).toBe('smile')
+  expect(faceForExpression(null)).toBeUndefined()
 })
 
 it('uses mood between tasks and lets incidents and results override it', () => {

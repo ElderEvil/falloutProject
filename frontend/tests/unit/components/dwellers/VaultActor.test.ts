@@ -251,6 +251,33 @@ it('passes persisted headgear updates to the renderer', async () => {
   wrapper.unmount()
 })
 
+it('passes persisted expression updates to the renderer state', async () => {
+  const wrapper = mount(VaultActor, {
+    attachTo: document.body,
+    props: { model: 'piper', appearance: { expression: 'angry' } },
+    slots: { default: 'Portrait' },
+    global: {
+      provide: { [vaultMotion]: { enabled: ref(true), paused: ref(false), speed: ref(1) } },
+    },
+  })
+  await settle()
+  Object.defineProperty(wrapper.get('canvas').element.parentElement!, 'getAnimations', {
+    value: () => [],
+    configurable: true,
+  })
+  expect(animateVaultActor.mock.calls[0]![9]).toMatchObject({ expression: 'angry' })
+  expect(animateVaultActor.mock.calls[0]![2]().expression).toBe('angry')
+  await wrapper.setProps({ appearance: { expression: 'smiling' } })
+  await settle()
+  Object.defineProperty(wrapper.get('canvas').element.parentElement!, 'getAnimations', {
+    value: () => [],
+    configurable: true,
+  })
+  expect(animateVaultActor).toHaveBeenCalledTimes(2)
+  expect(animateVaultActor.mock.calls[1]![2]().expression).toBe('smile')
+  wrapper.unmount()
+})
+
 it('redraws when a dweller already on screen changes skin tone', async () => {
   const wrapper = mount(VaultActor, {
     attachTo: document.body,

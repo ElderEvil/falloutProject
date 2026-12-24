@@ -1841,6 +1841,19 @@ it('ships all remaining APK piece classes: tools, helmet masks and outfit colori
   }
   expect(ASSEMBLED.characters.piper.helmetMask).toBe('Female/helmets/piper_hat-mask.png')
   expect(ASSEMBLED.characters['sarah-lyons'].outfitMask).toBe('Female/outfits/power_armor_mask.png')
+  // Special outfits carry their source palette so the builder can tint the masked cloth.
+  expect(ASSEMBLED.characters['engineer-female'].outfitColors[0]).toEqual([1, 0.72414, 0, 1])
+  expect(ASSEMBLED.characters['greaser-male'].outfitColors[0]).toEqual([
+    0.78824, 0.18824, 0.18824, 1,
+  ])
+  expect(ASSEMBLED.characters['librarian-female'].outfitColors[0]).toEqual([
+    0.96471, 0.71373, 0.34902, 1,
+  ])
+  expect(ASSEMBLED.characters['abraham-washington'].outfitColors[0]).toEqual([
+    0.32941, 0.77255, 0.81176, 1,
+  ])
+  expect(ASSEMBLED.characters['child-male'].outfitColors.length).toBeGreaterThan(1)
+  expect(ASSEMBLED.characters.amata.outfitColors).toEqual([])
 })
 
 it('resolves the two DwellerLargeHeadgear pieces for the bishop and the mayor', () => {

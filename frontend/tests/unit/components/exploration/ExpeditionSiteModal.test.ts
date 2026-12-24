@@ -165,6 +165,45 @@ beforeEach(() => {
 })
 
 describe('ExpeditionSiteModal', () => {
+  it('acts out the check being weighed up and shows how the roll went', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = await mountRoom(choiceRoom, { dwellerName: 'Lucy' })
+      const clip = () => wrapper.getComponent(WastelandScene).props('clip')
+      const option = buttonByText(wrapper, 'Talk it out')!
+      expect(clip()).toBe('idle')
+      await option.trigger('focusin')
+      expect(clip()).toBe('talk')
+      await option.trigger('focusout')
+      expect(clip()).toBe('idle')
+
+      for (const [passed, reaction] of [
+        [true, 'victory'],
+        [false, 'defeat'],
+      ] as const) {
+        mockResolve.mockResolvedValueOnce({
+          ...choiceRoom,
+          outcome: outcome('Rolled.', { check_passed: passed }),
+        })
+        await buttonByText(wrapper, 'Talk it out')!.trigger('click')
+        await flushPromises()
+        expect(clip()).toBe(reaction)
+        await vi.advanceTimersByTimeAsync(2000)
+        expect(clip()).toBe('idle')
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('puts the dweller in the scene of a site with several rooms', async () => {
+    const wrapper = await mountRoom(choiceRoom, { dwellerName: 'Lucy', dwellerModel: 'lucy' })
+    expect(wrapper.getComponent(WastelandScene).props()).toMatchObject({
+      dwellerName: 'Lucy',
+      dwellerModel: 'lucy',
+    })
+  })
+
   it('keeps the fight history in the shared arena log with skill labels', () => {
     const store = useExpeditionSiteStore()
     store.room = {

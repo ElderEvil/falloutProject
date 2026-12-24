@@ -16,6 +16,7 @@ import TriviaEncounterScene from './TriviaEncounterScene.vue'
 import BattleLog from '@/modules/rooms/components/BattleLog.vue'
 import type { BattleLogEntry } from '@/modules/rooms/models/battleLog'
 import { isTerminal, useExpeditionSiteStore } from '../stores/expeditionSite'
+import { CHECK_REACTION_MS, checkClip, checkReaction } from '../models/statChecks'
 
 const STAT_META: Record<string, { short: string; name: string; icon: string }> = {
   strength: { short: 'STR', name: 'Strength', icon: 'mdi:arm-flex' },
@@ -311,8 +312,40 @@ const handleEnter = (siteId: string) => {
   store.enterSite(props.explorationId, siteId).catch(() => {})
 }
 
-const handleResolve = (choiceId?: string) => {
-  store.resolveNode(props.explorationId, choiceId).catch(() => {})
+// The dweller acts out the check the player is weighing up, then shows how the roll went.
+const consideredStat = ref<string | null>(null)
+const reaction = ref<ReturnType<typeof checkReaction>>()
+let reactionTimer: ReturnType<typeof setTimeout> | undefined
+const sceneClip = computed(() => reaction.value ?? checkClip(consideredStat.value) ?? 'idle')
+
+const weighUp = ({ target }: Event) => {
+  const option = (target as Element).closest<HTMLElement>('[data-stat]')
+  consideredStat.value = option?.dataset.stat ?? null
+}
+
+const endReaction = () => {
+  clearTimeout(reactionTimer)
+  reaction.value = undefined
+}
+onUnmounted(endReaction)
+watch([() => props.explorationId, () => props.show], () => {
+  consideredStat.value = null
+  endReaction()
+})
+
+const handleResolve = async (choiceId?: string) => {
+  const explorationId = props.explorationId
+  endReaction()
+  try {
+    const next = await store.resolveNode(explorationId, choiceId)
+    // The answered options are gone, so nothing is being weighed up any more.
+    if (!props.show || props.explorationId !== explorationId) return
+    consideredStat.value = null
+    reaction.value = checkReaction(next.outcome?.check_passed)
+    if (reaction.value) reactionTimer = setTimeout(endReaction, CHECK_REACTION_MS)
+  } catch {
+    // The store already shows the failure.
+  }
 }
 
 const handleRetreat = () => {
@@ -651,6 +684,7 @@ const terminalBanner = computed(() => {
             :dweller-outfit-name="dwellerOutfitName"
             :image-url="dwellerImageUrl"
             :thumbnail-url="dwellerThumbnailUrl"
+            :clip="sceneClip"
             :pet="room.combat_state?.fighters[0]?.pet"
           />
         </div>
@@ -674,6 +708,13 @@ const terminalBanner = computed(() => {
             :scene="room.scene_id"
             frame="encounter"
             :heading="room.site_name"
+            :dweller-name="dwellerName"
+            :dweller-model="dwellerModel"
+            :dweller-appearance="dwellerAppearance"
+            :dweller-outfit-name="dwellerOutfitName"
+            :image-url="dwellerImageUrl"
+            :thumbnail-url="dwellerThumbnailUrl"
+            :clip="sceneClip"
             compact
             class="mb-4 [&>div]:aspect-auto [&>div]:h-[min(24dvh,10rem)] [&>figcaption]:hidden [&_img]:object-cover"
           />
@@ -864,11 +905,16 @@ const terminalBanner = computed(() => {
               <div
                 v-if="room.node.options && room.node.options.length > 0"
                 :class="optionGridClass"
+                @pointerover="weighUp"
+                @pointerleave="consideredStat = null"
+                @focusin="weighUp"
+                @focusout="consideredStat = null"
               >
                 <Button
                   v-for="option in room.node.options"
                   :key="option.id"
                   :class="optionButtonClass(option)"
+                  v-bind="{ 'data-stat': option.stat ?? undefined }"
                   variant="outline"
                   size="lg"
                   :disabled="store.isLoading"

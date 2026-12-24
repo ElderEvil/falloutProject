@@ -75,6 +75,7 @@ class BranchResult:
     """Accumulated effects of one applied branch."""
 
     texts: list[str] = field(default_factory=list)
+    check_passed: bool | None = None
     damage_taken: int = 0
     caps_gained: int = 0
     loot_gained: list[str] = field(default_factory=list)
@@ -87,6 +88,7 @@ class BranchResult:
 
     def to_outcome(self) -> NodeOutcome:
         return NodeOutcome(
+            check_passed=self.check_passed,
             text=" ".join(self.texts),
             damage_taken=self.damage_taken,
             caps_gained=self.caps_gained,
@@ -214,7 +216,8 @@ async def _resolve_choice_branch(
     result: BranchResult,
 ) -> None:
     option_stat = stat_value(exploration, option.stat)
-    if roll_check(option_stat, option.difficulty):
+    result.check_passed = roll_check(option_stat, option.difficulty)
+    if result.check_passed:
         result.texts.append(f"{option.label}: success!")
         await _apply_branch(db_session, exploration, stat_value(exploration, "luck"), option.success, result)
     else:
@@ -260,7 +263,7 @@ async def _resolve_node(
     elif node.kind == "finale":
         full_vault = True
         if node.stat is not None and node.difficulty is not None:
-            full_vault = roll_check(stat_value(exploration, node.stat), node.difficulty)
+            full_vault = result.check_passed = roll_check(stat_value(exploration, node.stat), node.difficulty)
             result.texts.append("Terminal cracked: full vault!" if full_vault else "Terminal resisted: half vault.")
         await _pay_reward_vault(exploration, site, full=full_vault, result=result)
         return True

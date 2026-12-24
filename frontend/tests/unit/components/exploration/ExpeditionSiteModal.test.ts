@@ -196,6 +196,28 @@ describe('ExpeditionSiteModal', () => {
     }
   })
 
+  it('stops celebrating a check when the dweller retreats', async () => {
+    const wrapper = await mountRoom(choiceRoom, { dwellerName: 'Lucy' })
+    const clip = () => wrapper.getComponent(WastelandScene).props('clip')
+    mockResolve.mockResolvedValueOnce({
+      ...choiceRoom,
+      outcome: outcome('Rolled.', { check_passed: true }),
+    })
+    await buttonByText(wrapper, 'Talk it out')!.trigger('click')
+    await flushPromises()
+    expect(clip()).toBe('victory')
+    mockRetreat.mockResolvedValueOnce(retreatedRoom)
+    await buttonByText(wrapper, 'Retreat')!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .filter((button) => button.text().includes('Retreat'))
+      .at(-1)!
+      .trigger('click')
+    await flushPromises()
+    expect(mockRetreat).toHaveBeenCalled()
+    expect(clip()).toBe('idle')
+  })
+
   it('puts the dweller in the scene of a site with several rooms', async () => {
     const wrapper = await mountRoom(choiceRoom, { dwellerName: 'Lucy', dwellerModel: 'lucy' })
     expect(wrapper.getComponent(WastelandScene).props()).toMatchObject({

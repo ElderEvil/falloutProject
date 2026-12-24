@@ -108,6 +108,30 @@ describe('useExitRequestStore', () => {
     expect(toastMock.warning).toHaveBeenCalledWith(expect.stringContaining('loses 10 happiness'))
   })
 
+  it('drops the requests of the previous vault even when the next load fails', async () => {
+    const store = useExitRequestStore()
+    vi.mocked(axios.get).mockResolvedValueOnce({ data: [pendingRequest] })
+    await store.load('vault-1')
+    vi.mocked(axios.get).mockRejectedValueOnce(new Error('boom'))
+    await store.load('vault-2')
+    expect(store.requests).toEqual([])
+  })
+
+  it('ignores a poll that was read before the answer', async () => {
+    const store = useExitRequestStore()
+    vi.mocked(axios.get).mockResolvedValueOnce({ data: [pendingRequest] })
+    await store.load('vault-1')
+    let answer!: (value: { data: (typeof pendingRequest)[] }) => void
+    vi.mocked(axios.get).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const poll = store.load('vault-1')
+    vi.mocked(axios.post).mockResolvedValue({ data: pendingRequest })
+    await store.refuse('dweller-1', 10)
+    answer({ data: [pendingRequest] })
+    await poll
+    expect(store.requests).toEqual([])
+    expect(store.isLoading).toBe(false)
+  })
+
   it('keeps the request standing when refusing fails', async () => {
     const store = useExitRequestStore()
     store.requests = [pendingRequest]

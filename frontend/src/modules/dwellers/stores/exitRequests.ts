@@ -18,9 +18,13 @@ export const useExitRequestStore = defineStore('exitRequests', () => {
   const grantedExitId = ref<string | null>(null)
   const isLoading = ref(false)
   let loadSequence = 0
+  let loadedVaultId: string | null = null
 
   async function load(vaultId: string): Promise<void> {
     const sequence = ++loadSequence
+    // Another vault's requests must never be answered from here, even if this load fails.
+    if (vaultId !== loadedVaultId) requests.value = []
+    loadedVaultId = vaultId
     isLoading.value = true
     try {
       const loaded = await getExitRequests(vaultId)
@@ -32,6 +36,14 @@ export const useExitRequestStore = defineStore('exitRequests', () => {
     }
   }
 
+  /** Drop an answered request, and any poll that was read before the answer. */
+  function settle(dwellerId: string): void {
+    if (!requests.value.some((request) => request.dweller_id === dwellerId)) return
+    loadSequence++
+    isLoading.value = false
+    requests.value = requests.value.filter((request) => request.dweller_id !== dwellerId)
+  }
+
   async function grant(dwellerId: string): Promise<boolean> {
     const auth = useAuthStore()
     const vaultId = vaultStore.activeVaultId
@@ -40,7 +52,7 @@ export const useExitRequestStore = defineStore('exitRequests', () => {
     try {
       const decision = await grantExit(dwellerId)
       if (!current()) return false
-      requests.value = requests.value.filter((request) => request.dweller_id !== dwellerId)
+      settle(dwellerId)
       // The dweller left the vault entirely: the room must stop drawing them.
       // Resolved on demand: this store is created by a modal that only reads until a
       // decision is made, and the filter store drags in the whole dweller graph.
@@ -61,7 +73,7 @@ export const useExitRequestStore = defineStore('exitRequests', () => {
   async function refuse(dwellerId: string, happinessPenalty: number): Promise<boolean> {
     try {
       const decision = await refuseExit(dwellerId)
-      requests.value = requests.value.filter((request) => request.dweller_id !== dwellerId)
+      settle(dwellerId)
       toast.warning(
         `${decision.dweller_name} stays. The vault loses ${happinessPenalty} happiness.`
       )

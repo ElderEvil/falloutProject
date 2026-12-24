@@ -350,6 +350,7 @@ const handleResolve = async (choiceId?: string) => {
 
 const handleRetreat = () => {
   fighting.value = false
+  endReaction()
   store.retreat(props.explorationId).catch(() => {})
 }
 

@@ -7,6 +7,7 @@ import { useRoomStore } from '@/modules/rooms/stores/room'
 import RoomMenuItem from '@/modules/rooms/components/RoomMenuItem.vue'
 import type { Room } from '@/modules/rooms/models/room'
 import { getRoomImageUrl } from '@/core/utils/image'
+import { getRoomDetailScene, gridSceneForSource } from '@/modules/rooms/models/roomScenes'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 
 vi.mock('vue-router', () => createRouterMock({ params: { id: 'vault-1' } }))
@@ -38,6 +39,25 @@ describe('RoomMenuItem', () => {
     await preview.trigger('error')
     expect(wrapper.find('.room-icon img').exists()).toBe(false)
     expect(wrapper.find('.room-icon [data-icon="mdi:lightning-bolt"]').exists()).toBe(true)
+  })
+
+  it('shows the corridor scene, which has no catalog image', () => {
+    const corridor = { ...room, name: 'Corridor', category: 'Misc.', image_url: null }
+    const src = mount(RoomMenuItem, { props: { room: corridor } })
+      .get('.room-icon img')
+      .attributes('src')
+
+    expect(src).toMatch(/^\/assets\/room-grid\//)
+    expect(src).toBe(gridSceneForSource(getRoomDetailScene(corridor as Room)))
+  })
+
+  it.each([
+    [1, 1, '1 cell'],
+    [3, 3, '3 cells'],
+    [3, 9, '3-9 cells'],
+  ])('labels a %i to %i cell room as "%s"', (size_min, size_max, label) => {
+    const wrapper = mount(RoomMenuItem, { props: { room: { ...room, size_min, size_max } } })
+    expect(wrapper.get('.room-size').text()).toBe(label)
   })
 
   it('prices matching room segments as the vault changes and keeps unique rooms at base cost', async () => {

@@ -5,8 +5,8 @@ need an elevator on their level. D0: only outermost non-elevator rooms on a leve
 destroyed. D1: an elevator that is the only access to its level cannot be destroyed.
 D2: an elevator with another directly below cannot be destroyed.
 
-A corridor reserves its whole 3-unit build slot for collision and adjacency while its
-footprint stays 1 unit, so the row stays buildable past it.
+A corridor holds a whole 3-unit build slot. Rows written before it was stored that wide still
+have a 1-unit footprint, so collision and adjacency always count the full slot.
 
 Build violations raise VaultOperationException (API → 400); destroy violations raise
 ValueError (room_service.destroy_room → 400).
@@ -122,7 +122,7 @@ def _room_span(room: Room) -> tuple[int, int]:
 
 
 def _occupancy_span(room: Room) -> tuple[int, int]:
-    """Span the room reserves on its row: a corridor holds its whole build slot."""
+    """Span the room reserves on its row: a 1-unit legacy corridor still holds its whole build slot."""
     start, end = _room_span(room)
     if is_corridor(room.name):
         return start, start + UNITS_PER_ROOM - 1

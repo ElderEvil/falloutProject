@@ -1,4 +1,4 @@
-"""Corridor: a 1-unit slot reservation that converts in place into a real room."""
+"""Corridor: a 3-unit slot reservation that converts in place into a real room."""
 
 from uuid import UUID
 
@@ -60,12 +60,33 @@ async def test_corridor_reserves_its_slot_and_keeps_the_row_buildable(async_sess
     await _seed(async_session, vault, "Elevator", coordinate_x=0)
     await _seed(async_session, vault, "Power Generator", coordinate_x=1, capacity=30, output=10)
     corridor = await _build(async_session, vault, "Corridor", x=4)
-    assert (corridor.size, corridor.capacity, corridor.tier) == (1, 0, 1)
+    assert (corridor.size, corridor.segment_count, corridor.capacity, corridor.tier) == (3, 1, 0, 1)
     assert corridor.name == "Corridor"
 
     # The corridor occupies 4..6 for placement, so the next slot at 7 touches it.
     next_room = await _build(async_session, vault, "Power Generator", x=7)
     assert next_room.coordinate_x == 7
+
+
+@pytest.mark.parametrize("legacy", [False, True], ids=["three-units", "legacy-one-unit"])
+async def test_corridor_price_refund_and_neighbours_do_not_depend_on_its_stored_width(async_session, vault, legacy):
+    """Rows from the previous release keep a 1-unit footprint and must behave the same."""
+    await _rich_vault(async_session, vault)
+    await _seed(async_session, vault, "Elevator", coordinate_x=0)
+    await _seed(async_session, vault, "Power Generator", coordinate_x=1, capacity=30, output=10)
+    footprint = {"size": 1, "size_min": 1, "size_max": 1} if legacy else {}
+    corridor = await _seed(async_session, vault, "Corridor", coordinate_x=4, **footprint)
+    assert room_refund(corridor) == 62
+
+    with pytest.raises(VaultOperationException, match="overlaps Corridor"):
+        await _build(async_session, vault, "Diner", x=6)
+    before = await _caps(async_session, vault)
+    second = await _build(async_session, vault, "Corridor", x=7)
+    assert second.size == 3
+    assert await _caps(async_session, vault) == before - 125
+
+    converted = await room_service.convert_room(async_session, corridor.id, "Diner")
+    assert (converted.size, converted.size_min, converted.size_max) == (3, 3, 9)
 
 
 async def test_conversion_charges_target_price_minus_corridor_refund(async_session, vault):
@@ -134,7 +155,7 @@ async def test_conversion_rejects_non_corridors_and_unknown_targets(async_sessio
 async def test_two_corridors_never_merge(async_session, vault):
     await _rich_vault(async_session, vault)
     await _seed(async_session, vault, "Corridor", coordinate_x=4)
-    second = await _seed(async_session, vault, "Corridor", coordinate_x=5)
+    second = await _seed(async_session, vault, "Corridor", coordinate_x=7)
     result = await room_service.merge_adjacent_rooms(async_session, candidate=second)
     assert not result.merged
     assert (await crud.room.get(async_session, second.id)).name == "Corridor"
@@ -174,7 +195,7 @@ async def test_corridor_refuses_dwellers_and_incident_targeting(async_session, v
 
 async def test_conversion_failure_preserves_corridor_and_caps(async_session, vault):
     await _rich_vault(async_session, vault)
-    corridor = await _seed(async_session, vault, "Corridor", coordinate_x=4, size=1)
+    corridor = await _seed(async_session, vault, "Corridor", coordinate_x=4, size=3)
     vault_id, room_id, before = vault.id, corridor.id, vault.bottle_caps
     built = []
 
@@ -196,4 +217,4 @@ async def test_conversion_failure_preserves_corridor_and_caps(async_session, vau
     assert not built
     assert (await crud.vault.get(async_session, vault_id)).bottle_caps == before
     saved = await crud.room.get(async_session, room_id)
-    assert (saved.name, saved.size, saved.coordinate_x) == ("Corridor", 1, 4)
+    assert (saved.name, saved.size, saved.coordinate_x) == ("Corridor", 3, 4)

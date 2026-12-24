@@ -31,8 +31,8 @@ return postings, and historical incident references follow the resulting rooms.
 Splitting does not immediately invoke automatic merging; subsequent construction
 or upgrades retain their existing automatic merge behavior.
 
-A corridor is a 1-unit reservation built at a room-slot anchor for 100 caps (plus 25 per existing
-segment) that holds the whole 3-unit slot for placement: rooms may be built past it, but it cannot
+A corridor is a 3-unit room built at a room-slot anchor for 100 caps (plus 25 per existing segment);
+1-unit rows from before 2026-12-24 still hold the whole slot. Rooms may be built past it, but it cannot
 merge, house dwellers, rush or host an incident, and it may be demolished from anywhere in its row.
 Converting it in place with `POST /rooms/{id}/convert` charges the target room's build price less the
 corridor's 50% refund, expands the same row to the target's `size_min`, re-evaluates the target's

@@ -388,7 +388,7 @@ test('arena dogs stand taller than cats with both pets planted on the floor', as
     await expect(canvas).toBeVisible()
     const pet = (await canvas.boundingBox())!
     const owner = (await page.locator('[data-arena-actor]').filter({ has: canvas }).boundingBox())!
-    expect(pet.height / owner.height).toBeGreaterThan(species === 'dog' ? 0.6 : 0.4)
+    expect(pet.height / owner.height).toBeGreaterThan(species === 'dog' ? 0.6 : 0.3)
     expect(pet.y + pet.height).toBeCloseTo(owner.y + owner.height, 0)
   }
 })

@@ -699,6 +699,17 @@ it('draws a super mutant in equipped clothes, a hat and its saved skin tone', ()
   expect(rig.skeleton.skin).toBe(model)
 })
 
+it.each([
+  ['synth-gen1', undefined, 'male-institute-jumpsuit'],
+  ['synth-male-gen2', '', 'male-institute-jumpsuit'],
+  ['synth-female-gen2-alt', undefined, 'female-institute-jumpsuit'],
+  ['synth-male-gen2', 'Lab coat', 'male-labcoat'],
+])('dresses %s with outfit %s in %s', (model, outfit, expected) => {
+  const state = () => ({ clip: 'idle', speed: 1 })
+  animateVaultActor(canvas(), model, state, undefined, undefined, undefined, false, false, outfit)
+  expect(animateRig.mock.lastCall?.[1].pages).toContain(`wardrobe/${expected}.webp`)
+})
+
 it('leaves a ghoul without equipped clothes in those of its state', () => {
   animateVaultActor(canvas(), 'ghoul-male-feral', () => ({ clip: 'idle', speed: 1 }))
   expect(animateRig.mock.lastCall?.[1].pages).toEqual(['race-ghoul.webp'])

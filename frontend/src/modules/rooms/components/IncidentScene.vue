@@ -360,6 +360,7 @@ watch(
     )
     for (const id of engaged.keys()) if (!actors.has(id)) engaged.delete(id)
     for (const id of assisting) if (!actors.has(id)) assisting.delete(id)
+    for (const id of shifts.keys()) if (!actors.has(id)) shifts.delete(id)
     const held: Animation[] = []
     cleanup(() => held.forEach((animation) => animation.cancel()))
     const center = (rect: DOMRect) => rect.left + rect.width / 2
@@ -393,10 +394,12 @@ watch(
       row.getBoundingClientRect().left
     )
     const shiftOf = (key: string) => next.get(key) ?? 0
+    const petHolds = new Map<string, number>()
     for (const key of assisting) {
       const home = petHomes.get(key)
       if (!home) continue
       const travel = center(target) - center(home) - shiftOf(key) - petSpacing(key, home.width)
+      petHolds.set(key, travel)
       held.push(
         actors
           .get(key)!
@@ -442,7 +445,8 @@ watch(
       const home = petHomes.get(id)!
       const drone = pet.dataset.species === 'drone'
       const strike = event.petAttack
-      const gapToPet = center(b) - center(home) - shiftOf(id)
+      // A pet that already closed in only covers what is left of the way.
+      const gapToPet = center(b) - center(home) - shiftOf(id) - (petHolds.get(id) ?? 0)
       const travel = drone
         ? a.height * 0.57
         : gapToPet - (strike ? home.width * strike.reach + b.height * 0.09 : home.width / 2)

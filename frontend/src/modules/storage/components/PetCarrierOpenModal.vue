@@ -58,7 +58,7 @@ const stats = computed(() => (pet.value ? getPetStats(pet.value.effect) : []))
               <ItemIcon
                 :item="{ image_url: pet.image_url, name: pet.name }"
                 item-type="pet"
-                :img-class="`object-contain drop-shadow-[0_6px_10px_var(--color-surface-canvas)] ${vaultPet(pet)?.species === 'macaw' ? 'size-32 self-end object-bottom' : 'size-24 sm:size-28'}`"
+                :img-class="`object-contain drop-shadow-[0_6px_10px_var(--color-surface-canvas)] ${vaultPet(pet)?.species === 'macaw' ? 'size-32 max-h-full self-end object-bottom' : 'size-24 sm:size-28'}`"
                 icon-class="size-16 opacity-80 drop-shadow-[0_0_12px_currentColor]"
               />
             </template>

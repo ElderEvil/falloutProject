@@ -14,7 +14,6 @@ import DwellerIdentitySignal from '@/modules/dwellers/components/DwellerIdentity
 import DwellerAgeBadge from '@/modules/dwellers/components/DwellerAgeBadge.vue'
 import DwellerGenderBadge from '@/modules/dwellers/components/DwellerGenderBadge.vue'
 import DwellerRarityBadge from '@/modules/dwellers/components/DwellerRarityBadge.vue'
-import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
 import { Card } from '@/core/components/ui/card'
 import { Progress } from '@/core/components/ui/progress'
 import {
@@ -33,7 +32,6 @@ interface Props {
   exploration: Exploration
   dweller: Dweller | undefined
   partyMembers?: DwellerShort[]
-  selected?: boolean
 }
 
 const props = defineProps<Props>()
@@ -41,7 +39,6 @@ const router = useRouter()
 const route = useRoute()
 
 const emit = defineEmits<{
-  select: []
   complete: [explorationId: string]
   recall: [explorationId: string]
 }>()
@@ -73,13 +70,43 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
       ]
     : members
 })
+
+/** A party reports only what it shares; distance, supplies and kills are per-dweller numbers. */
+const stats = computed(() => {
+  const run = props.exploration
+  const items = { label: 'Items', value: run.loot_collected?.length || 0 }
+  const caps = { label: 'Caps', value: run.total_caps_found }
+  if (isParty.value) return [items, caps]
+  return [
+    { label: 'Distance', value: `${run.total_distance} mi` },
+    items,
+    caps,
+    { label: 'Stimpaks', value: run.stimpaks || 0 },
+    { label: 'RadAway', value: run.radaways || 0 },
+    { label: 'Enemies', value: run.enemies_encountered },
+  ]
+})
+
+/** Weapon and outfit always read (a bare dweller is still dressed); a missing pet is not news. */
+const equipment = computed(() => {
+  const dweller = props.dweller
+  const slots = [
+    { slot: 'weapon', name: dweller?.weapon?.name || 'Unarmed', item: dweller?.weapon },
+    { slot: 'outfit', name: dweller?.outfit?.name || 'Vault Suit', item: dweller?.outfit },
+    ...(dweller?.pet ? [{ slot: 'pet', name: dweller.pet.name, item: dweller.pet }] : []),
+  ] as const
+  return slots.map(({ slot, name, item }) => ({
+    slot,
+    name,
+    icon: getItemIcon(slot, item ?? {}),
+  }))
+})
 </script>
 
 <template>
   <!-- @vue-ignore -->
   <Card
     class="explorer-card gap-0 rounded-lg border-2 border-theme-primary/20 bg-surface-raised p-6 ring-0"
-    :class="{ selected }"
     @click="openDetailView"
   >
     <!-- Header: identity left, status top-right -->
@@ -155,16 +182,6 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
       </div>
       <div class="card-status">
         <ExplorationStatusBadges :exploration="exploration" :dweller="dweller ?? null" />
-        <TooltipProvider v-if="selected" :delay-duration="200">
-          <Tooltip>
-            <TooltipTrigger as-child>
-              <button class="expand-indicator" aria-label="Event timeline open">
-                <Icon icon="mdi:timeline-text" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>Event timeline open</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
       </div>
     </div>
 
@@ -183,55 +200,24 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
          snapshot Strength, so it is never a solo-only figure. -->
     <ExplorationPackStrip :exploration="exploration" />
 
-    <!-- Stats Grid -->
-    <div class="stats-grid">
-      <TerminalMetric
-        v-if="!isParty"
-        icon="mdi:map-marker-distance"
-        label="Distance"
-        :value="`${exploration.total_distance} mi`"
-      />
-      <TerminalMetric
-        icon="mdi:treasure-chest"
-        label="Items"
-        :value="exploration.loot_collected?.length || 0"
-      />
-      <TerminalMetric icon="mdi:coins" label="Caps" :value="exploration.total_caps_found" />
-      <TerminalMetric
-        v-if="!isParty"
-        icon="mdi:medical-bag"
-        label="Stimpaks"
-        :value="exploration.stimpaks || 0"
-      />
-      <TerminalMetric
-        v-if="!isParty"
-        icon="mdi:pill"
-        label="RadAway"
-        :value="exploration.radaways || 0"
-      />
-      <TerminalMetric
-        v-if="!isParty"
-        icon="mdi:skull"
-        label="Enemies"
-        :value="exploration.enemies_encountered"
-      />
-    </div>
+    <!-- One compact row of numbers: the detail page carries the full story. -->
+    <dl class="stats-grid grid grid-cols-3 gap-x-3 gap-y-2 text-xs">
+      <div v-for="stat in stats" :key="stat.label" class="stat min-w-0">
+        <dt class="truncate uppercase tracking-wide text-theme-primary/60">{{ stat.label }}</dt>
+        <dd class="font-bold tabular-nums text-theme-primary">{{ stat.value }}</dd>
+      </div>
+    </dl>
 
-    <!-- Equipment Slots -->
-    <div v-if="!isParty" class="equipment-section">
-      <div class="equipment-slot min-w-0">
-        <Icon :icon="getItemIcon('weapon', dweller?.weapon ?? {})" class="equip-icon" />
-        <span class="equip-name min-w-0">{{ dweller?.weapon?.name || 'Unarmed' }}</span>
-      </div>
-      <div class="equipment-slot min-w-0">
-        <Icon :icon="getItemIcon('outfit', dweller?.outfit ?? {})" class="equip-icon" />
-        <span class="equip-name min-w-0">{{ dweller?.outfit?.name || 'Vault Suit' }}</span>
-      </div>
-      <div class="equipment-slot min-w-0">
-        <Icon :icon="getItemIcon('pet', dweller?.pet ?? {})" class="equip-icon" />
-        <span class="equip-name min-w-0">{{ dweller?.pet?.name || 'No Pet' }}</span>
-      </div>
-    </div>
+    <ul
+      v-if="!isParty"
+      class="equipment-section flex flex-wrap gap-x-4 gap-y-1 text-xs"
+      aria-label="Equipment"
+    >
+      <li v-for="item in equipment" :key="item.slot" class="flex min-w-0 items-center gap-1.5">
+        <Icon :icon="item.icon" class="size-4 shrink-0 text-theme-secondary" :ariaHidden="true" />
+        <span class="truncate text-theme-primary/90">{{ item.name }}</span>
+      </li>
+    </ul>
 
     <PartyRoster v-if="isParty" :members="party" />
 
@@ -268,11 +254,6 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
   border-color: var(--color-theme-primary);
   box-shadow: 0 0 16px var(--color-theme-glow);
   transform: translateY(-2px);
-}
-
-.explorer-card.selected {
-  border-color: var(--color-theme-primary);
-  box-shadow: 0 0 16px var(--color-theme-glow);
 }
 
 .card-header {
@@ -383,29 +364,6 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
   text-underline-offset: 3px;
 }
 
-.expand-indicator {
-  background: rgba(var(--color-theme-primary-rgb, 0, 255, 0), 0.2);
-  border: 2px solid var(--color-theme-primary);
-  color: var(--color-theme-primary);
-  padding: 0.5rem;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.25rem;
-  animation: pulse 2s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.6;
-  }
-}
-
 .progress-section {
   display: grid;
   gap: 6px;
@@ -431,42 +389,5 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
 .progress-time {
   color: rgba(var(--color-theme-primary-rgb, 0, 255, 0), 0.7);
   font-size: 0.75rem;
-}
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.375rem;
-}
-
-.equipment-section {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.375rem;
-  margin-top: 0.125rem;
-}
-
-.equipment-slot {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.375rem;
-  background: rgb(from var(--color-surface-sunken) r g b / 0.8);
-  border: 1px solid rgba(var(--color-theme-primary-rgb, 0, 255, 0), 0.15);
-  border-radius: 4px;
-}
-
-.equip-icon {
-  width: 1.25rem;
-  height: 1.25rem;
-  color: var(--color-theme-secondary);
-}
-
-.equip-name {
-  font-size: 0.75rem;
-  color: rgba(var(--color-theme-primary-rgb, 0, 255, 0), 0.9);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 </style>

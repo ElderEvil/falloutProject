@@ -193,9 +193,7 @@ describe('ExplorerCard', () => {
     const wrapper = mountCard({}, { exploration: fromExplorationShort(listRow) })
 
     expect(wrapper.find('.pack-count').text()).toBe('2 / 21')
-    const itemsMetric = wrapper
-      .findAll('.terminal-metric')
-      .find((metric) => metric.text().includes('Items'))
+    const itemsMetric = wrapper.findAll('.stat').find((metric) => metric.text().includes('Items'))
     expect(itemsMetric?.text()).toContain('2')
     expect(wrapper.text()).not.toContain('Found a desk fan')
   })

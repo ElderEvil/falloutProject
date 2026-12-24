@@ -327,7 +327,7 @@ describe('ExplorationView', () => {
     // …and the returning party stays on Exploration until it arrives.
     expect(wrapper.find('[data-quest-id="quest-returning"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Returning Quest')
-    expect(wrapper.find('.empty-state').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('NO QUEST PARTIES')
   })
 
   it('plays exploration music on mount and restores the vault loop on unmount', async () => {
@@ -363,7 +363,7 @@ describe('ExplorationView', () => {
       ),
     })
 
-    expect(wrapper.find('.page-header-metric-value').text()).toBe('3')
+    expect(wrapper.findAll('[role="tab"]')[0]!.text()).toBe('Explorers (3)')
     expect(
       wrapper.find('[data-exploration-id="exploration-party"]').attributes('data-party-count')
     ).toBe('2')
@@ -382,7 +382,6 @@ describe('ExplorationView', () => {
     } as never
 
     await mountView({
-      ExplorationEventLog: true,
       ExplorerCard: explorerCards(
         '<div class="explorer-card-stub" :data-exploration-id="exploration.id" />'
       ),
@@ -390,16 +389,12 @@ describe('ExplorationView', () => {
     })
 
     let tabs = wrapper.findAll('[role="tab"]')
-    expect(tabs.map((tab) => tab.text())).toEqual(['Active explorers (1)', 'Quest parties (1)'])
+    expect(tabs.map((tab) => tab.text())).toEqual(['Explorers (1)', 'Quest parties (1)'])
     expect(tabs[0]!.attributes('aria-selected')).toBe('true')
 
     // Active explorers is the default tab: its grid renders, quest content does not.
     expect(wrapper.find('[data-exploration-id="exploration-party"]').exists()).toBe(true)
     expect(wrapper.find('[data-quest-id="quest-active"]').exists()).toBe(false)
-
-    wrapper.findComponent({ name: 'ExplorerCard' }).vm.$emit('select')
-    await flushPromises()
-    expect(wrapper.find('.timeline-section').exists()).toBe(true)
 
     // reka-ui activates tabs on mousedown (not click).
     await tabs[1]!.trigger('mousedown')
@@ -409,7 +404,6 @@ describe('ExplorationView', () => {
     expect(tabs[1]!.attributes('aria-selected')).toBe('true')
     expect(wrapper.find('[data-quest-id="quest-active"]').exists()).toBe(true)
     expect(wrapper.find('[data-exploration-id="exploration-party"]').exists()).toBe(false)
-    expect(wrapper.find('.timeline-section').exists()).toBe(false)
 
     await tabs[0]!.trigger('mousedown')
     await flushPromises()
@@ -418,12 +412,11 @@ describe('ExplorationView', () => {
     expect(tabs[0]!.attributes('aria-selected')).toBe('true')
     expect(wrapper.find('[data-exploration-id="exploration-party"]').exists()).toBe(true)
     expect(wrapper.find('[data-quest-id="quest-active"]').exists()).toBe(false)
-    expect(wrapper.find('.timeline-section').exists()).toBe(true)
 
     explorationStore.activeExplorations = {}
     await flushPromises()
     expect(wrapper.findAll('[role="tab"]')[0]!.attributes('aria-selected')).toBe('true')
-    expect(wrapper.findAll('[role="tab"]')[0]!.text()).toBe('Active explorers (0)')
+    expect(wrapper.findAll('[role="tab"]')[0]!.text()).toBe('Explorers (0)')
   })
 
   it('keeps a deferred return available for review without remounting', async () => {

@@ -17,11 +17,9 @@ import type { VaultQuest } from '@/modules/progression/models/quest'
 interface Props {
   quest: VaultQuest
   partyMembers: DwellerShort[]
-  selected?: boolean
 }
 
 const props = defineProps<Props>()
-const emit = defineEmits<{ select: [] }>()
 
 const now = useNow(1000)
 
@@ -65,8 +63,6 @@ const timeRemaining = computed(() => {
   <!-- @vue-ignore -->
   <Card
     class="quest-party-card gap-0 rounded-lg border-2 border-theme-primary/20 bg-surface-raised p-6 ring-0"
-    :class="{ selected }"
-    @click="emit('select')"
   >
     <div class="mission-header">
       <div class="mission-type">
@@ -98,21 +94,6 @@ const timeRemaining = computed(() => {
 .quest-party-card {
   display: grid;
   gap: 14px;
-  cursor: pointer;
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease,
-    transform 0.2s ease;
-}
-
-.quest-party-card:hover,
-.quest-party-card.selected {
-  border-color: var(--color-theme-primary);
-  box-shadow: 0 0 16px var(--color-theme-glow);
-}
-
-.quest-party-card:hover {
-  transform: translateY(-2px);
 }
 
 .mission-header,

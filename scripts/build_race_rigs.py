@@ -643,6 +643,7 @@ def bulk(body: Body, parts: dict) -> dict[str, float]:
         "fist": "hand",
         "thigh": "leg",
         "shin": "leg",
+        "foot": "leg",
     }
     found = {}
     for part in parts:

@@ -8,6 +8,7 @@ import { raiderLookFor } from '@/core/utils/creatureAssets'
 import { firearms, isStudyWeapon, muzzlePoint } from '@fallout/rigby2d/weapons'
 import { cast, legendaryRig, clipSeconds } from '@fallout/rigby2d/cast'
 import { describe, expect, it } from 'vitest'
+import { hairDyes } from '@fallout/rigby2d/hair'
 import { Pose, readSkeletonJson, writeSkeletonJson, type Skeleton } from '@fallout/rigby2d'
 import {
   ASSEMBLED,
@@ -1887,7 +1888,8 @@ it.each([
   ['female', ['bun', 'braided', 'dreadlocks']],
 ] as const)('packages every layered hair style for the %s head crop', (sex, styles) => {
   for (const style of styles) {
-    expect(REGIONS[`hair-style-${sex}-${style}`]?.page).toBe('hair-styles.webp')
+    for (const dye of hairDyes)
+      expect(REGIONS[`hair-style-${sex}-${style}-dye-${dye}`]?.page).toBe(`${dye}.webp`)
     expect(ASSEMBLED.hairStyles[style]).toBeTruthy()
   }
 })
@@ -1905,12 +1907,9 @@ it('renders a layered hair style on the headwear slot with its saved dye color',
   pose.reset(rig)
   const head = rig.slots.findIndex((slot) => slot.name === 'head')
   const headwear = rig.slots.findIndex((slot) => slot.name === 'headwear')
-  expect(pose.slotAttachment(rig, headwear)?.image).toBe('hair-style-female-dreadlocks')
-  expect(pose.color[headwear]!.slice(0, 3).map((value) => Math.round(value * 255))).toEqual([
-    229, 184, 84,
-  ])
+  expect(pose.slotAttachment(rig, headwear)?.image).toBe('hair-style-female-dreadlocks-dye-blonde')
   pose.attachment[head] = 'angry'
-  expect(pose.slotAttachment(rig, headwear)?.image).toBe('hair-style-female-dreadlocks')
+  expect(pose.slotAttachment(rig, headwear)?.image).toBe('hair-style-female-dreadlocks-dye-blonde')
 
   const hatted = createStudySkeleton(
     'engineer-female',

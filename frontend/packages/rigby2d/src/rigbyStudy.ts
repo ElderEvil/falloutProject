@@ -4,7 +4,7 @@ import brunetteUrl from '../assets/rigby/brunette.webp'
 import brownUrl from '../assets/rigby/brown.webp'
 import blondeUrl from '../assets/rigby/blonde.webp'
 import blackUrl from '../assets/rigby/black.webp'
-import { hairChoices, hairDyes, hairTint, type HairDye } from './hair'
+import { hairChoices, hairDyes, type HairDye } from './hair'
 import raiderHairUrl from '../assets/rigby/raider-hair.webp'
 import hairStylesUrl from '../assets/rigby/hair-styles.webp'
 import adornmentsUrl from '../assets/rigby/adornments.svg?url'
@@ -1302,20 +1302,16 @@ export function createStudySkeleton(
       const hair =
         headwear === 'none' && assembled.helmet && !hairSource ? dyedHair + '-none' : dyedHair
       const layerName =
-        look.hairStyle && !race ? `hair-style-${assembled.sex}-${look.hairStyle}` : undefined
+        look.hairStyle && !race
+          ? `hair-style-${assembled.sex}-${look.hairStyle}-dye-${dye ?? 'brown'}`
+          : undefined
       const layer = headwear === 'none' && layerName && REGIONS[layerName] ? layerName : undefined
       const path = layer ?? (own && dye && REGIONS[hair] ? hair : headRegion(body, headwear))
       // Live expression changes select the original headwear attachment.
       const key = mode === 'live' ? 'original' : 'overlay'
       const aligned = !layer && mode === 'live' && own && (hairSource || look.outfit === 'original')
       const overlay = aligned ? alignedHair() : head
-      slot(
-        'headwear',
-        'head',
-        { [key]: { ...overlay, path } },
-        key,
-        layer ? hairTint(dye) : undefined
-      )
+      slot('headwear', 'head', { [key]: { ...overlay, path } }, key)
     }
     const features = bearded
       ? 'male-beard'

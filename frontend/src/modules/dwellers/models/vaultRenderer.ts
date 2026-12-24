@@ -225,7 +225,6 @@ export function animateVaultActor(
   if (look) {
     if (!race) pages.push('faces.webp')
     if (look.faceDetails?.length) pages.push('face-details.webp')
-    if (look.hairStyle) pages.push('hair-styles.webp')
     if (look.earrings || look.septum || look.lip || look.tattoo) pages.push('adornments.svg')
     if (race && headwear !== 'none') pages.push('race-hats.webp')
     // The assembled slots account for maternity, built-in beards and helmet coverage.
@@ -234,7 +233,7 @@ export function animateVaultActor(
     if (rigOutfit) pages.push('skins.webp', wardrobePage(rigOutfit))
   }
   if (dye && !look) pages.push('faces.webp')
-  if (dye && !look?.hairStyle) pages.push(`${dye}.webp`)
+  if (dye) pages.push(`${dye}.webp`)
   const images = creature
     ? { [creatureImageName(creature)]: creatureTextureUrl(creature) ?? '' }
     : undefined

@@ -94,5 +94,45 @@
     "key": "scribe-valdez",
     "sex": "female",
     "rect": [432, 272, 136, 128]
+  },
+  "hair-style-male-long": {
+    "key": "hair-style-male-long",
+    "sex": "male",
+    "rect": [576, 272, 115, 111]
+  },
+  "hair-style-male-ponytail": {
+    "key": "hair-style-male-ponytail",
+    "sex": "male",
+    "rect": [720, 272, 115, 111]
+  },
+  "hair-style-male-braided": {
+    "key": "hair-style-male-braided",
+    "sex": "male",
+    "rect": [864, 272, 115, 111]
+  },
+  "hair-style-male-bun": {
+    "key": "hair-style-male-bun",
+    "sex": "male",
+    "rect": [1008, 272, 115, 111]
+  },
+  "hair-style-male-dreadlocks": {
+    "key": "hair-style-male-dreadlocks",
+    "sex": "male",
+    "rect": [0, 408, 115, 111]
+  },
+  "hair-style-female-bun": {
+    "key": "hair-style-female-bun",
+    "sex": "female",
+    "rect": [144, 408, 136, 128]
+  },
+  "hair-style-female-braided": {
+    "key": "hair-style-female-braided",
+    "sex": "female",
+    "rect": [288, 408, 136, 128]
+  },
+  "hair-style-female-dreadlocks": {
+    "key": "hair-style-female-dreadlocks",
+    "sex": "female",
+    "rect": [432, 408, 136, 128]
   }
 }

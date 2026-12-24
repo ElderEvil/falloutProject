@@ -208,7 +208,7 @@ Options:
    Makeup and distinguishing features map from extracted APK face masks and the lab's existing
    adornments: makeup, freckles/beauty marks, scars, eyepatches, face paint, piercings
    (earrings, septum, lip) and tattoos. Saved hair styles missing from the named portrait
-   donors now use the sex-cropped `hair-styles.webp` layers tinted with the saved colour
+   donors now use the sex-cropped `hair-styles.webp` layers baked into each dye sheet
    (long, ponytail, bun, braided and dreadlocks), while the existing donor layers remain for
    short, wavy, curly and buzz cuts. Eye colour has no rig artwork and remains descriptive
    only, as do features without matching art such as birthmarks and prosthetic limbs. The new

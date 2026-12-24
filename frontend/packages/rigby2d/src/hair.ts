@@ -55,22 +55,6 @@ export interface HairTraits {
   facial_hair?: string | null
 }
 
-// Natural and premium palette stops matching the generated dye sheets.
-const tints: Record<HairDye, string> = {
-  black: '221e25',
-  blonde: 'e5b854',
-  brunette: '48261e',
-  brown: '7b4b30',
-  gray: 'aba7a4',
-  red: 'be3b1d',
-  violet: '8a0b70',
-  aurora: '067375',
-}
-
-export function hairTint(dye?: HairDye) {
-  return tints[dye ?? 'brown']
-}
-
 // Only use isolated hair layers. The resident keeps their own face and skin.
 const styles = {
   male: {
@@ -89,7 +73,7 @@ const styles = {
   },
 } as const
 
-// Cropped grayscale hair layers that cover styles missing from the named portraits.
+// Extracted hair layers, dyed beside the portraits, for styles no named portrait wears.
 const hairLayers: Record<'male' | 'female', readonly string[]> = {
   male: ['long', 'ponytail', 'bun', 'braided', 'dreadlocks'],
   female: ['bun', 'braided', 'dreadlocks'],

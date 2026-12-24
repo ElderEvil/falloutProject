@@ -410,7 +410,7 @@ function exportRig() {
     ? 'Rig exported. Export Atlas and place pets.webp beside it.'
     : robot.value
       ? 'Rig exported. Export Atlas and place cast.webp beside it.'
-      : 'Rig exported. Export Atlas and place characters.webp, both outfit WebPs, faces.webp, face-details.webp, hair-styles.webp, raider-hair.webp, adornments.svg, weapons.png, tools.webp and outfit-masks.webp beside it.'
+      : 'Rig exported. Export Atlas and place characters.webp, both outfit WebPs, faces.webp, face-details.webp, brown.webp, raider-hair.webp, adornments.svg, weapons.png, tools.webp and outfit-masks.webp beside it.'
 }
 function reloadRig() {
   reload.value++
@@ -964,8 +964,8 @@ function reloadRig() {
           <a
             v-if="!pet && !robot"
             class="text-sm underline"
-            :href="ATLAS_IMAGES['hair-styles.webp']"
-            download="hair-styles.webp"
+            :href="ATLAS_IMAGES['brown.webp']"
+            download="brown.webp"
             >Download hair style artwork</a
           >
           <a

@@ -428,14 +428,14 @@ it('uses saved ordinary hair when a custom portrait has no color hint', () => {
 })
 
 it.each([
-  ['greaser-male', 'Long Hair', 'hair-style-male-long'],
-  ['greaser-male', 'Ponytail', 'hair-style-male-ponytail'],
-  ['greaser-male', 'Bun', 'hair-style-male-bun'],
-  ['greaser-male', 'Braided Hair', 'hair-style-male-braided'],
-  ['greaser-male', 'Dreadlocks', 'hair-style-male-dreadlocks'],
-  ['engineer-female', 'Bun', 'hair-style-female-bun'],
-  ['engineer-female', 'Braided Hair', 'hair-style-female-braided'],
-  ['engineer-female', 'Dreadlocks', 'hair-style-female-dreadlocks'],
+  ['greaser-male', 'Long Hair', 'hair-style-male-long-dye-red'],
+  ['greaser-male', 'Ponytail', 'hair-style-male-ponytail-dye-red'],
+  ['greaser-male', 'Bun', 'hair-style-male-bun-dye-red'],
+  ['greaser-male', 'Braided Hair', 'hair-style-male-braided-dye-red'],
+  ['greaser-male', 'Dreadlocks', 'hair-style-male-dreadlocks-dye-red'],
+  ['engineer-female', 'Bun', 'hair-style-female-bun-dye-red'],
+  ['engineer-female', 'Braided Hair', 'hair-style-female-braided-dye-red'],
+  ['engineer-female', 'Dreadlocks', 'hair-style-female-dreadlocks-dye-red'],
 ])('maps saved layered hairstyle %s %s onto %s', (model, hair_style, expected) => {
   const { skeleton, pages } = renderResident(model, '', {
     hair_style,
@@ -445,11 +445,13 @@ it.each([
   pose.reset(skeleton)
   const index = skeleton.slots.findIndex((slot: { name: string }) => slot.name === 'headwear')
   expect(pose.slotAttachment(skeleton, index)?.image).toBe(expected)
-  expect(pages).toContain('hair-styles.webp')
-  expect(pages).not.toContain('red.webp')
-  expect(pose.color[index]!.slice(0, 3).map((value) => Math.round(value * 255))).toEqual([
-    190, 59, 29,
-  ])
+  expect(pages).toContain('red.webp')
+})
+
+it.each(['violet', 'aurora'])('keeps the paid %s gradient on extracted styles', (hair_color) => {
+  const rig = renderResident('engineer-female', '', { hair_style: 'Bun', hair_color })
+  expect(attachmentImage(rig.skeleton)('headwear')).toBe(`hair-style-female-bun-dye-${hair_color}`)
+  expect(rig.pages).toContain(`${hair_color}.webp`)
 })
 
 it('keeps named portrait hair layers for styles already extracted from presets', () => {
@@ -462,7 +464,6 @@ it('keeps named portrait hair layers for styles already extracted from presets',
   const index = skeleton.slots.findIndex((slot: { name: string }) => slot.name === 'headwear')
   expect(pose.slotAttachment(skeleton, index)?.image).toBe('bittercup-dye-red')
   expect(pages).toContain('red.webp')
-  expect(pages).not.toContain('hair-styles.webp')
 })
 
 it('keeps saved layered styles under an elder gray tint and lets headgear cover them', () => {
@@ -474,11 +475,8 @@ it('keeps saved layered styles under an elder gray tint and lets headgear cover 
   const pose = new Pose(skeleton)
   pose.reset(skeleton)
   const index = skeleton.slots.findIndex((slot: { name: string }) => slot.name === 'headwear')
-  expect(pose.slotAttachment(skeleton, index)?.image).toBe('hair-style-male-long')
-  expect(pose.color[index]!.slice(0, 3).map((value) => Math.round(value * 255))).toEqual([
-    171, 167, 164,
-  ])
-  expect(pages).toContain('hair-styles.webp')
+  expect(pose.slotAttachment(skeleton, index)?.image).toBe('hair-style-male-long-dye-gray')
+  expect(pages).toContain('gray.webp')
 
   const covered = renderResident('greaser-male', '', {
     hair_style: 'Long Hair',
@@ -724,7 +722,7 @@ it('does not apply human face details, layered hair or build scaling to race rig
   const names = rig.skeleton.slots.map((slot: { name: string }) => slot.name)
   expect(names.some((name) => name.startsWith('faceDetail'))).toBe(false)
   expect(names).not.toContain('septum')
-  expect(rig.pages).not.toContain('hair-styles.webp')
+  expect(attachmentImage(rig.skeleton)('headwear') ?? '').not.toContain('hair-style')
 })
 
 function attachmentImage(skeleton: ReturnType<typeof renderResident>['skeleton']) {

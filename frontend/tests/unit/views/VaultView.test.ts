@@ -136,6 +136,19 @@ describe('VaultView', () => {
     expect(router.currentRoute.value.query.room).toBeUndefined()
   })
 
+  it('drops a room link from the address once the room is open', async () => {
+    seedStoreReads()
+    const router = await createVaultRouter('/vault/vault-1?roomId=diner&dweller=d1')
+    const wrapper = mountVault(router)
+    await flushPromises()
+    const grid = wrapper.findComponent({ name: 'RoomGrid' })
+    expect(grid.props('openRoomId')).toBe('diner')
+    grid.vm.$emit('roomOpened')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/vault/vault-1?dweller=d1')
+    expect(grid.props('openRoomId')).toBeNull()
+  })
+
   it('opens the workshop that crafts the unlocked recipe when both exist', async () => {
     const { roomStore } = seedStoreReads()
     roomStore.roomsLoadedVaultId = 'vault-1'

@@ -224,12 +224,10 @@ function defenderAction(index: number) {
 }
 function defenderWeapon(index: number) {
   const dweller = roomDwellers.value[index]
-  if (!dweller) return undefined
+  if (!dweller || !intrusion.value) return undefined
   const clip = defenderAction(index).clip
   if (isIncidentPanicClip(clip) || clip === 'deathWasteland') return undefined
-  const weapon = roomWeapon(dweller)
-  if (!intrusion.value && weapon === 'none') return undefined
-  return weapon
+  return roomWeapon(dweller)
 }
 function petClip(index: number) {
   if (

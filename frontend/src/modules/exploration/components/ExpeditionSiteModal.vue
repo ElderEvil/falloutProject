@@ -15,7 +15,6 @@ import SiteCombatScene from './SiteCombatScene.vue'
 import TriviaEncounterScene from './TriviaEncounterScene.vue'
 import BattleLog from '@/modules/rooms/components/BattleLog.vue'
 import type { BattleLogEntry } from '@/modules/rooms/models/battleLog'
-import type { StudyWeapon } from '@fallout/rigby2d/weapons'
 import { isTerminal, useExpeditionSiteStore } from '../stores/expeditionSite'
 
 const STAT_META: Record<string, { short: string; name: string; icon: string }> = {
@@ -55,7 +54,6 @@ interface Props {
   dwellerAppearance?: RigAppearance | null
   dwellerModel?: string
   dwellerOutfitName?: string | null
-  dwellerWeapon?: StudyWeapon
   dwellerImageUrl?: string | null
   dwellerThumbnailUrl?: string | null
   explorationActive?: boolean
@@ -67,7 +65,6 @@ const props = withDefaults(defineProps<Props>(), {
   dwellerName: '',
   dwellerModel: undefined,
   dwellerOutfitName: null,
-  dwellerWeapon: undefined,
   dwellerImageUrl: null,
   dwellerThumbnailUrl: null,
   explorationActive: true,
@@ -612,7 +609,6 @@ const terminalBanner = computed(() => {
         :dweller-model="dwellerModel"
         :dweller-appearance="dwellerAppearance"
         :dweller-outfit-name="dwellerOutfitName"
-        :dweller-weapon="dwellerWeapon"
         :dweller-image-url="dwellerImageUrl"
         :dweller-thumbnail-url="dwellerThumbnailUrl"
         :busy="store.isLoading"
@@ -653,7 +649,6 @@ const terminalBanner = computed(() => {
             :dweller-model="dwellerModel"
             :dweller-appearance="dwellerAppearance"
             :dweller-outfit-name="dwellerOutfitName"
-            :dweller-weapon="dwellerWeapon"
             :image-url="dwellerImageUrl"
             :thumbnail-url="dwellerThumbnailUrl"
             :pet="room.combat_state?.fighters[0]?.pet"

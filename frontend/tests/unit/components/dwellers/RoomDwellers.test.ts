@@ -348,7 +348,7 @@ it('passes room and status props to the rig for work and condition clips', () =>
   expect(actor.props('outfit')).toBe('Combat armor')
 })
 
-it('shows an equipped weapon in a normal room and leaves unarmed rigs alone', async () => {
+it('keeps an equipped weapon out of sight in a peaceful room', () => {
   localStorage.setItem('visual-effects:living-vault-choice', 'true')
   setFilteredDwellers([
     {
@@ -367,10 +367,6 @@ it('shows an equipped weapon in a normal room and leaves unarmed rigs alone', as
     { attachTo: document.body }
   )
   localStorage.removeItem('visual-effects:living-vault-choice')
-  expect(wrapper.findComponent(VaultActor).props('weapon')).toBe('bat')
-
-  setFilteredDwellers([{ ...alice, weapon_type: null, weapon_subtype: null, weapon_family: null }])
-  await wrapper.vm.$nextTick()
   expect(wrapper.findComponent(VaultActor).props('weapon')).toBeUndefined()
   wrapper.unmount()
 })
@@ -549,6 +545,7 @@ it('draws an armed defender weapon as room combat opens', () => {
   const room = mountRoom({ incident: raid, roomX: 0, shaftX: 6 })
   const actor = room.get('.dweller-avatar').getComponent(VaultActor)
   expect(actor.props('clip')).toBe('incidentUnsheathe')
+  expect(actor.props('weapon')).toBe('pistol')
 })
 
 it.each(['child', 'teen'] as const)(
@@ -580,7 +577,14 @@ it('ranks only living adults when a mixed room defends against a raid', () => {
 it('panics youth during fire instead of extinguishing and keeps adults on the hose', () => {
   setFilteredDwellers([
     { ...alice, id: 'd1', age_group: 'child' },
-    { ...alice, id: 'd2', first_name: 'Bob', last_name: 'Jones', age_group: 'adult' },
+    {
+      ...alice,
+      id: 'd2',
+      first_name: 'Bob',
+      last_name: 'Jones',
+      age_group: 'adult',
+      weapon_type: 'gun',
+    },
   ])
   const room = mountRoom({
     incident: {
@@ -596,6 +600,7 @@ it('panics youth during fire instead of extinguishing and keeps adults on the ho
   expect(youth.props('clip')).toBe('incidentChildRun')
   expect(youth.props('weapon')).toBeUndefined()
   expect(adult.props('clip')).toBe('extinguish')
+  expect(adult.props('weapon')).toBeUndefined()
 })
 
 it('holds the death pose without a weapon for a dead resident', () => {

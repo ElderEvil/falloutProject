@@ -7,7 +7,6 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { getDwellerDisplayName } from '@/modules/dwellers/models/dweller'
 import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
-import { residentWeapon } from '@/modules/combat/models/playback'
 import { usePolling } from '@/core/composables/usePolling'
 import { useSidePanel } from '@/core/composables/useSidePanel'
 import { useSound } from '@/core/composables/useSound'
@@ -93,10 +92,6 @@ const dwellerOutfitName = computed(() => {
   if (detailed?.outfit?.name) return detailed.outfit.name
   const current = dweller.value
   return current && 'outfit_name' in current ? (current.outfit_name ?? null) : null
-})
-const dwellerWeapon = computed(() => {
-  const current = dweller.value
-  return residentWeapon(current && 'weapon_type' in current ? current : detailedDweller.value)
 })
 
 const dwellerImageUrl = computed(() => {
@@ -479,7 +474,6 @@ watch(isReady, (ready) => {
             :dweller-model="dwellerModel"
             :dweller-appearance="dweller?.visual_attributes"
             :dweller-outfit-name="dwellerOutfitName"
-            :dweller-weapon="dwellerWeapon"
             :dweller-image-url="dwellerImageUrl"
             :dweller-thumbnail-url="dwellerThumbnailUrl"
             :exploration-active="isInProgressExploration"

@@ -6,7 +6,6 @@ import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import type { components } from '@/core/types/api.generated'
-import type { StudyWeapon } from '@fallout/rigby2d/weapons'
 import { useFallbackImage } from '@/modules/rooms/composables/useFallbackImage'
 import {
   WASTELAND_SCENES,
@@ -25,7 +24,6 @@ const props = withDefaults(
     dwellerAppearance?: RigAppearance | null
     dwellerModel?: string
     dwellerOutfitName?: string | null
-    dwellerWeapon?: StudyWeapon
     imageUrl?: string | null
     thumbnailUrl?: string | null
     compact?: boolean
@@ -37,7 +35,6 @@ const props = withDefaults(
     dwellerName: '',
     dwellerModel: undefined,
     dwellerOutfitName: null,
-    dwellerWeapon: undefined,
     imageUrl: null,
     thumbnailUrl: null,
     compact: false,
@@ -101,7 +98,6 @@ const { url: sceneImage, onError: imageFailed } = useFallbackImage(() => [fullIm
           :appearance="dwellerAppearance"
           :portrait-url="thumbnailUrl ?? imageUrl"
           :outfit="dwellerOutfitName"
-          :weapon="dwellerWeapon"
           clip="idle"
           facing="right"
           :label="dwellerName"

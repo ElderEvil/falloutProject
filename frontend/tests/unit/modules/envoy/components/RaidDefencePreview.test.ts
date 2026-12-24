@@ -54,8 +54,7 @@ describe('RaidDefencePreview', () => {
     ]
     await flushPromises()
     const guards = wrapper.findAllComponents(VaultActor)
-    expect(guards[0]!.props('weapon')).toBeUndefined()
-    expect(guards[1]!.props('weapon')).toBe('sniperRifle')
+    expect(guards[1]!.props('weapon')).toBeUndefined()
     expect(guards[1]!.props('outfit')).toBe('Combat armor')
     expect(api.defence).toHaveBeenCalledTimes(1)
     wrapper.unmount()

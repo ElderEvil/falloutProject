@@ -10,7 +10,6 @@ import { getStaticImageUrl } from '@/core/utils/image'
 import { raiderLookFor, raiderVariantFromImage } from '@/core/utils/creatureAssets'
 import { WASTELAND_SCENES, widestSceneImage } from '../models/wastelandScenes'
 import { pickRaiderPose, raiderVarietySeed } from '../models/raiderPoses'
-import type { StudyWeapon } from '@fallout/rigby2d/weapons'
 import type { SiteRoomView } from '../api/expeditionSite'
 
 interface Props {
@@ -19,7 +18,6 @@ interface Props {
   dwellerAppearance?: RigAppearance | null
   dwellerModel?: string
   dwellerOutfitName?: string | null
-  dwellerWeapon?: StudyWeapon
   dwellerImageUrl?: string | null
   dwellerThumbnailUrl?: string | null
   busy?: boolean
@@ -29,7 +27,6 @@ const props = withDefaults(defineProps<Props>(), {
   dwellerName: 'Dweller',
   dwellerModel: undefined,
   dwellerOutfitName: null,
-  dwellerWeapon: undefined,
   dwellerImageUrl: null,
   dwellerThumbnailUrl: null,
   busy: false,
@@ -155,7 +152,6 @@ const answer = (id: string) => {
           :appearance="dwellerAppearance"
           :portrait-url="dwellerThumbnailUrl"
           :outfit="dwellerOutfitName"
-          :weapon="dwellerWeapon"
           clip="idle"
           facing="right"
           :label="dwellerName"

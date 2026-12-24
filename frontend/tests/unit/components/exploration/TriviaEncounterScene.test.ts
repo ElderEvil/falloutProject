@@ -111,11 +111,10 @@ describe('TriviaEncounterScene', () => {
   })
 })
 
-it('passes the explorer’s equipped outfit and weapon to their rig', () => {
+it('passes the explorer’s equipped outfit to their rig', () => {
   const wrapper = mountScene({}, false, {
     dwellerModel: 'piper',
     dwellerOutfitName: 'NCR Ranger outfit',
-    dwellerWeapon: 'sniperRifle',
     dwellerThumbnailUrl: '/static/legendary_dweller_images/piper.webp',
   })
   const actor = wrapper
@@ -123,7 +122,6 @@ it('passes the explorer’s equipped outfit and weapon to their rig', () => {
     .find((candidate) => candidate.props('model') === 'piper')!
   expect(actor).toBeDefined()
   expect(actor.props('outfit')).toBe('NCR Ranger outfit')
-  expect(actor.props('weapon')).toBe('sniperRifle')
 })
 
 it('renders the raider with the shared rig while preserving fallback artwork', () => {

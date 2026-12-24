@@ -218,3 +218,11 @@ it('gives super mutants a smaller head and wider shoulders in every clip', () =>
     expect(mutant.span).toBeGreaterThan(human.span)
   }
 })
+
+it('keeps the fists of both synth generations apart, since dark ones color them differently', () => {
+  const place = (name: string) => raceRegions.find(([region]) => region === name)?.[1].rect
+  for (const fist of ['fist', 'backFist']) {
+    expect(place(`synth-gen1-${fist}`)).toBeDefined()
+    expect(place(`synth-gen1-${fist}`)).not.toEqual(place(`synth-male-gen2-${fist}`))
+  }
+})

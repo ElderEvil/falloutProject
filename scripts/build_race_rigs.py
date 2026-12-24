@@ -867,11 +867,14 @@ def main() -> None:
         hats = pool.submit(draw_hats, config)
         saves = []
         rects: dict[str, dict] = {}
-        for (race, tone), job in jobs.items():
-            found, groups = job.result()
+        drawn = {key: job.result() for key, job in jobs.items()}
+        for (race, tone), (found, groups) in drawn.items():
             if not tone:
                 # Every tone reuses the first layout, so the game only swaps the picture.
-                atlas, rects = apk.pack_atlas(groups, max_width=2048)
+                recolors = [
+                    parts for (kin, _), (_, parts) in drawn.items() if kin == race
+                ]
+                atlas, rects = apk.pack_atlas(groups, max_width=2048, recolors=recolors)
                 options[f"race-{race}.webp"] = {
                     group: rect for group, rect in rects.items() if rect
                 }

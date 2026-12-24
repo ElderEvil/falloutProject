@@ -73,21 +73,21 @@ const specialistReactions: Partial<Record<StudyWeapon, SpecialistFamily>> = {
 }
 
 // Bodies whose hat, mask or crown belongs to an outfit drawn on another sheet.
-const SIGNATURE_OUTFITS: Readonly<Record<string, string>> = {
-  'sarah-lyons': 'female-powerarmor-51',
-  'star-paladin-cross': 'female-powerarmor-51',
-  'ninja-male': 'male-ninjasuit',
-  'professor-male': 'male-professorspecial',
-  'movie-fan-female': 'female-moviefanfemalespecial',
-  'king-male': 'male-king',
-  'knight-male': 'male-knightspecial',
-  'comedian-male': 'male-comedianmalespecial',
-  'empress-female': 'female-empress',
-  'librarian-female': 'female-librarianfemalespecial',
-  'slasher-male': 'male-slasherspecial',
-  'scifi-fan-male': 'male-scifispecial',
-  'the-mayor-male': 'male-mayorspecial',
-  'prince-male': 'male-prince',
+const SIGNATURE_OUTFITS: Readonly<Record<string, readonly string[]>> = {
+  'sarah-lyons': ['female-powerarmor', 'female-powerarmor-51'],
+  'star-paladin-cross': ['female-powerarmor', 'female-powerarmor-51'],
+  'ninja-male': ['male-ninjasuit'],
+  'professor-male': ['male-professorspecial'],
+  'movie-fan-female': ['female-moviefanfemalespecial'],
+  'king-male': ['male-king'],
+  'knight-male': ['male-knightspecial'],
+  'comedian-male': ['male-comedianmalespecial'],
+  'empress-female': ['female-empress'],
+  'librarian-female': ['female-librarianfemalespecial'],
+  'slasher-male': ['male-slasherspecial'],
+  'scifi-fan-male': ['male-scifispecial'],
+  'the-mayor-male': ['male-mayorspecial'],
+  'prince-male': ['male-prince'],
 }
 
 const specialistKicks: Partial<Record<StudyWeapon, string>> = {
@@ -186,7 +186,7 @@ export function animateVaultActor(
   const ownCostume =
     !ordinary &&
     (!rigOutfit ||
-      (signature ? signature === rigOutfit : WARDROBE[rigOutfit].art === character?.outfit))
+      (signature ? signature.includes(rigOutfit) : WARDROBE[rigOutfit].art === character?.outfit))
   const ownHeadwear = character?.helmet && ownCostume && !cut ? 'original' : 'none'
   const headwear = maternity
     ? 'none'

@@ -693,6 +693,8 @@ it.each([
   ['Paladin Danse', "Paladin Danse's power armor", 'paladin-danse'],
   ['Sarah Lyons', 'T-51f power armor', 'sarah-lyons'],
   ['Star Paladin Cross', 'T-51f power armor', 'star-paladin-cross'],
+  ['Sarah Lyons', 'T-45a power armor', 'sarah-lyons'],
+  ['Star Paladin Cross', 'T-45a power armor', 'star-paladin-cross'],
   ['Akira Katana', 'Ninja outfit', 'ninja-male'],
   ['Ameritus Jones', 'Professor outfit', 'professor-male'],
   ['Brandy Valentino', 'Movie fan outfit', 'movie-fan-female'],
@@ -712,6 +714,10 @@ it.each([
   expect(headwearOf(model, outfit, { headgear: 'Combat Helmet' })).toBe(
     `${body}-faces-combat_armor`
   )
+})
+
+it('leaves a signature hat off another outfit drawn on the same sheet', () => {
+  expect(headwearOf('Akira Katana', 'Raider armor')).toBe('ninja-male-faces-none')
 })
 
 it('does not give an ordinary dweller the hat of the preset they are drawn with', () => {

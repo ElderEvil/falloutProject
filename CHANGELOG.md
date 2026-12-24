@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.202.0 (2026-12-24)
+
+### Features
+
+* **assets:** extract room scenes and icons from APK ([#2089](https://github.com/ElderEvil/falloutProject/issues/2089)) a38aab3
+
 ## 3.201.0 (2026-12-24)
 
 ### Features

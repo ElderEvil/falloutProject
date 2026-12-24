@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import { IncidentType } from '@/modules/combat/models/incident'
 import { nextTick, ref } from 'vue'
 import { createIconifyMock, createToastMock } from '../../helpers/mocks'
+import { IncidentType } from '@/modules/combat/models/incident'
 import { useMediaQuery } from '@vueuse/core'
 import { flushPromises, mount } from '@vue/test-utils'
 import GameControlPanel from '@/modules/vault/components/shell/GameControlPanel.vue'

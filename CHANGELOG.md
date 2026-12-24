@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.198.3 (2026-12-24)
+
+### Bug Fixes
+
+* **tests:** use a fixed room in the incident wave test ([#2085](https://github.com/ElderEvil/falloutProject/issues/2085)) 29c1430
+
 ## 3.198.2 (2026-12-24)
 
 ### Bug Fixes

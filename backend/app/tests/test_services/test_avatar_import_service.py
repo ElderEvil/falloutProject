@@ -121,7 +121,7 @@ async def test_import_rejects_redirect_onto_link_local(
         return [PUBLIC_IP] if host == AVATAR_HOST else ["169.254.169.254"]
 
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.host == AVATAR_HOST:
+        if request.headers["host"] == AVATAR_HOST:
             return httpx.Response(302, headers={"location": "https://169.254.169.254/latest/meta-data/"})
         return _image_response()
 
@@ -389,3 +389,28 @@ async def test_cleanup_keeps_a_previous_object_the_profile_still_references(
     reloaded = await profile_crud.get_by_user_id(async_session, user_id, fresh=True)
     assert reloaded is not None
     assert reloaded.avatar_url == previous_url
+
+
+async def test_connects_to_validated_address_on_each_hop(monkeypatch):
+    resolutions = []
+
+    def resolve(host, port):
+        resolutions.append((host, port))
+        return [PUBLIC_IP if resolutions.count((host, port)) == 1 else "127.0.0.1"]
+
+    def handler(request: httpx.Request):
+        host = request.url.host
+        address = host if host == PUBLIC_IP else resolve(host, request.url.port or 443)[0]
+        assert address == PUBLIC_IP
+        if request.url.path == "/start":
+            assert request.headers["host"] == AVATAR_HOST
+            assert request.extensions["sni_hostname"] == AVATAR_HOST
+            return httpx.Response(302, headers={"location": "https://images.example.org:8443/avatar"})
+        assert request.headers["host"] == "images.example.org:8443"
+        assert request.extensions["sni_hostname"] == "images.example.org"
+        return _image_response()
+
+    monkeypatch.setattr(avatar_import_service, "_resolve_host", resolve)
+    async with _client(handler) as client:
+        await avatar_import_service.fetch_avatar_payload(f"https://{AVATAR_HOST}/start", client=client)
+    assert resolutions == [(AVATAR_HOST, 443), ("images.example.org", 8443)]

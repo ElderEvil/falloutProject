@@ -130,14 +130,29 @@ export function getNotificationRoute(notification: NotificationNavigationContext
       }
       return `${vaultPath}/quests`
     }
+    case 'achievement_unlocked':
+      return typeof notification.meta_data?.caps === 'number'
+        ? vaultPath
+        : `${vaultPath}/objectives`
+    case 'recipe_unlocked': {
+      const type = metadataString(notification, 'item_type')
+      return type === 'weapon' || type === 'outfit' ? `${vaultPath}?room=${type}` : vaultPath
+    }
+    case 'petition_opened':
+      return `${vaultPath}?room=office`
     case 'room_unlocked':
       return vaultPath
+    case 'baby_born': {
+      const childId = metadataString(notification, 'child_id') ?? dwellerId
+      return childId
+        ? `${vaultPath}/dwellers/${encodeURIComponent(childId)}`
+        : `${vaultPath}/dwellers`
+    }
     case 'level_up':
     case 'hazard_team_joined':
     case 'dweller_died':
     case 'dweller_injured':
     case 'dweller_exit_requested':
-    case 'baby_born':
     case 'relationship_formed':
     case 'pregnancy_detected':
     case 'radio_new_dweller':
@@ -174,7 +189,6 @@ export function getNotificationRoute(notification: NotificationNavigationContext
       return `${vaultPath}/world-event`
     case 'objectives_refreshed':
     case 'objective_completed':
-    case 'achievement_unlocked':
       return `${vaultPath}/objectives`
     default:
       return vaultPath

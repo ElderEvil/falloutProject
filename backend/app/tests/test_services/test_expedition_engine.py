@@ -283,6 +283,17 @@ class TestExpeditionEngine:
         assert ("pending_fight" not in run.flags, run.flags["credited_rooms"]) == (True, ["garage"])
         assert (await crud.exploration.get(async_session, exploration.id)).enemies_encountered == 3
 
+    @pytest.mark.parametrize("passed", [True, False])
+    async def test_outcome_reports_whether_the_stat_check_passed(self, async_session, monkeypatch, passed):
+        random.seed(77)
+        _, _, exploration = await _make_exploration(async_session)
+        await _enter(async_session, exploration, "super_duper_mart")
+        fight = await _resolve(async_session, exploration.id)
+        assert fight.outcome.check_passed is None
+        monkeypatch.setattr(expedition_module, "roll_check", lambda *_args, **_kwargs: passed)
+        view = await _resolve(async_session, exploration.id, choice_id="sneak")
+        assert view.outcome.check_passed is passed
+
     async def test_choice_failure_combat_retry_replays_branch_not_choice(self, async_session, monkeypatch):
         random.seed(77)
         _, _, exploration = await _make_exploration(async_session, stats=WEAK_STATS)

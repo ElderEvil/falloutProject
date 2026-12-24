@@ -82,11 +82,14 @@ const incidentStore = useIncidentStore()
 // Living vault prototype: a dweller who changes rooms walks there (off unless enabled in Preferences).
 const { livingVault, livingVaultPace } = useVisualEffects()
 const vaultPaused = computed(() => vaultStore.gameState?.is_paused ?? false)
-const { grantedExitId } = storeToRefs(useExitRequestStore())
+const { grantedExitId, requests: exitRequests } = storeToRefs(useExitRequestStore())
+const leavingIds = computed(() => new Set(exitRequests.value.map((request) => request.dweller_id)))
 useDwellerTravel(roster, livingVault, {
   speed: livingVaultPace,
   paused: vaultPaused,
   grantedExitId,
+  leavingIds,
+  revertedMoves: dwellerManagementStore.revertedMoves,
 })
 const trainingStore = useTrainingStore()
 const toast = useToast()

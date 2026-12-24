@@ -7,38 +7,23 @@ export interface WebSocketMessage {
   [key: string]: any
 }
 
-export function useWebSocket(initialUrl?: string) {
+/** `getUrl` runs on every attempt, so a reconnect carries the current token. */
+export function useWebSocket(getUrl: () => string) {
   const socket = ref<WebSocket | null>(null)
   const state = ref<WebSocketState>('disconnected')
   const lastError = ref<string | null>(null)
   const reconnectAttempts = ref(0)
   const maxReconnectAttempts = 5
   const reconnectDelay = 3000
-  const currentUrl = ref<string>(initialUrl || '')
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 
   const messageHandlers = new Map<string, ((message: WebSocketMessage) => void)[]>()
 
-  const connect = (url?: string) => {
+  const connect = () => {
     // Clear any pending reconnect timer
     if (reconnectTimer) {
       clearTimeout(reconnectTimer)
       reconnectTimer = null
-    }
-
-    // Update URL if provided
-    if (url) {
-      // If URL changed and socket is open, close it to reconnect with new URL
-      if (url !== currentUrl.value && socket.value?.readyState === WebSocket.OPEN) {
-        socket.value.close()
-      }
-      currentUrl.value = url
-    }
-
-    // Require a URL before connecting
-    if (!currentUrl.value) {
-      console.error('Cannot connect: no WebSocket URL provided')
-      return
     }
 
     // Prevent duplicate connections if already connecting or connected
@@ -52,7 +37,7 @@ export function useWebSocket(initialUrl?: string) {
     state.value = 'connecting'
 
     try {
-      socket.value = new WebSocket(currentUrl.value)
+      socket.value = new WebSocket(getUrl())
 
       socket.value.onopen = () => {
         state.value = 'connected'
@@ -178,7 +163,11 @@ export function useWebSocket(initialUrl?: string) {
 }
 
 // Specific composable for chat WebSocket
-export function useChatWebSocket(userId: string, dwellerId: string, token?: string | null) {
+export function useChatWebSocket(
+  userId: string,
+  dwellerId: string,
+  getToken?: () => string | null
+) {
   // An explicit base URL always wins. Built for production with an empty one, the bundle must
   // talk to the page's own origin — `connect-src 'self'` then already allows the socket — while
   // dev keeps pointing at the local API server, whose proxy does not carry WebSockets.
@@ -198,11 +187,11 @@ export function useChatWebSocket(userId: string, dwellerId: string, token?: stri
     match === 'https' ? 'wss' : 'ws'
   )
 
-  let wsUrl = `${wsBaseUrl}/api/v1/ws/chat/${userId}/${dwellerId}`
-  if (token) {
-    wsUrl += `?token=${encodeURIComponent(token)}`
-  }
-  const ws = useWebSocket(wsUrl)
+  const chatUrl = `${wsBaseUrl}/api/v1/ws/chat/${userId}/${dwellerId}`
+  const ws = useWebSocket(() => {
+    const token = getToken?.()
+    return token ? `${chatUrl}?token=${encodeURIComponent(token)}` : chatUrl
+  })
 
   const sendTypingIndicator = (isTyping: boolean) => {
     if (ws.state.value === 'connected') {

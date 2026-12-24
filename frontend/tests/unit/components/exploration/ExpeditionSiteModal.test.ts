@@ -165,6 +165,95 @@ beforeEach(() => {
 })
 
 describe('ExpeditionSiteModal', () => {
+  it('acts out the check being weighed up and shows how the roll went', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = await mountRoom(choiceRoom, { dwellerName: 'Lucy' })
+      const clip = () => wrapper.getComponent(WastelandScene).props('clip')
+      const option = buttonByText(wrapper, 'Talk it out')!
+      expect(clip()).toBe('idle')
+      await option.trigger('focusin')
+      expect(clip()).toBe('talk')
+      await option.trigger('focusout')
+      expect(clip()).toBe('idle')
+
+      for (const [passed, reaction] of [
+        [true, 'victory'],
+        [false, 'defeat'],
+      ] as const) {
+        mockResolve.mockResolvedValueOnce({
+          ...choiceRoom,
+          outcome: outcome('Rolled.', { check_passed: passed }),
+        })
+        await buttonByText(wrapper, 'Talk it out')!.trigger('click')
+        await flushPromises()
+        expect(clip()).toBe(reaction)
+        await vi.advanceTimersByTimeAsync(2000)
+        expect(clip()).toBe('idle')
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps acting out the focused check when the pointer leaves the options', async () => {
+    const wrapper = await mountRoom(choiceRoom, { dwellerName: 'Lucy' })
+    const clip = () => wrapper.getComponent(WastelandScene).props('clip')
+    const option = buttonByText(wrapper, 'Talk it out')!
+    await option.trigger('focusin')
+    await option.trigger('pointerover')
+    option.element.parentElement!.dispatchEvent(new Event('pointerleave'))
+    await flushPromises()
+    expect(clip()).toBe('talk')
+    await option.trigger('pointerover')
+    await option.trigger('focusout')
+    expect(clip()).toBe('talk')
+  })
+
+  it('ignores a roll answered after leaving the expedition and coming back', async () => {
+    const wrapper = await mountRoom(choiceRoom, { dwellerName: 'Lucy' })
+    let answer!: (value: SiteRoomView) => void
+    mockResolve.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    await buttonByText(wrapper, 'Talk it out')!.trigger('click')
+    const home = wrapper.props('explorationId')
+    await wrapper.setProps({ explorationId: 'another-run' })
+    await wrapper.setProps({ explorationId: home })
+    useExpeditionSiteStore().room = choiceRoom
+    answer({ ...choiceRoom, outcome: outcome('Rolled.', { check_passed: true }) })
+    await flushPromises()
+    expect(wrapper.getComponent(WastelandScene).props('clip')).toBe('idle')
+  })
+
+  it('stops celebrating a check when the dweller retreats', async () => {
+    const wrapper = await mountRoom(choiceRoom, { dwellerName: 'Lucy' })
+    const clip = () => wrapper.getComponent(WastelandScene).props('clip')
+    mockResolve.mockResolvedValueOnce({
+      ...choiceRoom,
+      outcome: outcome('Rolled.', { check_passed: true }),
+    })
+    await buttonByText(wrapper, 'Talk it out')!.trigger('click')
+    await flushPromises()
+    expect(clip()).toBe('victory')
+    mockRetreat.mockResolvedValueOnce(retreatedRoom)
+    await buttonByText(wrapper, 'Retreat')!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .filter((button) => button.text().includes('Retreat'))
+      .at(-1)!
+      .trigger('click')
+    await flushPromises()
+    expect(mockRetreat).toHaveBeenCalled()
+    expect(clip()).toBe('idle')
+  })
+
+  it('puts the dweller in the scene of a site with several rooms', async () => {
+    const wrapper = await mountRoom(choiceRoom, { dwellerName: 'Lucy', dwellerModel: 'lucy' })
+    expect(wrapper.getComponent(WastelandScene).props()).toMatchObject({
+      dwellerName: 'Lucy',
+      dwellerModel: 'lucy',
+    })
+  })
+
   it('keeps the fight history in the shared arena log with skill labels', () => {
     const store = useExpeditionSiteStore()
     store.room = {

@@ -4,7 +4,7 @@ import { open, openAs } from './support/session'
 
 test.describe('NavBar structure', () => {
   test('shows Login and Register links when not authenticated', async ({ page }) => {
-    await open(page, '/login')
+    await open(page, '/about')
 
     // NavBar should show login/register links for unauthenticated users
     const loginLink = page.locator('nav[aria-label="Main navigation"] a[href="/login"]')
@@ -103,7 +103,7 @@ test.describe('Register form structure', () => {
 
 test.describe('Accessibility — basic landmarks', () => {
   test('page has main navigation landmark', async ({ page }) => {
-    await open(page, '/login')
+    await open(page, '/about')
 
     const nav = page.locator('nav[aria-label="Main navigation"]')
     await expect(nav).toBeVisible()

@@ -211,6 +211,70 @@ describe('Exploration Store', () => {
     expectMutationSettled()
   }
 
+  describe('switching vaults while a list is loading', () => {
+    /** Ask for vault-1, then vault-2; vault-1 answers last. */
+    const switchVaults = async (settleFirst: 'resolve' | 'reject') => {
+      let resolve!: (rows: never[]) => void
+      let reject!: (error: Error) => void
+      api.getExplorationsByVault.mockImplementationOnce(
+        () => new Promise((res, rej) => ([resolve, reject] = [res, rej]))
+      )
+      api.getExplorationsByVault.mockResolvedValueOnce([
+        run({ id: 'current', vault_id: 'vault-2' }),
+      ] as never)
+      const late = store.refreshActiveExplorations('vault-1', { includeParties: true })
+      await store.fetchExplorationsByVault('vault-2')
+      if (settleFirst === 'resolve') resolve([run({ id: 'late' })] as never[])
+      else reject(new Error('Fetch failed'))
+      await late.catch(() => undefined)
+    }
+
+    it.each(['resolve', 'reject'] as const)('ignores a late %s from the old vault', async (how) => {
+      await switchVaults(how)
+
+      expect(store.explorations.map((e) => e.id)).toEqual(['current'])
+      expect(Object.keys(store.activeExplorations)).toEqual(['current'])
+      expect(store.error).toBeNull()
+      expect(store.isLoading).toBe(false)
+      // Parties of the new vault's runs must not be asked for under the old vault.
+      expect(api.getExplorationParty).not.toHaveBeenCalled()
+    })
+
+    it('ignores a list that arrives after the account changed', async () => {
+      let resolve!: (rows: never[]) => void
+      api.getExplorationsByVault.mockImplementationOnce(() => new Promise((res) => (resolve = res)))
+      const late = store.refreshActiveExplorations('vault-1', { includeParties: true })
+      useAuthStore().sessionGeneration++
+      resolve([run()] as never[])
+      await late
+
+      expect(store.explorations).toEqual([])
+      expect(api.getExplorationParty).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      [
+        'vault',
+        () => {
+          api.getExplorationsByVault.mockResolvedValueOnce([])
+          return store.fetchExplorationsByVault('vault-2')
+        },
+      ],
+      ['account', () => useAuthStore().sessionGeneration++],
+    ])('ignores parties that arrive after the %s changed', async (_label, change) => {
+      let resolve!: (party: never[]) => void
+      api.getExplorationsByVault.mockResolvedValueOnce([run()] as never)
+      api.getExplorationParty.mockImplementationOnce(() => new Promise((res) => (resolve = res)))
+      const late = store.refreshActiveExplorations('vault-1', { includeParties: true })
+      await vi.waitFor(() => expect(api.getExplorationParty).toHaveBeenCalled())
+      await change()
+      resolve([])
+      await late
+
+      expect(store.explorationPartyMap).toEqual({})
+    })
+  })
+
   it('should initialize with empty state', () => {
     expect(store.explorations).toEqual([])
     expect(store.activeExplorations).toEqual({})

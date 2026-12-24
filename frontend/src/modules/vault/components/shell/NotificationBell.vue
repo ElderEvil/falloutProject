@@ -214,7 +214,7 @@ function processNotification(notificationData: InboxNotification, supersedes?: s
   }
 
   if (
-    ['hazard_team_joined', 'training_complete', 'room_unlocked'].includes(
+    ['hazard_team_joined', 'training_complete', 'room_unlocked', 'achievement_unlocked'].includes(
       notificationData.notification_type
     ) ||
     isAdoptionNotification(notificationData)

@@ -59,10 +59,10 @@ test.describe('Side panel', () => {
       'Training',
       'Map',
       'Storage',
-      'Trading Post',
     ]) {
       await expect(panel).toContainText(label)
     }
+    await expect(panel).not.toContainText('Trading Post')
   })
 
   test('collapse toggle button exists and toggles', async ({ page }) => {
@@ -81,9 +81,9 @@ test.describe('Side panel', () => {
   test('navigates to storage when clicking Storage nav item', async ({ page }) => {
     await openAs(page, '/vault/fake-id/dwellers', { user: PLAYER, dismissWhatsNew: true })
     const panel = page.locator('nav[aria-label="Game navigation panel"]')
-    const storageBtn = panel.getByRole('button', { name: 'Storage' })
-    await expect(storageBtn).toContainText('Storage')
-    await storageBtn.click()
+    const storageLink = panel.getByRole('link', { name: 'Storage', exact: true })
+    await expect(storageLink).toContainText('Storage')
+    await storageLink.click()
     await page.waitForTimeout(1000)
     expect(page.url()).toContain('/vault/fake-id/storage')
   })
@@ -146,7 +146,7 @@ test.describe('Login form interaction', () => {
 
   test('has working register link', async ({ page }) => {
     await open(page, '/login')
-    const registerLink = page.locator('nav[aria-label="Main navigation"] a[href="/register"]')
+    const registerLink = page.locator('main nav a[href="/register"]')
     await expect(registerLink).toBeVisible()
     const href = await registerLink.getAttribute('href')
     expect(href).toBe('/register')
@@ -168,7 +168,7 @@ test.describe('Register form interaction', () => {
 
   test('has working login link', async ({ page }) => {
     await open(page, '/register')
-    const loginLink = page.locator('nav[aria-label="Main navigation"] a[href="/login"]')
+    const loginLink = page.locator('main nav a[href="/login"]')
     await expect(loginLink).toBeVisible()
     const href = await loginLink.getAttribute('href')
     expect(href).toBe('/login')
@@ -205,9 +205,11 @@ test.describe('Visual effects', () => {
     await expect(page.locator('.scanlines').first()).toBeVisible({ timeout: 5000 })
   })
 
-  test('CRT container on login page', async ({ page }) => {
+  test('glowing terminal card on login page', async ({ page }) => {
     await open(page, '/login')
-    await expect(page.locator('.crt-container').first()).toBeVisible({ timeout: 5000 })
+    await expect(page.locator('main [data-slot="card"].shadow-glow-md')).toBeVisible({
+      timeout: 5000,
+    })
   })
 
   test('side panel has scanline overlay', async ({ page }) => {
@@ -309,7 +311,7 @@ test.describe('About page', () => {
 
   test('about page has GitHub link', async ({ page }) => {
     await open(page, '/about')
-    const githubLink = page.locator('a[href*="github.com"]')
+    const githubLink = page.locator('a[href="https://github.com/ElderEvil/falloutProject"]')
     await expect(githubLink).toBeVisible()
   })
 })

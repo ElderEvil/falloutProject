@@ -9,24 +9,25 @@ import {
 } from './dweller'
 import roomWorkClipData from './roomWorkClips.json'
 
+// Dwellers never sneer or scowl: the angry and smirk faces belong to raiders (`raiderRig`).
 const SAVED_EXPRESSION_FACES: Readonly<Record<string, Expression>> = {
   neutral: 'normal',
   stoic: 'normal',
   smiling: 'smile',
-  laughing: 'smile',
+  laughing: 'laugh',
   proud: 'smile',
   heroic: 'smile',
   mischievous: 'smile',
   flirty: 'smile',
-  angry: 'angry',
-  frustrated: 'angry',
-  determined: 'angry',
-  skeptical: 'angry',
-  suspicious: 'angry',
+  angry: 'normal',
+  frustrated: 'sad',
+  determined: 'normal',
+  skeptical: 'skeptical',
+  suspicious: 'skeptical',
   sad: 'sad',
-  terrified: 'sad',
-  shocked: 'sad',
-  confused: 'sad',
+  terrified: 'fear',
+  shocked: 'fear',
+  confused: 'skeptical',
   awkward: 'sad',
 }
 
@@ -40,50 +41,30 @@ export function faceFor(
   clip: string,
   happiness?: number,
   defending = false,
-  savedExpression?: string | null
+  savedExpression?: string | null,
+  irradiated = false
 ): Expression {
   const saved = faceForExpression(savedExpression)
+  if (clip.startsWith('death')) return 'dead'
+  if (clip === 'cower' || isIncidentPanicClip(clip) || clip.startsWith('hit')) return 'fear'
   if (clip === 'victory') return 'smile'
-  if (
-    clip === 'awkward' ||
-    clip === 'cower' ||
-    clip === 'defeat' ||
-    clip === 'incidentExtinguish' ||
-    clip === 'extinguish' ||
-    isIncidentPanicClip(clip) ||
-    clip.startsWith('hit') ||
-    clip.startsWith('death')
-  )
-    return 'sad'
+  if (['awkward', 'defeat', 'incidentExtinguish', 'extinguish'].includes(clip)) return 'sad'
+  if (clip.startsWith('attack') || ['glare', 'argue', 'guard', 'kick'].includes(clip))
+    return 'normal'
   if (defending || clip.startsWith('incident')) return 'normal'
-  if (
-    clip.startsWith('attack') ||
-    clip === 'glare' ||
-    clip === 'argue' ||
-    clip === 'guard' ||
-    clip === 'kick'
-  )
-    return 'angry'
-  if (
-    clip === 'dance' ||
-    clip === 'laugh' ||
-    clip === 'glance' ||
-    clip === 'levelUp' ||
-    clip === 'kiss' ||
-    clip.startsWith('nuka')
-  )
+  if (clip === 'laugh' || clip === 'kiss') return clip
+  if (['dance', 'glance', 'levelUp', 'walkHappy'].includes(clip) || clip.startsWith('nuka'))
     return 'smile'
-  if (clip === 'walkHappy') return 'smile'
+  if (clip === 'walkPoisoned') return 'sick'
   if (
-    clip === 'walkPoisoned' ||
-    clip === 'walkCrippled' ||
-    clip === 'walkUnhappy' ||
-    clip === 'walkEvict' ||
-    clip === 'runEvict'
+    ['walkCrippled', 'walkConcussed', 'walkUnhappy', 'walkEvict', 'runEvict', 'idleEvict'].includes(
+      clip
+    )
   )
     return 'sad'
-  if (clip !== 'idle' && clip !== 'walk' && clip !== 'talk') return saved ?? 'normal'
+  if (irradiated) return 'sick'
   if (saved) return saved
+  if (clip !== 'idle' && clip !== 'walk' && clip !== 'talk') return 'normal'
   const mood = getHappinessLevel(happiness)
   return mood === 'high' ? 'smile' : mood === 'medium' ? 'normal' : 'sad'
 }
@@ -107,7 +88,19 @@ export function isIncidentPanicClip(clip: string | undefined): boolean {
   return clip === 'incidentChildRun' || clip === 'incidentPregnantRun'
 }
 
-export type LocomotionClip = 'walk' | 'walkHappy' | 'walkUnhappy' | 'walkPoisoned' | 'walkCrippled'
+export type LocomotionClip =
+  | 'walk'
+  | 'walkHappy'
+  | 'walkUnhappy'
+  | 'walkPoisoned'
+  | 'walkCrippled'
+  | 'walkConcussed'
+
+/** Below this share of health a limp turns into a stagger. */
+const STAGGER_HEALTH_PERCENT = 25
+
+/** `data-ambient` of a dweller whose request to leave the vault is still open. */
+export const LEAVING = 'leaving'
 
 export interface DwellerMotionState {
   health?: number
@@ -120,16 +113,15 @@ export interface DwellerMotionState {
 export function locomotionClip(state?: DwellerMotionState): LocomotionClip {
   if (!state) return 'walk'
   if (isSeverelyIrradiated(state.radiation, state.maxHealth ?? 0)) return 'walkPoisoned'
-  if (
-    state.health != null &&
-    state.maxHealth &&
-    getHealthPercentage({
+  if (state.health != null && state.maxHealth) {
+    const health = getHealthPercentage({
       health: state.health,
       max_health: state.maxHealth,
       radiation: state.radiation ?? 0,
-    }) < NEEDS_CARE_HEALTH_PERCENT
-  )
-    return 'walkCrippled'
+    })
+    if (health < STAGGER_HEALTH_PERCENT) return 'walkConcussed'
+    if (health < NEEDS_CARE_HEALTH_PERCENT) return 'walkCrippled'
+  }
   const mood = getHappinessLevel(state.happiness)
   if (mood === 'high') return 'walkHappy'
   if (mood === 'low' || mood === 'critical') return 'walkUnhappy'
@@ -162,8 +154,10 @@ export function roomClip(
   roomName?: string,
   room?: RoomWorkClipOptions
 ) {
-  if (canWalk && ((phase >= 0.1 && phase < 0.3) || (phase >= 0.7 && phase < 0.9)))
-    return locomotionClip(state)
+  const walking = canWalk && ((phase >= 0.1 && phase < 0.3) || (phase >= 0.7 && phase < 0.9))
+  // Someone who asked to leave has downed tools and waits for an answer.
+  if (ambient === LEAVING) return walking ? 'walkEvict' : 'idleEvict'
+  if (walking) return locomotionClip(state)
   if (phase < 0.3 || phase >= 0.7) {
     if (phase >= 0.9 && ['rest', 'speaker', 'listener', 'exercise', 'lift'].includes(activity))
       return 'stretch'
@@ -177,7 +171,7 @@ export function roomClip(
       if (ambient === 'rivalry' || ambient === 'friction') return speaking ? 'argue' : 'glare'
       if (ambient === 'awkward') return speaking ? 'awkward' : 'idle'
       if (ambient === 'quiet_company') return 'idle'
-      if (ambient === 'romance') return speaking ? 'talk' : 'glance'
+      if (ambient === 'romance') return !speaking ? 'glance' : cycle % 3 === 2 ? 'kiss' : 'talk'
       if (ambient === 'bonding' || cycle % 4 === 2) return speaking ? 'talk' : 'laugh'
       return speaking ? 'talk' : 'idle'
     }
@@ -215,6 +209,10 @@ const ROOM_CLIP_OVERRIDES: Record<string, string> = {
   workStair: 'workTreadmill',
   workRope: 'workHammerCurls',
   workBar: 'workHammerCurls',
+  // These cross the room or lean on a bar, so the dweller would leave the slot or hang in the air.
+  workEasel: 'workBoxing',
+  workBowling: 'workPingPong',
+  workDrunk: 'workDrinking',
   workBarberFace: 'workFactoryMend',
   workBarberHaircut: 'workFactoryMend',
 }

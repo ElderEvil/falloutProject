@@ -36,6 +36,10 @@ export const GENERIC_RIG_MODELS: readonly GenericRigModel[] = [...GENERIC_MALE, 
 export const YOUTH_RIG_MODELS = ['child-male', 'child-female', 'teen-male', 'teen-female'] as const
 export type YouthRigModel = (typeof YOUTH_RIG_MODELS)[number]
 
+export function isYouthRigModel(value: string): value is YouthRigModel {
+  return (YOUTH_RIG_MODELS as readonly string[]).includes(value)
+}
+
 export function youthRigModel(
   ageGroup: string | null | undefined,
   gender?: string | null

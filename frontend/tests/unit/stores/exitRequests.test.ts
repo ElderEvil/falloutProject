@@ -108,6 +108,55 @@ describe('useExitRequestStore', () => {
     expect(toastMock.warning).toHaveBeenCalledWith(expect.stringContaining('loses 10 happiness'))
   })
 
+  it('drops the requests of the previous vault even when the next load fails', async () => {
+    const store = useExitRequestStore()
+    vi.mocked(axios.get).mockResolvedValueOnce({ data: [pendingRequest] })
+    await store.load('vault-1')
+    vi.mocked(axios.get).mockRejectedValueOnce(new Error('boom'))
+    await store.load('vault-2')
+    expect(store.requests).toEqual([])
+  })
+
+  it('ignores a poll that was read before the answer', async () => {
+    const store = useExitRequestStore()
+    vi.mocked(axios.get).mockResolvedValueOnce({ data: [pendingRequest] })
+    await store.load('vault-1')
+    let answer!: (value: { data: (typeof pendingRequest)[] }) => void
+    vi.mocked(axios.get).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const poll = store.load('vault-1')
+    vi.mocked(axios.post).mockResolvedValue({ data: pendingRequest })
+    await store.refuse('dweller-1', 10)
+    answer({ data: [pendingRequest] })
+    await poll
+    expect(store.requests).toEqual([])
+    expect(store.isLoading).toBe(false)
+  })
+
+  it('drops an answered request from a load started after switching away and back', async () => {
+    const other = { ...pendingRequest, dweller_id: 'dweller-2' }
+    const store = useExitRequestStore()
+    vi.mocked(axios.get).mockResolvedValueOnce({ data: [pendingRequest] })
+    await store.load('vault-1')
+    let refused!: (value: unknown) => void
+    vi.mocked(axios.post).mockReturnValueOnce(new Promise((resolve) => (refused = resolve)))
+    const refusal = store.refuse('dweller-1', 10)
+    vi.mocked(axios.get).mockResolvedValueOnce({ data: [] })
+    await store.load('vault-2')
+    let answer!: (value: unknown) => void
+    vi.mocked(axios.get).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const back = store.load('vault-1')
+    refused({ data: pendingRequest })
+    await refusal
+    answer({ data: [pendingRequest, other] })
+    await back
+    expect(store.requests).toEqual([other])
+
+    // A request made again later is a new one.
+    vi.mocked(axios.get).mockResolvedValueOnce({ data: [pendingRequest] })
+    await store.load('vault-1')
+    expect(store.requests).toEqual([pendingRequest])
+  })
+
   it('keeps the request standing when refusing fails', async () => {
     const store = useExitRequestStore()
     store.requests = [pendingRequest]

@@ -145,7 +145,9 @@ neck and stops above the Vault 101 collar.
 rigged characters and writes the generated files beside the pages above:
 
 - `characters.webp` — lossless packed atlas of original body parts, heads, hands and optional coat panels.
-- `faces.webp` — expressions, hair and headwear overlays.
+- `faces.webp` — expressions, hair and headwear overlays. Eleven expressions: seven original sheets, plus fear,
+  laugh, smirk and skeptical, which join the eyes of one original face to the mouth of another (`FACE_MIXES`).
+  Children use only the two faces drawn for them. The page must stay under 8192 pixels tall.
 - `face-details.webp` — sex-cropped face-detail masks (makeup, freckles, scars, wrinkles, eyepatch,
   face paint, glasses, goggles, monocle and masks).
 - `hair-styles.webp` — sex-cropped grayscale hair layers (long, ponytail, bun, braided, dreadlocks) that

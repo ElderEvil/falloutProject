@@ -6,6 +6,7 @@ import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { combatBeat } from '@/modules/combat/models/playback'
 import type { PlaybackState } from '@fallout/rigby2d/renderer'
 import type { RobotTools } from '@fallout/rigby2d/cast'
+import { isSeverelyIrradiated } from '../models/dweller'
 import type { RigAppearance } from '../models/dwellerRig'
 import type { PetLook } from '@fallout/rigby2d/pets'
 import { isMeleeWeapon, type StudyWeapon } from '@fallout/rigby2d/weapons'
@@ -238,7 +239,10 @@ watch(
                 moodClip,
                 props.happiness,
                 props.fighting,
-                props.appearance?.expression
+                props.appearance?.expression,
+                // Radiation heals ghouls, so it never makes them look ill.
+                !model.startsWith('ghoul') &&
+                  isSeverelyIrradiated(props.radiation, props.maxHealth ?? 0)
               ),
             }
           : playback

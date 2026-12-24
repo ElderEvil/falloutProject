@@ -144,7 +144,7 @@ const {
 } = useAudioRecorder()
 
 const userId = computed(() => authStore.user?.id || '')
-const chatWs = useChatWebSocket(userId.value, props.dwellerId, authStore.token)
+const chatWs = useChatWebSocket(userId.value, props.dwellerId, () => authStore.token)
 
 // Admin-only diagnostics: toggle requests the opt-in payload and shows the panel.
 const isSuperuser = computed(() => authStore.user?.is_superuser ?? false)

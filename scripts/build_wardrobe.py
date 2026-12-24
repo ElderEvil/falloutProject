@@ -166,7 +166,20 @@ def outfit_parts(
         store, sex, [apk.piece_image(p, store) if p else None for p in poses]
     )
     bare += [name for name in HANDS if name not in parts]
-    return parts, {"skin": bare, "soles": soles} | ({"slim": True} if slim else {})
+    info: dict[str, Any] = {"art": piece.path, "skin": bare, "soles": soles}
+    if slim:
+        info["slim"] = True
+    if "torso" in parts:
+        # A belt just short of the hips would leave a line of skin below it. Bare midriffs keep theirs.
+        cut, body = parts["torso"].getbbox()[3], skin["torso"].getbbox()[3]
+        if 0 < body - cut <= 16:
+            solid = np.array(parts["torso"])[..., 3] > 200
+            middle = solid[:, solid.any(0)]
+            edge = middle.shape[1] // 8
+            # Belts curve, so cut where the clothes still cover the whole width.
+            ends = solid.shape[0] - middle[::-1, edge:-edge].argmax(0)
+            info["hem"] = round((ends.min() - 3) / solid.shape[0], 4)
+    return parts, info
 
 
 def binding(patch: apk.Patch) -> dict[str, Any]:
@@ -181,6 +194,14 @@ def binding(patch: apk.Patch) -> dict[str, Any]:
 
 def by_sex(piece: apk.Piece) -> str:
     return piece.path.split("/")[0].lower()
+
+
+def stand_in(pieces: dict[int, apk.Piece], sex: str, art: str) -> apk.Piece:
+    sheet, _, name = art.partition(":")
+    path = f"{sex.title()}/outfits/{sheet}.png"
+    if not name:
+        return apk.resolve_piece(pieces, path)
+    return next(p for p in pieces.values() if p.path == path and p.name == name)
 
 
 def wanted(
@@ -205,8 +226,7 @@ def wanted(
             missing.append(name)
         for sex in SEXES:
             if art := STAND_INS[sex].get(name):
-                path = f"{sex.title()}/outfits/{art}.png"
-                result[name].setdefault(sex, apk.resolve_piece(pieces, path))
+                result[name].setdefault(sex, stand_in(pieces, sex, art))
     lone = [n for n, art in result.items() if len(art) < 2 and n != "maternity"]
     missing += lone
     if missing:

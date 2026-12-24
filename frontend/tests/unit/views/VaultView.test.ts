@@ -118,6 +118,40 @@ describe('VaultView', () => {
     setActivePinia(createPinia())
   })
 
+  it('waits for the destination vault before opening the petition desk', async () => {
+    const { roomStore } = seedStoreReads()
+    roomStore.roomsLoadedVaultId = 'vault-2'
+    roomStore.rooms = [{ id: 'old', name: "Overseer's Office" }] as never
+    const router = await createVaultRouter('/vault/vault-1?room=office')
+    const wrapper = mountVault(router)
+    await flushPromises()
+    const grid = wrapper.findComponent({ name: 'RoomGrid' })
+    expect(grid.props('openRoomId')).toBeNull()
+    roomStore.rooms = [{ id: 'desk', name: "Overseer's Office" }] as never
+    roomStore.roomsLoadedVaultId = 'vault-1'
+    await flushPromises()
+    expect(grid.props('openRoomId')).toBe('desk')
+    grid.vm.$emit('roomOpened')
+    await flushPromises()
+    expect(router.currentRoute.value.query.room).toBeUndefined()
+  })
+
+  it('opens the workshop that crafts the unlocked recipe when both exist', async () => {
+    const { roomStore } = seedStoreReads()
+    roomStore.roomsLoadedVaultId = 'vault-1'
+    roomStore.rooms = [
+      { id: 'guns', name: 'Weapon Workshop', category: 'Crafting' },
+      { id: 'clothes', name: 'Outfit Workshop', category: 'Crafting' },
+    ] as never
+    const router = await createVaultRouter('/vault/vault-1?room=outfit')
+    const wrapper = mountVault(router)
+    await flushPromises()
+    const grid = wrapper.findComponent({ name: 'RoomGrid' })
+    expect(grid.props('openRoomId')).toBe('clothes')
+    await router.push('/vault/vault-1?room=weapon')
+    expect(grid.props('openRoomId')).toBe('guns')
+  })
+
   it('keeps a completed incident report reachable until the player dismisses it', async () => {
     const incidentStore = useIncidentStore()
     useRoomStore().rooms = [{ id: 'room-1', vault_id: 'vault-1' }] as never

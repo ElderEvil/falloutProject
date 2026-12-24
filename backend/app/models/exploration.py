@@ -176,8 +176,8 @@ class Exploration(BaseUUIDModel, ExplorationBase, TimeStampMixin, table=True):
         return self.pack_slots_used >= self.carry_capacity
 
     def elapsed_time_seconds(self) -> int:
-        """Calculate elapsed time in seconds, frozen while an encounter pauses the journey."""
-        now = self.paused_at or utcnow()
+        """Calculate elapsed time in seconds, frozen once the run ends or while an encounter pauses it."""
+        now = self.end_time or self.paused_at or utcnow()
         return int((now - self.start_time).total_seconds())
 
     def exploring_seconds(self) -> int:

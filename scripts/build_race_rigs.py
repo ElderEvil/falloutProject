@@ -27,7 +27,21 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 ASSETS = Path("frontend/packages/rigby2d/assets")
-MOODS = ("normal", "smile", "sad", "angry", "kiss")
+MOODS = (
+    "normal",
+    "smile",
+    "sad",
+    "angry",
+    "kiss",
+    "fear",
+    "laugh",
+    "smirk",
+    "skeptical",
+    "sick",
+    "dead",
+)
+# Moods without visible pupils: no glowing or clouded eyes are painted over them.
+SHUT_EYES = ("kiss", "laugh", "dead")
 # Ordinary dwellers whose rendered clothes the races share wherever no skin shows.
 DONORS = {"male": "comedian-male", "female": "librarian-female"}
 Color = tuple[float, float, float]
@@ -48,33 +62,33 @@ def bodies() -> dict[str, Body]:
         "ghoul-male-sane": ("wanderer", None),
         "ghoul-male-sane-alt": ("lucas_simms", "Hair_GhoulKing"),
         "ghoul-male-wild": ("cromwell", "tufts"),
-        "ghoul-male-wild-alt": ("scorched", "tufts"),
+        "ghoul-male-wild-alt": ("RottedDuster", "tufts"),
         "ghoul-male-feral": ("feral", None),
         "ghoul-male-feral-alt": ("feral", "tufts"),
         "ghoul-female-sane": ("wanderer", "hair_05"),
         "ghoul-female-sane-alt": ("surgeon", "hair_09"),
-        "ghoul-female-wild": ("scorched", "tufts"),
-        "ghoul-female-wild-alt": ("RottedDuster", "tufts"),
-        "ghoul-female-feral": ("MoldaversArmor", None),
-        "ghoul-female-feral-alt": ("baseballUniform", "tufts"),
+        "ghoul-female-wild": ("RottedDuster", "tufts"),
+        "ghoul-female-wild-alt": ("surgeon", "tufts"),
+        "ghoul-female-feral": ("RottedDuster", None),
+        "ghoul-female-feral-alt": ("wanderer", "tufts"),
         "supermutant-male-mild": ("BOSCasual", None),
         "supermutant-male-mild-alt": ("surgeon", "hair_08"),
         "supermutant-male-average": ("raider", None),
         "supermutant-male-average-alt": ("MetalArmor-Male", None),
-        "supermutant-male-behemoth": ("MoldaversArmor", None),
+        "supermutant-male-behemoth": ("raider", None),
         "supermutant-male-behemoth-alt": ("robot_armor", None),
         "supermutant-female-mild": ("BOSCasual", "hair_18"),
         "supermutant-female-mild-alt": ("surgeon", "hair_18"),
         "supermutant-female-average": ("raider", "hair_13"),
         "supermutant-female-average-alt": ("MetalArmor-Female", "hair_13"),
-        "supermutant-female-behemoth": ("MoldaversArmor", "hair_22"),
+        "supermutant-female-behemoth": ("raider", "hair_22"),
         "supermutant-female-behemoth-alt": ("robot_armor", "hair_22"),
         "synth-gen1": ("Gen1Synth", None),
         "synth-gen1-alt": ("synth_armor", None),
-        "synth-male-gen2": ("Gen2Synth", None),
-        "synth-male-gen2-alt": ("institute_jumpsuit", None),
-        "synth-female-gen2": ("synth_armor", None),
-        "synth-female-gen2-alt": ("institute_jumpsuit", None),
+        "synth-male-gen2": ("Gen2Synth", "hair_21-2"),
+        "synth-male-gen2-alt": ("institute_jumpsuit", "hair_07"),
+        "synth-female-gen2": ("synth_armor", "hair_17"),
+        "synth-female-gen2-alt": ("institute_jumpsuit", "hair_06"),
     }
     result = {}
     for name, (outfit, hair) in table.items():
@@ -84,6 +98,9 @@ def bodies() -> dict[str, Body]:
         if name.startswith("supermutant-female"):
             # Every stock portrait of a female mutant ties back the same dark hair.
             color = (0.36, 0.3, 0.18)
+        # The Institute gives its second generation tidy hair, dark or ash blond.
+        if name.startswith("synth"):
+            color = (0.82, 0.7, 0.48) if name.endswith("-alt") else (0.34, 0.27, 0.24)
         result[name] = Body(words[0], words[-1], sex, outfit, hair, color)
     return result
 
@@ -112,7 +129,7 @@ TONES: dict[str, dict[str, Callable[[Image.Image], Image.Image]]] = {
         "glowing": glow,
     },
     "supermutant": {
-        "": recolor((0.78, 0.74, 0.41)),
+        "": recolor((0.69, 0.71, 0.42)),
         "green": recolor((0.55, 0.78, 0.5)),
         "dark": recolor((0.42, 0.56, 0.46)),
     },
@@ -204,7 +221,7 @@ class Studio:
         self, sex: str, mood: str, nose: bool, mouth: bool = True, lipstick: bool = True
     ) -> Image.Image:
         """An original expression, optionally without its nose, mouth or lipstick."""
-        sheet = self.art(f"{apk.FACES_DIR[sex]}/{mood}.png")
+        sheet = apk.face_art(self.pieces, self.store, sex, mood)
         canvas = Image.new("RGBA", apk.HEAD_CANVAS[sex])
         canvas.alpha_composite(sheet, (1, 0) if sex == "female" else (0, 0))
         place = LAYOUTS[sex]
@@ -248,14 +265,28 @@ def dots(size: tuple[int, int], spots: list[tuple]) -> Image.Image:
 
 
 INK = (14, 12, 8, 255)
+# The feral sheet is drawn in bone white; its flesh is rotten.
+FERAL_FLESH = (0.76, 0.69, 0.53)
+
+
+def feral_sheet() -> Image.Image:
+    return Image.open(ASSETS / "creatures/feral-ghoul.webp").convert("RGBA")
+
+
+def weathered(head: Image.Image) -> Image.Image:
+    """Bring the mask's bone-white crown down to the colour of a ghoul's neck and hands."""
+    arr = np.array(head).astype(float)
+    light = arr[..., :3].mean(-1, keepdims=True) / 255
+    pale = np.clip((light - 0.45) / 0.35, 0, 1)
+    arr[..., :3] *= 1 + pale * (np.array([0.75, 0.65, 0.56]) - 1)
+    return Image.fromarray(arr.clip(0, 255).astype(np.uint8))
 
 
 def ghoul_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.Image:
     sex, place = body.sex, LAYOUTS[body.sex]
     size = apk.HEAD_CANVAS[sex]
     if body.state == "feral":
-        sheet = Image.open(ASSETS / "creatures/feral-ghoul.webp").convert("RGBA")
-        head = fitted(sheet, sex, (21, 154, 105, 246))
+        head = fitted(feral_sheet(), sex, (21, 154, 105, 246))
     else:
         head = apk.tint(
             studio.head(studio.art(f"{sex.title()}/base_body.png"), sex),
@@ -274,6 +305,7 @@ def ghoul_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.I
         arr[~within] = 0
         head = Image.fromarray(arr)
         head.alpha_composite(mask)
+        head = weathered(head)
     x, y = place.mouth
     if body.state != "sane":
         burn = (96, 44, 30, 150)
@@ -286,8 +318,6 @@ def ghoul_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.I
             head.alpha_composite(
                 inside(dots(size, spots).filter(ImageFilter.GaussianBlur(2.2)), head)
             )
-    if body.state == "feral" and mood == "normal":
-        return tone(head)
     if body.state == "feral":
         patch = dots(
             size,
@@ -297,15 +327,29 @@ def ghoul_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.I
             ],
         )
         head.alpha_composite(inside(patch.filter(ImageFilter.GaussianBlur(1.6)), head))
+        head = apk.tint(head, list(FERAL_FLESH))
+    if body.state != "sane":
+        sockets = dots(
+            size, [((ex, ey + 1), (8, 9), (46, 26, 16, 170)) for ex, ey in place.eyes]
+        )
+        head.alpha_composite(inside(sockets.filter(ImageFilter.GaussianBlur(2)), head))
     head = tone(head)
+    teeth = body.state == "feral" and mood in ("normal", "angry")
     head.alpha_composite(
-        studio.face(sex, mood, nose=False, lipstick=body.state == "sane")
+        studio.face(
+            sex, mood, nose=False, mouth=not teeth, lipstick=body.state == "sane"
+        )
     )
+    if teeth:
+        wide, tall = (13, 8) if mood == "normal" else (17, 12)
+        head.alpha_composite(grimace(size, place, wide, tall, 2))
+    if mood in SHUT_EYES:
+        return head
     clouded = {"sane": (), "wild": place.eyes[1:], "feral": place.eyes}[body.state]
     head.alpha_composite(
         dots(
             size,
-            [((ex, ey + 1), (1.9, 3.6), (232, 226, 186, 255)) for ex, ey in clouded],
+            [((ex, ey + 1), (2.3, 3.6), (244, 208, 104, 255)) for ex, ey in clouded],
         )
     )
     return head
@@ -321,7 +365,12 @@ def synth_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.I
         # The face is a rigid frame, so its mood shows in the lamps.
         lamp = (arr[..., 0] > 190) & (arr[..., 1] > 180) & (arr[..., 2] < 90)
         lamp[: place.eyes[0][1] - 9] = lamp[place.eyes[0][1] + 10 :] = False
-        head = tone(head)
+        # A human ear is part of the original helmet art; on a robot it is one more plate.
+        rows, cols = np.mgrid[: arr.shape[0], : arr.shape[1]]
+        ear = (arr[..., :3].min(-1) > 150) & (cols > 78) & (rows > 50)
+        plate = np.array(head)
+        plate[ear, :3] = plate[ear, :3] * np.array([0.42, 0.46, 0.45])
+        head = tone(Image.fromarray(plate))
         arr = np.array(head)
         colour = {
             "normal": (245, 232, 40),
@@ -329,6 +378,12 @@ def synth_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.I
             "sad": (120, 104, 30),
             "angry": (240, 52, 30),
             "kiss": (255, 140, 170),
+            "fear": (255, 158, 40),
+            "laugh": (255, 250, 170),
+            "smirk": (250, 240, 110),
+            "skeptical": (205, 176, 36),
+            "sick": (150, 168, 48),
+            "dead": (44, 40, 26),
         }
         arr[lamp, :3] = colour[mood]
         return Image.fromarray(arr)
@@ -346,9 +401,11 @@ def synth_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.I
         )
     head = tone(head)
     head.alpha_composite(studio.face(sex, mood, nose=True))
+    if mood in SHUT_EYES:
+        return head
     irises = [
         (
-            (ex, ey + (1 if mood in ("sad", "angry") else 0)),
+            (ex, ey + (1 if mood in ("sad", "angry", "skeptical", "sick") else 0)),
             (2.3, 3.6),
             (244, 226, 38, 255),
         )
@@ -365,9 +422,9 @@ def body_is_alt(body: Body) -> bool:
 
 # Jaw width, brow width and how far the brow hangs, by state.
 MUTANT = {
-    "mild": (1.08, 1.0, 0.0),
-    "average": (1.22, 0.96, 1.0),
-    "behemoth": (1.36, 0.92, 2.0),
+    "mild": (1.14, 0.96, 0.4),
+    "average": (1.26, 0.93, 1.0),
+    "behemoth": (1.38, 0.9, 2.0),
 }
 
 
@@ -459,51 +516,57 @@ def mutant_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.
                 inside(dots(size, lumps).filter(ImageFilter.GaussianBlur(1)), head)
             )
         head.alpha_composite(inside(stroke(size, lines), head))
-    teeth = hang and mood in ("normal", "angry")
+    teeth = hang >= 1 and mood in ("normal", "angry")
     human = state == "mild"
     head.alpha_composite(
-        studio.face(sex, mood, nose=human, mouth=not teeth, lipstick=human)
+        studio.face(sex, mood, nose=False, mouth=not teeth, lipstick=human)
     )
-    if not human:
-        # A broad, flat nose and one heavy brow replace the human ones.
-        head.alpha_composite(
-            stroke(
-                size,
-                [
-                    ((nx - 4, ny + 3), (nx - 1, ny + 7), (nx + 2, ny + 3), 3.0, INK),
-                    ((nx + 3, ny + 4), (nx + 7, ny + 7), (nx + 9, ny + 1), 3.0, INK),
-                    (
-                        (nx + 8, ny - 2),
-                        (nx + 11, ny - 7),
-                        (nx + 8, ny - 12),
-                        1.6,
-                        crease,
-                    ),
-                ],
-            )
+    # A broad, flat nose and one heavy brow replace the human ones.
+    head.alpha_composite(
+        stroke(
+            size,
+            [
+                ((nx - 4, ny + 3), (nx - 1, ny + 7), (nx + 2, ny + 3), 3.0, INK),
+                ((nx + 3, ny + 4), (nx + 7, ny + 7), (nx + 9, ny + 1), 3.0, INK),
+                (
+                    (nx + 8, ny - 2),
+                    (nx + 11, ny - 7),
+                    (nx + 8, ny - 12),
+                    1.6,
+                    crease,
+                ),
+            ],
         )
-        tilt = {"normal": 2, "smile": 0, "sad": -3, "angry": 4, "kiss": 0}[mood]
-        head.alpha_composite(
-            stroke(
-                size,
-                [
-                    (
-                        (ax - 7, ay - 9),
-                        (ax, ay - 12),
-                        (ax + 9, ay - 8 + tilt),
-                        4 + hang,
-                        INK,
-                    ),
-                    (
-                        (bx - 9, by - 8 + tilt),
-                        (bx, by - 13),
-                        (bx + 10, by - 8),
-                        4 + hang,
-                        INK,
-                    ),
-                ],
-            )
+    )
+    tilt = {
+        "normal": 2,
+        "sad": -3,
+        "fear": -3,
+        "sick": -3,
+        "angry": 4,
+        "skeptical": 4,
+    }.get(mood, 0)
+    head.alpha_composite(
+        stroke(
+            size,
+            [
+                (
+                    (ax - 7, ay - 9),
+                    (ax, ay - 12),
+                    (ax + 9, ay - 8 + tilt),
+                    4 + hang,
+                    INK,
+                ),
+                (
+                    (bx - 9, by - 8 + tilt),
+                    (bx, by - 13),
+                    (bx + 10, by - 8),
+                    4 + hang,
+                    INK,
+                ),
+            ],
         )
+    )
     head = mutant_shape(head, state, place)
     if teeth:
         wide, tall, bend = (17, 7, 2) if mood == "normal" else (20, 11, 3)
@@ -516,43 +579,52 @@ HEADS = {"ghoul": ghoul_head, "supermutant": mutant_head, "synth": synth_head}
 
 def skin_key(body: Body) -> str:
     """Bodies that show the same skin share their rendered clothes."""
-    return f"{body.race}-{body.sex}{'-feral' if body.state == 'feral' else ''}"
+    own = f"-{body.state}" if body.state in ("feral", "gen1") else ""
+    return f"{body.race}-{body.sex}{own}"
 
 
 def dress(studio: Studio, body: Body, tone: Callable) -> dict[int, apk.Piece]:
     """The original pieces with this race's skin in place of the human one."""
     folder, sex = body.sex.title(), body.sex
     skin = f"{folder}/base_body.png"
-    feral = Image.open(ASSETS / "creatures/feral-ghoul.webp").convert("RGBA")
+    feral = feral_sheet()
+    flesh = apk.tint(feral, list(FERAL_FLESH))
     base = {
-        "ghoul": (0.92, 0.92, 1.0) if body.state == "feral" else (0.72, 0.62, 0.62),
+        "ghoul": (0.7, 0.62, 0.62) if body.state == "feral" else (0.74, 0.64, 0.63),
         "supermutant": (1, 1, 1),
         "synth": (1.02, 1.03, 1.28),
     }[body.race]
+    # The robot shells take the skin tone too. Dark ones wear charcoal plastic.
+    dark = tone is TONES["synth"]["dark"]
+    shell = recolor((0.42, 0.44, 0.5)) if dark else tone
+    paint = shell if body.state == "gen1" else tone
     swaps = {}
     skirt = ["Female/skirt_body.png"] if sex == "female" else []
     for path in (skin, *skirt, *apk.HANDS_FILES[sex]):
         original = path
         image = studio.art(path)
         if body.race == "synth" and sex == "male":
-            pose = "Closed" if "fists" in path else "Open"
-            path = skin.replace("base_body", "NickValentine_skin")
-            path = (
-                path
-                if original == skin
-                else f"Male/hands/NickValentine_skin_Hands-{pose}.png"
-            )
-            image = studio.art(path)
+            fist = "fists" in path
+            if original == skin:
+                image = studio.art("Male/NickValentine_skin.png").copy()
+                if body.state == "gen1":
+                    image.alpha_composite(studio.art("Male/outfits/Gen1Synth.png"))
+            elif body.state == "gen1":
+                pose = "helmet_Hands-Closed" if fist else "Hands-Open"
+                image = studio.art(f"Male/gloves/Gen1Synth_{pose}.png")
+            else:
+                pose = "Closed" if fist else "Open"
+                image = studio.art(f"Male/hands/NickValentine_skin_Hands-{pose}.png")
         else:
             image = apk.tint(image, list(base))
-        swaps[original] = studio.add(original, tone(image))
+        swaps[original] = studio.add(original, paint(image))
     if body.race == "synth":
-        # The original synth bodies are outfits, so they take the shell colour too. Dark ones wear charcoal plastic.
-        shell = recolor((0.42, 0.44, 0.5)) if tone is TONES["synth"]["dark"] else tone
         for piece in studio.pieces.values():
             if piece.path in (
                 "Male/outfits/Gen1Synth.png",
                 "Male/outfits/Gen2Synth.png",
+                "Male/gloves/Gen1Synth_Hands-Open.png",
+                "Male/gloves/Gen1Synth_helmet_Hands-Closed.png",
             ):
                 swaps[piece.path] = studio.add(
                     piece.path, shell(studio.art(piece.path))
@@ -560,7 +632,7 @@ def dress(studio: Studio, body: Body, tone: Callable) -> dict[int, apk.Piece]:
     pieces = {pid: swaps.get(piece.path, piece) for pid, piece in studio.pieces.items()}
     if body.outfit == "feral":
         # The original feral ghoul is drawn on the dweller sheet, so its rags are an outfit.
-        arr, cloth = np.array(tone(feral)), np.array(feral)
+        arr, cloth = np.array(tone(flesh)), np.array(feral)
         woven = cloth[..., :3].max(-1) < 125
         arr[woven] = cloth[woven]
         rags = Image.fromarray(arr)
@@ -630,16 +702,23 @@ def wear(
 
 # How much thicker than a human each part of a super mutant is.
 BULK = {
-    "mild": {"torso": 1.08, "arm": 1.12, "hand": 1.08, "leg": 1.04},
-    "average": {"torso": 1.24, "arm": 1.36, "hand": 1.25, "leg": 1.14},
-    "behemoth": {"torso": 1.42, "arm": 1.66, "hand": 1.45, "leg": 1.26},
+    "mild": {"torso": 1.18, "arm": 1.26, "hand": 1.14, "leg": 1.1},
+    "average": {"torso": 1.36, "arm": 1.5, "hand": 1.28, "leg": 1.2},
+    "behemoth": {"torso": 1.58, "arm": 1.78, "hand": 1.45, "leg": 1.26},
+    "feral": {"torso": 0.9, "arm": 0.84, "leg": 0.88},
+}
+# Head size, how far each shoulder moves out and overall height, against a human's.
+BUILD = {
+    "mild": {"head": 0.95, "shoulder": 4, "height": 1.0},
+    "average": {"head": 0.88, "shoulder": 9, "height": 1.04},
+    "behemoth": {"head": 0.8, "shoulder": 16, "height": 1.1},
 }
 # The female rig is far slimmer, so the same factors would leave her looking human.
 FEMALE_BULK = {"torso": 1.16, "arm": 1.36, "hand": 1.2, "leg": 1.08}
 
 
 def bulk(body: Body, parts: dict) -> dict[str, float]:
-    if body.race != "supermutant":
+    if body.state not in BULK:
         return {}
     groups = {
         "torso": "torso",
@@ -654,8 +733,14 @@ def bulk(body: Body, parts: dict) -> dict[str, float]:
     found = {}
     for part in parts:
         group = next((g for word, g in groups.items() if word in part.lower()), None)
-        if group:
-            extra = FEMALE_BULK[group] if body.sex == "female" else 1
+        if group in BULK[body.state] and not (
+            body.state == "feral" and "foot" in part.lower()
+        ):
+            extra = (
+                FEMALE_BULK[group]
+                if body.sex == "female" and body.state in BUILD
+                else 1
+            )
             found[part] = round(BULK[body.state][group] * extra, 3)
     return found
 
@@ -707,6 +792,7 @@ def draw_race(config: dict, race: str, tone: str) -> tuple[dict, dict]:
             "skin": skin_key(body),
             "hats": hat_key(body),
             "bulk": bulk(body, parts),
+            **({"build": BUILD[body.state]} if body.state in BUILD else {}),
             "bindings": meta["bindings"],
         }
         if f"{skin_key(body)}-{outfits['male'][0]}" in groups:
@@ -784,11 +870,14 @@ def main() -> None:
         hats = pool.submit(draw_hats, config)
         saves = []
         rects: dict[str, dict] = {}
-        for (race, tone), job in jobs.items():
-            found, groups = job.result()
+        drawn = {key: job.result() for key, job in jobs.items()}
+        for (race, tone), (found, groups) in drawn.items():
             if not tone:
                 # Every tone reuses the first layout, so the game only swaps the picture.
-                atlas, rects = apk.pack_atlas(groups, max_width=2048)
+                recolors = [
+                    parts for (kin, _), (_, parts) in drawn.items() if kin == race
+                ]
+                atlas, rects = apk.pack_atlas(groups, max_width=2048, recolors=recolors)
                 options[f"race-{race}.webp"] = {
                     group: rect for group, rect in rects.items() if rect
                 }

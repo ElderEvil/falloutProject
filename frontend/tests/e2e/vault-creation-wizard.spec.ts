@@ -84,8 +84,10 @@ for (const width of [1280, 375]) {
     )
     await page.getByRole('button', { name: 'Continue', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Ready to open the doors?' })).toBeFocused()
-    await expect(page.getByText('068', { exact: true })).toBeVisible()
-    await expect(page.getByText('Vault 68 — Eight Men, One Woman', { exact: true })).toBeVisible()
+    await expect(page.getByText('Vault 068', { exact: true })).toBeVisible()
+    await expect(
+      page.locator('dl').getByText('Vault 68 — Eight Men, One Woman', { exact: true })
+    ).toBeVisible()
     expect(creations).toHaveLength(0)
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)

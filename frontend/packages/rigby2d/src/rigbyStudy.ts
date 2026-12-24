@@ -93,6 +93,12 @@ const lipCenters: Record<string, [number, number, number, number]> = {
   sad: [45, 106, 38, 88],
   angry: [45, 106, 35, 90],
   kiss: [44, 111, 35, 93],
+  fear: [51, 112, 42, 95],
+  laugh: [46, 110, 38, 93],
+  smirk: [45, 106, 35, 90],
+  skeptical: [45, 107, 37, 89],
+  sick: [46, 108, 38, 92],
+  dead: [41, 104, 36, 94],
 }
 
 export const adornments = [
@@ -332,7 +338,15 @@ export const ATLAS_TEXT = Object.keys(ATLAS_IMAGES)
   .map(atlasPage)
   .join('\n\n')
 
-type BoneJson = { name: string; parent?: string; x?: number; y?: number; rotation?: number }
+type BoneJson = {
+  name: string
+  parent?: string
+  x?: number
+  y?: number
+  rotation?: number
+  scaleX?: number
+  scaleY?: number
+}
 type AttachmentJson = {
   path: string
   x?: number
@@ -628,6 +642,22 @@ function fitBoots(clothing: AssembledCharacter['bindings'], bulk: Record<string,
     }
   }
   return fitted
+}
+
+/** The part of a quad above a line across its picture. */
+function cutAt({ xy, uv }: { xy: number[]; uv: number[] }, line: number) {
+  const cut = { xy: [...xy], uv: [...uv] }
+  for (let i = 0; i < 8; i += 2) {
+    if (uv[i + 1] <= line) continue
+    const above = [(i + 2) % 8, (i + 6) % 8].find((j) => uv[j + 1] < line)!
+    const share = (line - uv[above + 1]) / (uv[i + 1] - uv[above + 1])
+    for (const [to, from] of [
+      [cut.xy, xy],
+      [cut.uv, uv],
+    ])
+      for (const k of [0, 1]) to[i + k] = from[above + k] + share * (from[i + k] - from[above + k])
+  }
+  return cut
 }
 
 function buildAvatarAnimations(
@@ -988,10 +1018,12 @@ export function createStudySkeleton(
     })
     defaults[name] = attachments
   }
-  function bound(piece: string, joint?: string) {
+  function bound(piece: string, joint?: string, hem?: number) {
     if (!assembled) throw new Error('Missing avatar profile')
     const head = piece === 'head'
-    const { xy, uv, bone } = (head ? assembled.bindings : clothing)[piece]
+    const quad = (head ? assembled.bindings : clothing)[piece]
+    const { bone } = quad
+    const { xy, uv } = hem ? cutAt(quad, hem) : quad
     const path = head ? (REGIONS[face] ? face : `${body}-head`) : wornRegion(piece)
     const lengths: Record<string, number> = profile.lengths
     const length = (joint ? (lengths[joint] ?? 1) : 1) * pelvisHeightAtRest
@@ -1008,7 +1040,7 @@ export function createStudySkeleton(
       : [0, 0]
     for (let i = 0; i < xy.length; i += 2) {
       const x = (xy[i] - dx) * pelvisHeightAtRest * thick
-      const y = (xy[i + 1] - dy) * length * (/hand|fist/i.test(piece) ? thick : 1)
+      const y = (xy[i + 1] - dy) * length * (/hand|fist/i.test(piece) ? Math.sqrt(thick) : 1)
       if (bone === 'Chest' || bone === 'Root') {
         const upper = xy[i + 1] > 0
         const [ox, oy] = upper ? offsets.torso : offsets.pelvis
@@ -1052,7 +1084,8 @@ export function createStudySkeleton(
         : partName
     const clothed = dressed && WARDROBE[dressed].parts[piece]
     if (clothed && WARDROBE[dressed].skin.includes(piece)) {
-      const under = { ...bound(piece, bone), path: skinPart(skinGroup, piece, dressed) }
+      const hem = piece === 'torso' ? WARDROBE[dressed].hem : undefined
+      const under = { ...bound(piece, bone, hem), path: skinPart(skinGroup, piece, dressed) }
       slot(name + 'Skin', bone, { skin: under }, 'skin', skinTint)
       if (ink) inked(piece, under, name, bone)
     }
@@ -1189,7 +1222,7 @@ export function createStudySkeleton(
     'head'
   )
   if (assembled && mode === 'live') {
-    for (const emotion of ['normal', 'smile', 'sad', 'angry']) {
+    for (const emotion of Object.keys(ASSEMBLED.expressions)) {
       defaults.head[emotion] = { ...bound('head'), path: headRegion(body, emotion) }
     }
   }
@@ -1429,7 +1462,16 @@ export function createStudySkeleton(
       }
     }
   }
-  const { skeleton, warnings } = readSkeletonJson({ ...baseJson, animations })
+  // Clips move bones from their rest pose, so a new build carries through every one of them.
+  const build = race?.build
+  const built = build
+    ? bones.map((bone) => {
+        if (bone.name === 'head') return { ...bone, scaleX: build.head, scaleY: build.head }
+        const side = { backArm: 1, frontArm: -1 }[bone.name]
+        return side ? { ...bone, x: (bone.x ?? 0) + side * build.shoulder } : bone
+      })
+    : bones
+  const { skeleton, warnings } = readSkeletonJson({ ...baseJson, bones: built, animations })
   if (warnings.length) throw new Error(warnings.join('; '))
   if (live) {
     const loaded = skeleton.animations

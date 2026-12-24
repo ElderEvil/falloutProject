@@ -10960,6 +10960,8 @@ export interface components {
         NodeOutcome: {
             /** Text */
             text: string;
+            /** Check Passed */
+            check_passed?: boolean | null;
             /**
              * Damage Taken
              * @default 0

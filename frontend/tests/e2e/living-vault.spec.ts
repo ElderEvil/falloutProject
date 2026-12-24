@@ -266,6 +266,36 @@ test('the actual vault starts with scaled figures and routes a move through the 
   expect(errors).toEqual([])
 })
 
+test('a refused move puts the dweller straight back without a walk home', async ({ page }) => {
+  await openVault(page)
+  let refuse!: () => void
+  const refused = new Promise<void>((resolve) => (refuse = resolve))
+  await page.route('**/api/v1/dwellers/d1/move_to/medbay1', async (route) => {
+    await refused
+    await route.fulfill({ status: 400, json: { detail: 'Room is not available' } })
+  })
+  const figure = page.locator('[data-dweller-id="d1"]')
+  const ghost = page.locator('[data-vault-scene] > div > [inert].walking')
+  await figure.press('Enter')
+  await page.getByRole('heading', { name: 'Medbay' }).click()
+  await expect(ghost).toBeVisible()
+  // Count every walking copy added from here on, however briefly it lives.
+  await page.evaluate(() => {
+    document.body.dataset.walks = '0'
+    new MutationObserver((records) => {
+      const added = records
+        .flatMap((record) => [...record.addedNodes])
+        .filter((node) => node instanceof HTMLElement && node.querySelector(':scope > [inert]'))
+      document.body.dataset.walks = String(Number(document.body.dataset.walks) + added.length)
+    }).observe(document.querySelector('[data-vault-scene]')!, { childList: true })
+  })
+  refuse()
+  await expect(page.locator('section, .room-content').filter({ has: figure }).first()).toBeVisible()
+  await expect(ghost).toHaveCount(0)
+  await expect(figure).toHaveCSS('visibility', 'visible')
+  await expect(page.locator('body')).toHaveAttribute('data-walks', '0')
+})
+
 const raid = {
   id: 'raid-1',
   vault_id: 'vault-1',

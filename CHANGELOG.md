@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.201.0 (2026-12-24)
+
+### Features
+
+* wire up unused animations, expedition checks and notification links ([#2092](https://github.com/ElderEvil/falloutProject/issues/2092)) 654e5bc
+
+## 3.200.0 (2026-12-24)
+
+### Features
+
+* **dwellers:** restore signature hats and rebuild ghouls, mutants and synths ([#2091](https://github.com/ElderEvil/falloutProject/issues/2091)) 6f86201
+
+## 3.199.1 (2026-12-24)
+
+### Bug Fixes
+
+* close the re-marriage loophole and five smaller bugs ([#2090](https://github.com/ElderEvil/falloutProject/issues/2090)) 457550b, closes #2081 #2080
+
+## 3.199.0 (2026-12-24)
+
+### Features
+
+* **dwellers:** add original faces, child clothes and closer outfit matches ([#2088](https://github.com/ElderEvil/falloutProject/issues/2088)) 661ca97
+
+## 3.198.3 (2026-12-24)
+
+### Bug Fixes
+
+* **tests:** use a fixed room in the incident wave test ([#2085](https://github.com/ElderEvil/falloutProject/issues/2085)) 29c1430
+
 ## 3.198.2 (2026-12-24)
 
 ### Bug Fixes

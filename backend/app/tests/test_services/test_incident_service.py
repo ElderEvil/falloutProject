@@ -212,7 +212,7 @@ async def test_runtime_spawn_rolls_from_the_balance_weights(async_session, room_
 @pytest.mark.asyncio
 async def test_runtime_spawn_continues_the_active_wave(async_session, vault, dweller_data):
     for index in range(2):
-        room = await _room(async_session, vault.id, index + 1, 1)
+        room = await _production_room(async_session, vault.id, "Diner", index + 1, 1)
         dweller = await _dweller(async_session, vault.id, dweller_data)
         await dweller_service.move_to_room(async_session, dweller.id, room.id)
     await async_session.commit()

@@ -106,7 +106,7 @@ it('keeps the saved resting expression on a rendered resident still', async () =
     expression: 'frustrated',
     skin_tone: 'Ebony',
   })
-  expect(state?.().expression).toBe('angry')
+  expect(state?.().expression).toBe('sad')
   wrapper.unmount()
 })
 

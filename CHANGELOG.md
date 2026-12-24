@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.200.0 (2026-12-24)
+
+### Features
+
+* **dwellers:** restore signature hats and rebuild ghouls, mutants and synths ([#2091](https://github.com/ElderEvil/falloutProject/issues/2091)) 6f86201
+
 ## 3.199.1 (2026-12-24)
 
 ### Bug Fixes

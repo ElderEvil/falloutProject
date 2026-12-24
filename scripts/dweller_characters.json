@@ -5,6 +5,24 @@
     "male": {"mohawk": "12", "spikes": "14", "flat": "08"}
   },
   "headwear": {"military_cap": "Military cap", "cowboy_hat": "Cowboy hat", "VaultSecurityOutfit_{sex}_helmet": "Security helmet"},
+  "humanHeadwear": {
+    "bandana": "Bandana",
+    "bowler_hat": "Bowler hat",
+    "fedora": "Fedora",
+    "ushanka": "Ushanka",
+    "beanie": "Beanie",
+    "newsboy_cap": "Newsboy cap",
+    "hooded_coat": "Hooded coat"
+  },
+  "humanHeadwearPieces": {
+    "bandana": {"male": "Male/helmets/bandana.png", "female": "Female/helmets/bandana.png"},
+    "bowler_hat": {"male": "Male/helmets/business_hat.png", "female": "Male/helmets/business_hat.png"},
+    "fedora": {"male": "Male/helmets/sleazy_hat.png", "female": "Female/helmets/sleazy_hat.png"},
+    "ushanka": {"male": "Male/helmets/aviator_cap.png", "female": "Female/helmets/aviator_cap.png"},
+    "beanie": {"male": "Male/helmets/HeadTowel-male.png", "female": "Female/helmets/Headtowel-Female.png"},
+    "newsboy_cap": {"male": "Male/helmets/basseball_cap.png", "female": "Female/helmets/baseball_cap.png"},
+    "hooded_coat": {"male": "Male/helmets/environment.png", "female": "Female/helmets/environment.png"}
+  },
   "outfitHeadwear": {
     "combat_armor": "Combat helmet",
     "military": "Military helmet",

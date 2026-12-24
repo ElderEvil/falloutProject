@@ -188,15 +188,23 @@ Options:
    - 74 `DwellerHelmetMask` pieces now resolve from helmet references and clip hair inside open
      helmets during `build_head`.
    - 37 `DwellerOutfitColoringMask` pieces pack into tintable `outfit-masks.webp` with an
-     `outfitMasks` source-outfit mapping for recolouring.
+     `outfitMasks` source-outfit mapping for recolouring; each `DwellerOutfit` palette is
+     captured in `characters.json` (`outfitColors`) and the masked cloth is tinted during
+     asset assembly.
 3. **Children and teens (complete):** the APK child faces, child costume sheets and
    `ANI_Dweller_Boy_Incident_Run` / `ANI_Dweller_Girl_Incident_Run` now back four assembled
    child/teen recipes (`child-male`, `child-female`, `teen-male`, `teen-female`). Production actors
    use them with the existing 0.6/0.85 figure scales; static silhouettes remain the fallback when
    rigs are disabled or for non-human children.
-4. **Customization-aware actors:** equipped outfit names and current weapons now flow from saves
-   into production rigs (with maternity precedence and hair/dye preservation); full player-selected
-   headwear, expressions and color masks are still lab-only.
+4. **Customization-aware actors (human presentation complete):** equipped outfit names and
+   current weapons flow from saves into production rigs (with maternity precedence and
+   hair/dye preservation). Saved expressions now set the resting face while action and mood
+   clips keep precedence, and every human appearance-editor headgear option maps to an
+   extracted APK piece (bandana, bowler hat, fedora, ushanka, beanie, newsboy cap and
+   hooded coat join the shared outfit/helmet headwear). Outfit coloring masks now tint the
+   masked cloth regions with each source outfit's APK color palette, so special and generic
+   presets match their authored colors. The new human-only headwear pieces await a separate
+   race-atlas rebuild; race-specific headgear remains future work.
 5. **Generic random dwellers:** the 20 generic and 27 quest presets are assembled, and ordinary
    adult human/synth dwellers now get a stable id-hashed generic preset across rooms, incidents,
    arena and exploration; named rare/quest templates keep their exact preset. Ghouls, super

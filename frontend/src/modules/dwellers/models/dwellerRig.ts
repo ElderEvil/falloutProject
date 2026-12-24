@@ -271,14 +271,16 @@ export function dwellerRigModel(dweller: RigDweller | null | undefined): string 
 export type RigAppearance = HairTraits & {
   skin_tone?: string | null
   /**
-   * Persisted narrative headgear. Expressions stay out of this contract because
-   * live actors derive them from temporary gameplay/mood state.
+   * Persisted narrative headgear. Saved expressions set the actor's resting
+   * face while strong action/mood clips still take precedence.
    */
   headgear?: string | null
+  expression?: string | null
 }
 export type FighterAppearances = ReadonlyMap<string, RigAppearance | null | undefined>
 
-const RIG_HEADGEAR_BY_NAME: Readonly<Record<string, string>> = {
+// Headwear shared by humans and the non-human race pages built with the APK rigs.
+const RACE_HEADGEAR_BY_NAME: Readonly<Record<string, string>> = {
   'baseball cap': 'baseballUniform',
   'combat helmet': 'combat_armor',
   'cowboy hat': 'cowboy_hat',
@@ -299,18 +301,43 @@ const RIG_HEADGEAR_BY_NAME: Readonly<Record<string, string>> = {
   'vault tec helmet': 'VaultSecurityOutfit_{sex}_helmet',
 }
 
-/**
- * Map persisted appearance headgear onto the nearest assembled rig headwear key.
- * Unknown/cosmetic options stay unwired rather than inventing artwork.
- */
-export function rigHeadgearForName(name: string | null | undefined): string | undefined {
-  const key = name?.trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ')
-  return key ? RIG_HEADGEAR_BY_NAME[key] : undefined
+const HUMAN_HEADGEAR_BY_NAME: Readonly<Record<string, string>> = {
+  bandana: 'bandana',
+  'bowler hat': 'bowler_hat',
+  fedora: 'fedora',
+  ushanka: 'ushanka',
+  beanie: 'beanie',
+  'newsboy cap': 'newsboy_cap',
+  'hooded coat': 'hooded_coat',
 }
 
-/** Full-face rig helmets cover the head; facial-hair layers must not draw over them. */
+const RIG_HEADGEAR_BY_NAME: Readonly<Record<string, string>> = {
+  ...RACE_HEADGEAR_BY_NAME,
+  ...HUMAN_HEADGEAR_BY_NAME,
+}
+
+/**
+ * Map persisted appearance headgear onto the nearest assembled rig headwear key.
+ * Unknown/cosmetic options stay unwired rather than inventing artwork. The
+ * human-only pieces are not part of the prepared race atlases yet.
+ */
+export function rigHeadgearForName(
+  name: string | null | undefined,
+  allowHumanHeadwear = true
+): string | undefined {
+  const key = name?.trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ')
+  if (!key) return undefined
+  return (allowHumanHeadwear ? RIG_HEADGEAR_BY_NAME : RACE_HEADGEAR_BY_NAME)[key]
+}
+
+/** Full-face rig coverings hide the separate hair and facial-hair layers. */
 export function rigHeadgearCoversFace(rigHeadwear: string | undefined): boolean {
-  return rigHeadwear === 'hazmat' || rigHeadwear === 'ncr_ranger' || rigHeadwear === 'PowerArmor_51'
+  return (
+    rigHeadwear === 'hazmat' ||
+    rigHeadwear === 'ncr_ranger' ||
+    rigHeadwear === 'PowerArmor_51' ||
+    rigHeadwear === 'hooded_coat'
+  )
 }
 
 export interface ArenaRigFighter extends PortraitIdentity {

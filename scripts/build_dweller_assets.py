@@ -84,6 +84,7 @@ class Piece:
     rect: list[int]
     uv: list[float]
     refs: list[int]
+    colors: tuple[tuple[float, float, float, float], ...] = ()
 
 
 @dataclass
@@ -178,6 +179,16 @@ def load_assets(bundle: Path) -> tuple[dict[int, Piece], dict[int, UniqueDweller
             candidate = struct.unpack_from("<i", rest, pos)[0]
             if candidate in classes and candidate != oid and candidate not in refs:
                 refs.append(candidate)
+        colors: tuple[tuple[float, float, float, float], ...] = ()
+        if cls == "DwellerOutfit" and len(raw) >= off + 96:
+            count = struct.unpack_from("<i", raw, off + 92)[0]
+            if 0 <= count <= 32 and off + 96 + count * 16 <= len(raw):
+                colors = tuple(
+                    (round(r, 5), round(g, 5), round(b, 5), round(a, 5))
+                    for r, g, b, a in struct.iter_unpack(
+                        "<4f", raw[off + 96 : off + 96 + count * 16]
+                    )
+                )
         pieces[oid] = Piece(
             pid=oid,
             cls=cls,
@@ -187,6 +198,7 @@ def load_assets(bundle: Path) -> tuple[dict[int, Piece], dict[int, UniqueDweller
             rect=[x, y, w, h],
             uv=uv,
             refs=refs,
+            colors=colors,
         )
 
     uniques: dict[int, UniqueDweller] = {}
@@ -260,6 +272,20 @@ def tint(image: Image.Image, color: list[float]) -> Image.Image:
     for channel in range(3):
         arr[:, :, channel] *= color[channel]
     return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
+
+
+def tint_masked(
+    image: Image.Image, mask: Image.Image, color: list[float]
+) -> Image.Image:
+    """Tint the alpha-masked outfit region while preserving its painted shading."""
+    if mask.size != image.size:
+        raise ValueError(f"Color mask {mask.size} does not match outfit {image.size}")
+    arr = np.array(image.convert("RGBA")).astype(np.float32) / 255
+    coverage = np.array(mask.convert("RGBA"))[:, :, 3].astype(np.float32) / 255
+    coverage = coverage[:, :, None]
+    target = np.array(color[:3], dtype=np.float32)
+    arr[:, :, :3] *= 1 - coverage + coverage * target
+    return Image.fromarray((np.clip(arr, 0, 1) * 255).astype(np.uint8), "RGBA")
 
 
 def crop_alpha(image: Image.Image, threshold: int = 0) -> Image.Image:
@@ -536,6 +562,17 @@ def resolve_character(
         glove_open = resolve_piece(pieces, explicit_glove_open)
     if explicit_glove_fist:
         glove_fist = resolve_piece(pieces, explicit_glove_fist)
+    outfit_colors = config.get("outfitColors")
+    if outfit_colors is None:
+        preset_outfit = pieces.get(preset.outfit_id) if preset else None
+        color_source = (
+            preset_outfit
+            if preset_outfit
+            and preset_outfit.path == outfit_piece.path
+            and preset_outfit.colors
+            else outfit_piece
+        )
+        outfit_colors = color_source.colors
     outfit_mask_piece = next(
         (
             pieces[rid]
@@ -560,6 +597,7 @@ def resolve_character(
         "helmet_mask": helmet_mask_piece,
         "large_headgear": large_headgear_piece,
         "outfit_mask": outfit_mask_piece,
+        "outfit_colors": outfit_colors,
         "glove_open": glove_open,
         "glove_fist": glove_fist,
         "skin_color": skin_color,
@@ -577,6 +615,7 @@ SEALED_HELMETS = {
     "ncr_ranger_helmet",
     "hazmat_helmet",
     "hazmat",
+    "environment",
 }
 OPEN_HELMETS = {
     "combat_hat",
@@ -698,6 +737,9 @@ def assemble_character(
     patches = store.profiles[sex]
     bindings = {}
     outfit = piece_image(recipe["outfit"], store)
+    if recipe["outfit_colors"] and recipe["outfit_mask"]:
+        mask = piece_image(recipe["outfit_mask"], store)
+        outfit = tint_masked(outfit, mask, recipe["outfit_colors"][0])
     body = tint(piece_image(recipe["body"], store), recipe["skin_color"])
     if outfit.size != (512, 256) or body.size != outfit.size:
         raise ValueError(f"Unexpected sheet dimensions for {recipe['id']}")
@@ -818,6 +860,7 @@ def assemble_character(
             recipe["large_headgear"].path if recipe.get("large_headgear") else None
         ),
         "outfitMask": recipe["outfit_mask"].path if recipe["outfit_mask"] else None,
+        "outfitColors": [list(color) for color in recipe["outfit_colors"]],
         "skinParts": skin_parts,
         "extras": extras_count,
         "headCanvas": list(canvas_size),
@@ -993,6 +1036,10 @@ def main() -> None:
         for hat in config.get("headwear", {}):
             path = f"{sex}/helmets/{hat.format(sex=sex)}.png"
             hats[hat] = resolve_character({**entry, "helmet": path}, pieces, uniques)
+        for hat in config.get("humanHeadwear", {}):
+            source = config.get("humanHeadwearPieces", {}).get(hat, {}).get(sex.lower())
+            path = source or f"{sex}/helmets/{hat.format(sex=sex)}.png"
+            hats[hat] = resolve_character({**entry, "helmet": path}, pieces, uniques)
         for expression in config["expressions"]:
             image, _ = build_head(
                 {**recipe, "expression": expression}, pieces, store, cache, "expression"
@@ -1098,7 +1145,9 @@ def main() -> None:
         "width": atlas.width,
         "height": atlas.height,
         "expressions": config.get("expressions", {}),
-        "headwear": config["headwear"] | config["outfitHeadwear"],
+        "headwear": config["headwear"]
+        | config.get("humanHeadwear", {})
+        | config["outfitHeadwear"],
         "outfits": {**config.get("outfits", {}), **config.get("femaleOutfits", {})},
         "options": options,
         "tools": tools_manifest,

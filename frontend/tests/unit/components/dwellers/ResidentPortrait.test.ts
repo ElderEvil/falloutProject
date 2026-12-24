@@ -62,6 +62,90 @@ it('keeps the original artwork for named residents, children and custom portrait
   for (const wrapper of wrappers) wrapper.unmount()
 })
 
+it('keeps the saved resting expression on a rendered resident still', async () => {
+  const reveal = observePortraits()
+  const stop = vi.fn()
+  let state: (() => { expression?: string }) | undefined
+  draw.mockImplementation(
+    (
+      _canvas: HTMLCanvasElement,
+      _model: string,
+      playback: () => { expression?: string },
+      ready?: (visible: boolean) => void
+    ) => {
+      state = playback
+      queueMicrotask(() => ready?.(true))
+      return stop
+    }
+  )
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage: vi.fn(),
+  } as unknown as CanvasRenderingContext2D)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,Zm9v')
+  const wrapper = mount(DwellerPortrait, {
+    props: {
+      resident: {
+        ...resident,
+        visual_attributes: {
+          ...resident.visual_attributes,
+          expression: 'frustrated',
+          skin_tone: 'Ebony',
+        },
+      },
+      thumbnailUrl,
+      alt: 'Ada',
+    },
+  })
+  await flushPromises()
+  reveal()
+  await vi.waitFor(() => expect(draw).toHaveBeenCalledTimes(1))
+  expect(draw.mock.calls[0]![9]).toMatchObject({
+    expression: 'frustrated',
+    skin_tone: 'Ebony',
+  })
+  expect(state?.().expression).toBe('angry')
+  wrapper.unmount()
+})
+
+it('redraws a resident still when the saved expression changes', async () => {
+  const reveal = observePortraits()
+  const stop = vi.fn()
+  draw.mockImplementation((_canvas, _model, _state, ready) => {
+    queueMicrotask(() => ready(true))
+    return stop
+  })
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage: vi.fn(),
+  } as unknown as CanvasRenderingContext2D)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,Zm9v')
+  const wrapper = mount(DwellerPortrait, {
+    props: {
+      resident: {
+        ...resident,
+        visual_attributes: { ...resident.visual_attributes, hair_color: 'black' },
+      },
+      thumbnailUrl,
+      alt: 'Ada',
+    },
+  })
+  await flushPromises()
+  reveal()
+  await vi.waitFor(() => expect(draw).toHaveBeenCalledTimes(1))
+  await wrapper.setProps({
+    resident: {
+      ...resident,
+      visual_attributes: {
+        ...resident.visual_attributes,
+        hair_color: 'black',
+        expression: 'smiling',
+      },
+    },
+  })
+  await vi.waitFor(() => expect(draw).toHaveBeenCalledTimes(2))
+  expect(draw.mock.calls[1]![9]).toMatchObject({ expression: 'smiling' })
+  wrapper.unmount()
+})
+
 it('keeps the fallback when the renderer is unavailable', async () => {
   const reveal = observePortraits()
   const wrapper = mount(DwellerPortrait, {

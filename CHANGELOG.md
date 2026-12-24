@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.202.1 (2026-12-24)
+
+### Bug Fixes
+
+* **ui:** close the changelog over an open room and drop used room links ([#2093](https://github.com/ElderEvil/falloutProject/issues/2093)) bec4d95
+
 ## 3.202.0 (2026-12-24)
 
 ### Features

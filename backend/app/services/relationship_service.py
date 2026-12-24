@@ -548,6 +548,10 @@ class RelationshipService:
             )
             raise ValidationException(detail=msg)
 
+        await RelationshipService._lock_and_reject_step_back(
+            db_session, relationship, {RelationshipTypeEnum.PARTNER, RelationshipTypeEnum.MARRIED}
+        )
+
         update_data = {"relationship_type": RelationshipTypeEnum.ROMANTIC, "updated_at": utcnow()}
 
         # Update via CRUD
@@ -575,9 +579,9 @@ class RelationshipService:
             msg = f"Affinity too low for partnership ({relationship.affinity} < {threshold})"
             raise ValidationException(detail=msg)
 
-        # Serialize concurrent commitment transitions: lock both dweller rows before the guard so two racing
-        # make_partners calls cannot both pass it.
-        await RelationshipService._lock_dwellers(db_session, dweller_1_id, dweller_2_id)
+        # Serialize concurrent commitment transitions: lock both dweller rows before the guards so two racing
+        # make_partners calls cannot both pass them.
+        await RelationshipService._lock_and_reject_step_back(db_session, relationship, {RelationshipTypeEnum.MARRIED})
 
         # Guard: neither dweller may already be committed to a third dweller.
         for dweller_id in (dweller_1_id, dweller_2_id):
@@ -617,6 +621,20 @@ class RelationshipService:
 
         db_session.add(dweller_1)
         db_session.add(dweller_2)
+
+    @staticmethod
+    async def _lock_and_reject_step_back(
+        db_session: AsyncSession, relationship: Relationship, later_stages: set[RelationshipTypeEnum]
+    ) -> None:
+        """Lock the pair, then refuse to demote it: re-marrying would pay the one-time bonus again.
+
+        The stage is re-read under the lock, so a marriage that lands first is seen.
+        """
+        await RelationshipService._lock_dwellers(db_session, relationship.dweller_1_id, relationship.dweller_2_id)
+        await db_session.refresh(relationship)
+        if relationship.relationship_type in later_stages:
+            stage = "married" if relationship.relationship_type == RelationshipTypeEnum.MARRIED else "partners"
+            raise ValidationException(detail=f"These dwellers are already {stage}")
 
     @staticmethod
     async def _lock_dwellers(db_session: AsyncSession, id_a: UUID, id_b: UUID) -> None:

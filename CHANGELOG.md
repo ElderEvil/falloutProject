@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.198.1 (2026-12-24)
+
+### Bug Fixes
+
+* **dwellers:** show weapons only in combat and the arena ([#2086](https://github.com/ElderEvil/falloutProject/issues/2086)) 1757321
+
 ## 3.198.0 (2026-12-24)
 
 ### Features

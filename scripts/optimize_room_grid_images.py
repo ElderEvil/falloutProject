@@ -18,6 +18,9 @@ def main() -> None:
     sources = [
         *sorted((ROOT / "backend/app/static/room_images").glob("*")),
         *sorted((ROOT / "frontend/public/assets/room-scenes").glob("*.webp")),
+        *sorted(
+            (ROOT / "frontend/public/assets/room-scenes/apk/scenes").glob("*.webp")
+        ),
     ]
     manifest: dict[str, str] = {}
     original_bytes = compact_bytes = 0

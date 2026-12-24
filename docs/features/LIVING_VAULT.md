@@ -36,6 +36,8 @@ The middle 40% is for stationary activity. A tight slot can skip walking entirel
   sit-writing, serving, drinking and butchering as it grows; Medbay, Science Lab, water,
   garden, storage, workshop, Lounge, Game room and training rooms use their authored work
   states (bartending, singing, boxing, treadmill, teaching, cards, hammering and so on).
+  `roomWorkPoints.json` comes from the same components' path endpoints projected through the
+  APK room scene camera, giving each worker slot its horizontal station on the rendered scene.
 - Room previews use the same slot clip table as the grid. Each slot receives its own
   footprint and tier work animation.
 - Granting an exit request sends the dweller through the vault door with `walkEvict`

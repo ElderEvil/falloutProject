@@ -9,6 +9,7 @@ import { useRoute } from 'vue-router'
 import { getRoomImageUrl } from '@/core/utils/image'
 import { Progress } from '@/core/components/ui/progress'
 import { isLivingRoom, type RoomTemplate } from '../models/room'
+import { getRoomIconScene } from '../models/roomScenes'
 
 const props = defineProps<{
   room: RoomTemplate
@@ -22,6 +23,9 @@ const route = useRoute()
 const vaultStore = useVaultStore()
 const roomStore = useRoomStore()
 const showRoomImage = ref(true)
+const roomPreviewUrl = computed(
+  () => getRoomIconScene(props.room) ?? getRoomImageUrl(props.room.image_url)
+)
 
 const categoryIcons: Record<string, string> = {
   production: 'mdi:lightning-bolt',
@@ -117,8 +121,8 @@ const onboardingAnchor = computed(() =>
 
       <div class="room-icon">
         <img
-          v-if="room.image_url && showRoomImage"
-          :src="getRoomImageUrl(room.image_url) ?? undefined"
+          v-if="roomPreviewUrl && showRoomImage"
+          :src="roomPreviewUrl ?? undefined"
           :alt="`${room.name} preview`"
           class="room-preview"
           @error="showRoomImage = false"

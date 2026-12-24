@@ -1,0 +1,614 @@
+{
+  "source": "Fallout Shelter 2.8.0 Android APK room prefabs and Rooms_HD atlas",
+  "rooms": {
+    "armory": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/armory-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/armory-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/armory-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/armory-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/armory-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/armory-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/armory-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/armory-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/armory-t3-s9.webp"
+      }
+    },
+    "athletics room": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/athletics-room-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/athletics-room-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/athletics-room-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/athletics-room-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/athletics-room-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/athletics-room-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/athletics-room-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/athletics-room-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/athletics-room-t3-s9.webp"
+      }
+    },
+    "barbershop": {
+      "1": {
+        "6": "/assets/room-scenes/apk/scenes/barbershop-t1-s6.webp"
+      },
+      "2": {
+        "6": "/assets/room-scenes/apk/scenes/barbershop-t2-s6.webp"
+      }
+    },
+    "classroom": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/classroom-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/classroom-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/classroom-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/classroom-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/classroom-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/classroom-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/classroom-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/classroom-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/classroom-t3-s9.webp"
+      }
+    },
+    "diner": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/diner-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/diner-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/diner-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/diner-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/diner-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/diner-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/diner-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/diner-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/diner-t3-s9.webp"
+      }
+    },
+    "elevator": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/elevator-t1-s3.webp"
+      }
+    },
+    "fitness room": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/fitness-room-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/fitness-room-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/fitness-room-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/fitness-room-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/fitness-room-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/fitness-room-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/fitness-room-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/fitness-room-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/fitness-room-t3-s9.webp"
+      }
+    },
+    "game room": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/game-room-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/game-room-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/game-room-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/game-room-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/game-room-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/game-room-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/game-room-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/game-room-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/game-room-t3-s9.webp"
+      }
+    },
+    "garden": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/garden-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/garden-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/garden-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/garden-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/garden-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/garden-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/garden-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/garden-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/garden-t3-s9.webp"
+      }
+    },
+    "living room": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/living-quarters-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/living-quarters-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/living-quarters-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/living-quarters-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/living-quarters-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/living-quarters-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/living-quarters-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/living-quarters-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/living-quarters-t3-s9.webp"
+      }
+    },
+    "lounge": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/lounge-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/lounge-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/lounge-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/lounge-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/lounge-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/lounge-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/lounge-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/lounge-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/lounge-t3-s9.webp"
+      }
+    },
+    "medbay": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/medbay-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/medbay-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/medbay-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/medbay-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/medbay-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/medbay-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/medbay-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/medbay-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/medbay-t3-s9.webp"
+      }
+    },
+    "nuclear reactor": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/nuclear-reactor-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/nuclear-reactor-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/nuclear-reactor-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/nuclear-reactor-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/nuclear-reactor-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/nuclear-reactor-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/nuclear-reactor-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/nuclear-reactor-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/nuclear-reactor-t3-s9.webp"
+      }
+    },
+    "nuka-cola bottler": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t3-s9.webp"
+      }
+    },
+    "outfit workshop": {
+      "1": {
+        "9": "/assets/room-scenes/apk/scenes/outfit-workshop-t1-s9.webp"
+      },
+      "2": {
+        "9": "/assets/room-scenes/apk/scenes/outfit-workshop-t2-s9.webp"
+      },
+      "3": {
+        "9": "/assets/room-scenes/apk/scenes/outfit-workshop-t3-s9.webp"
+      }
+    },
+    "overseer's office": {
+      "1": {
+        "6": "/assets/room-scenes/apk/scenes/overseers-office-t1-s6.webp"
+      },
+      "2": {
+        "6": "/assets/room-scenes/apk/scenes/overseers-office-t2-s6.webp"
+      },
+      "3": {
+        "6": "/assets/room-scenes/apk/scenes/overseers-office-t3-s6.webp"
+      }
+    },
+    "power generator": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/power-generator-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/power-generator-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/power-generator-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/power-generator-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/power-generator-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/power-generator-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/power-generator-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/power-generator-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/power-generator-t3-s9.webp"
+      }
+    },
+    "radio studio": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/radio-studio-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/radio-studio-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/radio-studio-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/radio-studio-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/radio-studio-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/radio-studio-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/radio-studio-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/radio-studio-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/radio-studio-t3-s9.webp"
+      }
+    },
+    "science lab": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/science-lab-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/science-lab-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/science-lab-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/science-lab-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/science-lab-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/science-lab-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/science-lab-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/science-lab-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/science-lab-t3-s9.webp"
+      }
+    },
+    "storage room": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/storage-room-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/storage-room-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/storage-room-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/storage-room-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/storage-room-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/storage-room-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/storage-room-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/storage-room-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/storage-room-t3-s9.webp"
+      }
+    },
+    "theme workshop": {
+      "1": {
+        "9": "/assets/room-scenes/apk/scenes/theme-workshop-t1-s9.webp"
+      },
+      "2": {
+        "9": "/assets/room-scenes/apk/scenes/theme-workshop-t2-s9.webp"
+      },
+      "3": {
+        "9": "/assets/room-scenes/apk/scenes/theme-workshop-t3-s9.webp"
+      }
+    },
+    "vault door": {
+      "1": {
+        "6": "/assets/room-scenes/apk/scenes/vault-door-t1-s6.webp"
+      },
+      "2": {
+        "6": "/assets/room-scenes/apk/scenes/vault-door-t2-s6.webp"
+      },
+      "3": {
+        "6": "/assets/room-scenes/apk/scenes/vault-door-t3-s6.webp"
+      }
+    },
+    "water purification": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/water-purification-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/water-purification-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/water-purification-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/water-purification-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/water-purification-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/water-purification-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/water-purification-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/water-purification-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/water-purification-t3-s9.webp"
+      }
+    },
+    "water treatment": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/water-treatment-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/water-treatment-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/water-treatment-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/water-treatment-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/water-treatment-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/water-treatment-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/water-treatment-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/water-treatment-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/water-treatment-t3-s9.webp"
+      }
+    },
+    "weapon workshop": {
+      "1": {
+        "9": "/assets/room-scenes/apk/scenes/weapon-workshop-t1-s9.webp"
+      },
+      "2": {
+        "9": "/assets/room-scenes/apk/scenes/weapon-workshop-t2-s9.webp"
+      },
+      "3": {
+        "9": "/assets/room-scenes/apk/scenes/weapon-workshop-t3-s9.webp"
+      }
+    },
+    "weight room": {
+      "1": {
+        "3": "/assets/room-scenes/apk/scenes/weight-room-t1-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/weight-room-t1-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/weight-room-t1-s9.webp"
+      },
+      "2": {
+        "3": "/assets/room-scenes/apk/scenes/weight-room-t2-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/weight-room-t2-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/weight-room-t2-s9.webp"
+      },
+      "3": {
+        "3": "/assets/room-scenes/apk/scenes/weight-room-t3-s3.webp",
+        "6": "/assets/room-scenes/apk/scenes/weight-room-t3-s6.webp",
+        "9": "/assets/room-scenes/apk/scenes/weight-room-t3-s9.webp"
+      }
+    }
+  },
+  "icons": {
+    "armory": "/assets/room-scenes/apk/icons/armory.png",
+    "athletics room": "/assets/room-scenes/apk/icons/athletics-room.png",
+    "barbershop": "/assets/room-scenes/apk/icons/barbershop.png",
+    "classroom": "/assets/room-scenes/apk/icons/classroom.png",
+    "diner": "/assets/room-scenes/apk/icons/diner.png",
+    "elevator": "/assets/room-scenes/apk/icons/elevator.png",
+    "fitness room": "/assets/room-scenes/apk/icons/fitness-room.png",
+    "game room": "/assets/room-scenes/apk/icons/game-room.png",
+    "garden": "/assets/room-scenes/apk/icons/garden.png",
+    "living room": "/assets/room-scenes/apk/icons/living-quarters.png",
+    "lounge": "/assets/room-scenes/apk/icons/lounge.png",
+    "medbay": "/assets/room-scenes/apk/icons/medbay.png",
+    "nuclear reactor": "/assets/room-scenes/apk/icons/nuclear-reactor.png",
+    "nuka-cola bottler": "/assets/room-scenes/apk/icons/nuka-cola-bottler.png",
+    "outfit workshop": "/assets/room-scenes/apk/icons/outfit-workshop.png",
+    "overseer's office": "/assets/room-scenes/apk/icons/overseers-office.png",
+    "power generator": "/assets/room-scenes/apk/icons/power-generator.png",
+    "radio studio": "/assets/room-scenes/apk/icons/radio-studio.png",
+    "science lab": "/assets/room-scenes/apk/icons/science-lab.png",
+    "storage room": "/assets/room-scenes/apk/icons/storage-room.png",
+    "theme workshop": "/assets/room-scenes/apk/icons/theme-workshop.png",
+    "water purification": "/assets/room-scenes/apk/icons/water-purification.png",
+    "water treatment": "/assets/room-scenes/apk/icons/water-treatment.png",
+    "weapon workshop": "/assets/room-scenes/apk/icons/weapon-workshop.png",
+    "weight room": "/assets/room-scenes/apk/icons/weight-room.png"
+  },
+  "aspects": {
+    "/assets/room-scenes/apk/scenes/armory-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/armory-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/armory-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/armory-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/armory-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/armory-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/armory-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/armory-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/armory-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/athletics-room-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/athletics-room-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/athletics-room-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/athletics-room-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/athletics-room-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/athletics-room-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/athletics-room-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/athletics-room-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/athletics-room-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/barbershop-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/barbershop-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/classroom-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/classroom-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/classroom-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/classroom-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/classroom-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/classroom-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/classroom-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/classroom-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/classroom-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/diner-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/diner-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/diner-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/diner-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/diner-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/diner-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/diner-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/diner-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/diner-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/elevator-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/fitness-room-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/fitness-room-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/fitness-room-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/fitness-room-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/fitness-room-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/fitness-room-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/fitness-room-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/fitness-room-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/fitness-room-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/game-room-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/game-room-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/game-room-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/game-room-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/game-room-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/game-room-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/game-room-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/game-room-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/game-room-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/garden-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/garden-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/garden-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/garden-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/garden-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/garden-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/garden-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/garden-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/garden-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/living-quarters-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/living-quarters-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/living-quarters-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/living-quarters-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/living-quarters-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/living-quarters-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/living-quarters-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/living-quarters-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/living-quarters-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/lounge-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/lounge-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/lounge-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/lounge-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/lounge-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/lounge-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/lounge-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/lounge-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/lounge-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/medbay-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/medbay-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/medbay-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/medbay-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/medbay-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/medbay-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/medbay-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/medbay-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/medbay-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/nuclear-reactor-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/nuclear-reactor-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/nuclear-reactor-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/nuclear-reactor-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/nuclear-reactor-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/nuclear-reactor-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/nuclear-reactor-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/nuclear-reactor-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/nuclear-reactor-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/outfit-workshop-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/outfit-workshop-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/outfit-workshop-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/overseers-office-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/overseers-office-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/overseers-office-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/power-generator-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/power-generator-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/power-generator-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/power-generator-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/power-generator-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/power-generator-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/power-generator-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/power-generator-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/power-generator-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/radio-studio-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/radio-studio-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/radio-studio-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/radio-studio-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/radio-studio-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/radio-studio-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/radio-studio-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/radio-studio-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/radio-studio-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/science-lab-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/science-lab-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/science-lab-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/science-lab-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/science-lab-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/science-lab-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/science-lab-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/science-lab-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/science-lab-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/storage-room-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/storage-room-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/storage-room-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/storage-room-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/storage-room-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/storage-room-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/storage-room-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/storage-room-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/storage-room-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/theme-workshop-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/theme-workshop-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/theme-workshop-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/vault-door-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/vault-door-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/vault-door-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/water-purification-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/water-purification-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/water-purification-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/water-purification-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/water-purification-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/water-purification-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/water-purification-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/water-purification-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/water-purification-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/water-treatment-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/water-treatment-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/water-treatment-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/water-treatment-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/water-treatment-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/water-treatment-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/water-treatment-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/water-treatment-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/water-treatment-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/weapon-workshop-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/weapon-workshop-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/weapon-workshop-t3-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/weight-room-t1-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/weight-room-t1-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/weight-room-t1-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/weight-room-t2-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/weight-room-t2-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/weight-room-t2-s9.webp": 4.59,
+    "/assets/room-scenes/apk/scenes/weight-room-t3-s3.webp": 1.53,
+    "/assets/room-scenes/apk/scenes/weight-room-t3-s6.webp": 3.06,
+    "/assets/room-scenes/apk/scenes/weight-room-t3-s9.webp": 4.59
+  }
+}

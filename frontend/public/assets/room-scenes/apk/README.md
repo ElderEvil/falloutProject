@@ -5,7 +5,10 @@ Original Fallout Shelter 2.8.0 room art extracted from the Android APK
 
 - **26** room families, **189** static cutaway scenes
 - **29** room icon cells from the `Rooms_HD` atlas at native `200×114`
-- No UI wiring yet: this pack is the raw extracted asset source for later integration.
+- Wired into the room grid, detail/preview, incident scenes, dev living-vault and build menu icons.
+- Standard room art resolves through the generated lookup in
+  `frontend/src/modules/rooms/models/apkRoomScenes.json`; themed/faction/holiday variants and
+  Corridor/Arena/Response Station keep their existing artwork.
 
 ## Layout
 
@@ -44,4 +47,10 @@ Requires UnityPy, Pillow and NumPy:
 uv run --with UnityPy --with pillow --with numpy python scripts/extract_room_art.py \
   --bundle /home/elder/Downloads/fallout-shelter-apk/merged/assets/bin/Data/data.unity3d \
   --out frontend/public/assets/room-scenes/apk
+python scripts/build_room_scene_index.py
+uv run --project backend python scripts/optimize_room_grid_images.py
 ```
+
+Worker alignment uses the extracted `RoomDwellerPosition` path endpoints projected through the same
+scene camera; regenerate `frontend/src/modules/dwellers/models/roomWorkPoints.json` with
+`scripts/extract_room_work_clips.py` when the APK paths or camera change.

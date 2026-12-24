@@ -92,3 +92,20 @@ describe('wardrobe', () => {
         expect(isSkin(raceSkin(body, tone)), `${body} ${tone}`).toBe(true)
   })
 })
+
+it('hides the skin below a belted coat but keeps a bare midriff', () => {
+  const lowest = (outfit: string) => {
+    const rig = createStudySkeleton('librarian-female', false, {
+      outfit: wardrobeOutfit(outfit, 'female')!,
+      headwear: 'none',
+      expression: 'normal',
+    })
+    const slot = rig.slots.findIndex(({ name }) => name === 'torsoSkin')
+    const pose = new Pose(rig)
+    pose.reset(rig)
+    const { uvs } = pose.slotAttachment(rig, slot) as unknown as { uvs: number[] }
+    return Math.max(...uvs.filter((_, i) => i % 2))
+  }
+  expect(lowest('Expert lab coat')).toBeLessThan(0.8)
+  expect(lowest('Raider armor')).toBeGreaterThan(0.9)
+})

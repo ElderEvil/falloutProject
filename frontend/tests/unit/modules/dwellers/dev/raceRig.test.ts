@@ -194,3 +194,35 @@ it.each(RACE_IDS.filter((id) => id.startsWith('supermutant-female')))(
     expect(raceRegions.some(([name]) => name === `${id}-faces-none`)).toBe(true)
   }
 )
+
+it('gives super mutants a smaller head and wider shoulders in every clip', () => {
+  const setup = (body: Parameters<typeof live>[0], clip: string) => {
+    const rig = live(body)
+    const pose = new Pose(rig)
+    pose.reset(rig)
+    pose.apply(
+      rig,
+      rig.animations.find(({ name }) => name === clip)!,
+      0.2,
+      1
+    )
+    pose.updateWorld(rig)
+    const bone = (name: string) => rig.bones.findIndex((entry) => entry.name === name)
+    const torso = (name: string) => pose.local[bone(name)].x
+    return { head: pose.local[bone('head')].scale_x, span: torso('backArm') - torso('frontArm') }
+  }
+  for (const clip of ['idle', 'walk', 'talk']) {
+    const human = setup('comedian-male', clip)
+    const mutant = setup('supermutant-male-behemoth', clip)
+    expect(mutant.head).toBeLessThan(human.head)
+    expect(mutant.span).toBeGreaterThan(human.span)
+  }
+})
+
+it('keeps the fists of both synth generations apart, since dark ones color them differently', () => {
+  const place = (name: string) => raceRegions.find(([region]) => region === name)?.[1].rect
+  for (const fist of ['fist', 'backFist']) {
+    expect(place(`synth-gen1-${fist}`)).toBeDefined()
+    expect(place(`synth-gen1-${fist}`)).not.toEqual(place(`synth-male-gen2-${fist}`))
+  }
+})

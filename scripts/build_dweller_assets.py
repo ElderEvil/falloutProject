@@ -27,6 +27,7 @@ import argparse
 import json
 import struct
 from collections import deque
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -963,7 +964,9 @@ def pack_atlas(
     characters: dict[str, dict[str, Image.Image]],
     max_width: int = 4096,
     pad: int = 2,
+    recolors: Sequence[dict[str, dict[str, Image.Image]]] = (),
 ) -> tuple[Image.Image, dict[str, dict[str, list[int]]]]:
+    """Pack the parts on one page. Parts share a place only if every recolor draws them alike too."""
     entries: list[tuple[str, str, Image.Image]] = []
     # Variants often share boots, gloves or entire suits. Keep each distinct
     # image once, with a separate atlas lookup for every exported attachment.
@@ -971,7 +974,11 @@ def pack_atlas(
     aliases = {}
     for char_id, parts in characters.items():
         for part_name, image in parts.items():
-            identity = (image.size, image.tobytes())
+            identity = (
+                image.size,
+                image.tobytes(),
+                *(page[char_id][part_name].tobytes() for page in recolors),
+            )
             if identity in seen:
                 aliases[char_id, part_name] = seen[identity]
                 continue

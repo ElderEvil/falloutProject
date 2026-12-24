@@ -1,12 +1,13 @@
 import random
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
-from sqlmodel import SQLModel, select
-from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel import SQLModel, col, select
+from sqlmodel.ext.asyncio.session import AsyncSession as SQLModelSession
 
 from app.core.enums import AgeGroupEnum, ItemTypeEnum, JunkTypeEnum, RarityEnum
 from app.core.game_config import game_config
@@ -14,6 +15,7 @@ from app.crud.base import CRUDBase
 from app.models import Outfit, Pet, Storage, Vault, Weapon
 from app.models.dweller import Dweller
 from app.models.junk import Junk
+from app.utils.dweller_availability import require_vault_equipment_access
 from app.utils.exceptions import (
     ContentNoChangeException,
     InvalidItemAssignmentException,
@@ -50,12 +52,12 @@ async def get_items_by_vault[ItemT: (Weapon, Outfit, Pet)](
 
     query = select(model).where(
         or_(
-            model.storage_id.in_(storage_subquery),
-            model.dweller_id.in_(dweller_subquery),
+            col(model.storage_id).in_(storage_subquery),
+            col(model.dweller_id).in_(dweller_subquery),
         )
     )
     if unassigned_only:
-        query = query.where(model.dweller_id.is_(None))
+        query = query.where(col(model.dweller_id).is_(None))
     query = query.offset(skip)
     if limit is not None:
         query = query.limit(limit)
@@ -77,7 +79,7 @@ async def get_item_vault_id(db_session: AsyncSession, item: Weapon | Outfit | Ju
         result = await db_session.execute(select(Storage.vault_id).where(Storage.id == item.storage_id))
         return result.scalar_one_or_none()
     if dweller_id := getattr(item, "dweller_id", None):
-        result = await db_session.execute(select(Dweller.vault_id).where(Dweller.id == dweller_id))
+        result = await db_session.execute(select(Dweller.vault_id).where(col(Dweller.id) == dweller_id))
         return result.scalar_one_or_none()
     return None
 
@@ -90,10 +92,10 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
 
         dweller_subquery = (
             select(Dweller.id)
-            .where(Dweller.vault_id == vault_id, ~Dweller.is_dead, ~Dweller.is_deleted)
+            .where(Dweller.vault_id == vault_id, ~col(Dweller.is_dead), ~col(Dweller.is_deleted))
             .scalar_subquery()
         )
-        query = select(func.count(self.model.id)).where(self.model.dweller_id.in_(dweller_subquery))
+        query = select(func.count(col(self.model.id))).where(col(self.model.dweller_id).in_(dweller_subquery))
         if name is not None:
             query = query.where(func.lower(self.model.name) == name.lower())
         return int((await db_session.execute(query)).scalar_one())
@@ -103,7 +105,7 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
         from sqlalchemy import func
 
         query = (
-            select(func.lower(self.model.name), func.count(self.model.id))
+            select(func.lower(self.model.name), func.count(col(self.model.id)))
             .where(self.model.storage_id == storage_id)
             .group_by(func.lower(self.model.name))
         )
@@ -115,12 +117,12 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
 
         living_dweller_ids = (
             select(Dweller.id)
-            .where(Dweller.vault_id == vault_id, ~Dweller.is_dead, ~Dweller.is_deleted)
+            .where(Dweller.vault_id == vault_id, ~col(Dweller.is_dead), ~col(Dweller.is_deleted))
             .scalar_subquery()
         )
         query = (
-            select(func.lower(self.model.name), func.count(self.model.id))
-            .where(self.model.dweller_id.in_(living_dweller_ids))
+            select(func.lower(self.model.name), func.count(col(self.model.id)))
+            .where(col(self.model.dweller_id).in_(living_dweller_ids))
             .group_by(func.lower(self.model.name))
         )
         return {str(name): int(count) for name, count in (await db_session.execute(query)).all()}
@@ -136,7 +138,7 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
         """An unassigned item of this type in one storage matching the name exactly."""
         query = select(self.model).where(
             self.model.storage_id == storage_id,
-            self.model.dweller_id.is_(None),
+            col(self.model.dweller_id).is_(None),
             self.model.name == name,
         )
         return (await db_session.execute(query)).scalars().first()
@@ -156,22 +158,23 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
         return db_objs
 
     async def create(
-        self, db_session: AsyncSession, obj_in: CreateSchemaType | dict, *, commit: bool = True
+        self, db_session: SQLModelSession, obj_in: CreateSchemaType | dict, *, commit: bool = True
     ) -> ModelType:
         obj_in = obj_in if isinstance(obj_in, dict) else obj_in.model_dump()
         if obj_in.get("storage_id") and obj_in.get("dweller_id"):
             raise InvalidItemAssignmentException(self.model)
-        return await super().create(db_session, obj_in, commit=commit)
+        return await super().create(db_session, cast("CreateSchemaType", obj_in), commit=commit)
 
     async def update(
         self,
-        db_session: AsyncSession,
+        db_session: SQLModelSession,
         id: int | UUID,
         obj_in: UpdateSchemaType | dict[str, Any],
         *,
         commit: bool = True,
     ) -> ModelType:
-        if obj_in.storage_id and obj_in.dweller_id:
+        data = obj_in if isinstance(obj_in, dict) else obj_in.model_dump()
+        if data.get("storage_id") and data.get("dweller_id"):
             raise InvalidItemAssignmentException(self.model)
         return await super().update(db_session, id=id, obj_in=obj_in, commit=commit)
 
@@ -184,16 +187,23 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
         held_exploration_id: UUID | None = None,
         commit: bool = True,
     ) -> ModelType:
-        from sqlalchemy.orm import selectinload
-
         item_attr = self.model.__name__.lower()
 
-        dweller_result = await db_session.execute(
-            select(Dweller)
-            .where(Dweller.id == dweller_id)
-            .options(selectinload(Dweller.vault).selectinload(Vault.storage))
+        # Lock the vault before any wearer or item, as in sell and scrap. Two different
+        # incoming items can compete for an empty slot, so lock the wearer even then.
+        vault_id = await db_session.scalar(
+            select(Vault.id)
+            .join(Dweller, col(Dweller.vault_id) == Vault.id)
+            .where(col(Dweller.id) == dweller_id, ~col(Vault.is_deleted))
+            .with_for_update(of=Vault)
         )
-        dweller = dweller_result.scalar_one_or_none()
+        vault_id = ensure_found(vault_id, Dweller, identifier=dweller_id)
+        dweller = await db_session.scalar(
+            select(Dweller)
+            .where(col(Dweller.id) == dweller_id, Dweller.vault_id == vault_id, ~col(Dweller.is_deleted))
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         dweller = ensure_found(dweller, Dweller, identifier=dweller_id)
 
         # Youth cannot use equipment until they mature (issue #1036): block
@@ -206,16 +216,18 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
 
         item = await lock_item(db_session, self.model, item_id)
         item_vault_id = await get_item_vault_id(db_session, item)
-        if item_vault_id is not None and item_vault_id != dweller.vault_id:
-            raise ResourceNotFoundException(self.model, item_id)
+        # Internal grants can equip newly created, unassigned gear out on an expedition.
+        if item_vault_id is not None:
+            if item_vault_id != dweller.vault_id:
+                raise ResourceNotFoundException(self.model, item_id)
+            require_vault_equipment_access(dweller)
         if item.dweller_id is not None and item.dweller_id != dweller_id:
             raise ResourceConflictException(
                 detail=f"{self.model.__name__} {item_id} is already equipped by another dweller."
             )
 
-        current_item = (
-            await db_session.execute(select(self.model).where(self.model.dweller_id == dweller_id))
-        ).scalar_one_or_none()
+        slot = select(self.model).where(self.model.dweller_id == dweller_id).with_for_update()
+        current_item = (await db_session.scalars(slot.execution_options(populate_existing=True))).one_or_none()
 
         if current_item:
             if current_item.id == item_id:
@@ -228,7 +240,9 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
                 if hasattr(self.model, "exploration_id"):
                     current_item.exploration_id = held_exploration_id
             else:
-                current_item.storage_id = dweller.vault.storage.id
+                current_item.storage_id = (
+                    await db_session.scalars(select(Storage.id).where(Storage.vault_id == vault_id))
+                ).one()
                 if hasattr(self.model, "exploration_id"):
                     current_item.exploration_id = None
             db_session.add(current_item)
@@ -277,17 +291,19 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
         query = (
             select(
                 Dweller,
-                Storage.id.label("storage_id"),
-                weapon_alias.id.is_not(None).label("is_weapon"),
-                pet_alias.id.is_not(None).label("is_pet"),
+                col(Storage.id).label("storage_id"),
+                col(weapon_alias.id).is_not(None).label("is_weapon"),
+                col(pet_alias.id).is_not(None).label("is_pet"),
             )
             .select_from(Dweller)
-            .join(Vault, Dweller.vault_id == Vault.id)
-            .join(Storage, Vault.id == Storage.vault_id)
-            .outerjoin(weapon_alias, (Dweller.id == weapon_alias.dweller_id) & (weapon_alias.id == item_id))
-            .outerjoin(outfit_alias, (Dweller.id == outfit_alias.dweller_id) & (outfit_alias.id == item_id))
-            .outerjoin(pet_alias, (Dweller.id == pet_alias.dweller_id) & (pet_alias.id == item_id))
-            .where((weapon_alias.id == item_id) | (outfit_alias.id == item_id) | (pet_alias.id == item_id))
+            .join(Vault, col(Dweller.vault_id) == Vault.id)
+            .join(Storage, col(Vault.id) == Storage.vault_id)
+            .outerjoin(weapon_alias, (col(Dweller.id) == weapon_alias.dweller_id) & (col(weapon_alias.id) == item_id))
+            .outerjoin(outfit_alias, (col(Dweller.id) == outfit_alias.dweller_id) & (col(outfit_alias.id) == item_id))
+            .outerjoin(pet_alias, (col(Dweller.id) == pet_alias.dweller_id) & (col(pet_alias.id) == item_id))
+            .where(
+                (col(weapon_alias.id) == item_id) | (col(outfit_alias.id) == item_id) | (col(pet_alias.id) == item_id)
+            )
         )
 
         result = await db_session.execute(query)
@@ -326,7 +342,7 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
         values: dict[str, Any] = {"dweller_id": None, "storage_id": storage_id}
         if item_model is Weapon:
             values["last_maintenance_trial_at"] = utcnow()
-        await db_session.execute(update(item_model).where(item_model.id == item_id).values(**values))
+        await db_session.execute(update(item_model).where(col(item_model.id) == item_id).values(**values))
 
     @staticmethod
     async def _update_dweller(db_session: AsyncSession, dweller: Dweller, item_type: str) -> None:
@@ -341,7 +357,8 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
         """
         dweller, storage_id, item_type = await self._fetch_unequip_data(db_session, item_id)
 
-        dweller = ensure_found(dweller, Dweller, identifier=item_id)
+        if dweller is None or storage_id is None or item_type is None:
+            raise ResourceNotFoundException(Dweller, item_id)
 
         item_model = self._get_item_model(item_type)
 
@@ -407,7 +424,7 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
 
         return junk_results
 
-    async def scrap(self, *, db_session: AsyncSession, item_id: UUID) -> list[Junk]:
+    async def scrap(self, *, db_session: SQLModelSession, item_id: UUID) -> list[Junk]:
         """Stage a scrap: junk rows plus the item's deletion, flushed, without committing.
 
         The caller owns the transaction: it commits once the staged rows and the deletion are
@@ -419,6 +436,8 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
 
         storage_id = item.storage_id
 
+        if isinstance(item, Pet):
+            raise ValidationException(detail="Only weapons and outfits can be scrapped.")
         junk_list = self.convert_to_junk(item)
 
         # Scrapping replaces one item with one or more junk, and selling is the way to free space, so reject a scrap

@@ -19,7 +19,6 @@ from app.schemas.junk import JunkCreate, JunkUpdate
 from app.schemas.outfit import OutfitCreate, OutfitUpdate
 from app.schemas.weapon import WeaponCreate, WeaponUpdate
 from app.services.vault_service import vault_service
-from app.utils.dweller_availability import require_vault_equipment_access
 from app.utils.exceptions import ResourceConflictException, ResourceNotFoundException, ensure_found
 
 ItemModel = type[Weapon] | type[Outfit] | type[Junk]
@@ -31,6 +30,24 @@ _UNEQUIP_CRUD: dict[EquippableModel, CRUDItem] = {Weapon: crud.weapon, Outfit: c
 
 def _crud_for(model: ItemModel):
     return _ITEM_CRUD[model]
+
+
+async def _lock_stored_item[ItemT: Weapon | Outfit | Junk](
+    db_session: AsyncSession, model: type[ItemT], item_id: UUID, action: str
+) -> tuple[Vault, ItemT]:
+    # Match vault maintenance's vault-before-item order. The initial read only locates
+    # the vault. Revalidate the storage and wearer after acquiring both locks.
+    candidate = await _crud_for(model).get(db_session, item_id)
+    storage_id = candidate.storage_id
+    vault_id = await get_item_vault_id(db_session, candidate)
+    vault_id = ensure_found(vault_id, Vault, identifier="Unknown - item has no storage or dweller")
+    vault = await crud.vault.lock_for_update(db_session, vault_id)
+    item = await lock_item(db_session, model, item_id)
+    if getattr(item, "dweller_id", None) is not None:
+        raise ResourceConflictException(detail=f"Cannot {action} an equipped item. Unequip it first.")
+    if item.storage_id != storage_id:
+        raise ResourceNotFoundException(model, item_id)
+    return vault, item
 
 
 class ItemService:
@@ -92,10 +109,9 @@ class ItemService:
         """Equip through the shared CRUD path, then publish the committed action."""
         from app.core.event_bus import GameEvent, event_bus
 
-        dweller = await crud.dweller.get(db_session, dweller_id)
-        require_vault_equipment_access(dweller)
-        item = await _crud_for(model).equip(db_session=db_session, item_id=item_id, dweller_id=dweller_id)
+        item = await _crud_for(model).equip(db_session=db_session, item_id=item_id, dweller_id=dweller_id, commit=False)
         vault_id = await get_item_vault_id(db_session, item)
+        await db_session.commit()
         if vault_id:
             await event_bus.emit(
                 GameEvent.ITEM_EQUIPPED,
@@ -115,20 +131,8 @@ class ItemService:
 
     async def sell_item(self, db_session: AsyncSession, *, item_id: UUID, model: ItemModel) -> None:
         """Sell an item for caps: credit the owning vault, then delete the item in a single commit."""
-        # Match vault maintenance's vault-before-item order. The initial read only locates
-        # the vault. Revalidate the storage and wearer after acquiring both locks.
-        candidate = await _crud_for(model).get(db_session, item_id)
-        storage_id = candidate.storage_id
-        vault_id = await get_item_vault_id(db_session, candidate)
-        vault_id = ensure_found(vault_id, Vault, identifier="Unknown - item has no storage or dweller")
-        vault = await crud.vault.get_for_update(db_session, vault_id)
-        vault = ensure_found(vault, Vault, identifier=vault_id)
-        item = await lock_item(db_session, model, item_id)
-        if getattr(item, "dweller_id", None) is not None:
-            raise ResourceConflictException(detail="Cannot sell an equipped item. Unequip it first.")
-        if item.storage_id != storage_id:
-            raise ResourceNotFoundException(model, item_id)
-
+        vault, item = await _lock_stored_item(db_session, model, item_id, "sell")
+        vault_id = vault.id
         if item.value is None:
             raise ResourceConflictException(detail="Cannot sell an item without a value.")
 
@@ -156,11 +160,8 @@ class ItemService:
         then committed once here; the recipe-progress subscriber runs on its own session, so it
         must never observe a rolled-back scrap.
         """
-        item = await lock_item(db_session, model, item_id)
-        if getattr(item, "dweller_id", None) is not None:
-            raise ResourceConflictException(detail="Cannot scrap an equipped item. Unequip it first.")
-
-        vault_id = await get_item_vault_id(db_session, item)
+        vault, item = await _lock_stored_item(db_session, model, item_id, "scrap")
+        vault_id = vault.id
         item_name = item.name
         item_type = "weapon" if model is Weapon else "outfit"
         rarity = str(item.rarity)

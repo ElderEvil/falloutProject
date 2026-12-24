@@ -24,7 +24,7 @@ pytest_plugins = ["app.tests.test_alembic._support"]
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("action", ["sell", "scrap", "equip"])
+@pytest.mark.parametrize("action", ["sell", "scrap", "equip", "swap", "scrap_after_vault_lock"])
 async def test_waiting_writer_rechecks_owner_after_equip(live_pg_engine, action) -> None:
     maker = async_sessionmaker(live_pg_engine, class_=AsyncSession, expire_on_commit=False)
     async with maker() as first, maker() as second:
@@ -33,19 +33,25 @@ async def test_waiting_writer_rechecks_owner_after_equip(live_pg_engine, action)
         storage = await crud.vault.create_storage(db_session=first, vault_id=vault.id)
         storage.max_space = 20
         item = build_weapon({"name": "Test pistol", "value": 50}, RarityEnum.COMMON, storage.id)
-        first.add(item)
+        replacement = build_weapon({"name": "Replacement"}, RarityEnum.COMMON, storage.id)
+        first.add_all([item, replacement])
         await first.commit()
         caps = vault.bottle_caps
-        storage_id, item_id = storage.id, item.id
+        storage_id, item_ids = storage.id, (item.id, replacement.id)
 
         # Keep the pre-equip instance alive, as a prior access check can do.
         cached = await second.get(Weapon, item.id)
         assert cached is not None
         assert cached.dweller_id is None
         pid = await second.scalar(text("SELECT pg_backend_pid()"))
-        await crud.weapon.equip(db_session=first, item_id=item.id, dweller_id=wearer.id, commit=False)
+        if action == "scrap_after_vault_lock":
+            await crud.vault.lock_for_update(first, vault.id)
+        else:
+            await crud.weapon.equip(db_session=first, item_id=item.id, dweller_id=wearer.id, commit=False)
 
         async def compete():
+            if action == "swap":
+                return await item_service.equip_item(second, item_id=replacement.id, model=Weapon, dweller_id=wearer.id)
             if action == "equip":
                 return await item_service.equip_item(second, item_id=item.id, model=Weapon, dweller_id=other.id)
             operation = item_service.sell_item if action == "sell" else item_service.scrap_item
@@ -59,7 +65,18 @@ async def test_waiting_writer_rechecks_owner_after_equip(live_pg_engine, action)
                 while not await first.scalar(blocked, {"pid": pid}):
                     if task.done():
                         pytest.fail(f"Writer finished before lock release: {task.exception()}")
+                if action == "scrap_after_vault_lock":
+                    await crud.weapon.equip(db_session=first, item_id=item.id, dweller_id=wearer.id, commit=False)
                 await first.commit()
+                if action == "swap":
+                    await task
+                    await first.refresh(replacement)
+                    await first.refresh(item)
+                    assert replacement.dweller_id == wearer.id
+                    assert replacement.storage_id is None
+                    assert item.dweller_id is None
+                    assert item.storage_id == storage_id
+                    return
                 with pytest.raises(ResourceConflictException, match="equipped"):
                     await task
             await second.rollback()
@@ -73,6 +90,6 @@ async def test_waiting_writer_rechecks_owner_after_equip(live_pg_engine, action)
             await second.rollback()
             await first.rollback()
             async with live_pg_engine.begin() as conn:
-                await conn.execute(delete(Weapon).where(col(Weapon.id) == item_id))
+                await conn.execute(delete(Weapon).where(col(Weapon.id).in_(item_ids)))
                 await conn.execute(delete(Junk).where(col(Junk.storage_id) == storage_id))
                 await conn.execute(delete(Storage).where(col(Storage.id) == storage_id))

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.198.2 (2026-12-24)
+
+### Bug Fixes
+
+* **rooms:** stand empty slots on the floor and repair browser tests ([#2087](https://github.com/ElderEvil/falloutProject/issues/2087)) 1ebc473
+
 ## 3.198.1 (2026-12-24)
 
 ### Bug Fixes

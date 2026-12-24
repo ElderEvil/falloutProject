@@ -44,6 +44,13 @@
     "scar": "Scar",
     "eyepatch": "Eyepatch"
   },
+  "hairStyles": {
+    "long": "Long hair",
+    "ponytail": "Ponytail",
+    "bun": "Bun",
+    "braided": "Braided hair",
+    "dreadlocks": "Dreadlocks"
+  },
   "outfits": {
     "Vault33Suit_{sex}": "Vault 33 suit",
     "jumpsuit": "Vault jumpsuit",
@@ -3157,6 +3164,20 @@
         "scar": [1242, 0, 136, 128],
         "eyepatch": [1380, 0, 136, 128],
         "freckles": [276, 0, 136, 128]
+      }
+    },
+    "hair-styles.webp": {
+      "hair-style-male": {
+        "long": [414, 0, 115, 111],
+        "ponytail": [531, 0, 115, 111],
+        "braided": [648, 0, 115, 111],
+        "bun": [531, 0, 115, 111],
+        "dreadlocks": [648, 0, 115, 111]
+      },
+      "hair-style-female": {
+        "bun": [0, 0, 136, 128],
+        "braided": [138, 0, 136, 128],
+        "dreadlocks": [276, 0, 136, 128]
       }
     },
     "raider-hair.webp": {

@@ -147,6 +147,7 @@ rigged characters and writes the generated files beside the pages above:
 - `characters.webp` — lossless packed atlas of original body parts, heads, hands and optional coat panels.
 - `faces.webp` — expressions, hair and headwear overlays.
 - `face-details.webp` — sex-cropped face-detail masks (makeup, freckles, scars, eyepatch, face paint).
+- `hair-styles.webp` — sex-cropped grayscale hair layers (long, ponytail, bun, braided, dreadlocks) tinted to the saved hair colour at runtime.
 - `raider-hair.webp` — dyed cuts, a matching beard and separate facial details.
 - `outfits.webp` and `outfits-female.webp` — alternate outfits with matching gloves and skin tones.
 - `tools.webp` — the 90 APK `DwellerTool` hand props (88 unique paths), exposed through the `tools` manifest.
@@ -294,8 +295,8 @@ armed locomotion, attacks and selected loops and reactions. Expressions are manu
 Cloth simulation, audio, automatic lip sync and gameplay event delivery are outside the preview.
 
 Export Rig JSON and Atlas separately and place them alongside `characters.webp`, `faces.webp`,
-`face-details.webp`, `raider-hair.webp`, `adornments.svg`, `outfits.webp`, `outfits-female.webp`,
-`weapons.png` and `cast.webp`.
+`face-details.webp`, `hair-styles.webp`, `raider-hair.webp`, `adornments.svg`, `outfits.webp`,
+`outfits-female.webp`, `weapons.png` and `cast.webp`.
 Runtime JSON round-trip is tested. Importing/editing the complete bundle in the external Rigby2D
 editor is **not yet verified**.
 

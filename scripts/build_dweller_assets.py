@@ -312,6 +312,37 @@ def face_detail_images(
     return groups
 
 
+def head_crop_box(
+    sex: str, pieces: dict[int, Piece], store: TextureStore
+) -> tuple[int, int, int, int]:
+    """Head crop used by every expression/headwear region for one sex."""
+    face = resolve_piece(pieces, f"{FACES_DIR[sex]}/{DEFAULT_FACE}.png")
+    width, height = HEAD_CANVAS[sex]
+    pad = (width - face.rect[2]) // 2
+    uv = store.profiles[sex]["head"].uv - (-pad, 256 - height + pad)
+    return (
+        int(np.floor(uv[:, 0].min())),
+        int(np.floor(uv[:, 1].min())),
+        int(np.ceil(uv[:, 0].max())),
+        int(np.ceil(uv[:, 1].max())),
+    )
+
+
+def hair_style_images(
+    config: dict[str, Any], pieces: dict[int, Piece], store: TextureStore
+) -> dict[str, dict[str, Image.Image]]:
+    """Pack cropped grayscale hair layers for the styles missing from named sources."""
+    groups: dict[str, dict[str, Image.Image]] = {}
+    for sex in ("male", "female"):
+        box = head_crop_box(sex, pieces, store)
+        group: dict[str, Image.Image] = {}
+        for style, path in config.get("hairStylePieces", {}).get(sex, {}).items():
+            image = piece_image(resolve_piece(pieces, path), store)
+            group[style] = image.crop(box)
+        groups[f"hair-style-{sex}"] = group
+    return groups
+
+
 def crop_alpha(image: Image.Image, threshold: int = 0) -> Image.Image:
     alpha = np.array(image.convert("RGBA"))[:, :, 3]
     ys, xs = np.where(alpha > threshold)
@@ -1092,6 +1123,7 @@ def main() -> None:
             ).crop(box)
 
     face_details = face_detail_images(config, pieces, store)
+    hair_styles = hair_style_images(config, pieces, store)
 
     atlas, rects = pack_atlas(part_images)
     args.out.mkdir(parents=True, exist_ok=True)
@@ -1101,6 +1133,7 @@ def main() -> None:
     for page, images in (
         ("faces.webp", faces),
         ("face-details.webp", face_details),
+        ("hair-styles.webp", hair_styles),
         ("raider-hair.webp", raider_hair),
         ("outfits.webp", outfits["Male"]),
         ("outfits-female.webp", outfits["Female"]),
@@ -1176,6 +1209,7 @@ def main() -> None:
         | config.get("humanHeadwear", {})
         | config["outfitHeadwear"],
         "faceDetails": config.get("faceDetails", {}),
+        "hairStyles": config.get("hairStyles", {}),
         "outfits": {**config.get("outfits", {}), **config.get("femaleOutfits", {})},
         "options": options,
         "tools": tools_manifest,

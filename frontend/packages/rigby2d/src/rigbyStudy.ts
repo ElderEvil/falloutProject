@@ -4,8 +4,9 @@ import brunetteUrl from '../assets/rigby/brunette.webp'
 import brownUrl from '../assets/rigby/brown.webp'
 import blondeUrl from '../assets/rigby/blonde.webp'
 import blackUrl from '../assets/rigby/black.webp'
-import { hairChoices, hairDyes, type HairDye } from './hair'
+import { hairChoices, hairDyes, hairTint, type HairDye } from './hair'
 import raiderHairUrl from '../assets/rigby/raider-hair.webp'
+import hairStylesUrl from '../assets/rigby/hair-styles.webp'
 import adornmentsUrl from '../assets/rigby/adornments.svg?url'
 import petsUrl from '../assets/pets/pets.webp'
 import { petRegions } from './petRig'
@@ -120,6 +121,7 @@ export const adornments = [
 export type StudyLook = Partial<Record<(typeof adornments)[number]['key'], string>> & {
   hair?: string
   hairSource?: AssembledBody
+  hairStyle?: string
   facialHair?: string | null
   expression: string
   headwear: string
@@ -140,6 +142,7 @@ export const ASSEMBLED = charactersJson as unknown as {
   expressions: Record<string, string>
   headwear: Record<string, string>
   faceDetails: Record<string, string>
+  hairStyles: Record<string, string>
   outfits: Record<string, string>
   tools: Record<string, { label: string; path: string; rect: Rect }>
   outfitMasks: Record<string, { mask: string; rect: Rect }>
@@ -183,6 +186,7 @@ export const ATLAS_IMAGES = {
   'characters.webp': charactersUrl,
   'faces.webp': facesUrl,
   'face-details.webp': faceDetailsUrl,
+  'hair-styles.webp': hairStylesUrl,
   'black.webp': blackUrl,
   'blonde.webp': blondeUrl,
   'brown.webp': brownUrl,
@@ -844,6 +848,14 @@ export function headwearChoices(body: ModularBody) {
   )
 }
 
+export function hairStyleChoices(body: ModularBody) {
+  if (!isAssembledBody(body)) return {}
+  const sex = ASSEMBLED.characters[body].sex
+  return Object.fromEntries(
+    Object.entries(ASSEMBLED.hairStyles).filter(([name]) => REGIONS[`hair-style-${sex}-${name}`])
+  )
+}
+
 /** A single three-quarter setup shared by every clip. */
 export function createStudySkeleton(
   body: StudyBody,
@@ -1289,12 +1301,21 @@ export function createStudySkeleton(
       const own = headwear === 'none' || headwear === 'original'
       const hair =
         headwear === 'none' && assembled.helmet && !hairSource ? dyedHair + '-none' : dyedHair
-      const path = own && dye && REGIONS[hair] ? hair : headRegion(body, headwear)
+      const layerName =
+        look.hairStyle && !race ? `hair-style-${assembled.sex}-${look.hairStyle}` : undefined
+      const layer = headwear === 'none' && layerName && REGIONS[layerName] ? layerName : undefined
+      const path = layer ?? (own && dye && REGIONS[hair] ? hair : headRegion(body, headwear))
       // Live expression changes select the original headwear attachment.
       const key = mode === 'live' ? 'original' : 'overlay'
-      const aligned = mode === 'live' && own && (hairSource || look.outfit === 'original')
+      const aligned = !layer && mode === 'live' && own && (hairSource || look.outfit === 'original')
       const overlay = aligned ? alignedHair() : head
-      slot('headwear', 'head', { [key]: { ...overlay, path } }, key)
+      slot(
+        'headwear',
+        'head',
+        { [key]: { ...overlay, path } },
+        key,
+        layer ? hairTint(dye) : undefined
+      )
     }
     const features = bearded
       ? 'male-beard'

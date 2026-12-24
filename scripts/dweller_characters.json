@@ -51,6 +51,27 @@
     "scar": {"male": "Male/faceMasks/scars_01.png", "female": "Female/faceMasks/scars.png"},
     "eyepatch": {"male": "Female/faceMasks/eyepatch_Stephanie.png", "female": "Female/faceMasks/eyepatch_Stephanie.png"}
   },
+  "hairStyles": {
+    "long": "Long hair",
+    "ponytail": "Ponytail",
+    "bun": "Bun",
+    "braided": "Braided hair",
+    "dreadlocks": "Dreadlocks"
+  },
+  "hairStylePieces": {
+    "male": {
+      "long": "Male/hairs/hair_11.png",
+      "ponytail": "Male/hairs/hair_20.png",
+      "bun": "Male/hairs/hair_20.png",
+      "braided": "Male/hairs/hair_19.png",
+      "dreadlocks": "Male/hairs/hair_19.png"
+    },
+    "female": {
+      "bun": "Female/hairs/hair_18.png",
+      "braided": "Female/hairs/hair_23.png",
+      "dreadlocks": "Female/hairs/hair_14.png"
+    }
+  },
   "outfitHeadwear": {
     "combat_armor": "Combat helmet",
     "military": "Military helmet",

@@ -14,9 +14,9 @@ extracts the icon cells from the ``Rooms_HD`` atlas into:
 
 Requires UnityPy, Pillow and NumPy. Example::
 
-    uv run --with UnityPy --with pillow --with numpy python \\
-        scripts/extract_room_art.py \\
-        --bundle /home/elder/Downloads/fallout-shelter-apk/merged/assets/bin/Data/data.unity3d \\
+    uv run --with UnityPy --with pillow --with numpy python \
+        scripts/extract_room_art.py \
+        --bundle /home/elder/Downloads/fallout-shelter-apk/merged/assets/bin/Data/data.unity3d \
         --out frontend/public/assets/room-scenes/apk
 """
 
@@ -363,7 +363,7 @@ class ApkBundle:
                 "z_write": z_write,
                 "src_blend": src_blend,
                 "dst_blend": dst_blend,
-                "write_alpha": bool(col_mask & 8),
+                "write_alpha": bool(col_mask & 1),
                 "transparent": not z_write or src_blend != 1 or dst_blend != 0,
                 "additive": src_blend == 5 and dst_blend == 1,
             }
@@ -833,7 +833,7 @@ def render_scene(
             shader,
             lightmap,
             tri,
-            False,
+            shader["z_write"],
         )
     rgb = linear_to_srgb(np.clip(color[..., :3] * SCENE_GAIN * gain_scale, 0.0, 1.0))
     color[..., :3] = rgb
@@ -1076,6 +1076,9 @@ def main() -> None:
 
     bundle = ApkBundle(args.bundle)
     rooms = build_scene_plan(bundle)
+    unknown = set(args.room or ()) - {room["slug"] for room in rooms if room["entries"]}
+    if unknown:
+        parser.error(f"unknown room slugs: {', '.join(sorted(unknown))}")
     scenes_dir = args.out / "scenes"
     scenes_dir.mkdir(parents=True, exist_ok=True)
     icon_entries = extract_icons(bundle, args.out)

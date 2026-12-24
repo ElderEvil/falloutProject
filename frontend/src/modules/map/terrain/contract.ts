@@ -1,5 +1,3 @@
-import raw from '../dev/terrainAtlasFixture.json'
-
 export interface TerrainRegion {
   id: string
   name: string
@@ -84,6 +82,8 @@ export interface TerrainRoute {
   kind?: string
   roadClass?: string
   corridorIds?: string[]
+  /** Server centerlines already include rounded bends. */
+  preserveCenterline?: boolean
   from: string
   to: string
   length: number
@@ -93,6 +93,7 @@ export interface TerrainRoute {
 }
 
 export interface TerrainRiver {
+  widths?: number[]
   width: number
   points: [number, number][]
 }
@@ -121,8 +122,6 @@ export interface TerrainAtlas {
   stats: { landCells: number; waterCells: number; riverLines: number; riverPoints: number }
 }
 
-export const terrainAtlas = raw as unknown as TerrainAtlas
-
 export function decodeBase64Bytes(encoded: string): Uint8Array {
   const binary = atob(encoded)
   const bytes = new Uint8Array(binary.length)
@@ -132,30 +131,46 @@ export function decodeBase64Bytes(encoded: string): Uint8Array {
   return bytes
 }
 
-export const elevationBytes = decodeBase64Bytes(terrainAtlas.elevation)
-export const waterBytes = decodeBase64Bytes(terrainAtlas.water)
-export const biomeBytes = decodeBase64Bytes(terrainAtlas.biome)
+export type HazardZoneKind = 'blast' | 'industry' | 'rival'
 
-export const biomeCounts = (() => {
-  const counts = Object.fromEntries(terrainAtlas.biomes.map((name) => [name, 0])) as Record<
-    string,
-    number
-  >
-  for (const index of biomeBytes) {
-    const name = terrainAtlas.biomes[index]
-    if (name) counts[name] = (counts[name] ?? 0) + 1
-  }
-  return counts
-})()
+export interface HazardZone {
+  id: string
+  kind: HazardZoneKind
+  x: number
+  y: number
+  radius: number
+  strength: number
+}
 
-export function currentTerrain(ref: TerrainAtlas = terrainAtlas) {
-  return {
-    width: ref.width,
-    height: ref.height,
-    seaLevel: ref.seaLevel,
-    elevation: elevationBytes,
-    water: waterBytes,
-    biome: biomeBytes,
-    biomes: ref.biomes,
+export type TerrainSite = Pick<
+  TerrainPlace,
+  'id' | 'x' | 'y' | 'home' | 'role' | 'regionId' | 'family'
+>
+
+// The renderer consumes decoded layers and geometry, never generator diagnostics.
+export interface TerrainDataset {
+  tunnelLevel?: number
+  terrainAtlas: Pick<
+    TerrainAtlas,
+    'width' | 'height' | 'seed' | 'biomes' | 'regions' | 'junctions' | 'rivers' | 'roads' | 'rails'
+  > & { places: TerrainSite[] }
+  elevationBytes: Uint8Array
+  waterBytes: Uint8Array
+  biomeBytes: Uint8Array
+  hazardZones: readonly HazardZone[]
+  contaminationAt: (x: number, y: number) => number
+}
+
+export function decodeTerrain(atlas: TerrainAtlas) {
+  const elevationBytes = decodeBase64Bytes(atlas.elevation)
+  const waterBytes = decodeBase64Bytes(atlas.water)
+  const biomeBytes = decodeBase64Bytes(atlas.biome)
+  if (
+    [elevationBytes, waterBytes, biomeBytes].some(
+      (layer) => layer.length !== atlas.width * atlas.height
+    )
+  ) {
+    throw new Error('Terrain layers must match the atlas grid')
   }
+  return { elevationBytes, waterBytes, biomeBytes }
 }

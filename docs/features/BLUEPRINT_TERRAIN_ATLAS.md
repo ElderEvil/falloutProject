@@ -70,8 +70,12 @@ Files:
   heuristics for each seed; exits non-zero on failure. Defaults to 96² validation grids for fast
   sweeps (`--size 0` runs the full blueprint grid).
 - `frontend/src/modules/map/terrain/contract.ts` — generic versioned terrain dataset
-  interfaces, fixture import, base64 layer decoding and layer helpers (no game rules). Kept
-  separate from game semantics so a renderer can consume another dataset later.
+  interfaces and base64 layer decoding. Only the dev fixture imports the prototype JSON.
+- `frontend/src/modules/map/terrain/vaultTerrain.ts` — maps a world snapshot and vault locations
+  to scene data. Known places convert from wire to registry coordinates. Roads and rivers stay
+  in registry coordinates. The backend explored mask controls fog independently of roads.
+  Legacy snapshots without elevation render flat. Missing or mismatched masks reveal nothing.
+  The adapter does not fetch data or enable the gameplay view.
 - `frontend/src/modules/map/terrain/assets/painting.ts` — painted-primitive helpers shared by
   all procedural geometry collections.
 - `frontend/src/modules/map/terrain/assets/primitives.ts` — reusable procedural geometry
@@ -90,7 +94,7 @@ Files:
 - `frontend/src/modules/map/terrain/assets/index.ts` — declarative detail asset registry:
   kinds, builders, conservative footprint metadata, categories and material/shadow/emissive
   profiles.
-- `frontend/src/modules/map/dev/TerrainScene.ts` — Three.js scene runtime (terrain, water,
+- `frontend/src/modules/map/terrain/TerrainScene.ts` — Three.js scene runtime (terrain, water,
   rivers, roads, rails, region lines, fog shader, route preview, raid arc, orbit controls,
   raycast hover, marker projection, seeded placement and fog-culled instanced rendering).
 - `frontend/src/modules/map/dev/RealisticTerrainPreview.vue` + `terrainFixture.ts` — dev view and
@@ -100,7 +104,7 @@ Files:
 
 The reusable boundary is now explicit: `map/terrain/contract.ts` owns the dataset schema and
 decoding, `map/terrain/assets/*` owns reusable procedural geometry and its registry, while
-`map/dev/*` remains the game-specific fixture semantics, dev inspector shell and scene runtime.
+`map/dev/*` remains the game-specific fixture semantics and dev inspector shell.
 That is the seam for a later workspace package, a potential standalone asset library, or an
 optional Blender-authored glTF overlay sharing the same registry metadata.
 

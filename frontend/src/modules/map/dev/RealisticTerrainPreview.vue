@@ -9,8 +9,9 @@ import {
   type HoverInfo,
   type LayerVisibility,
   type OverlayAnchor,
-} from './TerrainScene'
+} from '../terrain/TerrainScene'
 import {
+  fixtureDataset,
   FOCUS_IDS,
   PARTY_ID,
   REGION_FOCUS_PREFIX,
@@ -702,7 +703,7 @@ watch(showContours, (value) => scene?.setLayerVisibility('contours', value))
 onMounted(() => {
   if (!containerRef.value) return
   try {
-    scene = new TerrainScene(containerRef.value, {
+    scene = new TerrainScene(containerRef.value, fixtureDataset, {
       onProject: projectAnchor,
       onCameraDistance: (distance) => {
         cameraDistance.value = distance

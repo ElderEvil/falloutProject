@@ -1,4 +1,12 @@
-import { biomeBytes, terrainAtlas, type TerrainPlace, type TerrainRoute } from '../terrain/contract'
+import raw from './terrainAtlasFixture.json'
+import {
+  decodeTerrain,
+  type HazardZone,
+  type TerrainAtlas,
+  type TerrainDataset,
+  type TerrainPlace,
+  type TerrainRoute,
+} from '../terrain/contract'
 
 export type {
   TerrainAtlas,
@@ -10,15 +18,36 @@ export type {
   TerrainRiver,
   TerrainRoute,
 } from '../terrain/contract'
-export {
-  biomeBytes,
-  biomeCounts,
-  currentTerrain,
-  decodeBase64Bytes,
-  elevationBytes,
-  terrainAtlas,
-  waterBytes,
-} from '../terrain/contract'
+export { decodeBase64Bytes } from '../terrain/contract'
+
+export const terrainAtlas = raw as unknown as TerrainAtlas
+const layers = decodeTerrain(terrainAtlas)
+export const { elevationBytes, waterBytes, biomeBytes } = layers
+
+export const biomeCounts = (() => {
+  const counts = Object.fromEntries(terrainAtlas.biomes.map((name) => [name, 0])) as Record<
+    string,
+    number
+  >
+  for (const index of biomeBytes) {
+    const name = terrainAtlas.biomes[index]
+    if (name) counts[name] = (counts[name] ?? 0) + 1
+  }
+  return counts
+})()
+
+export function currentTerrain(ref: TerrainAtlas = terrainAtlas) {
+  const decoded = ref === terrainAtlas ? layers : decodeTerrain(ref)
+  return {
+    width: ref.width,
+    height: ref.height,
+    seaLevel: ref.seaLevel,
+    elevation: decoded.elevationBytes,
+    water: decoded.waterBytes,
+    biome: decoded.biomeBytes,
+    biomes: ref.biomes,
+  }
+}
 
 export type TerrainCategory = TerrainPlace['category']
 export type FilterId = 'all' | TerrainCategory
@@ -130,16 +159,7 @@ export function routeTravelCost(route: TerrainRoute): number {
   return route.length * ROAD_TRAVEL_MULTIPLIERS[roadClassOf(route)]
 }
 
-export type HazardZoneKind = 'blast' | 'industry' | 'rival'
-
-export interface HazardZone {
-  id: string
-  kind: HazardZoneKind
-  x: number
-  y: number
-  radius: number
-  strength: number
-}
+export type { HazardZoneKind, HazardZone } from '../terrain/contract'
 
 const ROUTE_CLASS_DANGER: Record<RoadClass, number> = {
   highway: 0.18,
@@ -215,6 +235,14 @@ export function environmentalHazardAt(x: number, y: number): number {
 
 export function contaminationAt(x: number, y: number): number {
   return environmentalHazardAt(x, y)
+}
+
+export const fixtureDataset: TerrainDataset = {
+  terrainAtlas,
+  ...layers,
+  tunnelLevel: 0.7,
+  hazardZones: HAZARD_ZONES,
+  contaminationAt,
 }
 
 const routeDangerCache = new Map<string, number>()

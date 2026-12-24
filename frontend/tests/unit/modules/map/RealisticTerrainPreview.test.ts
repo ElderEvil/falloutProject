@@ -11,7 +11,7 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ replace: mockRouterReplace }),
 }))
 
-vi.mock('@/modules/map/dev/TerrainScene', () => ({
+vi.mock('@/modules/map/terrain/TerrainScene', () => ({
   TerrainScene: class {
     updateReveal(): void {}
     setOverlayItems(): void {}

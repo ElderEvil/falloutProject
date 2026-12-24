@@ -1,22 +1,12 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import {
-  HAZARD_ZONES,
-  biomeBytes,
-  contaminationAt,
-  elevationBytes,
-  terrainAtlas,
-  waterBytes,
-  type TerrainPlace,
-  type TerrainRoute,
-} from './terrainFixture'
-import { DETAIL_ASSETS, DETAIL_FOOTPRINTS, DETAIL_KINDS, type DetailKind } from '../terrain/assets'
-import { mergePainted, paintGeometry } from '../terrain/assets/painting'
+import type { TerrainDataset, TerrainSite, TerrainRoute, TerrainRiver } from './contract'
+import { DETAIL_ASSETS, DETAIL_FOOTPRINTS, DETAIL_KINDS, type DetailKind } from './assets'
+import { mergePainted, paintGeometry } from './assets/painting'
 
 const WORLD_SIZE = 100
 const HALF = WORLD_SIZE / 2
 const HEIGHT_SCALE = 18
-const TUNNEL_LEVEL = 0.7
 const BASE_Y = -2.5
 
 const BIOME_HEX: Record<string, number> = {
@@ -143,9 +133,10 @@ export interface OverlayAnchor {
 }
 
 export interface RevealState {
-  knownPlaces: readonly TerrainPlace[]
+  knownPlaces: readonly TerrainSite[]
   revealedRoads: readonly TerrainRoute[]
   clearAll?: boolean
+  explored?: Uint8Array
 }
 
 export interface LayerVisibility {
@@ -205,8 +196,10 @@ export interface RouteFootprintZone {
 export const RIVER_BANK_MARGIN = 0.18
 
 /** Dry-land footprints also avoid river ribbon centerlines plus their half-width and bank margin. */
-export function buildRiverFootprintCorridors(): RouteFootprintCorridor[] {
-  return buildRiverSegments().map((segment) => ({
+export function buildRiverFootprintCorridors(
+  terrainAtlas: TerrainDataset['terrainAtlas']
+): RouteFootprintCorridor[] {
+  return buildRiverSegments(terrainAtlas).map((segment) => ({
     ax: segment.ax,
     ay: segment.ay,
     bx: segment.bx,
@@ -232,7 +225,7 @@ export function buildRouteFootprintCorridors(
   const corridors: RouteFootprintCorridor[] = []
   const zones: RouteFootprintZone[] = []
   const addRoute = (route: TerrainRoute, clearance: number) => {
-    const dense = densify(route.points, 0.28)
+    const dense = densify(route.points, 0.28, route.preserveCenterline)
     for (let index = 1; index < dense.length; index++) {
       const a = dense[index - 1]
       const b = dense[index]
@@ -417,11 +410,15 @@ function buildPortalFrameGeometry(): THREE.BufferGeometry {
   return mergePainted(parts)
 }
 
-function buildRiverSegments(): RiverSegment[] {
+function riverWidth(river: TerrainRiver, index: number) {
+  return river.widths?.[index] ?? Math.max(0.16, river.width * 1.25)
+}
+
+function buildRiverSegments(terrainAtlas: TerrainDataset['terrainAtlas']): RiverSegment[] {
   const segments: RiverSegment[] = []
   for (const river of terrainAtlas.rivers) {
-    const half = Math.max(0.16, river.width * 1.25) / 2 + 0.08
     for (let index = 1; index < river.points.length; index++) {
+      const half = Math.max(riverWidth(river, index - 1), riverWidth(river, index)) / 2 + 0.08
       const a = river.points[index - 1]
       const b = river.points[index]
       segments.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1], half })
@@ -468,9 +465,17 @@ class TerrainScene {
   private disposed = false
   private lastReportedDistance = -1
   private readonly regionPolygons: TerrainAtlasRegionPolygon[]
-  private readonly riverSegments = buildRiverSegments()
+  private readonly riverSegments: RiverSegment[]
+  private readonly dataset: TerrainDataset
 
-  constructor(container: HTMLElement, callbacks: TerrainSceneCallbacks = {}) {
+  constructor(
+    container: HTMLElement,
+    dataset: TerrainDataset,
+    callbacks: TerrainSceneCallbacks = {}
+  ) {
+    const { terrainAtlas } = dataset
+    this.dataset = dataset
+    this.riverSegments = buildRiverSegments(dataset.terrainAtlas)
     this.container = container
     this.callbacks = callbacks
     this.regionPolygons = terrainAtlas.regions.map((region) => ({
@@ -578,6 +583,7 @@ class TerrainScene {
   }
 
   private heightAtMap(x: number, y: number): number {
+    const { terrainAtlas, elevationBytes } = this.dataset
     const width = terrainAtlas.width
     const height = terrainAtlas.height
     const fx = clamp((x / 100) * (width - 1), 0, width - 1)
@@ -598,6 +604,7 @@ class TerrainScene {
   }
 
   private waterAtMap(x: number, y: number): number {
+    const { terrainAtlas, waterBytes } = this.dataset
     const width = terrainAtlas.width
     const height = terrainAtlas.height
     const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
@@ -611,6 +618,7 @@ class TerrainScene {
   }
 
   private biomeAtMap(x: number, y: number): string {
+    const { terrainAtlas, biomeBytes } = this.dataset
     const width = terrainAtlas.width
     const height = terrainAtlas.height
     const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
@@ -626,6 +634,8 @@ class TerrainScene {
   }
 
   private buildTerrainMesh(): THREE.Mesh {
+    const { terrainAtlas, elevationBytes, waterBytes, biomeBytes, hazardZones, contaminationAt } =
+      this.dataset
     const width = terrainAtlas.width
     const height = terrainAtlas.height
     const count = width * height
@@ -644,7 +654,7 @@ class TerrainScene {
         Object.entries(BIOME_HEX).map(([name, value]) => [name, new THREE.Color(value)])
       ) as Record<string, THREE.Color>,
     }
-    const blastZones = HAZARD_ZONES.filter((zone) => zone.kind === 'blast')
+    const blastZones = hazardZones.filter((zone) => zone.kind === 'blast')
     for (let iy = 0; iy < height; iy++) {
       for (let ix = 0; ix < width; ix++) {
         const index = iy * width + ix
@@ -854,6 +864,7 @@ float terrainFbm(vec2 p) {
   }
 
   private buildSkirt(): THREE.Mesh {
+    const { terrainAtlas, elevationBytes } = this.dataset
     const width = terrainAtlas.width
     const height = terrainAtlas.height
     const positions: number[] = []
@@ -899,6 +910,7 @@ float terrainFbm(vec2 p) {
   }
 
   private buildWaterMesh(): THREE.Mesh {
+    const { terrainAtlas, elevationBytes, waterBytes, contaminationAt } = this.dataset
     const width = terrainAtlas.width
     const height = terrainAtlas.height
     const count = width * height
@@ -1057,14 +1069,20 @@ float terrainFbm(vec2 p) {
   }
 
   private buildRiverMesh(): THREE.Group {
+    const { terrainAtlas, contaminationAt } = this.dataset
     const bankPositions: number[] = []
     const bankIndices: number[] = []
     const waterPositions: number[] = []
     const waterIndices: number[] = []
     for (const river of terrainAtlas.rivers) {
-      const width = Math.max(0.16, river.width * 1.25)
-      appendRibbon(bankPositions, bankIndices, river.points, width + 0.32, 0.045, (x, y) =>
-        this.surfaceAtMap(x, y)
+      const width = (i: number) => riverWidth(river, i)
+      appendRibbon(
+        bankPositions,
+        bankIndices,
+        river.points,
+        (i) => width(i) + 0.32,
+        0.045,
+        (x, y) => this.surfaceAtMap(x, y)
       )
       appendRibbon(waterPositions, waterIndices, river.points, width, 0.115, (x, y) =>
         this.surfaceAtMap(x, y)
@@ -1107,6 +1125,7 @@ float terrainFbm(vec2 p) {
   }
 
   private isCrossingAt(x: number, y: number, margin = 0): boolean {
+    const { terrainAtlas, waterBytes } = this.dataset
     const width = terrainAtlas.width
     const height = terrainAtlas.height
     const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
@@ -1140,6 +1159,7 @@ float terrainFbm(vec2 p) {
   }
 
   private routePieces(dense: [number, number][], route: TerrainRoute): RoutePiece[] {
+    const { terrainAtlas, elevationBytes } = this.dataset
     const width = terrainAtlas.width
     const height = terrainAtlas.height
     const bridgeFlags = dense.map(([x, y]) => this.isCrossingAt(x, y))
@@ -1147,7 +1167,7 @@ float terrainFbm(vec2 p) {
       if (bridgeFlags[index]) return false
       const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
       const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
-      return elevationBytes[iy * width + ix] / 255 >= TUNNEL_LEVEL
+      return elevationBytes[iy * width + ix] / 255 >= (this.dataset.tunnelLevel ?? Infinity)
     })
     const markSpans = (spans: readonly [number, number][][], flags: boolean[]) => {
       for (const span of spans) {
@@ -1394,6 +1414,7 @@ float terrainFbm(vec2 p) {
   }
 
   private buildRoadsGroup(): THREE.Group {
+    const { terrainAtlas, elevationBytes, waterBytes } = this.dataset
     const group = new THREE.Group()
     group.name = 'roads'
     interface RoadBuffers {
@@ -1455,7 +1476,7 @@ float terrainFbm(vec2 p) {
       const style = ROAD_CLASS_STYLES[styleKey] ?? ROAD_CLASS_STYLES.local
       const buffers = buffersFor(styleKey)
       const trail = styleKey === 'trail'
-      const dense = densify(road.points, 0.28)
+      const dense = densify(road.points, 0.28, road.preserveCenterline)
       for (const piece of this.routePieces(dense, road)) {
         if (piece.kind === 'tunnel') {
           if (!trail) this.collectTunnelPortals(piece.points, buffers.portals)
@@ -1672,7 +1693,10 @@ float terrainFbm(vec2 p) {
       const ix = clamp(Math.floor((junction.x / 100) * gridWidth), 0, gridWidth - 1)
       const iy = clamp(Math.floor((junction.y / 100) * gridHeight), 0, gridHeight - 1)
       const cell = iy * gridWidth + ix
-      if (waterBytes[cell] > 0 || elevationBytes[cell] / 255 >= TUNNEL_LEVEL) {
+      if (
+        waterBytes[cell] > 0 ||
+        elevationBytes[cell] / 255 >= (this.dataset.tunnelLevel ?? Infinity)
+      ) {
         continue
       }
       let buffers = junctionBuffers.get(roadClass)
@@ -1713,6 +1737,7 @@ float terrainFbm(vec2 p) {
   }
 
   private buildRailsGroup(): THREE.Group {
+    const { terrainAtlas } = this.dataset
     const group = new THREE.Group()
     group.name = 'rails'
     const bedPositions: number[] = []
@@ -1735,7 +1760,7 @@ float terrainFbm(vec2 p) {
     const portals: TunnelPortal[] = []
     const surface = (x: number, y: number) => this.surfaceAtMap(x, y)
     for (const rail of terrainAtlas.rails) {
-      const dense = densify(rail.points, 0.28)
+      const dense = densify(rail.points, 0.28, rail.preserveCenterline)
       for (const piece of this.routePieces(dense, rail)) {
         if (piece.kind === 'tunnel') {
           this.collectTunnelPortals(piece.points, portals)
@@ -1889,6 +1914,7 @@ float terrainFbm(vec2 p) {
   }
 
   private buildRegionLines(): THREE.Group {
+    const { terrainAtlas } = this.dataset
     const group = new THREE.Group()
     group.name = 'regions'
     const positions: number[] = []
@@ -1934,6 +1960,7 @@ float terrainFbm(vec2 p) {
   }
 
   private buildFogMesh(): { mesh: THREE.Mesh; uniforms: { uReveal: { value: THREE.Texture } } } {
+    const { terrainAtlas, elevationBytes, waterBytes } = this.dataset
     const width = terrainAtlas.width
     const height = terrainAtlas.height
     const positions = new Float32Array(width * height * 3)
@@ -2027,6 +2054,7 @@ float terrainFbm(vec2 p) {
   }
 
   private cellSlope(ix: number, iy: number, width: number, height: number): number {
+    const { elevationBytes } = this.dataset
     const left = elevationBytes[iy * width + Math.max(0, ix - 1)] / 255
     const right = elevationBytes[iy * width + Math.min(width - 1, ix + 1)] / 255
     const up = elevationBytes[Math.max(0, iy - 1) * width + ix] / 255
@@ -2058,7 +2086,7 @@ float terrainFbm(vec2 p) {
   }
 
   private hatchAccessSpur(hatch: DetailItem, route: TerrainRoute): [number, number][] | undefined {
-    const trail = densify(route.points, 0.28)
+    const trail = densify(route.points, 0.28, route.preserveCenterline)
     const distance = ([x, y]: [number, number]) => Math.hypot(x - hatch.x, y - hatch.y)
     // Allow a narrow verge between the pad and the existing trail shoulder.
     const reach = hatch.scale + roadFootprintClearance(route) + 0.1
@@ -2091,6 +2119,7 @@ float terrainFbm(vec2 p) {
   }
 
   private buildDetailScatter(): void {
+    const { terrainAtlas, waterBytes, biomeBytes, hazardZones, contaminationAt } = this.dataset
     const width = terrainAtlas.width
     const height = terrainAtlas.height
     const count = width * height
@@ -2150,8 +2179,12 @@ float terrainFbm(vec2 p) {
       }
     }
     const markRoute = (route: TerrainRoute, clearance: number) => {
-      for (const [x, y] of densify(route.points, 0.35)) markDisk(roadMask, x, y, clearance)
-      for (const piece of this.routePieces(densify(route.points, 0.28), route)) {
+      for (const [x, y] of densify(route.points, 0.35, route.preserveCenterline))
+        markDisk(roadMask, x, y, clearance)
+      for (const piece of this.routePieces(
+        densify(route.points, 0.28, route.preserveCenterline),
+        route
+      )) {
         if (piece.kind === 'tunnel') {
           const first = piece.points[0]
           const last = piece.points[piece.points.length - 1]
@@ -2246,7 +2279,7 @@ float terrainFbm(vec2 p) {
       terrainAtlas.rails,
       (dense, route) => this.routePieces(dense, route)
     )
-    const riverCorridors = buildRiverFootprintCorridors()
+    const riverCorridors = buildRiverFootprintCorridors(terrainAtlas)
     const routeSegments = [...transportCorridors, ...riverCorridors]
     const footprintTerrainValid = (
       x: number,
@@ -2812,7 +2845,7 @@ float terrainFbm(vec2 p) {
     }
     // Ruined pre-war suburban blocks sit just outside major towns, preferring local roads;
     // if a constrained town corridor cannot fit one, fall back to an outlying settlement.
-    const placeSuburb = (place: TerrainPlace, distances: readonly number[]) => {
+    const placeSuburb = (place: TerrainSite, distances: readonly number[]) => {
       const routes = roadsFromPlace(place.id).sort((left, right) => {
         const rank = (route: TerrainRoute) =>
           route.roadClass === 'local' ? 0 : route.roadClass === 'regional' ? 1 : 2
@@ -3050,7 +3083,7 @@ float terrainFbm(vec2 p) {
       occupied.push({ kind, x, y, rotation, scale, radius: kindRadius(kind, scale) })
     }
     const placeNearPlace = (
-      place: TerrainPlace,
+      place: TerrainSite,
       kind: DetailKind,
       scaleMin: number,
       scaleMax: number,
@@ -3159,7 +3192,7 @@ float terrainFbm(vec2 p) {
 
     // Divide farm plots hug riverbanks just outside the river-bank clearance so
     // they stay close to irrigation water without overlapping the channel.
-    const placeFarmNearWater = (place: TerrainPlace, wanted: number) => {
+    const placeFarmNearWater = (place: TerrainSite, wanted: number) => {
       let farmCount = 0
       for (const river of riverCorridors) {
         if (farmCount >= wanted) break
@@ -3325,7 +3358,7 @@ float terrainFbm(vec2 p) {
       }
       return true
     }
-    for (const zone of HAZARD_ZONES) {
+    for (const zone of hazardZones) {
       const ashWanted = zone.kind === 'blast' ? 18 : zone.kind === 'industry' ? 5 : 3
       let ashPlaced = 0
       for (let attempt = 0; attempt < ashWanted * 18 && ashPlaced < ashWanted; attempt++) {
@@ -3370,7 +3403,7 @@ float terrainFbm(vec2 p) {
       }
       return true
     }
-    for (const zone of HAZARD_ZONES) {
+    for (const zone of hazardZones) {
       const wanted = zone.kind === 'blast' ? 16 : zone.kind === 'industry' ? 4 : 2
       let placed = 0
       for (let attempt = 0; attempt < wanted * 20 && placed < wanted; attempt++) {
@@ -3512,7 +3545,7 @@ float terrainFbm(vec2 p) {
   }
 
   updateReveal(state: RevealState): void {
-    const size = 256
+    const size = state.explored ? this.dataset.terrainAtlas.width : 256
     const canvas = document.createElement('canvas')
     canvas.width = size
     canvas.height = size
@@ -3520,7 +3553,15 @@ float terrainFbm(vec2 p) {
     if (!context) return
     context.fillStyle = state.clearAll ? '#fff' : '#000'
     context.fillRect(0, 0, size, size)
-    if (!state.clearAll) {
+    if (state.explored) {
+      // Live visibility is the backend mask. Never expand it around places or roads.
+      const mask = context.createImageData(size, size)
+      for (let i = 0; i < size * size; i++) {
+        mask.data[i * 4] = state.explored[i] === 1 ? 255 : 0
+        mask.data[i * 4 + 3] = 255
+      }
+      context.putImageData(mask, 0, 0)
+    } else if (!state.clearAll) {
       const toPixel = (value: number) => (value / 100) * size
       context.fillStyle = '#fff'
       context.strokeStyle = 'rgba(255,255,255,0.92)'
@@ -3528,7 +3569,7 @@ float terrainFbm(vec2 p) {
       context.lineJoin = 'round'
       context.filter = 'blur(8px)'
       for (const route of state.revealedRoads) {
-        const points = densify(route.points, 0.8)
+        const points = densify(route.points, 0.8, route.preserveCenterline)
         context.beginPath()
         for (let index = 0; index < points.length; index++) {
           const [x, y] = points[index]
@@ -3557,8 +3598,9 @@ float terrainFbm(vec2 p) {
     const texture = new THREE.CanvasTexture(canvas)
     texture.flipY = true
     texture.colorSpace = THREE.NoColorSpace
-    texture.minFilter = THREE.LinearFilter
-    texture.magFilter = THREE.LinearFilter
+    texture.minFilter = texture.magFilter = state.explored
+      ? THREE.NearestFilter
+      : THREE.LinearFilter
     texture.needsUpdate = true
     this.revealTexture?.dispose()
     this.revealTexture = texture
@@ -3617,6 +3659,7 @@ float terrainFbm(vec2 p) {
   }
 
   setPreviewRoute(points: readonly [number, number][] | null): void {
+    const { terrainAtlas, elevationBytes } = this.dataset
     if (this.previewMesh) {
       this.scene.remove(this.previewMesh)
       this.previewMesh.geometry.dispose()
@@ -3642,7 +3685,7 @@ float terrainFbm(vec2 p) {
     for (const [x, y] of dense) {
       const ix = clamp(Math.floor((x / 100) * width), 0, width - 1)
       const iy = clamp(Math.floor((y / 100) * height), 0, height - 1)
-      if (elevationBytes[iy * width + ix] / 255 >= TUNNEL_LEVEL) flush()
+      if (elevationBytes[iy * width + ix] / 255 >= (this.dataset.tunnelLevel ?? Infinity)) flush()
       else run.push([x, y])
     }
     flush()
@@ -3654,6 +3697,7 @@ float terrainFbm(vec2 p) {
   }
 
   setRaidVisible(visible: boolean): void {
+    const { terrainAtlas } = this.dataset
     if (!visible) {
       if (this.raidGroup) this.raidGroup.visible = false
       return
@@ -3781,6 +3825,7 @@ float terrainFbm(vec2 p) {
   }
 
   private updateHover(): void {
+    const { terrainAtlas, waterBytes } = this.dataset
     if (!this.pointerInside) return
     if (!this.hoverDirty) return
     this.hoverDirty = false
@@ -3872,7 +3917,11 @@ function pointInPolygon(x: number, y: number, polygon: [number, number][]): bool
   return inside
 }
 
-function densify(points: readonly [number, number][], spacing: number): [number, number][] {
+function densify(
+  points: readonly [number, number][],
+  spacing: number,
+  linear = false
+): [number, number][] {
   if (points.length < 2) return points.map((point) => [point[0], point[1]])
   const result: [number, number][] = []
   for (let index = 0; index < points.length - 1; index++) {
@@ -3884,6 +3933,10 @@ function densify(points: readonly [number, number][], spacing: number): [number,
     const steps = Math.max(1, Math.ceil(distance / spacing))
     for (let step = 0; step < steps; step++) {
       const t = step / steps
+      if (linear) {
+        result.push([p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t])
+        continue
+      }
       const t2 = t * t
       const t3 = t2 * t
       const x =
@@ -3909,7 +3962,7 @@ function appendRibbon(
   positions: number[],
   indices: number[],
   points: readonly [number, number][],
-  width: number,
+  width: number | ((index: number) => number),
   lift: number,
   surface: (x: number, y: number) => number,
   smooth = false,
@@ -3929,8 +3982,8 @@ function appendRibbon(
     }
   }
   const base = positions.length / 3
-  const half = width / 2
   for (let index = 0; index < points.length; index++) {
+    const half = (typeof width === 'number' ? width : width(index)) / 2
     const [x, y] = points[index]
     const prev = points[Math.max(0, index - 1)]
     const next = points[Math.min(points.length - 1, index + 1)]
@@ -3947,7 +4000,7 @@ function appendRibbon(
     let leftY: number
     let rightY: number
     if (drapeEdges && !overrideHeights) {
-      const refHalf = Math.max(half, (referenceWidth ?? width) / 2)
+      const refHalf = Math.max(half, (referenceWidth ?? 0) / 2)
       const groundCenter = surface(x, y)
       const groundLeft = surface(x + nx * -refHalf, y + ny * -refHalf)
       const groundRight = surface(x + nx * refHalf, y + ny * refHalf)
@@ -4015,6 +4068,7 @@ function meshFromRibbons(
 export { TerrainScene }
 
 interface DetailScatterHost {
+  dataset: TerrainDataset
   detailGroup: THREE.Group
   detailSpecs: DetailSpec[]
   riverSegments: RiverSegment[]
@@ -4023,11 +4077,13 @@ interface DetailScatterHost {
   routePieces(dense: [number, number][], route: TerrainRoute): RoutePiece[]
 }
 
-function createDetailScatterHost(): DetailScatterHost {
+function createDetailScatterHost(dataset: TerrainDataset): DetailScatterHost {
   const host: DetailScatterHost = Object.create(TerrainScene.prototype)
+  host.dataset = dataset
+  const { terrainAtlas } = dataset
   host.detailGroup = new THREE.Group()
   host.detailSpecs = []
-  host.riverSegments = buildRiverSegments()
+  host.riverSegments = buildRiverSegments(terrainAtlas)
   host.regionPolygons = terrainAtlas.regions.map((region) => ({
     id: region.id,
     polygon: region.polygon,
@@ -4036,25 +4092,26 @@ function createDetailScatterHost(): DetailScatterHost {
 }
 
 /** Deterministic scatter snapshot for placement regression tests (no WebGL context). */
-export function collectDetailScatterData(): Record<string, DetailItem[]> {
-  const host = createDetailScatterHost()
+export function collectDetailScatterData(dataset: TerrainDataset): Record<string, DetailItem[]> {
+  const host = createDetailScatterHost(dataset)
   host.buildDetailScatter()
   return Object.fromEntries(host.detailSpecs.map((spec) => [spec.kind, spec.items]))
 }
 
 /** Corridor + actual bridge/tunnel portal zones used by the seeded scatter. */
-export function buildDetailRouteFootprintData(): {
+export function buildDetailRouteFootprintData(dataset: TerrainDataset): {
   corridors: RouteFootprintCorridor[]
   zones: RouteFootprintZone[]
 } {
-  const host = createDetailScatterHost()
+  const host = createDetailScatterHost(dataset)
+  const { terrainAtlas } = dataset
   const transport = buildRouteFootprintCorridors(
     terrainAtlas.roads,
     terrainAtlas.rails,
     (dense, route) => host.routePieces(dense, route)
   )
   return {
-    corridors: [...transport.corridors, ...buildRiverFootprintCorridors()],
+    corridors: [...transport.corridors, ...buildRiverFootprintCorridors(terrainAtlas)],
     zones: transport.zones,
   }
 }

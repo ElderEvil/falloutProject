@@ -12,6 +12,14 @@ const route = (payload: Record<string, unknown>) =>
 describe('getNotificationRoute', () => {
   it.each([
     [
+      'the vault for a cache payout',
+      {
+        notification_type: 'achievement_unlocked',
+        meta_data: { event_type: 'resource_cache', caps: 45 },
+      },
+      '/vault/vault-1',
+    ],
+    [
       'the newborn instead of the announcing parent',
       {
         notification_type: 'baby_born',

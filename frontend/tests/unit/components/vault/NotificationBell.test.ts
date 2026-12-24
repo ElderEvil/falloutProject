@@ -356,6 +356,16 @@ describe('NotificationBell SSE watcher null-safety', () => {
     expect(toastsWith('Old')).toHaveLength(0)
   })
 
+  it('announces a vault caps award once across duplicate deliveries', async () => {
+    const payload = notification({
+      notification_type: 'achievement_unlocked',
+      message: 'A wanderer gifted the vault 45 caps before moving on!',
+      meta_data: { event_type: 'wanderer', caps: 45 },
+    })
+    await deliver(payload, { times: 2 })
+    expect(toastsWith(payload.message).map((toast) => toast.count)).toEqual([1])
+  })
+
   it('toasts a site discovery once when the transport delivers it twice', async () => {
     const payload = notification({
       notification_type: 'exploration_update',

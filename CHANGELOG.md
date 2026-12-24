@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.198.0 (2026-12-24)
+
+### Features
+
+* **dwellers:** draw saved appearance details and every equipped outfit ([#2083](https://github.com/ElderEvil/falloutProject/issues/2083)) 6f5de41
+
 ## 3.197.0 (2026-12-24)
 
 ### Features

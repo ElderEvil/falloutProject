@@ -3,8 +3,9 @@ import { notifyErrorOnce } from '@/core/utils/errorHandler'
 
 import { Icon } from '@iconify/vue/offline'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/modules/auth/stores/auth'
+import { isOverseersOffice } from '@/modules/rooms/models/roomParts'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useVaultStore } from '../stores/vault'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
@@ -39,6 +40,7 @@ interface Position {
 }
 
 const route = useRoute()
+const router = useRouter()
 const featureFlags = useFeatureFlagsStore()
 const authStore = useAuthStore()
 const roomStore = useRoomStore()
@@ -225,9 +227,21 @@ const loadVaultData = async (id: string) => {
   }
 }
 
-// Watch for room highlight query parameter
+// Notifications can name a facility before its vault layout has loaded.
+const linkedRoomId = computed(() => {
+  if (route.query.roomId) return route.query.roomId
+  if (roomStore.roomsLoadedVaultId !== vaultId.value) return null
+  if (route.query.room === 'office') return roomStore.rooms.find(isOverseersOffice)?.id
+  return null
+})
+
+function onRoomOpened() {
+  openRoomId.value = null
+  if (route.query.room) void router.replace({ query: { ...route.query, room: undefined } })
+}
+
 watch(
-  () => route.query.roomId,
+  linkedRoomId,
   (newRoomId) => {
     if (newRoomId && typeof newRoomId === 'string') {
       highlightedRoomId.value = newRoomId
@@ -422,7 +436,7 @@ const retryLoad = () => {
               :overseer-briefing="overseerBriefing"
               :overseer-attention-count="overseerAttentionCount"
               :petition-case-count="petitionCaseCount"
-              @room-opened="openRoomId = null"
+              @room-opened="onRoomOpened"
               @review-incidents="reviewActiveIncidents"
             />
           </div>

@@ -134,6 +134,8 @@ export function getNotificationRoute(notification: NotificationNavigationContext
       return typeof notification.meta_data?.caps === 'number'
         ? vaultPath
         : `${vaultPath}/objectives`
+    case 'petition_opened':
+      return `${vaultPath}?room=office`
     case 'room_unlocked':
       return vaultPath
     case 'baby_born': {

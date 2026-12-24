@@ -12,6 +12,11 @@ const route = (payload: Record<string, unknown>) =>
 describe('getNotificationRoute', () => {
   it.each([
     [
+      'the petition desk',
+      { notification_type: 'petition_opened', meta_data: { relationship_id: 'pair' } },
+      '/vault/vault-1?room=office',
+    ],
+    [
       'the vault for a cache payout',
       {
         notification_type: 'achievement_unlocked',

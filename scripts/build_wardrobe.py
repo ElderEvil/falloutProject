@@ -183,6 +183,14 @@ def by_sex(piece: apk.Piece) -> str:
     return piece.path.split("/")[0].lower()
 
 
+def stand_in(pieces: dict[int, apk.Piece], sex: str, art: str) -> apk.Piece:
+    sheet, _, name = art.partition(":")
+    path = f"{sex.title()}/outfits/{sheet}.png"
+    if not name:
+        return apk.resolve_piece(pieces, path)
+    return next(p for p in pieces.values() if p.path == path and p.name == name)
+
+
 def wanted(
     pieces: dict[int, apk.Piece], bundle: Path
 ) -> dict[str, dict[str, apk.Piece]]:
@@ -205,8 +213,7 @@ def wanted(
             missing.append(name)
         for sex in SEXES:
             if art := STAND_INS[sex].get(name):
-                path = f"{sex.title()}/outfits/{art}.png"
-                result[name].setdefault(sex, apk.resolve_piece(pieces, path))
+                result[name].setdefault(sex, stand_in(pieces, sex, art))
     lone = [n for n, art in result.items() if len(art) < 2 and n != "maternity"]
     missing += lone
     if missing:

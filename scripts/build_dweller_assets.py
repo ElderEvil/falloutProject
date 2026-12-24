@@ -72,6 +72,16 @@ HANDS_FILES = {
     "male": ("Male/hands/normal.png", "Male/hands/fists.png"),
 }
 DEFAULT_FACE = "smile"
+MAX_TEXTURE = 8192
+# Moods the original game never drew as one sheet, joined from the eyes of one face and the mouth of another.
+FACE_MIXES = {
+    "fear": ("normal", "child_fear"),
+    "laugh": ("child_fear", "smile"),
+    "smirk": ("normal", "angry"),
+    "skeptical": ("angry", "normal"),
+}
+# The row between nose and mouth, and the column between the eyes.
+FACE_SPLIT = {"female": (89, 44), "male": (72, 37)}
 
 
 @dataclass
@@ -682,9 +692,37 @@ OPEN_HELMETS = {
 }
 
 
-def face_path(recipe: dict[str, Any], expression: str) -> str:
+def face_name(recipe: dict[str, Any], expression: str) -> str:
     faces = recipe.get("faces") or {}
-    return f"{FACES_DIR[recipe['sex']]}/{faces.get(expression, f'{expression}.png')}"
+    return Path(faces.get(expression, expression)).stem
+
+
+def face_art(
+    pieces: dict[int, Piece], store: TextureStore, sex: str, name: str
+) -> Image.Image:
+    """An original face, or a mood joined from two of them."""
+
+    def sheet(face: str) -> np.ndarray:
+        art = np.array(
+            piece_image(resolve_piece(pieces, f"{FACES_DIR[sex]}/{face}.png"), store)
+        )
+        if face == "child_fear":
+            # Its sweat drops hang beside the cheeks, where only a crying child wants them.
+            colour = art[..., :3].astype(int)
+            pale = (colour.min(axis=2) > 90) & (np.ptp(colour, axis=2) < 60)
+            art[pale] = 0
+        return art
+
+    if name not in FACE_MIXES:
+        return piece_image(resolve_piece(pieces, f"{FACES_DIR[sex]}/{name}.png"), store)
+    eyes, mouth = FACE_MIXES[name]
+    row, column = FACE_SPLIT[sex]
+    mixed = sheet(eyes)
+    if name == "skeptical":
+        # One brow stays down.
+        mixed[:row, :column] = sheet(mouth)[:row, :column]
+    mixed[row:] = sheet(mouth)[row:]
+    return Image.fromarray(mixed)
 
 
 def build_head(
@@ -714,11 +752,7 @@ def build_head(
         tint(cache[body_piece.pid], recipe["skin_color"]), HEAD_PASTE[sex]
     )
 
-    try:
-        face_piece = resolve_piece(pieces, face_path(recipe, recipe["expression"]))
-    except KeyError:
-        face_piece = resolve_piece(pieces, f"{FACES_DIR[sex]}/{DEFAULT_FACE}.png")
-    face_sheet = cache.setdefault(face_piece.pid, piece_image(face_piece, store))
+    face_sheet = face_art(pieces, store, sex, face_name(recipe, recipe["expression"]))
     # The expression sheet is already aligned vertically with the hairline.
     # Keep the far eye inside the cheek on the female three-quarter head.
     face_origin = (1, 0) if sex == "female" else (0, 0)
@@ -1126,10 +1160,8 @@ def main() -> None:
     hair_styles = hair_style_images(config, pieces, store)
 
     atlas, rects = pack_atlas(part_images)
-    args.out.mkdir(parents=True, exist_ok=True)
-    atlas_path = args.out / "characters.webp"
-    atlas.save(atlas_path, "WEBP", lossless=True, method=4)
     options = {}
+    sheets = {}
     for page, images in (
         ("faces.webp", faces),
         ("face-details.webp", face_details),
@@ -1140,8 +1172,20 @@ def main() -> None:
     ):
         sheet, bounds = pack_atlas(images)
         print(f"{page}: {sheet.width}x{sheet.height}")
-        sheet.save(args.out / page, "WEBP", lossless=True, method=4)
+        if sheet.height > MAX_TEXTURE:
+            raise ValueError(f"{page} is taller than many graphics cards can load")
+        sheets[page] = sheet
         options[page] = bounds
+
+    # Nothing is written until every page fits, so a rejected build leaves the old set whole.
+    args.out.mkdir(parents=True, exist_ok=True)
+    atlas_path = args.out / "characters.webp"
+    atlas.save(atlas_path, "WEBP", lossless=True, method=4)
+    for page, sheet in sheets.items():
+        # Faces are the largest page every vault downloads, and cover the base head whole.
+        lossy = page == "faces.webp"
+        quality = {"quality": 85, "alpha_quality": 100} if lossy else {"lossless": True}
+        sheet.save(args.out / page, "WEBP", method=4, **quality)
 
     # Tool props are standalone hand sprites from the APK Tool piece class.
     used_tool_keys: set[str] = set()

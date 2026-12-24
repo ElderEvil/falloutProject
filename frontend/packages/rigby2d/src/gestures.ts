@@ -172,15 +172,29 @@ export function drawGesture(
   size: number,
   pad: number
 ) {
-  if (seated.has(clip)) {
+  // Robots have no hips to seat, so they go without a stool.
+  const hips = pose.world[skeleton.bones.findIndex(({ name }) => name === 'pelvis')]
+  if (hips && seated.has(clip)) {
     ctx.save()
     ctx.scale(ctx.canvas.width / size, ctx.canvas.height / size)
-    ctx.translate((size - 160) / 2, size - 160 - pad)
-    ctx.fillStyle = '#302c26'
-    ctx.fillRect(67, 112, 5, 44)
-    ctx.fillRect(94, 112, 5, 44)
-    ctx.fillStyle = '#874a33'
-    ctx.fillRect(63, 110, 40, 9)
+    const floor = size - pad - 4
+    // Wider than the hips, so the seat shows on both sides of any outfit.
+    const seat = size - hips.ty + 10
+    ctx.translate(hips.tx + 2, seat)
+    ctx.strokeStyle = '#14100c'
+    ctx.lineWidth = 2
+    ctx.lineJoin = 'round'
+    const shape = (x: number, y: number, width: number, height: number, color: string) => {
+      ctx.beginPath()
+      ctx.roundRect(x, y, width, height, 2)
+      ctx.fillStyle = color
+      ctx.fill()
+      ctx.stroke()
+    }
+    shape(-18, 6, 5, floor - seat - 6, '#5b4a3a')
+    shape(13, 6, 5, floor - seat - 6, '#5b4a3a')
+    shape(-16, 24, 32, 4, '#5b4a3a')
+    shape(-24, 0, 48, 9, '#874a33')
     ctx.restore()
   }
   ctx.drawImage(

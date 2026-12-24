@@ -31,6 +31,7 @@ import {
 import { animateRig, type AtlasPage, type PlaybackState } from '@fallout/rigby2d/renderer'
 import {
   isGenericRigModel,
+  isYouthRigModel,
   rigDetailsForAppearance,
   rigHeadgearCoversFace,
   rigHeadgearForName,
@@ -171,7 +172,13 @@ export function animateVaultActor(
     : character && (ordinary || !outfit)
       ? 'Vault jumpsuit'
       : undefined
-  const rigOutfit = character || race ? (wears(outfit) ?? wears(uniform)) : undefined
+  // Every other outfit is cut for an adult body.
+  const youth = typeof model === 'string' && isYouthRigModel(model)
+  const rigOutfit = youth
+    ? wears('Child clothes')
+    : character || race
+      ? (wears(outfit) ?? wears(uniform))
+      : undefined
   const armored = character?.outfit?.endsWith('/power_armor.png')
   // A named dweller in their own costume keeps its helmet, unless they chose a new haircut.
   const ownCostume = !ordinary && (!rigOutfit || SIGNATURE_OUTFITS[body ?? ''] === rigOutfit)

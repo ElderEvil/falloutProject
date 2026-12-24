@@ -13,20 +13,20 @@ const SAVED_EXPRESSION_FACES: Readonly<Record<string, Expression>> = {
   neutral: 'normal',
   stoic: 'normal',
   smiling: 'smile',
-  laughing: 'smile',
+  laughing: 'laugh',
   proud: 'smile',
   heroic: 'smile',
-  mischievous: 'smile',
-  flirty: 'smile',
+  mischievous: 'smirk',
+  flirty: 'smirk',
   angry: 'angry',
   frustrated: 'angry',
   determined: 'angry',
-  skeptical: 'angry',
-  suspicious: 'angry',
+  skeptical: 'skeptical',
+  suspicious: 'skeptical',
   sad: 'sad',
-  terrified: 'sad',
-  shocked: 'sad',
-  confused: 'sad',
+  terrified: 'fear',
+  shocked: 'fear',
+  confused: 'skeptical',
   awkward: 'sad',
 }
 
@@ -40,50 +40,25 @@ export function faceFor(
   clip: string,
   happiness?: number,
   defending = false,
-  savedExpression?: string | null
+  savedExpression?: string | null,
+  irradiated = false
 ): Expression {
   const saved = faceForExpression(savedExpression)
+  if (clip.startsWith('death')) return 'dead'
+  if (clip === 'cower' || isIncidentPanicClip(clip) || clip.startsWith('hit')) return 'fear'
   if (clip === 'victory') return 'smile'
-  if (
-    clip === 'awkward' ||
-    clip === 'cower' ||
-    clip === 'defeat' ||
-    clip === 'incidentExtinguish' ||
-    clip === 'extinguish' ||
-    isIncidentPanicClip(clip) ||
-    clip.startsWith('hit') ||
-    clip.startsWith('death')
-  )
-    return 'sad'
-  if (defending || clip.startsWith('incident')) return 'normal'
-  if (
-    clip.startsWith('attack') ||
-    clip === 'glare' ||
-    clip === 'argue' ||
-    clip === 'guard' ||
-    clip === 'kick'
-  )
+  if (['awkward', 'defeat', 'incidentExtinguish', 'extinguish'].includes(clip)) return 'sad'
+  if (clip.startsWith('attack') || ['glare', 'argue', 'guard', 'kick'].includes(clip))
     return 'angry'
-  if (
-    clip === 'dance' ||
-    clip === 'laugh' ||
-    clip === 'glance' ||
-    clip === 'levelUp' ||
-    clip === 'kiss' ||
-    clip.startsWith('nuka')
-  )
+  if (defending || clip.startsWith('incident')) return 'normal'
+  if (clip === 'laugh' || clip === 'kiss') return clip
+  if (['dance', 'glance', 'levelUp', 'walkHappy'].includes(clip) || clip.startsWith('nuka'))
     return 'smile'
-  if (clip === 'walkHappy') return 'smile'
-  if (
-    clip === 'walkPoisoned' ||
-    clip === 'walkCrippled' ||
-    clip === 'walkUnhappy' ||
-    clip === 'walkEvict' ||
-    clip === 'runEvict'
-  )
-    return 'sad'
-  if (clip !== 'idle' && clip !== 'walk' && clip !== 'talk') return saved ?? 'normal'
+  if (clip === 'walkPoisoned') return 'sick'
+  if (['walkCrippled', 'walkUnhappy', 'walkEvict', 'runEvict'].includes(clip)) return 'sad'
+  if (irradiated) return 'sick'
   if (saved) return saved
+  if (clip !== 'idle' && clip !== 'walk' && clip !== 'talk') return 'normal'
   const mood = getHappinessLevel(happiness)
   return mood === 'high' ? 'smile' : mood === 'medium' ? 'normal' : 'sad'
 }
@@ -215,6 +190,10 @@ const ROOM_CLIP_OVERRIDES: Record<string, string> = {
   workStair: 'workTreadmill',
   workRope: 'workHammerCurls',
   workBar: 'workHammerCurls',
+  // These cross the room or lean on a bar, so the dweller would leave the slot or hang in the air.
+  workEasel: 'workBoxing',
+  workBowling: 'workPingPong',
+  workDrunk: 'workDrinking',
   workBarberFace: 'workFactoryMend',
   workBarberHaircut: 'workFactoryMend',
 }

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { json, mockApi, sse } from './support/api'
-import { GRID_CONFIG, vault as vaultFixture } from './support/data'
+import { AUTH_USER, GRID_CONFIG, vault as vaultFixture } from './support/data'
 import { openAs } from './support/session'
 
 const CRITICAL_WATER = { type: 'critical_water', message: 'Water reserves are critical' }
@@ -175,6 +175,35 @@ const mockVaultApi = (page: Page) =>
   mockApi(
     page,
     [
+      { path: '/api/v1/users/me', reply: json(AUTH_USER) },
+      { path: '/api/v1/auth/oauth/providers', reply: json({ google: false, github: false }) },
+      { path: '/api/v1/objectives/vault-1/', reply: json([]) },
+      {
+        path: '/api/v1/petition/vault/vault-1',
+        reply: json({ capacity: 1, overseer: null, cases: [] }),
+      },
+      {
+        path: '/api/v1/storage/vault/vault-1/items',
+        reply: json({ weapons: [], outfits: [], junk: [] }),
+      },
+      {
+        path: '/api/v1/vaults/vault-1/caravan',
+        reply: json({
+          status: 'away',
+          merchant: null,
+          departure_at: null,
+          next_arrival_at: vault.updated_at,
+          stock: [],
+          bottle_caps: 0,
+        }),
+      },
+      { path: '/api/v1/relationships/vault/vault-1', reply: json([]) },
+      { path: '/api/v1/game/balance', reply: json({ resource: { base_production_rate: 0.0003 } }) },
+      {
+        path: '/api/v1/game/vaults/vault-1/presence',
+        method: 'POST',
+        reply: json({ vault_id: vault.id, last_presence_at: vault.updated_at }),
+      },
       { path: '/api/v1/vaults/my', reply: json([vault]) },
       { path: '/api/v1/vaults/vault-1', reply: json(vault) },
       { path: '/api/v1/rooms/vault/vault-1/', reply: json(rooms) },
@@ -200,7 +229,9 @@ const mockVaultApi = (page: Page) =>
       {
         prefix: '/api/v1/game/vaults/vault-1/incidents/',
         reply: (_route, url) =>
-          json(incidents.find(({ id }) => url.pathname.endsWith(id)) ?? incidents[0]),
+          url.pathname.endsWith('/team')
+            ? json([])
+            : json(incidents.find(({ id }) => url.pathname.endsWith(id)) ?? incidents[0]),
       },
       {
         path: '/api/v1/users/me/profile',
@@ -241,5 +272,5 @@ test('authenticated vault route keeps the briefing in the Overseer’s Office', 
   await expect(briefing).toContainText('Water reserves are critical')
 
   await briefing.getByRole('button', { name: 'Respond to active incidents' }).click()
-  await expect(page.getByText('RAIDER ATTACK')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'RAIDER ATTACK', exact: true })).toBeVisible()
 })

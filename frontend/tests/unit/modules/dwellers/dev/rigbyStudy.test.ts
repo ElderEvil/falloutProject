@@ -16,6 +16,7 @@ import {
   bakeActiveSkinAttachments,
   bodySex,
   createStudySkeleton,
+  headwearChoices,
   isAssembledBody,
   outfitMaskRegion,
   stride,
@@ -35,6 +36,13 @@ import {
   specialistContact,
   weaponKicks,
 } from '@fallout/rigby2d/motion'
+
+it('only offers headwear available on the selected preview rig', () => {
+  expect(headwearChoices('engineer-female')).toHaveProperty('beanie')
+  const hats = headwearChoices('ghoul-male-feral')
+  expect(hats).toHaveProperty('cowboy_hat')
+  expect(hats).not.toHaveProperty('beanie')
+})
 
 function positionsFinite(values: number[]) {
   expect(values.every((value) => Number.isFinite(value))).toBe(true)

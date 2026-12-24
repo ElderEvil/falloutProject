@@ -492,6 +492,16 @@ it.each([
   }
 )
 
+const humanHeadwear = [
+  ['Bandana', 'bandana'],
+  ['Bowler Hat', 'bowler_hat'],
+  ['Fedora', 'fedora'],
+  ['Ushanka', 'ushanka'],
+  ['Beanie', 'beanie'],
+  ['Newsboy Cap', 'newsboy_cap'],
+  ['Hooded Coat', 'hooded_coat'],
+] as const
+
 it.each([
   ['Baseball Cap', 'baseballUniform'],
   ['Combat Helmet', 'combat_armor'],
@@ -507,13 +517,7 @@ it.each([
   ['Enclave officer cap', 'EnclaveOfficerUniform'],
   ['Pre-war cowboy hat', 'PrewarCowboyOutfit'],
   ['Hazmat helmet', 'hazmat'],
-  ['Bandana', 'bandana'],
-  ['Bowler Hat', 'bowler_hat'],
-  ['Fedora', 'fedora'],
-  ['Ushanka', 'ushanka'],
-  ['Beanie', 'beanie'],
-  ['Newsboy Cap', 'newsboy_cap'],
-  ['Hooded Coat', 'hooded_coat'],
+  ...humanHeadwear,
 ])('maps persisted headgear %s to rig headwear %s', (name, expected) => {
   expect(rigHeadgearForName(name)).toBe(expected)
 })
@@ -532,27 +536,13 @@ it.each([
   expect(rigHeadgearForName(name)).toBeUndefined()
 })
 
-it.each([
-  ['Bandana', 'bandana'],
-  ['Bowler Hat', 'bowler_hat'],
-  ['Fedora', 'fedora'],
-  ['Ushanka', 'ushanka'],
-  ['Beanie', 'beanie'],
-  ['Newsboy Cap', 'newsboy_cap'],
-  ['Hooded Coat', 'hooded_coat'],
-])('leaves human-only headgear %s unwired on race rigs', (name, _key) => {
+it.each(humanHeadwear)('keeps %s off race rigs', (name) => {
   expect(rigHeadgearForName(name, false)).toBeUndefined()
+  const rig = renderResident('ghoul-male-feral', '', { headgear: name })
+  expect(rig.pages).not.toContain('race-hats.webp')
 })
 
-it.each([
-  ['Bandana', 'bandana', false],
-  ['Bowler Hat', 'bowler_hat', false],
-  ['Fedora', 'fedora', false],
-  ['Ushanka', 'ushanka', false],
-  ['Beanie', 'beanie', false],
-  ['Newsboy Cap', 'newsboy_cap', false],
-  ['Hooded Coat', 'hooded_coat', true],
-])('renders persisted human headgear %s as %s', (name, key, covered) => {
+it.each(humanHeadwear)('renders persisted human headgear %s as %s', (name, key) => {
   const rig = renderResident('engineer-female', '', {
     headgear: name,
     facial_hair: 'Full Beard',
@@ -562,11 +552,7 @@ it.each([
   const image = attachmentImage(rig.skeleton)
   expect(image('headwear')).toBe(`engineer-female-faces-${key}`)
   expect(rig.pages).toContain('faces.webp')
-  if (covered) {
-    expect(image('hair')).toBeUndefined()
-    expect(image('features')).toBeUndefined()
-    expect(rig.pages).not.toContain('raider-hair.webp')
-  }
+  expect(image('hair')).toBeUndefined()
 })
 
 function attachmentImage(skeleton: ReturnType<typeof renderResident>['skeleton']) {
@@ -596,6 +582,7 @@ it('restores the haircut texture when maternity hides saved headgear', () => {
 it.each([
   ['Combat Helmet', 'male-beard'],
   ['Power Armor Helmet', undefined],
+  ['Hooded Coat', undefined],
 ])('respects beard visibility for the bearded cut with %s', (headgear, expected) => {
   const rig = renderResident('greaser-male', 'resident_CutBearded.webp', { headgear })
   const image = attachmentImage(rig.skeleton)

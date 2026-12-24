@@ -46,14 +46,16 @@ export function faceFor(
   if (clip === 'victory') return 'smile'
   if (
     clip === 'awkward' ||
+    clip === 'cower' ||
     clip === 'defeat' ||
+    clip === 'incidentExtinguish' ||
     clip === 'extinguish' ||
     isIncidentPanicClip(clip) ||
     clip.startsWith('hit') ||
     clip.startsWith('death')
   )
     return 'sad'
-  if (defending) return 'normal'
+  if (defending || clip.startsWith('incident')) return 'normal'
   if (
     clip.startsWith('attack') ||
     clip === 'glare' ||

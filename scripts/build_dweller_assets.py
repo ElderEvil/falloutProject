@@ -184,11 +184,10 @@ def load_assets(bundle: Path) -> tuple[dict[int, Piece], dict[int, UniqueDweller
             count = struct.unpack_from("<i", raw, off + 92)[0]
             if 0 <= count <= 32 and off + 96 + count * 16 <= len(raw):
                 colors = tuple(
-                    tuple(
-                        round(float(v), 5)
-                        for v in struct.unpack_from("<4f", raw, off + 96 + index * 16)
+                    (round(r, 5), round(g, 5), round(b, 5), round(a, 5))
+                    for r, g, b, a in struct.iter_unpack(
+                        "<4f", raw[off + 96 : off + 96 + count * 16]
                     )
-                    for index in range(count)
                 )
         pieces[oid] = Piece(
             pid=oid,
@@ -279,6 +278,8 @@ def tint_masked(
     image: Image.Image, mask: Image.Image, color: list[float]
 ) -> Image.Image:
     """Tint the alpha-masked outfit region while preserving its painted shading."""
+    if mask.size != image.size:
+        raise ValueError(f"Color mask {mask.size} does not match outfit {image.size}")
     arr = np.array(image.convert("RGBA")).astype(np.float32) / 255
     coverage = np.array(mask.convert("RGBA"))[:, :, 3].astype(np.float32) / 255
     coverage = coverage[:, :, None]
@@ -738,8 +739,7 @@ def assemble_character(
     outfit = piece_image(recipe["outfit"], store)
     if recipe["outfit_colors"] and recipe["outfit_mask"]:
         mask = piece_image(recipe["outfit_mask"], store)
-        if mask.size == outfit.size:
-            outfit = tint_masked(outfit, mask, recipe["outfit_colors"][0])
+        outfit = tint_masked(outfit, mask, recipe["outfit_colors"][0])
     body = tint(piece_image(recipe["body"], store), recipe["skin_color"])
     if outfit.size != (512, 256) or body.size != outfit.size:
         raise ValueError(f"Unexpected sheet dimensions for {recipe['id']}")

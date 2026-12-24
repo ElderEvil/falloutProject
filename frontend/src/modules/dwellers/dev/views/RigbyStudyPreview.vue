@@ -28,6 +28,7 @@ import {
   ATLAS_IMAGES,
   bodySex,
   createStudySkeleton,
+  headwearChoices,
   isAssembledBody,
   type StudyLook,
   type ModularBody,
@@ -232,7 +233,7 @@ const controls = computed(
         choices: {
           ...(assembledMeta.value?.helmet ? { original: 'Original headwear' } : {}),
           none: 'No headwear',
-          ...ASSEMBLED.headwear,
+          ...headwearChoices(character.value),
         },
       },
       {

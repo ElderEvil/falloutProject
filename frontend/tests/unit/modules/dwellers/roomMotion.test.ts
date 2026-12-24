@@ -298,6 +298,10 @@ it.each([
 })
 
 it('keeps action and mood faces ahead of the saved resting expression', () => {
+  expect(faceFor('cower', 50, false, 'smiling')).toBe('sad')
+  expect(faceFor('incidentExtinguish', 50, false, 'smiling')).toBe('sad')
+  expect(faceFor('incidentSheathe', 50, false, 'smiling')).toBe('normal')
+  expect(faceFor('operate', 50, false, 'smiling')).toBe('smile')
   expect(faceFor('attack', 50, false, 'sad')).toBe('angry')
   expect(faceFor('victory', 10, false, 'sad')).toBe('smile')
   expect(faceFor('hit', 95, true, 'smile')).toBe('sad')

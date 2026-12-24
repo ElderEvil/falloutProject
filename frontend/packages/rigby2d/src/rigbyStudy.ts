@@ -769,6 +769,17 @@ export function tattooAreas(body: string, outfit: string) {
   }
 }
 
+function headRegion(body: StudyBody, name: string) {
+  const own = `${body}-faces-${name}`
+  return isRaceBody(body) && !REGIONS[own] ? `${RACES[body].hats}-faces-${name}` : own
+}
+
+export function headwearChoices(body: ModularBody) {
+  return Object.fromEntries(
+    Object.entries(ASSEMBLED.headwear).filter(([name]) => REGIONS[headRegion(body, name)])
+  )
+}
+
 /** A single three-quarter setup shared by every clip. */
 export function createStudySkeleton(
   body: StudyBody,
@@ -796,10 +807,6 @@ export function createStudySkeleton(
   const wornRegion = (piece: string) => {
     const own = race && outfit ? `${race.skin}${outfit}-${piece}` : ''
     return REGIONS[own] ? own : `${donor}${outfit}-${piece}`
-  }
-  const headRegion = (name: string) => {
-    const own = `${body}-faces-${name}`
-    return race && !REGIONS[own] ? `${race.hats}-faces-${name}` : own
   }
   const butch = body === 'butch'
   const female = assembled ? assembled.sex === 'female' : body === 'female'
@@ -1068,7 +1075,7 @@ export function createStudySkeleton(
   )
   if (assembled && mode === 'live') {
     for (const emotion of ['normal', 'smile', 'sad', 'angry']) {
-      defaults.head[emotion] = { ...bound('head'), path: headRegion(emotion) }
+      defaults.head[emotion] = { ...bound('head'), path: headRegion(body, emotion) }
     }
   }
   // Standard portraits share a ponytail and a swept-back cut across outfits.
@@ -1170,7 +1177,7 @@ export function createStudySkeleton(
     } else if (headwear !== 'none' || (style !== 'bald' && !bald)) {
       const hair =
         headwear === 'none' && assembled.helmet && !hairSource ? dyedHair + '-none' : dyedHair
-      const path = headwear === 'none' && dye && REGIONS[hair] ? hair : headRegion(headwear)
+      const path = headwear === 'none' && dye && REGIONS[hair] ? hair : headRegion(body, headwear)
       // Live expression changes select the original headwear attachment.
       const key = mode === 'live' ? 'original' : 'overlay'
       const overlay = mode === 'live' && hairSource && headwear === 'none' ? alignedHair() : head

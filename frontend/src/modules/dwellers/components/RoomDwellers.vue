@@ -16,6 +16,7 @@ import {
   orderRoomDwellers,
 } from '../models/dweller'
 import { workPoints } from '../models/roomWorkPoints'
+import WorkStation from './WorkStation.vue'
 import RoomIncidentLife from './RoomIncidentLife.vue'
 import {
   entrySide,
@@ -489,6 +490,9 @@ watch(
         ambient: conversation.value.get(id),
         slot: roomSlot(resident),
         adultHeight: bounds.adultHeight,
+        station: fighting.value
+          ? undefined
+          : bounds.station && (activity(resident) === 'water' ? 'planter' : 'panel'),
         style,
       }
     })
@@ -614,10 +618,9 @@ const handleDragEnd = () => {
     />
     <template v-if="livingVault">
       <template v-for="resident in roomDwellers" :key="resident.id">
-        <span
+        <WorkStation
           v-if="!fighting && wanderBounds[resident.id]?.station"
-          :class="activity(resident) === 'water' ? 'planter' : 'work-panel'"
-          aria-hidden="true"
+          :planter="activity(resident) === 'water'"
           :style="wanderBounds[resident.id].station"
         />
       </template>
@@ -942,57 +945,6 @@ const handleDragEnd = () => {
 .room-dwellers--living .dweller-avatar.arriving .dweller-figure,
 .room-dwellers--living .dweller-avatar.arriving::after {
   animation-play-state: paused;
-}
-
-.planter {
-  position: absolute;
-  bottom: 5px;
-  translate: -50% 0;
-  border-radius: 0 0 30% 30%;
-  background: var(--color-surface-warm-hover);
-  border-top: 2px solid var(--color-warning);
-  pointer-events: none;
-}
-.planter::before,
-.planter::after {
-  content: '';
-  position: absolute;
-  bottom: 100%;
-  width: 48%;
-  height: 110%;
-  background: var(--color-success);
-  border-radius: 0 100%;
-}
-.planter::after {
-  right: 0;
-  scale: -1 1;
-}
-.work-panel {
-  position: absolute;
-  bottom: 5px;
-  translate: -50% 0;
-  background: linear-gradient(
-    90deg,
-    transparent 22%,
-    color-mix(in srgb, var(--color-muted-foreground) 28%, var(--color-surface-raised)) 22% 68%,
-    var(--color-surface-raised) 68% 80%,
-    transparent 80%
-  );
-  pointer-events: none;
-}
-.work-panel::before {
-  content: '';
-  display: block;
-  height: 34%;
-  border-radius: 2px;
-  border: 2px solid
-    color-mix(in srgb, var(--color-muted-foreground) 32%, var(--color-surface-raised));
-  background: linear-gradient(
-    var(--color-surface-sunken) 35%,
-    var(--color-success) 35% 52%,
-    var(--color-surface-sunken) 52%
-  );
-  box-shadow: 0 2px var(--color-surface-dark);
 }
 
 /* Work between strides. Each avatar owns only one activity accent. */

@@ -6,6 +6,7 @@ import blondeUrl from '../assets/rigby/blonde.webp'
 import blackUrl from '../assets/rigby/black.webp'
 import { hairChoices, hairDyes, type HairDye } from './hair'
 import raiderHairUrl from '../assets/rigby/raider-hair.webp'
+import hairStylesUrl from '../assets/rigby/hair-styles.webp'
 import adornmentsUrl from '../assets/rigby/adornments.svg?url'
 import petsUrl from '../assets/pets/pets.webp'
 import { petRegions } from './petRig'
@@ -14,6 +15,7 @@ import dyes from '../assets/rigby/dyes.json'
 import violetUrl from '../assets/rigby/violet.webp'
 import auroraUrl from '../assets/rigby/aurora.webp'
 import facesUrl from '../assets/rigby/faces.webp'
+import faceDetailsUrl from '../assets/rigby/face-details.webp'
 import femaleOutfitsUrl from '../assets/rigby/outfits-female.webp'
 import outfitsUrl from '../assets/rigby/outfits.webp'
 import outfitMasksUrl from '../assets/rigby/outfit-masks.webp'
@@ -48,6 +50,14 @@ import {
   RACES,
   type RaceBody,
 } from './raceRig'
+import {
+  isWardrobeOutfit,
+  skinPart,
+  WARDROBE,
+  wardrobeBindings,
+  wardrobeRegions,
+  wornPart,
+} from './wardrobe'
 import { setWorkTools, toolAttachment, toolSlotAttachments } from './toolMotion'
 
 type AssembledCharacter = {
@@ -111,10 +121,15 @@ export const adornments = [
 export type StudyLook = Partial<Record<(typeof adornments)[number]['key'], string>> & {
   hair?: string
   hairSource?: AssembledBody
+  hairStyle?: string
   facialHair?: string | null
   expression: string
   headwear: string
   outfit: string
+  build?: string | null
+  faceDetails?: readonly string[]
+  /** Skin layer under a wardrobe outfit; defaults to the body's own. */
+  skin?: string
   tool?: string
   originalStride?: boolean
 }
@@ -126,6 +141,8 @@ export const ASSEMBLED = charactersJson as unknown as {
   characters: Record<AssembledBody, AssembledCharacter>
   expressions: Record<string, string>
   headwear: Record<string, string>
+  faceDetails: Record<string, string>
+  hairStyles: Record<string, string>
   outfits: Record<string, string>
   tools: Record<string, { label: string; path: string; rect: Rect }>
   outfitMasks: Record<string, { mask: string; rect: Rect }>
@@ -168,6 +185,8 @@ export const ATLAS_IMAGES = {
   'weapons.png': weaponsUrl,
   'characters.webp': charactersUrl,
   'faces.webp': facesUrl,
+  'face-details.webp': faceDetailsUrl,
+  'hair-styles.webp': hairStylesUrl,
   'black.webp': blackUrl,
   'blonde.webp': blondeUrl,
   'brown.webp': brownUrl,
@@ -253,6 +272,7 @@ export const REGIONS: Record<string, Region> = Object.fromEntries([
   ),
   ...petRegions,
   ...raceRegions,
+  ...wardrobeRegions,
   ...castRegions,
   ...portraitRegions('amata'),
   ...portraitRegions('lucy'),
@@ -757,6 +777,33 @@ function buildEquipmentAnimations(
   return raw
 }
 
+/** Map the free-form build trait onto a bounded body-width adjustment (1 = average). */
+export function buildScale(build?: string | null): number {
+  const key = build?.trim().toLowerCase()
+  if (!key) return 1
+  if (/(slim|lean|wiry|slender|slight)/.test(key)) return 0.92
+  if (/athletic/.test(key)) return 0.98
+  if (/(muscular|broad|sturdy|brutish|buff)/.test(key)) return 1.08
+  if (/stocky/.test(key)) return 1.12
+  if (/(overweight|round|heavy|plump|fat)/.test(key)) return 1.16
+  return 1
+}
+
+const BODY_VOLUME = new Set([
+  'torso',
+  'pelvis',
+  'backUpperArm',
+  'upperArm',
+  'backForearm',
+  'forearm',
+  'backThigh',
+  'thigh',
+  'backShin',
+  'shin',
+  'backExtras',
+  'extras',
+])
+
 /** Copy the active skin's attachments into the default slots so an exported rig stands alone. */
 export function bakeActiveSkinAttachments(skeleton: Skeleton) {
   const skin = skeleton.skin ? skeleton.findSkin(skeleton.skin) : null
@@ -801,6 +848,14 @@ export function headwearChoices(body: ModularBody) {
   )
 }
 
+export function hairStyleChoices(body: ModularBody) {
+  if (!isAssembledBody(body)) return {}
+  const sex = ASSEMBLED.characters[body].sex
+  return Object.fromEntries(
+    Object.entries(ASSEMBLED.hairStyles).filter(([name]) => REGIONS[`hair-style-${sex}-${name}`])
+  )
+}
+
 /** A single three-quarter setup shared by every clip. */
 export function createStudySkeleton(
   body: StudyBody,
@@ -822,16 +877,36 @@ export function createStudySkeleton(
   const assembled = isAssembledBody(body) ? ASSEMBLED.characters[body] : race
   const outfit = look && look.outfit !== 'original' ? `-${look.outfit}` : ''
   const donor = race && outfit ? RACE_DONORS[race.sex] : body
-  const worn = ASSEMBLED.bindings[ASSEMBLED.wardrobe[donor + outfit]] ?? assembled?.bindings
+  const dressed = assembled && isWardrobeOutfit(look?.outfit) ? look.outfit : undefined
+  const worn = dressed
+    ? wardrobeBindings(dressed, assembled!.sex)
+    : (ASSEMBLED.bindings[ASSEMBLED.wardrobe[donor + outfit]] ?? assembled?.bindings)
+  const skinGroup = look?.skin ?? race?.skin ?? `human-${assembled?.sex}`
+  // Race skins are painted in their tone; humans share one skin and tint it.
+  const skinTint =
+    assembled && 'skin' in assembled && Array.isArray(assembled.skin)
+      ? assembled.skin
+          .map((v) =>
+            Math.round(Math.min(v, 1) * 255)
+              .toString(16)
+              .padStart(2, '0')
+          )
+          .join('')
+      : undefined
   const clothing = race?.bulk.foot ? fitBoots(worn, race.bulk) : worn
   const face = look || race ? `${body}-faces-${look?.expression ?? 'normal'}` : ''
   // Races paint only what shows their skin, and share hats and the other clothes.
   const wornRegion = (piece: string) => {
+    if (dressed)
+      return WARDROBE[dressed].parts[piece]
+        ? wornPart(dressed, piece)
+        : skinPart(skinGroup, piece, dressed)
     const own = race && outfit ? `${race.skin}${outfit}-${piece}` : ''
     return REGIONS[own] ? own : `${donor}${outfit}-${piece}`
   }
   const butch = body === 'butch'
   const female = assembled ? assembled.sex === 'female' : body === 'female'
+  const volumeWidth = race ? 1 : buildScale(look?.build)
   const bodyWidth = 0.86
   const shoulder = 38 * bodyWidth * (female ? 0.84 : 1)
   const hip = (butch ? 14 : 19) * bodyWidth * (female ? 1.22 : 1)
@@ -902,13 +977,14 @@ export function createStudySkeleton(
     name: string,
     bone: string,
     attachments: Record<string, AttachmentJson>,
-    active: string | null
+    active: string | null,
+    tint?: string
   ) {
     slots.push({
       name,
       bone,
       attachment: active,
-      color: butch && name.startsWith('back') ? 'b6bdcaff' : undefined,
+      color: tint ?? (butch && name.startsWith('back') ? 'b6bdcaff' : undefined),
     })
     defaults[name] = attachments
   }
@@ -924,7 +1000,9 @@ export function createStudySkeleton(
       triangles: number[] = []
     const offsets: Record<string, number[]> = profile.offsets
     // A super mutant is a human rig with thicker parts and larger hands.
-    const thick = /foot/i.test(piece) ? 1 : (race?.bulk[piece] ?? 1)
+    const thick = /foot/i.test(piece)
+      ? 1
+      : (race?.bulk[piece] ?? (BODY_VOLUME.has(piece) ? volumeWidth : 1))
     const [dx, dy] = bone.endsWith('_Skirt')
       ? offsets[bone === 'L_Skirt' ? 'frontSkirt' : 'backSkirt']
       : [0, 0]
@@ -947,7 +1025,16 @@ export function createStudySkeleton(
     return { type: 'mesh', path, width, height, vertices, triangles, uvs: uv }
   }
   const ink = look?.tattoo && look.tattoo !== 'none' ? look.tattoo : undefined
-  const areas = ink && look ? tattooAreas(body, look.outfit) : undefined
+  const areas = ink && look && !dressed ? tattooAreas(body, look.outfit) : undefined
+  function inked(piece: string, mesh: ReturnType<typeof bound>, name: string, bone: string) {
+    if (piece !== 'upperArm' && piece !== 'forearm' && piece !== 'torso') return
+    // Wardrobe clothes are drawn over the ink, so only bare skin shows it.
+    if (dressed ? !WARDROBE[dressed].skin.includes(piece) : !areas?.[piece]) return
+    // A chest piece would only smudge through the collar of anything but bare-chested outfits.
+    if (dressed && piece === 'torso' && !/raider|ninja|wrestler/.test(dressed)) return
+    const path = `${ink}-${piece === 'torso' ? (female ? 'midriff' : 'chest') : piece}`
+    if (REGIONS[path]) slot(name + 'Ink', bone, { ink: { ...mesh, path } }, 'ink')
+  }
   function part(
     name: string,
     bone: string,
@@ -959,23 +1046,22 @@ export function createStudySkeleton(
     flip = false,
     rotation = 0
   ) {
-    slot(name, bone, {}, 'part')
-    if (assembled) {
-      const piece = name.startsWith('back')
+    const piece =
+      assembled && name.startsWith('back')
         ? 'back' + partName[0].toUpperCase() + partName.slice(1)
         : partName
+    const clothed = dressed && WARDROBE[dressed].parts[piece]
+    if (clothed && WARDROBE[dressed].skin.includes(piece)) {
+      const under = { ...bound(piece, bone), path: skinPart(skinGroup, piece, dressed) }
+      slot(name + 'Skin', bone, { skin: under }, 'skin', skinTint)
+      if (ink) inked(piece, under, name, bone)
+    }
+    slot(name, bone, {}, 'part', dressed && !clothed ? skinTint : undefined)
+    if (assembled) {
       const mesh = bound(piece, bone)
       const skin = skins[body]
       if (skin) Object.defineProperty(skin, name, { value: { part: mesh }, enumerable: true })
-      if (
-        areas &&
-        (piece === 'upperArm' || piece === 'forearm' || piece === 'torso') &&
-        areas[piece]
-      ) {
-        const area = piece === 'torso' ? (female ? 'midriff' : 'chest') : piece
-        const path = ink + '-' + area
-        if (REGIONS[path]) slot(name + 'Ink', bone, { ink: { ...mesh, path } }, 'ink')
-      }
+      if (ink && !clothed) inked(piece, mesh, name, bone)
       return
     }
     for (const outfit of Object.keys(skins)) {
@@ -1038,7 +1124,14 @@ export function createStudySkeleton(
     }
     part(`${side}Arm`, `${side}Arm`, 'upperArm', upperArmX, -22, upperArmWidth, upperArmHeight)
     part(`${side}Forearm`, `${side}Forearm`, 'forearm', 0, -20, forearmWidth, forearmHeight, true)
-    slot(handSlot, handSlot, assembled ? {} : { open: openHand, fist: fistHand }, 'open')
+    const gloved = dressed && WARDROBE[dressed].parts[side === 'front' ? 'hand' : 'backHand']
+    slot(
+      handSlot,
+      handSlot,
+      assembled ? {} : { open: openHand, fist: fistHand },
+      'open',
+      dressed && !gloved ? skinTint : undefined
+    )
     if (assembled) {
       skins[body][handSlot] = {
         open: bound(side === 'front' ? 'hand' : 'backHand'),
@@ -1151,6 +1244,14 @@ export function createStudySkeleton(
     const { vertices, width, height } = head
     const headX = (x: number) => vertices[2] + ((vertices[4] - vertices[2]) * x) / width
     const headY = (y: number) => vertices[3] + ((vertices[1] - vertices[3]) * y) / height
+    const faceDetailGroup = `face-detail-${assembled.sex === 'female' ? 'female' : 'male'}`
+    let detailIndex = 0
+    for (const detail of new Set(look.faceDetails ?? [])) {
+      if (!detail || detail === 'none') continue
+      const path = `${faceDetailGroup}-${detail}`
+      if (!REGIONS[path]) continue
+      slot(`faceDetail${detailIndex++}`, 'head', { overlay: { ...head, path } }, 'overlay')
+    }
     const jewel = (name: string, path: string | undefined, x: number, y: number, size: number) => {
       if (!path || REGIONS[path]?.page !== 'adornments.svg') return
       slot(
@@ -1197,12 +1298,26 @@ export function createStudySkeleton(
     if (cut) {
       slot('hair', 'head', { cut: { ...head, path: assembled.sex + '-' + style } }, 'cut')
     } else if (headwear !== 'none' || (style !== 'bald' && !bald)) {
+      const own = headwear === 'none' || headwear === 'original'
       const hair =
         headwear === 'none' && assembled.helmet && !hairSource ? dyedHair + '-none' : dyedHair
-      const path = headwear === 'none' && dye && REGIONS[hair] ? hair : headRegion(body, headwear)
+      // Hat art bakes in the preset's beard or goggles; saved traits draw those separately.
+      const hatSource =
+        !own && standard && !female && assembled.faceMask && look.facialHair !== undefined
+          ? look.hair === 'bald'
+            ? 'sports-fan-male'
+            : 'comedian-male'
+          : body
+      const layerName =
+        look.hairStyle && !race
+          ? `hair-style-${assembled.sex}-${look.hairStyle}-dye-${dye ?? 'brown'}`
+          : undefined
+      const layer = headwear === 'none' && layerName && REGIONS[layerName] ? layerName : undefined
+      const path = layer ?? (own && dye && REGIONS[hair] ? hair : headRegion(hatSource, headwear))
       // Live expression changes select the original headwear attachment.
       const key = mode === 'live' ? 'original' : 'overlay'
-      const overlay = mode === 'live' && hairSource && headwear === 'none' ? alignedHair() : head
+      const aligned = !layer && mode === 'live' && own && (hairSource || look.outfit === 'original')
+      const overlay = aligned ? alignedHair() : head
       slot('headwear', 'head', { [key]: { ...overlay, path } }, key)
     }
     const features = bearded

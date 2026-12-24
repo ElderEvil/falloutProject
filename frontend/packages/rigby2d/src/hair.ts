@@ -73,6 +73,12 @@ const styles = {
   },
 } as const
 
+// Extracted hair layers, dyed beside the portraits, for styles no named portrait wears.
+const hairLayers: Record<'male' | 'female', readonly string[]> = {
+  male: ['long', 'ponytail', 'bun', 'braided', 'dreadlocks'],
+  female: ['bun', 'braided', 'dreadlocks'],
+}
+
 const beards = new Map([
   ['stubble', 'features-eulogy-jones'],
   ['goatee', 'features-quest-jackall-grind'],
@@ -97,12 +103,13 @@ export function ordinaryHair(
     color === 'graying' || color === 'white' ? 'gray' : color === 'auburn' ? 'red' : color
   const dye = elder ? 'gray' : (hairDyes.find((value) => value === saved) ?? portraitDye(url))
   const hairSource = Object.entries(styles[sex]).find(([key]) => key === style)?.[1]
+  const hairStyle = style && hairLayers[sex].includes(style) ? style : undefined
   // The barbershop's fixed-color cuts cannot carry premium dyes or elder silver.
   const fixed = style && Object.hasOwn(hairChoices(sex), style) ? style : portraitCut(url)
   const cut =
     style === 'bald'
       ? 'bald'
-      : elder || hairSource || dye === 'violet' || dye === 'aurora' || fixed === 'none'
+      : elder || hairSource || hairStyle || dye === 'violet' || dye === 'aurora' || fixed === 'none'
         ? undefined
         : fixed
   const beard = traits?.facial_hair
@@ -111,6 +118,8 @@ export function ordinaryHair(
     .replace(/^(light |full )/, '')
     .replace(/^mustache$/, 'moustache')
   const facialHair = sex === 'male' && beard ? beards.get(beard) : undefined
-  const tint: HairDye | undefined = cut ? undefined : (dye ?? (hairSource ? 'brown' : undefined))
-  return { cut, hairSource, facialHair, dye: tint }
+  const tint: HairDye | undefined = cut
+    ? undefined
+    : (dye ?? (hairSource || hairStyle ? 'brown' : undefined))
+  return { cut, hairSource, hairStyle, facialHair, dye: tint }
 }

@@ -15,8 +15,8 @@ import {
 } from '@/core/components/ui/tooltip'
 import type { DwellerShort } from '../../models/dweller'
 import {
-  DWELLER_PORTRAIT_SCALE,
   getDwellerBodySize,
+  getDwellerPortraitScale,
   getDwellerDisplayName,
   getHealthDisplay,
   getHealthPercentage,
@@ -51,7 +51,7 @@ const radiationPercentage = computed(() =>
   getRadiationPercentage(props.dweller.radiation, props.dweller.max_health)
 )
 
-const portraitScale = computed(() => DWELLER_PORTRAIT_SCALE[getDwellerBodySize(props.dweller)])
+const portraitScale = computed(() => getDwellerPortraitScale(props.dweller))
 
 const portraitScaleClass = computed(() => {
   const size = getDwellerBodySize(props.dweller)

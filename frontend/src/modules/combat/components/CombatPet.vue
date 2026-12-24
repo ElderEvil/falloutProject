@@ -146,7 +146,8 @@ const clip = computed(() => {
 })
 
 const petStyle = computed<Record<string, string>>(() => {
-  const style: Record<string, string> = { '--pet-height': `${combatPetHeight * 100}%` }
+  const height = props.incident && species.value ? vaultPetHeight(species.value) : combatPetHeight
+  const style: Record<string, string> = { '--pet-height': `${height * 100}%` }
   if (props.roomOwnerScale && species.value) {
     style['--room-pet-height'] = `${vaultPetHeight(species.value) * props.roomOwnerScale * 100}%`
     style['--room-pet-offset'] = props.facing === 'left' ? '35%' : '-35%'

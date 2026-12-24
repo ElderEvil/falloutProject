@@ -285,7 +285,6 @@ describe('RoomDetailModal', () => {
     })
     const wrapper = mountRoom(room)
 
-    await click(wrapper, 'More')
     await click(wrapper, action === 'split' ? 'Split into' : 'Merge right')
     expect(nativeConfirm).not.toHaveBeenCalled()
     expect(axios.post).not.toHaveBeenCalled()
@@ -309,7 +308,6 @@ describe('RoomDetailModal', () => {
     })
     const wrapper = mountRoom(room)
 
-    await click(wrapper, 'More')
     const select = wrapper.findComponent({ name: 'Select' })
     expect(select.exists()).toBe(true)
     select.vm.$emit('update:modelValue', 'party')
@@ -769,22 +767,32 @@ describe('RoomDetailModal', () => {
       expect(wrapper.text()).not.toContain('Upgrade to Tier')
     })
 
-    it('keeps bulk and destructive actions behind More and resets when the room changes', async () => {
-      const wrapper = mountRoom()
-      const management = wrapper.find('.room-management')
+    it.each([
+      ['production', mockRoom, true],
+      [
+        'living quarters',
+        { name: 'Living Room', category: 'capacity', ability: 'charisma' },
+        false,
+      ],
+      ['training', { name: 'Weight Room', category: 'training', ability: 'strength' }, false],
+      ['radio', { name: 'Radio Studio', category: 'misc.', ability: 'charisma' }, false],
+    ])('pins every control of a %s room in one bar below the content', (_, room, rush) => {
+      const wrapper = mountRoom(room)
+      const bar = wrapper.get('.room-management')
 
-      expect(wrapper.find('.room-scene').exists()).toBe(true)
-      expect(wrapper.find('.header-metadata').exists()).toBe(true)
-      expect(button(wrapper, 'Destroy Room')).toBeUndefined()
-      await click(wrapper, 'More')
-      expect(management.text()).toContain('Management')
-      expect(management.text()).toContain('Unassign All Dwellers')
-      expect(management.text()).toContain('Destroy Room')
-      expect(button(wrapper, 'Rush Production')).toBeUndefined()
+      expect(bar.element.closest('.room-modal-body')).toBeNull()
+      expect(bar.text()).toContain('Unassign All')
+      expect(bar.text()).toContain('Destroy Room')
+      expect(bar.text().includes('Rush Production')).toBe(rush)
+      expect(button(wrapper, 'More')).toBeUndefined()
+    })
+
+    it('closes the crew picker when the room changes', async () => {
+      const wrapper = mountRoom()
+      await wrapper.get('.scene-empty-worker').trigger('click')
+      expect(wrapper.find('.picker-title').exists()).toBe(true)
       await wrapper.setProps({ room: { ...mockRoom, id: 'r2' } })
-      expect(button(wrapper, 'Destroy Room')).toBeUndefined()
-      expect(button(wrapper, 'Rush Production')).toBeDefined()
-      expect(wrapper.find('.dweller-list-row').exists()).toBe(false)
+      expect(wrapper.find('.picker-title').exists()).toBe(false)
     })
 
     it.each([
@@ -803,7 +811,6 @@ describe('RoomDetailModal', () => {
           incremental_cost: 25,
         })
 
-        if (split) await click(wrapper, 'More')
         expect(Boolean(button(wrapper, 'Split into'))).toBe(split)
       }
     )
@@ -816,8 +823,7 @@ describe('RoomDetailModal', () => {
         .mockResolvedValue({} as never)
       const nativeConfirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
       const wrapper = mountRoom({}, { vaultId: 'vault-123' })
-      await click(wrapper, 'More')
-      const request = button(wrapper, 'Unassign All Dwellers')!
+      const request = button(wrapper, 'Unassign All')!
       await request.trigger('click')
       expect(nativeConfirm).not.toHaveBeenCalled()
       expect(unassign).not.toHaveBeenCalled()
@@ -982,7 +988,6 @@ describe('RoomDetailModal', () => {
   describe('Vault Door Edge Cases', () => {
     it('keeps the vault door destroy action disabled inside its tooltip', async () => {
       const wrapper = mountRoom(vaultDoor)
-      await click(wrapper, 'More')
       const tooltip = wrapper.find('.mock-tooltip')
 
       expect(wrapper.text()).toContain('Destroy Room')
@@ -994,7 +999,6 @@ describe('RoomDetailModal', () => {
     it('leaves destroy enabled and un-tooltipped for ordinary rooms', async () => {
       const wrapper = mountRoom()
 
-      await click(wrapper, 'More')
       expect(wrapper.find('.mock-tooltip').exists()).toBe(false)
       const destroy = wrapper
         .findAll('.mock-button')
@@ -1065,7 +1069,7 @@ describe('RoomDetailModal', () => {
       const wrapper = mountRoom({}, { vaultId: 'vault-1' })
 
       expect(wrapper.text()).toContain('RAIDER ATTACK')
-      expect(wrapper.text()).not.toContain('Unassign All Dwellers')
+      expect(wrapper.text()).not.toContain('Unassign All')
       expect(wrapper.text()).not.toContain('Destroy Room')
     })
 
@@ -1092,7 +1096,7 @@ describe('RoomDetailModal', () => {
       const wrapper = mountRoom({}, { vaultId: 'vault-1' })
 
       expect(wrapper.text()).toContain('Incident lost')
-      expect(wrapper.text()).not.toContain('Unassign All Dwellers')
+      expect(wrapper.text()).not.toContain('Unassign All')
       expect(wrapper.text()).not.toContain('Destroy Room')
     })
 

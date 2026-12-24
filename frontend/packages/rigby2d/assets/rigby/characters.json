@@ -30,6 +30,40 @@
     "baseballUniform": "Baseball cap",
     "hazmat": "Hazmat helmet"
   },
+  "faceDetails": {
+    "makeup": "Classic makeup",
+    "makeup-02": "Green face paint",
+    "makeup-03": "Beauty marks",
+    "makeup-04": "Kiss marks",
+    "makeup-05": "Soft liner",
+    "makeup-06": "Dramatic makeup",
+    "freckles": "Freckles",
+    "glitter": "Glitter makeup",
+    "face-paint": "Face paint",
+    "skull": "Skull paint",
+    "scar": "Scar",
+    "eyepatch": "Eyepatch",
+    "scar-nose": "Scar across the nose",
+    "scar-eye": "Scar beside the eye",
+    "wrinkles": "Wrinkles",
+    "glasses": "Glasses",
+    "round-glasses": "Round glasses",
+    "cat-eye-glasses": "Cat-eye glasses",
+    "sunglasses": "Sunglasses",
+    "aviators": "Aviators",
+    "goggles": "Goggles",
+    "monocle": "Monocle",
+    "surgical-mask": "Surgical mask",
+    "bandit-mask": "Bandit mask",
+    "clown-nose": "Clown nose"
+  },
+  "hairStyles": {
+    "long": "Long hair",
+    "ponytail": "Ponytail",
+    "bun": "Bun",
+    "braided": "Braided hair",
+    "dreadlocks": "Dreadlocks"
+  },
   "outfits": {
     "Vault33Suit_{sex}": "Vault 33 suit",
     "jumpsuit": "Vault jumpsuit",
@@ -3113,6 +3147,76 @@
         "PowerArmor_51": [1242, 0, 136, 128],
         "hazmat": [1932, 0, 136, 128],
         "hooded_coat": [3312, 0, 136, 128]
+      }
+    },
+    "face-details.webp": {
+      "face-detail-male": {
+        "makeup": [2898, 0, 115, 111],
+        "makeup-02": [3015, 0, 115, 111],
+        "makeup-03": [3132, 0, 115, 111],
+        "makeup-04": [3249, 0, 115, 111],
+        "makeup-05": [3366, 0, 115, 111],
+        "makeup-06": [3483, 0, 115, 111],
+        "glitter": [3600, 0, 115, 111],
+        "face-paint": [3717, 0, 115, 111],
+        "skull": [3834, 0, 115, 111],
+        "scar": [3951, 0, 115, 111],
+        "eyepatch": [0, 130, 115, 111],
+        "scar-nose": [117, 130, 115, 111],
+        "scar-eye": [234, 130, 115, 111],
+        "wrinkles": [351, 130, 115, 111],
+        "glasses": [468, 130, 115, 111],
+        "round-glasses": [585, 130, 115, 111],
+        "cat-eye-glasses": [702, 130, 115, 111],
+        "sunglasses": [819, 130, 115, 111],
+        "aviators": [936, 130, 115, 111],
+        "goggles": [1053, 130, 115, 111],
+        "monocle": [1170, 130, 115, 111],
+        "surgical-mask": [1287, 130, 115, 111],
+        "bandit-mask": [1404, 130, 115, 111],
+        "clown-nose": [1521, 130, 115, 111],
+        "freckles": [3132, 0, 115, 111]
+      },
+      "face-detail-female": {
+        "makeup": [0, 0, 136, 128],
+        "makeup-02": [138, 0, 136, 128],
+        "makeup-03": [276, 0, 136, 128],
+        "makeup-04": [414, 0, 136, 128],
+        "makeup-05": [552, 0, 136, 128],
+        "makeup-06": [690, 0, 136, 128],
+        "glitter": [828, 0, 136, 128],
+        "face-paint": [966, 0, 136, 128],
+        "skull": [1104, 0, 136, 128],
+        "scar": [1242, 0, 136, 128],
+        "eyepatch": [1380, 0, 136, 128],
+        "wrinkles": [1518, 0, 136, 128],
+        "glasses": [1656, 0, 136, 128],
+        "round-glasses": [1794, 0, 136, 128],
+        "cat-eye-glasses": [1932, 0, 136, 128],
+        "sunglasses": [2070, 0, 136, 128],
+        "goggles": [2208, 0, 136, 128],
+        "monocle": [2346, 0, 136, 128],
+        "surgical-mask": [2484, 0, 136, 128],
+        "bandit-mask": [2622, 0, 136, 128],
+        "clown-nose": [2760, 0, 136, 128],
+        "freckles": [276, 0, 136, 128],
+        "scar-nose": [1242, 0, 136, 128],
+        "scar-eye": [1242, 0, 136, 128],
+        "aviators": [2070, 0, 136, 128]
+      }
+    },
+    "hair-styles.webp": {
+      "hair-style-male": {
+        "long": [414, 0, 115, 111],
+        "ponytail": [531, 0, 115, 111],
+        "braided": [648, 0, 115, 111],
+        "bun": [531, 0, 115, 111],
+        "dreadlocks": [648, 0, 115, 111]
+      },
+      "hair-style-female": {
+        "bun": [0, 0, 136, 128],
+        "braided": [138, 0, 136, 128],
+        "dreadlocks": [276, 0, 136, 128]
       }
     },
     "raider-hair.webp": {

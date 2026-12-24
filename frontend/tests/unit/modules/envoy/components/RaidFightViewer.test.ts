@@ -106,6 +106,28 @@ describe('RaidFightViewer', () => {
     expect(wrapper.text()).toContain('Scrap Metal (Ada)')
   })
 
+  it('holds the final hit for a beat unless skipped', async () => {
+    vi.useFakeTimers()
+    const wrapper = mountViewer({ raid: raid({ journal: journal.slice(0, 1) }) })
+    try {
+      const clip = () => wrapper.get('[data-raid-fighter="Ada"]').attributes('data-raid-clip')
+      await button(wrapper, 'STEP').trigger('click')
+      expect(clip()).toBe('attack')
+      expect(wrapper.get('[data-raid-fighter="Bo"]').attributes('data-raid-clip')).toBe('hit')
+      expect(wrapper.text()).not.toContain('VICTORY')
+      await vi.advanceTimersByTimeAsync(700)
+      expect(clip()).toBe('victory')
+      await button(wrapper, 'REPLAY').trigger('click')
+      await vi.advanceTimersByTimeAsync(700)
+      expect(clip()).toBe('attack')
+      await button(wrapper, 'SKIP').trigger('click')
+      expect(clip()).toBe('victory')
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it('advances on its own while playing', async () => {
     vi.useFakeTimers()
     try {

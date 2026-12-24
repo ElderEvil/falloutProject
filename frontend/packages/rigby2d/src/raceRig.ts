@@ -81,6 +81,11 @@ export function racePage(body: RaceBody, skinTone?: string | null): keyof typeof
   const tone = skinTone?.trim().toLowerCase().replaceAll('_', ' ') ?? ''
   return Object.hasOwn(TONES[race], tone) ? TONES[race][tone] : `race-${race}.webp`
 }
+/** The skin layer under a race's clothes, in the same tone as its head. */
+export function raceSkin(body: RaceBody, skinTone?: string | null) {
+  const tone = /^race-[a-z]+(-[a-z]+)?\.webp$/.exec(racePage(body, skinTone))?.[1] ?? ''
+  return RACES[body].skin + tone
+}
 const options = racesJson.options as unknown as Record<string, Record<string, Record<string, Rect>>>
 export const raceRegions = Object.entries(options).flatMap(([page, groups]) =>
   Object.entries(groups).flatMap(([group, parts]) =>

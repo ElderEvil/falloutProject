@@ -195,11 +195,8 @@ export const getCreatureRigKey = (key: string): CreatureRigKey | undefined => {
   return asset && isCreatureRigKey(asset.key) ? asset.key : undefined
 }
 
-export const getActorModelSizeClass = (scale: number): string =>
-  MODEL_SIZE_CLASSES[scale as keyof typeof MODEL_SIZE_CLASSES] ?? MODEL_SIZE_CLASSES[1]
-
 export const getCreatureModelSizeClass = (key: string): string =>
-  getActorModelSizeClass(getCreatureAsset(key)?.modelScale ?? 1)
+  MODEL_SIZE_CLASSES[getCreatureAsset(key)?.modelScale ?? 1]
 
 /** Lift airborne artwork and its controls while leaving slots and floor shadows in place. */
 export const getCreatureHoverClass = (key: string): string | undefined => {

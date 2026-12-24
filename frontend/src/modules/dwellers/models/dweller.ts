@@ -98,6 +98,9 @@ export function getDwellerBodySize(dweller: DwellerBuild): DwellerBodySize {
   return 'medium'
 }
 
+const heightFactor = (height?: string | null) =>
+  height === 'tall' ? 1.04 : height === 'short' ? 0.96 : 1
+
 // Standing height, independent of the crop/zoom used in portrait cards.
 export function getDwellerFigureScale(dweller: DwellerBuild): number {
   const { race, state_of_being, height } = dweller.visual_attributes ?? {}
@@ -108,11 +111,14 @@ export function getDwellerFigureScale(dweller: DwellerBuild): number {
     if (dweller.age_group === 'child') scale = 0.6
     if (dweller.age_group === 'teen') scale = 0.85
   }
-  return scale * (height === 'tall' ? 1.04 : height === 'short' ? 0.96 : 1)
+  return scale * heightFactor(height)
 }
 
 export function getDwellerPortraitScale(dweller: DwellerBuild): number {
-  return DWELLER_PORTRAIT_SCALE[getDwellerBodySize(dweller)]
+  return (
+    DWELLER_PORTRAIT_SCALE[getDwellerBodySize(dweller)] *
+    heightFactor(dweller.visual_attributes?.height)
+  )
 }
 
 // Square roster thumbnails share framing and state across lists and family cards.

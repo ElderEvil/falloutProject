@@ -28,6 +28,7 @@ import {
   ATLAS_IMAGES,
   bodySex,
   createStudySkeleton,
+  hairStyleChoices,
   headwearChoices,
   isAssembledBody,
   type StudyLook,
@@ -189,23 +190,32 @@ watch(species, () => {
 })
 const closeUp = ref(params.get('view') === 'close')
 const travel = ref(character.value === 'butch-modular')
-function originalLook(): StudyLook {
+type LabAppearance = StudyLook & { faceDetail: string; hairStyle: string }
+function originalLook(): LabAppearance {
   return {
     expression: assembledMeta.value?.expression ?? 'smile',
     outfit: 'original',
     hair: 'none',
+    hairStyle: 'none',
     earrings: 'none',
     septum: 'none',
     lip: 'none',
     tattoo: 'none',
+    faceDetail: 'none',
     headwear: assembledMeta.value?.helmet ? 'original' : 'none',
   }
 }
-const appearance = ref(originalLook())
+const appearance = ref<LabAppearance>(originalLook())
 const originalStride = ref(false)
 const look = computed(() =>
   assembledMeta.value
-    ? { ...appearance.value, originalStride: originalStride.value, tool: tool.value }
+    ? {
+        ...appearance.value,
+        hairStyle: appearance.value.hairStyle === 'none' ? undefined : appearance.value.hairStyle,
+        faceDetails: appearance.value.faceDetail === 'none' ? [] : [appearance.value.faceDetail],
+        originalStride: originalStride.value,
+        tool: tool.value,
+      }
     : undefined
 )
 const outfitChoices = computed(() => {
@@ -241,13 +251,41 @@ const controls = computed(
         label: 'Hair',
         choices: hairChoices(assembledMeta.value?.sex),
       },
+      {
+        key: 'hairStyle',
+        label: 'Hair style',
+        choices: { none: 'Original hair', ...hairStyleChoices(character.value) },
+      },
+      {
+        key: 'faceDetail',
+        label: 'Face detail',
+        choices: { none: 'None', ...ASSEMBLED.faceDetails },
+      },
       ...adornments,
     ] as const
 )
 function setAppearance(key: (typeof controls.value)[number]['key'], value: unknown) {
   if (typeof value !== 'string' || !value) return
-  if (key === 'hair' && value !== 'none') appearance.value.headwear = 'none'
-  if (key === 'headwear' && value !== 'none') appearance.value.hair = 'none'
+  if (key === 'faceDetail') {
+    appearance.value.faceDetail = value
+    return
+  }
+  if (key === 'hairStyle') {
+    appearance.value.hairStyle = value
+    if (value !== 'none') {
+      appearance.value.headwear = 'none'
+      appearance.value.hair = 'none'
+    }
+    return
+  }
+  if (key === 'hair' && value !== 'none') {
+    appearance.value.headwear = 'none'
+    appearance.value.hairStyle = 'none'
+  }
+  if (key === 'headwear' && value !== 'none') {
+    appearance.value.hair = 'none'
+    appearance.value.hairStyle = 'none'
+  }
   appearance.value[key] = value
 }
 for (const { key, choices } of controls.value) {
@@ -372,7 +410,7 @@ function exportRig() {
     ? 'Rig exported. Export Atlas and place pets.webp beside it.'
     : robot.value
       ? 'Rig exported. Export Atlas and place cast.webp beside it.'
-      : 'Rig exported. Export Atlas and place characters.webp, both outfit WebPs, faces.webp, raider-hair.webp, adornments.svg, weapons.png, tools.webp and outfit-masks.webp beside it.'
+      : 'Rig exported. Export Atlas and place characters.webp, both outfit WebPs, faces.webp, face-details.webp, brown.webp, raider-hair.webp, adornments.svg, weapons.png, tools.webp and outfit-masks.webp beside it.'
 }
 function reloadRig() {
   reload.value++
@@ -922,6 +960,13 @@ function reloadRig() {
             :href="ATLAS_IMAGES['adornments.svg']"
             download="adornments.svg"
             >Download tattoo and piercing artwork</a
+          >
+          <a
+            v-if="!pet && !robot"
+            class="text-sm underline"
+            :href="ATLAS_IMAGES['brown.webp']"
+            download="brown.webp"
+            >Download hair style artwork</a
           >
           <a
             v-if="!pet && !robot"

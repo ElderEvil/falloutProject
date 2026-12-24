@@ -7,6 +7,7 @@ import {
   canUseRadaway,
   getDwellerDisplayName,
   getDwellerFigureScale,
+  getDwellerPortraitScale,
   getHappinessColor,
   getHappinessLevel,
   isApprentice,
@@ -222,6 +223,22 @@ describe('standing figure height relative to an adult', () => {
   ] as const)('scales %s %s', (race, state_of_being, scale) => {
     expect(getDwellerFigureScale({ visual_attributes: { race, state_of_being } })).toBe(scale)
   })
+  it('combines height with the portrait scale used by arena, incident and roster figures', () => {
+    expect(getDwellerPortraitScale({})).toBe(1)
+    expect(getDwellerPortraitScale({ visual_attributes: { height: 'tall' } })).toBeCloseTo(1.04)
+    expect(
+      getDwellerPortraitScale({
+        age_group: 'child',
+        visual_attributes: { race: 'human', height: 'short' },
+      })
+    ).toBeCloseTo(0.8 * 0.96)
+    expect(
+      getDwellerPortraitScale({
+        visual_attributes: { race: 'super_mutant', state_of_being: 'behemoth', height: 'tall' },
+      })
+    ).toBeCloseTo(1.18 * 1.04)
+  })
+
   it('combines height with age or mutation and defaults missing data to adult size', () => {
     expect(getDwellerFigureScale({})).toBe(1)
     expect(

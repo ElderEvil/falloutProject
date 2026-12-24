@@ -145,6 +145,7 @@ const NAMED_RIG_NAMES = new Set<string>([
   'scribe valdez',
   'shamus rumple',
   'slavey mcslavesalot',
+  'snip snip',
   'snake oil salesman',
   'star paladin cross',
   'stephanie',
@@ -200,9 +201,9 @@ export function isNamedRig(name: string): boolean {
 }
 
 /**
- * Rig model passed to VaultActor. Legendary and named dwellers keep their name
- * so the renderer resolves the matching assembled preset; unnamed adult
- * humanoids use a stable generic preset.
+ * Rig model passed to VaultActor. Named dwellers keep their name so the
+ * renderer resolves the matching assembled preset; everyone else, including legendary
+ * dwellers without a preset of their own, uses a stable generic or race body.
  */
 export interface RigDweller extends PortraitIdentity {
   id: string
@@ -258,8 +259,7 @@ export function dwellerRigModel(dweller: RigDweller | null | undefined): string 
     const race = raceRigModel(dweller)
     if (race) return race
   }
-  if (dweller.rarity === 'legendary') return name.trim().toLowerCase() || undefined
-  if (named) return name
+  if (named) return dweller.rarity === 'legendary' ? name.trim().toLowerCase() : name
   if (!passesAsHuman(dweller)) return undefined
   return genericRigModel(
     dweller.id,
@@ -276,8 +276,147 @@ export type RigAppearance = HairTraits & {
    */
   headgear?: string | null
   expression?: string | null
+  height?: string | null
+  build?: string | null
+  makeup?: string | null
+  distinguishing_features?: string[] | null
+  accessory?: string | null
 }
 export type FighterAppearances = ReadonlyMap<string, RigAppearance | null | undefined>
+
+export interface RigAppearanceDetails {
+  faceDetails: string[]
+  earrings?: string
+  septum?: string
+  lip?: string
+  tattoo?: string
+}
+
+const normalizeTrait = (value?: string | null) =>
+  (value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[-_\s]+/g, ' ')
+
+// The art only covers the head, so marks placed elsewhere stay descriptive.
+const OFF_FACE =
+  /\b(arms?|forearms?|hands?|wrists?|fingers?|knuckles?|legs?|thighs?|knees?|foot|feet|chest|back|neck|shoulders?|torso|stomach|abdomen|ribs?|hips?)\b/
+const JEWELRY =
+  /pierc|\brings?\b|earring|\bhoops?\b|\bstuds?\b|\bcuff\b|horseshoe|labret|snake ?bites?\b/
+const UNDRAWN_PIERCING = /\b(eyebrow|brow|tongue|navel|belly|cheek|nipple|bridge)\b/
+
+/** Map the free-form makeup field onto an extracted face-mask overlay. */
+export function makeupFaceDetail(makeup?: string | null): string | undefined {
+  const value = normalizeTrait(makeup)
+  if (!value || ['none', 'no makeup', 'natural', 'bare'].includes(value)) return undefined
+  if (/glitter|sparkle|shimmer/.test(value)) return 'glitter'
+  if (/skull|skeleton|bone/.test(value)) return 'skull'
+  if (/war\s*paint|face\s*paint|bandit|smear|eye\s*black|camouflage/.test(value))
+    return 'face-paint'
+  if (/green|festival|clown|jester/.test(value)) return 'makeup-02'
+  if (/kiss|heart|cherry|rouge/.test(value)) return 'makeup-04'
+  if (/freckle|beauty/.test(value)) return 'makeup-03'
+  if (/dark|smoky|smokey|goth|glam|dramatic|eyeliner|eyeshadow|winged|evening/.test(value))
+    return 'makeup-06'
+  if (/liner|soft|subtle/.test(value)) return 'makeup-05'
+  return 'makeup'
+}
+
+// First match wins, so the specific names come before plain glasses.
+const FACE_ACCESSORIES: readonly (readonly [RegExp, string])[] = [
+  [/\bclown nose\b/, 'clown-nose'],
+  [/\b(surgical|medical|surgeons?) mask\b/, 'surgical-mask'],
+  [/\b(thief|bandit|domino) mask\b/, 'bandit-mask'],
+  [/\bmonocle\b/, 'monocle'],
+  [/\bgoggles\b/, 'goggles'],
+  [/\baviators?\b/, 'aviators'],
+  [/\b(sunglasses|shades)\b/, 'sunglasses'],
+  [/\bcat ?eye\b.*\bglasses\b/, 'cat-eye-glasses'],
+  [/\bround\b.*\b(glasses|spectacles)\b/, 'round-glasses'],
+  [/\b(eye)?glasses\b|\bspectacles\b/, 'glasses'],
+]
+const NOT_WORN = /\b(forehead|neck|pocket|belt|hand|broken|magnifying|without|no)\b/
+
+/** Glasses and masks worn on the face; anything pushed up or carried stays descriptive. */
+export function faceAccessoryDetail(accessory?: string | null): string | undefined {
+  const value = normalizeTrait(accessory)
+  if (NOT_WORN.test(value)) return undefined
+  return FACE_ACCESSORIES.find(([name]) => name.test(value))?.[1]
+}
+
+/**
+ * Map persisted appearance fields onto visuals already available in the rig:
+ * extracted face-mask overlays and the lab's piercing/tattoo adornments.
+ * Free-form traits without matching artwork (for example birthmarks or
+ * prosthetic limbs) stay descriptive only; eye colour has no rig asset.
+ */
+export function rigDetailsForAppearance(
+  appearance?: RigAppearance | null,
+  { elder = false, ownFace = false } = {}
+): RigAppearanceDetails {
+  const faceDetails: string[] = []
+  let earrings: string | undefined
+  let septum: string | undefined
+  let lip: string | undefined
+  let tattoo: string | undefined
+  const addDetail = (detail: string | undefined) => {
+    if (detail && !faceDetails.includes(detail)) faceDetails.push(detail)
+  }
+  let accessory = faceAccessoryDetail(appearance?.accessory)
+  if (elder) addDetail('wrinkles')
+  addDetail(makeupFaceDetail(appearance?.makeup))
+  for (const raw of appearance?.distinguishing_features ?? []) {
+    const feature = normalizeTrait(raw)
+    if (/\b(tattoo(s|ed)?|ink)\b/.test(feature)) {
+      if (/atom|orbit|science/.test(feature)) tattoo ??= 'atom'
+      else if (/bolt|lightning|voltage/.test(feature)) tattoo ??= 'bolt'
+      else tattoo ??= 'rose'
+      continue
+    }
+    if (!OFF_FACE.test(feature)) {
+      if (/\bscar(s|red|ring)?\b/.test(feature))
+        addDetail(
+          /\bnose\b/.test(feature)
+            ? 'scar-nose'
+            : /\b(eye|eyebrow|brow)\b/.test(feature)
+              ? 'scar-eye'
+              : 'scar'
+        )
+      if (/\bwrinkle(s|d)?\b/.test(feature)) addDetail('wrinkles')
+      if (/\bfreckle(s|d)?\b|\bmoles?\b/.test(feature)) addDetail('freckles')
+    }
+    accessory ??= faceAccessoryDetail(feature)
+    if (/\beye ?patch\b/.test(feature)) addDetail('eyepatch')
+    if (/\b(war|face) ?paint\b/.test(feature)) addDetail('face-paint')
+    if (/^skull$|\bskull\b.*\b(paint|makeup)\b/.test(feature)) addDetail('skull')
+    if (/\b(nose|septum)\b/.test(feature) && JEWELRY.test(feature))
+      septum ??= /horseshoe/.test(feature) ? 'horseshoe' : 'ring'
+    else if (/\bear(s|lobes?|rings?)?\b/.test(feature) && JEWELRY.test(feature))
+      earrings ??= /\bhoops?\b|\bring\b/.test(feature)
+        ? 'hoop'
+        : /\bdrops?\b|garnet/.test(feature)
+          ? 'drop'
+          : 'stud'
+    else if (
+      /\blips?\b|labret|snake ?bites?\b|\bcuff piercing\b/.test(feature) &&
+      JEWELRY.test(feature)
+    )
+      lip ??= /cuff/.test(feature) ? 'cuff' : /bite/.test(feature) ? 'bites' : 'labret'
+    else if (/^(\w+ )?(piercings?|pierced)$/.test(feature) && !UNDRAWN_PIERCING.test(feature))
+      earrings ??= 'stud'
+  }
+  // Worn over scars and makeup. A surgical mask also hides the mouth and nose jewelry.
+  if (ownFace) accessory = undefined
+  addDetail(accessory)
+  if (accessory === 'surgical-mask') septum = lip = undefined
+  return {
+    faceDetails,
+    ...(earrings ? { earrings } : {}),
+    ...(septum ? { septum } : {}),
+    ...(lip ? { lip } : {}),
+    ...(tattoo ? { tattoo } : {}),
+  }
+}
 
 // Headwear shared by humans and the non-human race pages built with the APK rigs.
 const RACE_HEADGEAR_BY_NAME: Readonly<Record<string, string>> = {

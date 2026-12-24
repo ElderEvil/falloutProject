@@ -206,8 +206,18 @@ export interface RoomWorkClipOptions {
 type RoomWorkClipTable = Record<string, Record<string, Record<string, string[]>>>
 const roomClipTable = (roomWorkClipData as { rooms: RoomWorkClipTable }).rooms
 const ROOM_ALIASES: Record<string, string> = { storage: 'storage room' }
-// BuildingGun travels between stations and reaches behind the fixed room slot.
-const ROOM_CLIP_OVERRIDES: Record<string, string> = { workBuildingGun: 'workInventory' }
+// BuildingGun travels between stations and reaches behind the fixed room slot. The others
+// need a machine, rope, bar or barber chair that the room art does not have, so they would float.
+const ROOM_CLIP_OVERRIDES: Record<string, string> = {
+  workBuildingGun: 'workInventory',
+  workLegMachine: 'workHammerCurls',
+  workBicycle: 'workTreadmill',
+  workStair: 'workTreadmill',
+  workRope: 'workHammerCurls',
+  workBar: 'workHammerCurls',
+  workBarberFace: 'workFactoryMend',
+  workBarberHaircut: 'workFactoryMend',
+}
 
 function nearestKey(keys: number[], wanted: number) {
   return keys.reduce((best, key) => (Math.abs(key - wanted) < Math.abs(best - wanted) ? key : best))

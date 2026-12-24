@@ -77,7 +77,7 @@ for (const [theme, color] of [
   for (const [flow, request, title, approve, expected] of [
     ['vault', 'Delete Vault', 'Delete vault?', 'Delete vault', 1],
     ['craft', 'Cancel', 'Cancel Pipe pistol?', 'Cancel crafting', 1],
-    ['unassign', 'Unassign All Dwellers', 'Unassign dwellers?', 'Unassign all', 2],
+    ['unassign', 'Unassign All', 'Unassign dwellers?', 'Unassign all', 2],
   ] as const) {
     test(`${flow} confirmation uses ${theme} and keeps cancellation safe`, async ({ page }) => {
       let mutations = 0
@@ -144,7 +144,6 @@ for (const [theme, color] of [
         return route.fulfill({ json: [] })
       })
       await page.goto(`/tests/e2e/fixtures/themed-confirmations.html?theme=${theme}&flow=${flow}`)
-      if (flow === 'unassign') await page.getByRole('button', { name: 'More', exact: true }).click()
       if (flow === 'vault') await page.locator('li').first().click()
       const trigger = page.getByRole('button', { name: request, exact: true })
       await trigger.click()
@@ -187,7 +186,7 @@ test('short landscape confirmations keep a touch-sized close control and distinc
   expect(await footer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
-test('landscape production rooms swap the controls in place without moving the scene', async ({
+test('landscape production rooms keep every control in reach while picking a worker', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 919, height: 411 })
@@ -200,20 +199,19 @@ test('landscape production rooms swap the controls in place without moving the s
   )
   await page.goto('/tests/e2e/fixtures/themed-confirmations.html?flow=power')
   const dialog = page.getByRole('dialog')
-  const scene = dialog.getByRole('region', { name: 'Power Generator room preview' })
   await expect(dialog.getByText('Staffing 50%')).toBeVisible()
   const rush = dialog.getByRole('button', { name: 'Rush Production' })
-  const more = dialog.getByRole('button', { name: 'More', exact: true })
-  for (const action of [rush, more, dialog.getByRole('button', { name: /Upgrade to Tier/ })])
-    await expect(action).toBeInViewport({ ratio: 1 })
-  const bounds = await scene.boundingBox()
-  await more.click()
+  const upgrade = dialog.getByRole('button', { name: /Upgrade to Tier/ })
+  for (const action of [rush, upgrade]) await expect(action).toBeInViewport({ ratio: 1 })
+  await dialog.getByRole('button', { name: 'Destroy Room' }).scrollIntoViewIfNeeded()
   await expect(dialog.getByRole('button', { name: 'Destroy Room' })).toBeInViewport({ ratio: 1 })
-  await dialog.getByRole('button', { name: 'Back to room' }).click()
   await dialog.getByRole('button', { name: 'Assign worker', exact: true }).first().click()
   await expect(dialog.getByText('Select Worker')).toBeVisible()
-  await expect(rush).toHaveCount(0)
-  expect(await scene.boundingBox()).toEqual(bounds)
+  await expect(dialog.locator('.dweller-picker')).toBeInViewport({ ratio: 1 })
+  const picker = (await dialog.locator('.dweller-picker').boundingBox())!
+  const bar = (await dialog.locator('.room-management').boundingBox())!
+  expect(picker.y + picker.height).toBeLessThanOrEqual(bar.y)
+  await expect(rush).toBeInViewport({ ratio: 1 })
   await dialog.getByRole('button', { name: 'Close picker' }).click()
   await expect(rush).toBeVisible()
 })

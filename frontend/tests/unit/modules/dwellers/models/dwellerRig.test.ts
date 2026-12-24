@@ -6,7 +6,9 @@ import {
   dwellerRigModel,
   genericRigModel,
   isGenericRigModel,
+  makeupFaceDetail,
   raceRigModel,
+  rigDetailsForAppearance,
 } from '@/modules/dwellers/models/dwellerRig'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 
@@ -51,6 +53,14 @@ describe('generic dweller rigs', () => {
     expect(
       dwellerRigModel(dweller({ rarity: 'legendary', first_name: 'Colonel', last_name: 'Autumn' }))
     ).toBe('colonel autumn')
+  })
+
+  it('animates legendary dwellers who have no preset of their own', () => {
+    // Bred and promoted legendaries keep ordinary names; they used to freeze into a still portrait.
+    for (const first_name of ['Christopher', 'Nicholas']) {
+      const model = dwellerRigModel(dweller({ rarity: 'legendary', first_name, last_name: null }))
+      expect(isGenericRigModel(model!)).toBe(true)
+    }
   })
 
   it('maps ordinary adult humanoids and human-passing synths to generic rigs', () => {
@@ -169,5 +179,150 @@ describe('raceRigModel', () => {
     expect(dwellerRigModel({ ...named, rarity: 'rare' })).toBe('The Ghoul')
     expect(dwellerRigModel(person('ghoul', 'sane', { age_group: 'child' }))).toBeUndefined()
     expect(raceRigModel(person('human'))).toBeUndefined()
+  })
+})
+
+describe('rig appearance details', () => {
+  it.each([
+    ['dark', 'makeup-06'],
+    ['smoky eyeshadow', 'makeup-06'],
+    ['glitter', 'glitter'],
+    ['skull', 'skull'],
+    ['war paint', 'face-paint'],
+    ['green festival', 'makeup-02'],
+    ['kiss marks', 'makeup-04'],
+    ['freckles', 'makeup-03'],
+    ['soft liner', 'makeup-05'],
+    ['classic', 'makeup'],
+    ['', undefined],
+    ['none', undefined],
+    ['natural', undefined],
+  ] as const)('maps makeup %j to %s', (makeup, expected) => {
+    expect(makeupFaceDetail(makeup)).toBe(expected)
+  })
+
+  it('maps supported distinguishing features to existing face and jewelry art', () => {
+    expect(
+      rigDetailsForAppearance({
+        distinguishing_features: [
+          'battle scar',
+          'eyepatch',
+          'freckles',
+          'mole',
+          'rose tattoo',
+          'ear piercing',
+          'septum piercing',
+          'lip ring',
+        ],
+      })
+    ).toEqual({
+      faceDetails: ['scar', 'eyepatch', 'freckles'],
+      earrings: 'stud',
+      septum: 'ring',
+      lip: 'labret',
+      tattoo: 'rose',
+    })
+    expect(
+      rigDetailsForAppearance({
+        makeup: 'glitter',
+        distinguishing_features: [
+          'atom tattoo',
+          'nose horseshoe piercing',
+          'cuff piercing',
+          'birthmark',
+        ],
+      })
+    ).toEqual({
+      faceDetails: ['glitter'],
+      septum: 'horseshoe',
+      lip: 'cuff',
+      tattoo: 'atom',
+    })
+    expect(
+      rigDetailsForAppearance({ distinguishing_features: ['bolt tattoo', 'prosthetic limb'] })
+    ).toEqual({
+      faceDetails: [],
+      tattoo: 'bolt',
+    })
+    expect(rigDetailsForAppearance({})).toEqual({ faceDetails: [] })
+  })
+
+  it.each([
+    ['skull tattoo', { faceDetails: [], tattoo: 'rose' }],
+    ['skull face paint', { faceDetails: ['face-paint', 'skull'] }],
+    ['skull', { faceDetails: ['skull'] }],
+    ['skull necklace', { faceDetails: [] }],
+    ['red scarf', { faceDetails: [] }],
+    ['scar on left arm', { faceDetails: [] }],
+    ['burn_scar', { faceDetails: ['scar'] }],
+    ['Scarred cheek', { faceDetails: ['scar'] }],
+    ['mole on neck', { faceDetails: [] }],
+    ['eye_patch', { faceDetails: ['eyepatch'] }],
+    ['piercing eyes', { faceDetails: [] }],
+    ['piercing blue gaze', { faceDetails: [] }],
+    ['piercing', { faceDetails: [], earrings: 'stud' }],
+    ['multiple piercings', { faceDetails: [], earrings: 'stud' }],
+    ['eyebrow piercing', { faceDetails: [] }],
+    ['earrings', { faceDetails: [], earrings: 'stud' }],
+    ['gold hoop earrings', { faceDetails: [], earrings: 'hoop' }],
+    ['ear cuff', { faceDetails: [], earrings: 'stud' }],
+    ['nose_ring', { faceDetails: [], septum: 'ring' }],
+    ['heart lip ring', { faceDetails: [], lip: 'labret' }],
+    ['snake bites', { faceDetails: [], lip: 'bites' }],
+    ['mosquito bites', { faceDetails: [] }],
+    ['wedding ring', { faceDetails: [] }],
+  ])('maps the feature %j without false matches', (feature, expected) => {
+    expect(rigDetailsForAppearance({ distinguishing_features: [feature] })).toEqual(expected)
+  })
+
+  it.each([
+    ['Glasses', ['glasses']],
+    ['Round Glasses', ['round-glasses']],
+    ['cat-eye glasses', ['cat-eye-glasses']],
+    ['Sunglasses', ['sunglasses']],
+    ['Aviators', ['aviators']],
+    ['Goggles', ['goggles']],
+    ['Monocle', ['monocle']],
+    ['Surgical Mask', ['surgical-mask']],
+    ['Bandit Mask', ['bandit-mask']],
+    ['Clown Nose', ['clown-nose']],
+    ['Goggles (worn on forehead)', []],
+    ['Gas Mask', []],
+    ['magnifying glasses', []],
+    ['Pistol', []],
+    ['None', []],
+  ])('maps the accessory %s', (accessory, faceDetails) => {
+    expect(rigDetailsForAppearance({ accessory })).toEqual({ faceDetails })
+  })
+
+  it('wears one accessory over scars and wrinkles', () => {
+    expect(
+      rigDetailsForAppearance(
+        {
+          accessory: 'Monocle',
+          distinguishing_features: ['wears glasses', 'scar across the nose', 'scar over left eye'],
+        },
+        { elder: true }
+      ).faceDetails
+    ).toEqual(['wrinkles', 'scar-nose', 'scar-eye', 'monocle'])
+    expect(
+      rigDetailsForAppearance({ distinguishing_features: ['thick glasses'] }).faceDetails
+    ).toEqual(['glasses'])
+  })
+
+  it('hides mouth and nose jewelry behind a surgical mask', () => {
+    expect(
+      rigDetailsForAppearance({
+        accessory: 'Surgical Mask',
+        distinguishing_features: ['lip ring', 'septum piercing', 'ear piercing'],
+      })
+    ).toEqual({ faceDetails: ['surgical-mask'], earrings: 'stud' })
+  })
+
+  it('keeps missing and unsupported features out of the rig look', () => {
+    expect(rigDetailsForAppearance(null)).toEqual({ faceDetails: [] })
+    expect(
+      rigDetailsForAppearance({ distinguishing_features: ['birthmark', 'prosthetic limb', ''] })
+    ).toEqual({ faceDetails: [] })
   })
 })

@@ -35,8 +35,8 @@ import { humanizePreserveCase } from '@/core/utils/format'
 import { useCombatPulse } from '../composables/useCombatPulse'
 import { useFallbackImage } from '../composables/useFallbackImage'
 import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlayback'
+import { combatShifts, type Fighter } from '@/modules/combat/models/formation'
 import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
-import { vaultPetHeight } from '@/modules/pets/models/pet'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import { invaderKeys } from '@/modules/dwellers/models/roomIncident'
 import { incidentPanicClip, isIncidentPanicClip } from '@/modules/dwellers/models/roomMotion'
@@ -283,7 +283,6 @@ const fireFlames = ['hazard-flame--side', 'hazard-flame--main', 'hazard-flame--t
 // the extra defenders stay in the fight (and the header count), shown as a
 // compact +N chip instead of cards too small to read.
 const MAX_VISIBLE_RESPONDERS = 6
-const dogHeight = `${vaultPetHeight('dog') * 100}%`
 type SceneResident = Pick<IncidentParticipant, 'id' | 'name' | 'dweller'> & { evacuee?: boolean }
 const visibleResidents = computed(() => {
   // Reserve lanes for responders before showing anyone fleeing the room.
@@ -306,6 +305,7 @@ const visibleResidents = computed(() => {
 const { width: laneWidth, height: laneHeight } = useElementSize(lanes)
 const engaged = new Map<string, number>()
 const assisting = new Set<string>()
+const shifts = new Map<string, number>()
 const petSpacing = (id: string, width: number) =>
   width * 0.46 + Math.max(0, [...assisting].indexOf(id)) * width * 0.55
 const formation = computed(() => visibleResidents.value.map((r) => r.id).join(','))
@@ -344,6 +344,7 @@ watch(
     if (preference === 'reduce' || done || key !== previous[2]) {
       engaged.clear()
       assisting.clear()
+      shifts.clear()
     }
     if (!row || done) return
     const opponents = row.querySelectorAll<HTMLElement>('.threat-row > .combatant-motion')
@@ -357,64 +358,93 @@ watch(
     )
     for (const id of engaged.keys()) if (!actors.has(id)) engaged.delete(id)
     for (const id of assisting) if (!actors.has(id)) assisting.delete(id)
+    for (const id of shifts.keys()) if (!actors.has(id)) shifts.delete(id)
     const held: Animation[] = []
     cleanup(() => held.forEach((animation) => animation.cancel()))
     const center = (rect: DOMRect) => rect.left + rect.width / 2
     const target = front.getBoundingClientRect()
-    const advances = [...engaged.keys()]
-    for (const [id, defender] of actors) {
-      const a = defender.getBoundingClientRect()
-      const gap = center(target) - center(a)
-      const reach = engaged.get(id)
-      const distance = reach
-        ? Math.max(0, gap - a.height * (reach + advances.indexOf(id) * 0.34))
-        : 0
-      if (distance)
-        held.push(
-          defender.parentElement!.animate([{ translate: `${distance}px 0` }], {
-            duration: 0,
-            fill: 'both',
-          })
-        )
-      const pet = assisting.has(id) && defender.querySelector<HTMLElement>('.combat-pet')
-      if (pet) {
-        const home = pet.getBoundingClientRect()
-        // The measured pet already includes its owner's held advance.
-        const travel = center(target) - center(home) - petSpacing(id, home.width)
-        held.push(
-          pet.animate([{ transform: `translateX(${travel}px)` }], { duration: 0, fill: 'both' })
-        )
-      }
-    }
-    if (!event) return
-    const { actor_id, targets, effect } = event.action
-    const enemy = actor_id === 'threat'
-    const id = enemy ? targets[0]?.target_id : actor_id
+    const enemy = event?.action.actor_id === 'threat'
+    const id = (enemy ? event?.action.targets[0]?.target_id : event?.action.actor_id) ?? ''
+    const effect = event?.action.effect
     const defender = actors.get(id)
     const opponent = opponents[actingRaider.value]
-    if (!defender || !opponent) return
+    const moving = !!event && !event.accelerated && preference !== 'reduce'
+    const reach = effect === 'punch' ? 0.44 : 0.58
+    const melee = !!effect && isMeleeEffect(effect)
+    const joins = moving && !enemy && !!defender && melee && !engaged.has(id)
+    if (joins) engaged.set(id, reach)
+    // Measure everyone at home before moving anyone.
+    const homes = new Map<string, DOMRect>()
+    const petHomes = new Map<string, DOMRect>()
+    for (const [key, el] of actors) {
+      homes.set(key, el.getBoundingClientRect())
+      const pet = el.querySelector('.combat-pet')
+      if (pet) petHomes.set(key, pet.getBoundingClientRect())
+    }
+    const fighter = (key: string): Fighter => {
+      const rect = homes.get(key)!
+      return { id: key, home: center(rect), height: rect.height, reach: engaged.get(key) }
+    }
+    const next = combatShifts(
+      [...engaged.keys()].map(fighter),
+      [...actors.keys()].filter((key) => !engaged.has(key)).map(fighter),
+      center(target),
+      row.getBoundingClientRect().left
+    )
+    const shiftOf = (key: string) => next.get(key) ?? 0
+    const petHolds = new Map<string, number>()
+    for (const key of assisting) {
+      const home = petHomes.get(key)
+      if (!home) continue
+      const travel = center(target) - center(home) - shiftOf(key) - petSpacing(key, home.width)
+      petHolds.set(key, travel)
+      held.push(
+        actors
+          .get(key)!
+          .querySelector<HTMLElement>('.combat-pet')!
+          .animate([{ transform: `translateX(${travel}px)` }], { duration: 0, fill: 'both' })
+      )
+    }
+    const step = (key: string, duration: number, name = '') => {
+      const from = shifts.get(key) ?? 0
+      const to = shiftOf(key)
+      shifts.set(key, to)
+      if (!from && !to) return
+      held.push(
+        actors
+          .get(key)!
+          .parentElement!.animate([{ translate: `${from}px 0` }, { translate: `${to}px 0` }], {
+            id: name,
+            duration: from === to || preference === 'reduce' ? 0 : duration,
+            fill: 'both',
+          })
+      )
+    }
+    for (const key of actors.keys()) if (!joins || key !== id) step(key, 200)
+    if (!event || !defender || !opponent) return
     const actor = enemy ? opponent : defender
     exchange.value = { actor, target: enemy ? defender : opponent }
-    if (event.accelerated || preference === 'reduce') return
-    const a = defender.getBoundingClientRect()
+    if (!moving) return
+    const a = homes.get(id)!
     const b = opponent.getBoundingClientRect()
     if (!a.height || !b.height) return
-    const gap = center(b) - center(a)
+    const gap = center(b) - center(a) - shiftOf(id)
     const windup = windupMs(event)
     const duration = windup + impactMs(event)
     const contact = windup / duration
-    const reach = effect === 'punch' ? 0.44 : 0.58
-    const distance =
-      isMeleeEffect(effect) && (enemy || !engaged.has(id))
-        ? Math.max(0, gap - a.height * (reach + (enemy ? 0 : engaged.size * 0.34)))
+    const distance = joins
+      ? shiftOf(id) - (shifts.get(id) ?? 0)
+      : enemy && melee
+        ? Math.max(0, gap - a.height * reach)
         : 0
     let run = approachMs(distance, a.height, windup)
     const pet = !enemy && defender.querySelector<HTMLElement>('.combat-pet[data-species]')
-    if (pet && gap > 0 && targets[0]?.damage > 0) {
-      const home = pet.getBoundingClientRect()
+    if (pet && gap > 0 && event.action.targets[0]?.damage > 0) {
+      const home = petHomes.get(id)!
       const drone = pet.dataset.species === 'drone'
       const strike = event.petAttack
-      const gapToPet = center(b) - center(home) - distance
+      // A pet that already closed in only covers what is left of the way.
+      const gapToPet = center(b) - center(home) - shiftOf(id) - (petHolds.get(id) ?? 0)
       const travel = drone
         ? a.height * 0.57
         : gapToPet - (strike ? home.width * strike.reach + b.height * 0.09 : home.width / 2)
@@ -448,19 +478,18 @@ watch(
       )
     }
     if (run) event.startRun?.(run)
-    if (!distance) return
-    if (!enemy) engaged.set(id, reach)
-    const translate = `${enemy ? -distance : distance}px 0`
     const arrival = run || windup
-    const total = arrival + (enemy ? (run ? windup : 0) + impactMs(event) : 0)
+    if (joins) return step(id, arrival, run ? 'combat-run' : 'combat-step')
+    if (!distance) return
+    const translate = `${-distance}px 0`
+    const total = arrival + (run ? windup : 0) + impactMs(event)
     held.push(
-      (enemy ? actor : defender.parentElement!).animate(
+      actor.animate(
         [
           { translate: 'none' },
           { translate, offset: arrival / total },
-          ...(enemy
-            ? [{ translate, offset: 1 - (impactMs(event) * 0.65) / total }, { translate: 'none' }]
-            : []),
+          { translate, offset: 1 - (impactMs(event) * 0.65) / total },
+          { translate: 'none' },
         ],
         { id: run ? 'combat-run' : 'combat-step', duration: total, fill: 'both' }
       )
@@ -469,6 +498,11 @@ watch(
   { flush: 'post' }
 )
 
+// Shots pass behind everyone they are not meant for, so a teammate never looks hit.
+const isBystander = (id: string) => {
+  const action = exchange.value && activeAction.value?.action
+  return !!action && action.actor_id !== id && !action.targets.some((t) => t.target_id === id)
+}
 const hiddenResponders = computed(() => responders.value.slice(MAX_VISIBLE_RESPONDERS))
 const hiddenNames = computed(() => hiddenResponders.value.map((responder) => responder.name))
 const isCompact = computed(() => visibleResidents.value.length > 3)
@@ -571,7 +605,7 @@ function responderWeapon(responder: SceneResident) {
             class="incident-responder relative flex min-w-0 flex-col items-center gap-1"
             :class="[
               responderSizeClass,
-              { 'order-first': responder.evacuee },
+              { 'order-first': responder.evacuee, 'in-front': isBystander(responder.id) },
               {
                 'opacity-40 grayscale':
                   responder.dweller && displayedHealth(responder.dweller) <= 0,
@@ -739,7 +773,10 @@ function responderWeapon(responder: SceneResident) {
               v-for="({ look, image, onError }, index) in raiders"
               :key="look.variant"
               class="raider-slot actor-ground-shadow"
-              :class="{ 'z-10': index === actingRaider }"
+              :class="{
+                'z-10': index === actingRaider,
+                'in-front': exchange && index !== actingRaider,
+              }"
               fighter-id="threat"
               facing="left"
               :action="index === actingRaider ? activeAction : null"
@@ -887,10 +924,6 @@ function responderWeapon(responder: SceneResident) {
   left: 0;
   translate: -50% 0;
   aspect-ratio: 1;
-  height: 45%;
-}
-.incident-actor :deep(.combat-pet[data-species='dog']) {
-  height: v-bind(dogHeight);
 }
 .incident-actor :deep(.combat-pet[data-species='macaw']),
 .incident-actor :deep(.combat-pet[data-species='drone']) {
@@ -999,8 +1032,17 @@ function responderWeapon(responder: SceneResident) {
   --travel: 16px;
   --recoil: 8px;
 }
-.incident-responder[aria-current='true'] {
+/* A pet that closed in stands at the raider's feet, so keep it in front of them. */
+.incident-responder[aria-current='true'],
+.incident-responder:has(.combat-pet) {
   z-index: 11;
+}
+/* IncidentWeaponEffect draws at 20. */
+.in-front {
+  z-index: 21;
+}
+.incident-responder.in-front:has(.combat-pet) {
+  z-index: 22;
 }
 .incident-scene :deep(.damage-number) {
   top: 0;

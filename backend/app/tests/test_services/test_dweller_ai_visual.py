@@ -153,6 +153,13 @@ def test_restrict_equipment_fields_removes_non_owned() -> None:
     assert attrs["hair_color"] == "brown"
 
 
+@pytest.mark.parametrize("owned", [[], ["Pistol"]])
+def test_restrict_equipment_fields_keeps_cosmetic_face_accessories(owned: list[str]) -> None:
+    attrs = {"accessory": "Round Glasses", "object_held": "Round Glasses"}
+    restrict_equipment_fields(attrs, owned)
+    assert attrs == {"accessory": "Round Glasses"}
+
+
 def test_race_options() -> None:
     assert len(list(RaceOption)) == 4
     assert RaceOption.HUMAN.value == "human"

@@ -16,7 +16,8 @@ import {
 } from '@fallout/rigby2d/dwellers'
 import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import type { RobotTools } from '@fallout/rigby2d/cast'
-import { isRaceBody, racePage, RACES, type RaceBody } from '@fallout/rigby2d/races'
+import { isRaceBody, racePage, raceSkin, RACES, type RaceBody } from '@fallout/rigby2d/races'
+import { wardrobeOutfit, wardrobePage } from '@fallout/rigby2d/wardrobe'
 import { petRig, type PetLook } from '@fallout/rigby2d/pets'
 export { petClipKey } from '@fallout/rigby2d/pets'
 import {
@@ -30,6 +31,7 @@ import {
 import { animateRig, type AtlasPage, type PlaybackState } from '@fallout/rigby2d/renderer'
 import {
   isGenericRigModel,
+  rigDetailsForAppearance,
   rigHeadgearCoversFace,
   rigHeadgearForName,
   type RigAppearance,
@@ -69,43 +71,23 @@ const specialistReactions: Partial<Record<StudyWeapon, SpecialistFamily>> = {
   laserRifle: 'InstituteRifle',
 }
 
-// Gameplay outfit catalog names mapped to the nearest assembled wardrobe key.
-// Order matters: specific catalogs (power armor, jumpsuits, vault security) win.
-const OUTFIT_RULES: ReadonlyArray<readonly [RegExp, string]> = [
-  [/power armor/i, 'PowerArmor_51'],
-  [/vault security/i, 'VaultSecurityOutfit_{sex}'],
-  [/handyman|mechanic|engineer|robco|factory/i, 'handyman'],
-  [/vault 33/i, 'Vault33Suit_{sex}'],
-  [/vault(?: suit| jumpsuit)|\bvault suit\b|\bjumpsuit\b/i, 'jumpsuit'],
-  [/courser|institute|synth/i, 'Courser'],
-  [/hazmat|radiation suit|rad helmet/i, 'hazmat'],
-  [/enclave/i, 'EnclaveOfficerUniform'],
-  [/ncr\b/i, 'ncr_ranger'],
-  [/brotherhood|\bbos\b|scribe|initiate|\brobe\b|clergy|confessor|elder|pilgrim/i, 'scribe'],
-  [/raider|metal armor|spike armor/i, 'raider'],
-  [
-    /combat armor|battle armor|leather armor|merc gear|mercenary|firefighter|robot armor|synth armor/i,
-    'combat_armor',
-  ],
-  [/cowboy/i, 'PrewarCowboyOutfit'],
-  [
-    /duster|trench coat|longcoat|sheriff|bounty hunter|survivor|wasteland gear|explorer gear|travelwear/i,
-    'RottedDuster',
-  ],
-  [
-    /gambler|formal|\bsuit\b|nightwear|wedding|\bdress\b|provocateur|attire|casualwear|relaxedwear|socialite|schoolmarm|waitress|rocker/i,
-    'gambler',
-  ],
-  [/lab coat|scientist|doctor|medic|surgeon|chemist|science/i, 'lab'],
-  [/baseball|sports fan|wrestler|athletic/i, 'baseballUniform'],
-  [/military|fatigues|commander|officer|soldier|uniform/i, 'military'],
-]
-
-/** Resolve a player-equipped outfit name to an assembled rig wardrobe key. */
-export function rigOutfitForName(name: string | null | undefined): string | undefined {
-  const normalized = (name ?? '').trim()
-  if (!normalized) return undefined
-  return OUTFIT_RULES.find(([pattern]) => pattern.test(normalized))?.[1]
+// Presets whose hat, mask or crown belongs to the outfit they own.
+const SIGNATURE_OUTFITS: Readonly<Record<string, string>> = {
+  piper: 'female-piperspecial',
+  'three-dog': 'male-three-dog',
+  legate: 'male-legate',
+  'ninja-male': 'male-ninjasuit',
+  'professor-male': 'male-professorspecial',
+  'movie-fan-female': 'female-moviefanfemalespecial',
+  'king-male': 'male-king',
+  'knight-male': 'male-knightspecial',
+  'comedian-male': 'male-comedianmalespecial',
+  'empress-female': 'female-empress',
+  'librarian-female': 'female-librarianfemalespecial',
+  'slasher-male': 'male-slasherspecial',
+  'scifi-fan-male': 'male-scifispecial',
+  'the-mayor-male': 'male-mayorspecial',
+  'prince-male': 'male-prince',
 }
 
 const specialistKicks: Partial<Record<StudyWeapon, string>> = {
@@ -181,25 +163,60 @@ export function animateVaultActor(
   const cut = traits ? traits.cut : race ? undefined : portraitCut(portraitUrl)
   const dye = traits ? traits.dye : character ? portraitDye(portraitUrl) : undefined
   const maternity = pregnant && (character ?? race)?.sex === 'female'
-  const rigOutfit = maternity
-    ? 'pregnant'
-    : character
-      ? (rigOutfitForName(outfitName) ??
-        (ordinary || !outfitName?.trim() ? 'Vault33Suit_{sex}' : undefined))
-      : // Without an equipped outfit a race keeps the clothes of its state of being.
-        race && rigOutfitForName(outfitName)
+  const wears = (name?: string | null) => wardrobeOutfit(name, sex === 'w' ? 'female' : 'male')
+  const outfit = maternity ? 'maternity' : outfitName?.trim()
+  // Without an equipped outfit synths wear the Institute uniform; other races keep the clothes of their state.
+  const uniform = body?.startsWith('synth-')
+    ? 'Advanced Institute jumper'
+    : character && (ordinary || !outfit)
+      ? 'Vault jumpsuit'
+      : undefined
+  const rigOutfit = character || race ? (wears(outfit) ?? wears(uniform)) : undefined
   const armored = character?.outfit?.endsWith('/power_armor.png')
-  const headwear = maternity ? 'none' : (rigHeadgearForName(appearance?.headgear, !race) ?? 'none')
+  // A named dweller in their own costume keeps its helmet, unless they chose a new haircut.
+  const ownCostume = !ordinary && (!rigOutfit || SIGNATURE_OUTFITS[body ?? ''] === rigOutfit)
+  const ownHeadwear = character?.helmet && ownCostume && !cut ? 'original' : 'none'
+  const headwear = maternity
+    ? 'none'
+    : (rigHeadgearForName(appearance?.headgear, !race) ?? ownHeadwear)
   const sealedHeadwear = rigHeadgearCoversFace(headwear)
+  const details = race
+    ? undefined
+    : rigDetailsForAppearance(appearance, {
+        elder: ordinary && !!portraitUrl?.includes('/variants/elder/'),
+        // Named dwellers keep the glasses, mask or beard drawn into their own face.
+        ownFace: !ordinary && !!character?.faceMask,
+      })
+  const masked = details?.faceDetails.includes('surgical-mask')
+  const hasDetails = Boolean(
+    details &&
+    (details.faceDetails.length ||
+      details.earrings ||
+      details.septum ||
+      details.lip ||
+      details.tattoo)
+  )
+  const build = race ? undefined : appearance?.build
+  const hairStyle = race ? undefined : traits?.hairStyle
   const look =
-    (character || race) && (cut || rigOutfit || headwear !== 'none')
+    (character || race) &&
+    (cut || rigOutfit || headwear !== 'none' || hasDetails || Boolean(build) || hairStyle)
       ? {
           hair: sealedHeadwear ? 'none' : (cut ?? 'none'),
           hairSource: traits?.hairSource,
-          facialHair: sealedHeadwear ? null : traits ? (traits.facialHair ?? null) : undefined,
+          ...(hairStyle ? { hairStyle } : {}),
+          facialHair:
+            sealedHeadwear || masked ? null : traits ? (traits.facialHair ?? null) : undefined,
           headwear,
           outfit: rigOutfit ?? 'original',
+          skin: body && isRaceBody(body) ? raceSkin(body, appearance?.skin_tone) : undefined,
           expression: character?.expression ?? 'normal',
+          ...(build ? { build } : {}),
+          ...(details?.faceDetails.length ? { faceDetails: details.faceDetails } : {}),
+          ...(details?.earrings ? { earrings: details.earrings } : {}),
+          ...(details?.septum ? { septum: details.septum } : {}),
+          ...(details?.lip ? { lip: details.lip } : {}),
+          ...(details?.tattoo ? { tattoo: details.tattoo } : {}),
         }
       : undefined
   const skeleton = creature
@@ -216,12 +233,13 @@ export function animateVaultActor(
       : [robot ? 'cast.webp' : (sheet ?? (body ? 'characters.webp' : 'pets.webp'))]
   if (look) {
     if (!race) pages.push('faces.webp')
-    else if (headwear !== 'none') pages.push('race-hats.webp')
+    if (look.faceDetails?.length) pages.push('face-details.webp')
+    if (look.earrings || look.septum || look.lip || look.tattoo) pages.push('adornments.svg')
+    if (race && headwear !== 'none') pages.push('race-hats.webp')
     // The assembled slots account for maternity, built-in beards and helmet coverage.
     if (skeleton.slots.some(({ name }) => name === 'hair' || name === 'features'))
       pages.push('raider-hair.webp')
-    if (rigOutfit)
-      pages.push(bodySex(body ?? 'male') === 'w' ? 'outfits-female.webp' : 'outfits.webp')
+    if (rigOutfit) pages.push('skins.webp', wardrobePage(rigOutfit))
   }
   if (dye && !look) pages.push('faces.webp')
   if (dye) pages.push(`${dye}.webp`)
@@ -238,7 +256,7 @@ export function animateVaultActor(
     canvas.dataset.weapon = equipped
   } else delete canvas.dataset.weapon
   // The enclosed power helmet sits lower than the hair on the standard rig.
-  const displayScale = arena && armored && !look ? 1.1 : 1
+  const displayScale = arena && armored && (!look || headwear === 'original') ? 1.1 : 1
   const grid = canvas.closest('.room-grid')
   const room = grid && canvas.closest('.room-dwellers')
   const cadence = grid

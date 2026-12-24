@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import IncidentScene from '@/modules/rooms/components/IncidentScene.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { vaultPet, vaultPetHeight } from '@/modules/pets/models/pet'
 import type { Incident } from '@/modules/combat/models/incident'
 
 // jsdom never evaluates media queries, so the reduced-motion contract is guarded
@@ -190,6 +191,83 @@ describe('Incident action playback', () => {
     wrapper.unmount()
   })
 
+  describe('melee positions', () => {
+    type Move = { el: Element; frames: Keyframe[]; id?: string }
+    const moves: Move[] = []
+    const strike = (id: string) => ({
+      ...finalHit,
+      id,
+      action: {
+        ...finalHit.action,
+        effect: 'strike',
+        targets: [{ target_id: 'threat', damage: 9 }],
+      },
+    })
+    const lefts = { '[data-species]': 40, '.threat-row > *': 500, '[data-defender]': 100 }
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      moves.length = 0
+      Object.assign(Element.prototype, {
+        animate(this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
+          moves.push({ el: this, frames, id: options.id })
+          return { cancel: vi.fn() }
+        },
+      })
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element
+      ) {
+        const left = Object.entries(lefts).find(([name]) => this.matches(name))?.[1]
+        return new DOMRect(left ?? 0, 0, 60, 100)
+      })
+    })
+    afterEach(() => {
+      vi.restoreAllMocks()
+      Reflect.deleteProperty(Element.prototype, 'animate')
+    })
+
+    it('keeps a pet on the same spot after its second attack', async () => {
+      const pet = {
+        id: 'p1',
+        name: 'Siamese',
+        image_url: '/static/pets/FOS Siamese.png',
+        pet_type: 'cat',
+      }
+      const wrapper = mountScene({ dwellers: [dweller({ pet })] })
+      const x = (frame: Keyframe) => Number(/\(([-\d.]+)px/.exec(String(frame.transform))?.[1] ?? 0)
+      const rest = async (ids: string[]) => {
+        moves.length = 0
+        await wrapper.setProps({ incident: incident({ events: ids.map(strike) }) })
+        await nextTick()
+        const own = moves.filter(({ el }) => el.matches('[data-species]'))
+        expect(own.length).toBeGreaterThan(0)
+        await vi.advanceTimersByTimeAsync(5000)
+        // The hold, the run and the strike all add up to where the pet comes to rest.
+        return own.reduce((sum, { frames }) => sum + x(frames.at(-1)!), 0)
+      }
+      const first = await rest(['1'])
+      expect(first).toBeGreaterThan(0)
+      expect(await rest(['1', '2'])).toBeCloseTo(first)
+      wrapper.unmount()
+    })
+
+    it('starts a returning responder from home', async () => {
+      const both = [dweller(), dweller({ id: 'd2', first_name: 'Bob' })]
+      const wrapper = mountScene({ dwellers: both })
+      await wrapper.setProps({ incident: incident({ events: [strike('1')] }) })
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(moves.some(({ frames }) => /^[1-9]/.test(String(frames.at(-1)?.translate)))).toBe(true)
+      await wrapper.setProps({ dwellers: [both[1]] })
+      await nextTick()
+      moves.length = 0
+      await wrapper.setProps({ dwellers: both })
+      await nextTick()
+      const cell = wrapper.get('[data-defender="d1"]').element.parentElement
+      expect(moves.filter(({ el }) => el === cell)).toEqual([])
+      wrapper.unmount()
+    })
+  })
+
   it('finishes only after the final resolved attack recovers', async () => {
     vi.useFakeTimers()
     const wrapper = mountScene({ dwellers: [dweller()] })
@@ -368,6 +446,18 @@ describe('IncidentScene', () => {
     expect(pet.find('img').attributes('src')).toContain('/pet.png')
     expect(pet.find('.actor-ground-shadow').exists()).toBe(true)
   })
+
+  it.each(['Siamese', 'Mini Deathclaw', 'German Shepherd'])(
+    'draws a %s in a fight at its room size',
+    (name) => {
+      const wrapper = mountScene({
+        dwellers: [dweller({ pet: { name, image_url: '/pet.png' } })],
+      })
+      const pet = wrapper.get<HTMLElement>('[data-species]')
+      const height = parseFloat(pet.element.style.getPropertyValue('--pet-height'))
+      expect(height).toBeCloseTo(vaultPetHeight(vaultPet({ name, image_url: null })!.species) * 100)
+    }
+  )
 
   it('plays the resolution cue when an active scene finishes', async () => {
     const wrapper = mountScene({ incident: incident({ status: 'active' }), dwellers: [dweller()] })

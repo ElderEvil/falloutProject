@@ -251,6 +251,37 @@ it('passes persisted headgear updates to the renderer', async () => {
   wrapper.unmount()
 })
 
+it('passes persisted build, makeup and distinguishing features and redraws on changes', async () => {
+  const wrapper = mount(VaultActor, {
+    attachTo: document.body,
+    props: {
+      model: 'piper',
+      appearance: { build: 'slim', makeup: 'dark', distinguishing_features: ['scar'] },
+    },
+    slots: { default: 'Portrait' },
+    global: {
+      provide: { [vaultMotion]: { enabled: ref(true), paused: ref(false), speed: ref(1) } },
+    },
+  })
+  await settle()
+  expect(animateVaultActor.mock.calls[0]![9]).toMatchObject({
+    build: 'slim',
+    makeup: 'dark',
+    distinguishing_features: ['scar'],
+  })
+  await wrapper.setProps({
+    appearance: { build: 'stocky', makeup: 'glitter', distinguishing_features: ['scar', 'tattoo'] },
+  })
+  await settle()
+  expect(animateVaultActor).toHaveBeenCalledTimes(2)
+  expect(animateVaultActor.mock.calls[1]![9]).toMatchObject({
+    build: 'stocky',
+    makeup: 'glitter',
+    distinguishing_features: ['scar', 'tattoo'],
+  })
+  wrapper.unmount()
+})
+
 it('passes persisted expression updates to the renderer state', async () => {
   const wrapper = mount(VaultActor, {
     attachTo: document.body,

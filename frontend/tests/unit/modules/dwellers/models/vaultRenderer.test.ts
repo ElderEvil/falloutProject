@@ -9,7 +9,7 @@ vi.mock('@fallout/rigby2d/renderer', async (importOriginal) => {
   return { ...actual, animateRig }
 })
 
-import { animateVaultActor, rigOutfitForName } from '@/modules/dwellers/models/vaultRenderer'
+import { animateVaultActor } from '@/modules/dwellers/models/vaultRenderer'
 import { rigHeadgearForName, type RigAppearance } from '@/modules/dwellers/models/dwellerRig'
 
 const canvas = () => document.createElement('canvas')
@@ -102,7 +102,7 @@ describe('animateVaultActor pregnant rigs', () => {
     )
     const rig = animateRig.mock.lastCall?.[1]
     expect(rig.skeleton.skin).toBe('piper')
-    expect(rig.pages).toContain('outfits-female.webp')
+    expect(rig.pages).toContain('wardrobe/female-pregnant.webp')
     expect(rig.pages).toContain('faces.webp')
     expect(rig.skeleton.animations.map((entry: { name: string }) => entry.name)).toContain(
       'incidentPregnantRun'
@@ -128,7 +128,7 @@ describe('animateVaultActor pregnant rigs', () => {
         true
       )
       const rig = animateRig.mock.lastCall?.[1]
-      expect(rig.pages).toContain('outfits-female.webp')
+      expect(rig.pages).toContain('wardrobe/female-pregnant.webp')
       const skeleton: Skeleton = rig.skeleton
       const pose = new Pose(skeleton)
       pose.reset(skeleton)
@@ -140,7 +140,7 @@ describe('animateVaultActor pregnant rigs', () => {
 
   it('does not apply the maternity outfit to normal or male rigs', () => {
     animateVaultActor(canvas(), 'piper', () => ({ clip: 'idle', speed: 1 }))
-    expect(animateRig.mock.lastCall?.[1].pages).toContain('outfits-female.webp')
+    expect(animateRig.mock.lastCall?.[1].pages).toContain('wardrobe/female-jumpsuit.webp')
     animateVaultActor(
       canvas(),
       'jericho',
@@ -151,41 +151,13 @@ describe('animateVaultActor pregnant rigs', () => {
       false,
       true
     )
-    expect(animateRig.mock.lastCall?.[1].pages).not.toContain('outfits-female.webp')
+    expect(animateRig.mock.lastCall?.[1].pages).not.toContain('wardrobe/female-pregnant.webp')
   })
 })
 
 describe('animateVaultActor equipped outfits', () => {
   beforeEach(() => {
     animateRig.mockClear()
-  })
-
-  it.each([
-    ['Lab coat', 'lab'],
-    ['Combat armor', 'combat_armor'],
-    ['T-51 power armor', 'PowerArmor_51'],
-    ['T-60f power armor', 'PowerArmor_51'],
-    ['NCR Ranger outfit', 'ncr_ranger'],
-    ['Vault 33 suit', 'Vault33Suit_{sex}'],
-    ['Vault Suit', 'jumpsuit'],
-    ['Blue Vault Suit', 'jumpsuit'],
-    ['Vault jumpsuit', 'jumpsuit'],
-    ['Advanced jumpsuit', 'jumpsuit'],
-    ['Expert jumpsuit', 'jumpsuit'],
-    ['Vault security outfit', 'VaultSecurityOutfit_{sex}'],
-    ['Raider armor', 'raider'],
-    ['Enclave officer uniform', 'EnclaveOfficerUniform'],
-    ['Pre-War cowboy costume', 'PrewarCowboyOutfit'],
-    ['Wasteland doctor', 'lab'],
-    ['Brotherhood scribe robe', 'scribe'],
-    ['Hazmat suit', 'hazmat'],
-    ['Handyman jumpsuit', 'handyman'],
-  ] as const)('maps catalog outfit %s to rig outfit %s', (name, expected) => {
-    expect(rigOutfitForName(name)).toBe(expected)
-  })
-
-  it.each([null, undefined, '', 'Unknown wasteland rags'])('falls back for %s', (name) => {
-    expect(rigOutfitForName(name)).toBeUndefined()
   })
 
   it('loads the matching outfit page for male and female equipped outfits', () => {
@@ -200,8 +172,7 @@ describe('animateVaultActor equipped outfits', () => {
       false,
       'Combat armor'
     )
-    expect(animateRig.mock.lastCall?.[1].pages).toContain('outfits-female.webp')
-    expect(animateRig.mock.lastCall?.[1].pages).not.toContain('outfits.webp')
+    expect(animateRig.mock.lastCall?.[1].pages).toContain('wardrobe/female-combatarmor.webp')
 
     animateVaultActor(
       canvas(),
@@ -214,8 +185,7 @@ describe('animateVaultActor equipped outfits', () => {
       false,
       'Lab coat'
     )
-    expect(animateRig.mock.lastCall?.[1].pages).toContain('outfits.webp')
-    expect(animateRig.mock.lastCall?.[1].pages).not.toContain('outfits-female.webp')
+    expect(animateRig.mock.lastCall?.[1].pages).toContain('wardrobe/male-labcoat.webp')
   })
 
   it('lets the maternity outfit override the equipped outfit', () => {
@@ -231,7 +201,7 @@ describe('animateVaultActor equipped outfits', () => {
       'Combat armor'
     )
     const rig = animateRig.mock.lastCall?.[1]
-    expect(rig.pages).toContain('outfits-female.webp')
+    expect(rig.pages).toContain('wardrobe/female-pregnant.webp')
     const skeleton: Skeleton = rig.skeleton
     const pose = new Pose(skeleton)
     pose.reset(skeleton)
@@ -439,14 +409,12 @@ it('gives an ordinary elder a vault suit and gray hair and dresses named residen
     hair_color: 'red',
   })
   expect(rig.pages).toContain('gray.webp')
-  expect(rig.pages).toContain('outfits.webp')
+  expect(rig.pages).toContain('wardrobe/male-jumpsuit.webp')
   const pose = new Pose(rig.skeleton)
   pose.reset(rig.skeleton)
   const torso = rig.skeleton.slots.findIndex((slot) => slot.name === 'torso')
-  expect(pose.slotAttachment(rig.skeleton, torso)?.image).toBe(
-    'sports-fan-male-Vault33Suit_{sex}-torso'
-  )
-  expect(renderResident('Frank Blitzer', '').pages).toContain('outfits.webp')
+  expect(pose.slotAttachment(rig.skeleton, torso)?.image).toBe('wear-male-jumpsuit-torso')
+  expect(renderResident('Frank Blitzer', '').pages).toContain('wardrobe/male-jumpsuit.webp')
 })
 
 it('uses saved ordinary hair when a custom portrait has no color hint', () => {
@@ -457,6 +425,64 @@ it('uses saved ordinary hair when a custom portrait has no color hint', () => {
   expect(
     render('engineer-female', '/variants/cuts/FOS_Dw_Default_Human_Female_SkinTan_CutFlat.webp')
   ).not.toContain('red.webp')
+})
+
+it.each([
+  ['greaser-male', 'Long Hair', 'hair-style-male-long-dye-red'],
+  ['greaser-male', 'Ponytail', 'hair-style-male-ponytail-dye-red'],
+  ['greaser-male', 'Bun', 'hair-style-male-bun-dye-red'],
+  ['greaser-male', 'Braided Hair', 'hair-style-male-braided-dye-red'],
+  ['greaser-male', 'Dreadlocks', 'hair-style-male-dreadlocks-dye-red'],
+  ['engineer-female', 'Bun', 'hair-style-female-bun-dye-red'],
+  ['engineer-female', 'Braided Hair', 'hair-style-female-braided-dye-red'],
+  ['engineer-female', 'Dreadlocks', 'hair-style-female-dreadlocks-dye-red'],
+])('maps saved layered hairstyle %s %s onto %s', (model, hair_style, expected) => {
+  const { skeleton, pages } = renderResident(model, '', {
+    hair_style,
+    hair_color: 'red',
+  })
+  const pose = new Pose(skeleton)
+  pose.reset(skeleton)
+  const index = skeleton.slots.findIndex((slot: { name: string }) => slot.name === 'headwear')
+  expect(pose.slotAttachment(skeleton, index)?.image).toBe(expected)
+  expect(pages).toContain('red.webp')
+})
+
+it.each(['violet', 'aurora'])('keeps the paid %s gradient on extracted styles', (hair_color) => {
+  const rig = renderResident('engineer-female', '', { hair_style: 'Bun', hair_color })
+  expect(attachmentImage(rig.skeleton)('headwear')).toBe(`hair-style-female-bun-dye-${hair_color}`)
+  expect(rig.pages).toContain(`${hair_color}.webp`)
+})
+
+it('keeps named portrait hair layers for styles already extracted from presets', () => {
+  const { skeleton, pages } = renderResident('engineer-female', '', {
+    hair_style: 'Long Hair',
+    hair_color: 'red',
+  })
+  const pose = new Pose(skeleton)
+  pose.reset(skeleton)
+  const index = skeleton.slots.findIndex((slot: { name: string }) => slot.name === 'headwear')
+  expect(pose.slotAttachment(skeleton, index)?.image).toBe('bittercup-dye-red')
+  expect(pages).toContain('red.webp')
+})
+
+it('keeps saved layered styles under an elder gray tint and lets headgear cover them', () => {
+  const url = '/variants/elder/FOS_Dw_Default_Human_Elder_Male_SkinPale_HairRed.webp'
+  const { skeleton, pages } = renderResident('greaser-male', url, {
+    hair_style: 'Long Hair',
+    hair_color: 'black',
+  })
+  const pose = new Pose(skeleton)
+  pose.reset(skeleton)
+  const index = skeleton.slots.findIndex((slot: { name: string }) => slot.name === 'headwear')
+  expect(pose.slotAttachment(skeleton, index)?.image).toBe('hair-style-male-long-dye-gray')
+  expect(pages).toContain('gray.webp')
+
+  const covered = renderResident('greaser-male', '', {
+    hair_style: 'Long Hair',
+    headgear: 'Beanie',
+  })
+  expect(attachmentImage(covered.skeleton)('headwear')).toBe('comedian-male-faces-beanie')
 })
 
 it.each([
@@ -555,6 +581,150 @@ it.each(humanHeadwear)('renders persisted human headgear %s as %s', (name, key) 
   expect(image('hair')).toBeUndefined()
 })
 
+it('applies saved makeup, distinguishing features and build to human rigs', () => {
+  const rig = renderResident(
+    'engineer-female',
+    '',
+    {
+      makeup: 'glitter',
+      build: 'overweight',
+      distinguishing_features: ['scar', 'septum piercing', 'lip ring', 'rose tattoo'],
+    },
+    'Combat armor'
+  )
+  const pose = new Pose(rig.skeleton)
+  pose.reset(rig.skeleton)
+  const image = (name: string) => {
+    const index = rig.skeleton.slots.findIndex((slot: { name: string }) => slot.name === name)
+    return index < 0 ? undefined : pose.slotAttachment(rig.skeleton, index)?.image
+  }
+  expect(image('faceDetail0')).toBe('face-detail-female-glitter')
+  expect(image('faceDetail1')).toBe('face-detail-female-scar')
+  expect(rig.pages).toContain('face-details.webp')
+  expect(rig.pages).toContain('adornments.svg')
+  expect(image('septum')).toBe('ring')
+  expect(image('lip')).toBe('labret')
+  expect(image('frontArmInk')).toBe('rose-upperArm')
+})
+
+const headwearOf = (model: string, outfit: string | null, appearance?: RigAppearance) => {
+  const { skeleton } = renderResident(model, '', appearance, outfit)
+  return skeleton.slots.find((slot: { name: string }) => slot.name === 'headwear')?.attachments[0]
+    .image
+}
+
+it.each([
+  ['piper', "Piper's outfit", 'piper'],
+  ['three dog', "Three Dog's outfit", 'three-dog'],
+  ['legate', 'Legate armor', 'legate'],
+  ['Akira Katana', 'Ninja outfit', 'ninja-male'],
+  ['Ameritus Jones', 'Professor outfit', 'professor-male'],
+  ['Brandy Valentino', 'Movie fan outfit', 'movie-fan-female'],
+  ['Carlos the Great', 'Medieval ruler outfit', 'king-male'],
+  ['Galahad Swingsalot', 'Knight armor', 'knight-male'],
+  ['Heywood Yalaff', 'Comedian outfit', 'comedian-male'],
+  ['Laurel Divinitus', 'Republic robes', 'empress-female'],
+  ['Martha Dewey', 'Librarian outfit', 'librarian-female'],
+  ['Oscar Blood', 'Horror fan outfit', 'slasher-male'],
+  ['Prospero Leonard', 'Sci-fi fan outfit', 'scifi-fan-male'],
+  ['Shamus Rumple', 'Mayor outfit', 'the-mayor-male'],
+  ['Tenderloin Fauntleroy', 'Nobility outfit', 'prince-male'],
+])('keeps the signature headwear of %s in %s only', (model, outfit, body) => {
+  expect(headwearOf(model, outfit)).toBe(`${body}-faces-original`)
+  expect(headwearOf(model, outfit, { build: 'slim' })).toBe(`${body}-faces-original`)
+  expect(headwearOf(model, 'Lab coat', { build: 'slim' })).toBe(`${body}-faces-none`)
+  expect(headwearOf(model, outfit, { headgear: 'Combat Helmet' })).toBe(
+    `${body}-faces-combat_armor`
+  )
+})
+
+it('does not give an ordinary dweller the hat of the preset they are drawn with', () => {
+  expect(headwearOf('ninja-male', 'Ninja outfit')).toBe('ninja-male-faces-none')
+})
+
+it('shows a new haircut instead of the signature hat', () => {
+  const url = '/variants/cuts/FOS_Dw_Default_Human_Female_SkinTan_CutFlat.webp'
+  const { skeleton } = renderResident('piper', url, { build: 'slim' }, "Piper's outfit")
+  const names = skeleton.slots.map((slot: { name: string }) => slot.name)
+  expect(names).toContain('hair')
+  expect(names).not.toContain('headwear')
+})
+
+it('still lets saved headgear and mapped outfits replace signature headwear', () => {
+  const headwear = (appearance: RigAppearance, outfit: string) => {
+    const { skeleton } = renderResident('piper', '', appearance, outfit)
+    return JSON.stringify(
+      skeleton.slots.find((slot: { name: string }) => slot.name === 'headwear')?.attachments
+    )
+  }
+  const saved = headwear({ build: 'slim', headgear: 'Combat Helmet' }, "Piper's outfit")
+  expect(saved).toContain('piper-faces-combat_armor')
+  expect(headwear({ build: 'slim' }, 'Combat armor')).toContain('piper-faces-none')
+})
+
+it('widens the human rig for heavier builds without changing the average rig', () => {
+  const torsoWidth = (rig: ReturnType<typeof renderResident>) => {
+    const pose = new Pose(rig.skeleton)
+    pose.reset(rig.skeleton)
+    pose.updateWorld(rig.skeleton)
+    const torso = rig.skeleton.slots.findIndex((slot: { name: string }) => slot.name === 'torso')
+    const quad = pose.quads(rig.skeleton).find((entry: { slot: number }) => entry.slot === torso)!
+    const xs = quad.positions.map(([x]: [number, number]) => x)
+    return Math.max(...xs) - Math.min(...xs)
+  }
+  const average = renderResident('greaser-male', '')
+  const slim = renderResident('greaser-male', '', { build: 'slim' })
+  const heavy = renderResident('greaser-male', '', { build: 'overweight' })
+  expect(torsoWidth(slim)).toBeLessThan(torsoWidth(average))
+  expect(torsoWidth(heavy)).toBeGreaterThan(torsoWidth(average))
+})
+
+it.each(['ear piercing', 'septum piercing', 'lip ring', 'rose tattoo'])(
+  'loads the adornment art for %s and skips it otherwise',
+  (feature) => {
+    const pages = (distinguishing_features: string[]) =>
+      renderResident('greaser-male', '', { distinguishing_features }).pages
+    expect(pages([feature])).toContain('adornments.svg')
+    expect(pages(['scar'])).not.toContain('adornments.svg')
+  }
+)
+
+it('draws ink on the skin and under the clothes', () => {
+  const { skeleton } = renderResident(
+    'Akira Katana',
+    '',
+    { distinguishing_features: ['rose tattoo'] },
+    'Ninja outfit'
+  )
+  const names = skeleton.slots.map((slot: { name: string }) => slot.name)
+  for (const part of ['torso', 'frontArm', 'frontForearm']) {
+    expect(names.indexOf(`${part}Ink`)).toBeGreaterThan(names.indexOf(`${part}Skin`))
+    expect(names.indexOf(`${part}Skin`)).toBeGreaterThan(-1)
+    expect(names.indexOf(`${part}Ink`)).toBeLessThan(names.indexOf(part))
+  }
+  const shirt = renderResident(
+    'Heywood Yalaff',
+    '',
+    { distinguishing_features: ['rose tattoo'] },
+    'Comedian outfit'
+  ).skeleton.slots.map((slot: { name: string }) => slot.name)
+  expect(shirt).toContain('frontForearmInk')
+  expect(shirt).not.toContain('torsoInk')
+})
+
+it('does not apply human face details, layered hair or build scaling to race rigs', () => {
+  const rig = renderResident('ghoul-male-sane', '', {
+    makeup: 'glitter',
+    build: 'overweight',
+    hair_style: 'Long Hair',
+    distinguishing_features: ['scar', 'septum piercing'],
+  })
+  const names = rig.skeleton.slots.map((slot: { name: string }) => slot.name)
+  expect(names.some((name) => name.startsWith('faceDetail'))).toBe(false)
+  expect(names).not.toContain('septum')
+  expect(attachmentImage(rig.skeleton)('headwear') ?? '').not.toContain('hair-style')
+})
+
 function attachmentImage(skeleton: ReturnType<typeof renderResident>['skeleton']) {
   const pose = new Pose(skeleton)
   pose.reset(skeleton)
@@ -608,7 +778,7 @@ it('renders persisted headgear on live rigs and preserves equipped outfits', () 
   expect(image('hair')).toBeUndefined()
   expect(pages).toContain('faces.webp')
   expect(pages).not.toContain('raider-hair.webp')
-  expect(image('torso')).toContain('-lab-torso')
+  expect(image('torso')).toContain('-labcoat-torso')
 })
 
 it('keeps open helmets compatible with facial hair and hides facial hair under sealed helmets', () => {
@@ -618,7 +788,7 @@ it('keeps open helmets compatible with facial hair and hides facial hair under s
     hair_color: 'red',
   })
   const openSlot = attachmentImage(open.skeleton)
-  expect(openSlot('headwear')).toBe('greaser-male-faces-combat_armor')
+  expect(openSlot('headwear')).toBe('comedian-male-faces-combat_armor')
   expect(openSlot('features')).toBe('features-jericho')
   expect(open.pages).toContain('raider-hair.webp')
 
@@ -628,7 +798,7 @@ it('keeps open helmets compatible with facial hair and hides facial hair under s
     hair_color: 'red',
   })
   const sealedSlot = attachmentImage(sealed.skeleton)
-  expect(sealedSlot('headwear')).toBe('greaser-male-faces-PowerArmor_51')
+  expect(sealedSlot('headwear')).toBe('comedian-male-faces-PowerArmor_51')
   expect(sealedSlot('features')).toBeUndefined()
   expect(sealed.pages).not.toContain('raider-hair.webp')
 })
@@ -645,7 +815,7 @@ it('drops persisted headgear under the maternity outfit', () => {
   pose.reset(rig.skeleton)
   const index = rig.skeleton.slots.findIndex((slot: { name: string }) => slot.name === 'headwear')
   expect(pose.slotAttachment(rig.skeleton, index)?.image).toBe('piper-faces-none')
-  expect(rig.pages).toContain('outfits-female.webp')
+  expect(rig.pages).toContain('wardrobe/female-pregnant.webp')
 })
 
 it('keeps paid gradients when older generated traits conflict', () => {
@@ -656,7 +826,7 @@ it('keeps paid gradients when older generated traits conflict', () => {
 })
 
 it.each(['Piper', 'Butch', 'Sarah Lyons', 'engineer-female', 'greaser-male'])(
-  'returns %s to Vault 33 after unequipping the classic jumpsuit',
+  'returns %s to the classic jumpsuit after unequipping the Vault 33 suit',
   (model) => {
     function torsoImage(outfit: string | null) {
       const { skeleton } = renderResident(model, '', undefined, outfit)
@@ -665,9 +835,9 @@ it.each(['Piper', 'Butch', 'Sarah Lyons', 'engineer-female', 'greaser-male'])(
       const torso = skeleton.slots.findIndex((slot) => slot.name === 'torso')
       return pose.slotAttachment(skeleton, torso)?.image
     }
-    expect(torsoImage('Advanced jumpsuit')).toContain('-jumpsuit-torso')
-    expect(torsoImage(null)).toContain('-Vault33Suit_{sex}-torso')
-    expect(torsoImage('Vault 33 suit')).toBe(torsoImage(null))
+    expect(torsoImage('Vault 33 suit')).toContain('-vault33suit-torso')
+    expect(torsoImage(null)).toContain('-jumpsuit-torso')
+    expect(torsoImage('Vault jumpsuit')).toBe(torsoImage(null))
   }
 )
 
@@ -723,14 +893,67 @@ it('draws a super mutant in equipped clothes, a hat and its saved skin tone', ()
   expect(rig.pages).toEqual([
     'race-supermutant-dark.webp',
     'race-hats.webp',
-    'outfits.webp',
+    'skins.webp',
+    'wardrobe/male-jumpsuit.webp',
     'weapons.png',
   ])
   expect(rig).toMatchObject({ humanoid: true, sex: 'm', displayScale: 1 })
   expect(rig.skeleton.skin).toBe(model)
 })
 
+it.each([
+  ['synth-gen1', undefined, 'male-institute-jumpsuit'],
+  ['synth-male-gen2', '', 'male-institute-jumpsuit'],
+  ['synth-female-gen2-alt', undefined, 'female-institute-jumpsuit'],
+  ['synth-male-gen2', 'Lab coat', 'male-labcoat'],
+])('dresses %s with outfit %s in %s', (model, outfit, expected) => {
+  const state = () => ({ clip: 'idle', speed: 1 })
+  animateVaultActor(canvas(), model, state, undefined, undefined, undefined, false, false, outfit)
+  expect(animateRig.mock.lastCall?.[1].pages).toContain(`wardrobe/${expected}.webp`)
+})
+
 it('leaves a ghoul without equipped clothes in those of its state', () => {
   animateVaultActor(canvas(), 'ghoul-male-feral', () => ({ clip: 'idle', speed: 1 }))
   expect(animateRig.mock.lastCall?.[1].pages).toEqual(['race-ghoul.webp'])
+})
+
+it('draws a saved accessory and wrinkles for elders', () => {
+  const rig = renderResident(
+    'greaser-male',
+    '/static/dweller_images/variants/elder/FOS_Dw_Default_Human_Elder_Male_SkinPale_HairGray.webp',
+    { accessory: 'Monocle' }
+  )
+  expect(attachmentImage(rig.skeleton)('faceDetail0')).toBe('face-detail-male-wrinkles')
+  expect(attachmentImage(rig.skeleton)('faceDetail1')).toBe('face-detail-male-monocle')
+  expect(rig.pages).toContain('face-details.webp')
+})
+
+it.each(['survivor-male', 'greaser-male'])(
+  'does not bake the glasses or beard of %s into a hat',
+  (model) => {
+    const { skeleton } = renderResident(model, '', { headgear: 'cowboy hat', accessory: 'Glasses' })
+    expect(attachmentImage(skeleton)('headwear')).toBe('comedian-male-faces-cowboy_hat')
+    expect(attachmentImage(skeleton)('faceDetail0')).toBe('face-detail-male-glasses')
+  }
+)
+
+it('keeps a bald dweller bald under a hat', () => {
+  const { skeleton } = renderResident('survivor-male', '', {
+    hair_style: 'bald',
+    headgear: 'Bandana',
+  })
+  expect(attachmentImage(skeleton)('headwear')).toBe('sports-fan-male-faces-bandana')
+})
+
+it('keeps the glasses a named dweller already wears', () => {
+  const { skeleton } = renderResident('Dr. Henry', '', { accessory: 'Aviators' })
+  expect(skeleton.slots.some(({ name }) => name.startsWith('faceDetail'))).toBe(false)
+})
+
+it('hides a beard behind a surgical mask', () => {
+  const { skeleton } = renderResident('greaser-male', '', {
+    facial_hair: 'Full Beard',
+    accessory: 'Surgical Mask',
+  })
+  expect(skeleton.slots.some(({ name }) => name === 'features')).toBe(false)
 })

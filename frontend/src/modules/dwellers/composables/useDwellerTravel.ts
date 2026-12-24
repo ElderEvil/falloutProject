@@ -9,6 +9,7 @@ import {
   type InjectionKey,
   type Ref,
 } from 'vue'
+import { isFlyingSpecies } from '@/modules/pets/models/pet'
 import { liftSchedule, travelRoute } from '../utils/travelRoute'
 
 interface Placed {
@@ -30,6 +31,7 @@ export interface RoomPose {
   ambient?: string
   slot: number
   adultHeight: number
+  station?: 'panel' | 'planter'
   style: Record<string, string>
 }
 
@@ -184,7 +186,12 @@ export function useDwellerTravel(
         copy.classList.remove('invisible')
         copy.getContext('2d')?.drawImage(source, 0, 0)
       }
-      const dispose = travelRenderers.get(source)?.(copy, { stride, running, evict })
+      // Flying pets use the Run flight variants even when the owner walks to the door.
+      const dispose = travelRenderers.get(source)?.(copy, {
+        stride,
+        running: running || isFlyingSpecies(source.dataset.pet),
+        evict,
+      })
       if (dispose) stopActors.push(dispose)
     })
     const sceneOrigin = () => {

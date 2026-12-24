@@ -8,6 +8,7 @@ import { raiderLookFor } from '@/core/utils/creatureAssets'
 import { firearms, isStudyWeapon, muzzlePoint } from '@fallout/rigby2d/weapons'
 import { cast, legendaryRig, clipSeconds } from '@fallout/rigby2d/cast'
 import { describe, expect, it } from 'vitest'
+import { hairDyes } from '@fallout/rigby2d/hair'
 import { Pose, readSkeletonJson, writeSkeletonJson, type Skeleton } from '@fallout/rigby2d'
 import {
   ASSEMBLED,
@@ -16,7 +17,9 @@ import {
   bakeActiveSkinAttachments,
   bodySex,
   createStudySkeleton,
+  hairStyleChoices,
   headwearChoices,
+  buildScale,
   isAssembledBody,
   outfitMaskRegion,
   stride,
@@ -42,6 +45,18 @@ it('only offers headwear available on the selected preview rig', () => {
   const hats = headwearChoices('ghoul-male-feral')
   expect(hats).toHaveProperty('cowboy_hat')
   expect(hats).not.toHaveProperty('beanie')
+})
+
+it('offers layered hair styles by sex and none for race rigs', () => {
+  expect(Object.keys(hairStyleChoices('greaser-male'))).toEqual([
+    'long',
+    'ponytail',
+    'bun',
+    'braided',
+    'dreadlocks',
+  ])
+  expect(Object.keys(hairStyleChoices('engineer-female'))).toEqual(['bun', 'braided', 'dreadlocks'])
+  expect(hairStyleChoices('ghoul-male-feral')).toEqual({})
 })
 
 function positionsFinite(values: number[]) {
@@ -1831,6 +1846,83 @@ it('packs hair for both head shapes and keeps legendary facial features separate
   const bearded = createStudySkeleton('maximus', false, { ...look, hair: 'bearded' })
   const index = bearded.slots.findIndex((s) => s.name === 'features')
   expect(new Pose(bearded).slotAttachment(bearded, index)?.image).toBe('male-beard')
+})
+
+it('maps the free-form build trait onto bounded body-width factors', () => {
+  expect(buildScale(undefined)).toBe(1)
+  expect(buildScale('average')).toBe(1)
+  expect(buildScale('slim')).toBeLessThan(1)
+  expect(buildScale('lean')).toBe(buildScale('slim'))
+  expect(buildScale('athletic')).toBeCloseTo(0.98)
+  expect(buildScale('muscular')).toBeGreaterThan(1)
+  expect(buildScale('broad')).toBe(buildScale('muscular'))
+  expect(buildScale('stocky')).toBeGreaterThan(buildScale('muscular'))
+  expect(buildScale('overweight')).toBeGreaterThan(buildScale('stocky'))
+  expect(buildScale('unknown')).toBe(1)
+})
+
+it.each(['male', 'female'] as const)(
+  'packages every saved face detail for the %s head crop',
+  (sex) => {
+    for (const key of Object.keys(ASSEMBLED.faceDetails)) {
+      expect(REGIONS[`face-detail-${sex}-${key}`]?.page).toBe('face-details.webp')
+    }
+  }
+)
+
+it('places face details below headwear and above the base head layer', () => {
+  const rig = createStudySkeleton('engineer-female', false, {
+    outfit: 'original',
+    headwear: 'none',
+    expression: 'smile',
+    faceDetails: ['glitter', 'scar'],
+  })
+  const order = rig.slots.map((slot) => slot.name)
+  expect(order.indexOf('head')).toBeLessThan(order.indexOf('faceDetail0'))
+  expect(order.indexOf('faceDetail0')).toBeLessThan(order.indexOf('faceDetail1'))
+  expect(order.indexOf('faceDetail1')).toBeLessThan(order.indexOf('headwear'))
+})
+
+it.each([
+  ['male', ['long', 'ponytail', 'bun', 'braided', 'dreadlocks']],
+  ['female', ['bun', 'braided', 'dreadlocks']],
+] as const)('packages every layered hair style for the %s head crop', (sex, styles) => {
+  for (const style of styles) {
+    for (const dye of hairDyes)
+      expect(REGIONS[`hair-style-${sex}-${style}-dye-${dye}`]?.page).toBe(`${dye}.webp`)
+    expect(ASSEMBLED.hairStyles[style]).toBeTruthy()
+  }
+})
+
+it('renders a layered hair style on the headwear slot with its saved dye color', () => {
+  const look = {
+    expression: 'normal',
+    headwear: 'none',
+    outfit: 'original',
+    hair: 'none',
+    hairStyle: 'dreadlocks',
+  }
+  const rig = createStudySkeleton('engineer-female', false, look, undefined, 'live', 'blonde')
+  const pose = new Pose(rig)
+  pose.reset(rig)
+  const head = rig.slots.findIndex((slot) => slot.name === 'head')
+  const headwear = rig.slots.findIndex((slot) => slot.name === 'headwear')
+  expect(pose.slotAttachment(rig, headwear)?.image).toBe('hair-style-female-dreadlocks-dye-blonde')
+  pose.attachment[head] = 'angry'
+  expect(pose.slotAttachment(rig, headwear)?.image).toBe('hair-style-female-dreadlocks-dye-blonde')
+
+  const hatted = createStudySkeleton(
+    'engineer-female',
+    false,
+    { ...look, headwear: 'beanie' },
+    undefined,
+    'live',
+    'blonde'
+  )
+  const hatPose = new Pose(hatted)
+  hatPose.reset(hatted)
+  const hat = hatted.slots.findIndex((slot) => slot.name === 'headwear')
+  expect(hatPose.slotAttachment(hatted, hat)?.image).toBe('engineer-female-faces-beanie')
 })
 
 it('ships all remaining APK piece classes: tools, helmet masks and outfit coloring masks', () => {

@@ -65,12 +65,16 @@ const mountGridCell = (room: Room) =>
   })
 
 describe('room detail scene roles', () => {
-  it('uses corridor artwork in the preview and its compact variant in the grid', () => {
-    const room = { ...arenaRoom(1), name: 'Corridor', category: 'Misc.', size: 1, size_min: 1 }
-    const scene = '/assets/room-scenes/corridor-v1.webp'
+  it.each([
+    [3, false],
+    [1, true],
+  ])('draws a %i-unit corridor from its scene, icon-only: %s', (size, iconOnly) => {
+    const room = { ...arenaRoom(1), name: 'Corridor', category: 'Misc.', size, size_min: size }
+    const scene = '/assets/room-scenes/corridor-v2.webp'
     expect(getRoomDetailScene(room)).toBe(scene)
-    const image = mountGridCell(room).get('img')
-    expect(image.attributes('src')).toBe(gridImages[scene])
+    const cell = mountGridCell(room)
+    expect(cell.get('img').attributes('src')).toBe(gridImages[scene])
+    expect(cell.find('.small-cell-icon').exists()).toBe(iconOnly)
   })
 
   it('ships every grid variant under a filename matching its content hash', () => {

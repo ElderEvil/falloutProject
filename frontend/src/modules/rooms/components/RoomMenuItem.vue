@@ -3,13 +3,13 @@ import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { useRoomStore } from '../stores/room'
 import { getRoomSegmentCount } from '../utils/room'
-import { isRadioRoom } from '../models/roomParts'
+import { isCorridor, isRadioRoom } from '../models/roomParts'
+import { getRoomDetailScene, gridSceneForSource, getRoomIconScene } from '../models/roomScenes'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useRoute } from 'vue-router'
 import { getRoomImageUrl } from '@/core/utils/image'
 import { Progress } from '@/core/components/ui/progress'
 import { isLivingRoom, type RoomTemplate } from '../models/room'
-import { getRoomIconScene } from '../models/roomScenes'
 
 const props = defineProps<{
   room: RoomTemplate
@@ -23,8 +23,13 @@ const route = useRoute()
 const vaultStore = useVaultStore()
 const roomStore = useRoomStore()
 const showRoomImage = ref(true)
-const roomPreviewUrl = computed(
-  () => getRoomIconScene(props.room) ?? getRoomImageUrl(props.room.image_url)
+// The corridor has no original icon or catalog image; its room scene doubles as the menu picture.
+const previewUrl = computed(
+  () =>
+    getRoomIconScene(props.room) ??
+    (isCorridor(props.room)
+      ? gridSceneForSource(getRoomDetailScene(props.room))
+      : getRoomImageUrl(props.room.image_url))
 )
 
 const categoryIcons: Record<string, string> = {
@@ -89,6 +94,11 @@ const populationProgress = computed(() => {
   if (!popRequired) return 100
   return Math.min(100, Math.round((currentPopulation.value / popRequired) * 100))
 })
+const cellsLabel = computed(() => {
+  const { size_min: min, size_max: max } = props.room
+  if (min === max) return min === 1 ? '1 cell' : `${min} cells`
+  return `${min}-${max} cells`
+})
 const categoryIcon = computed(() => categoryIcons[props.room.category.toLowerCase()] ?? 'mdi:cube')
 
 const onboardingAnchor = computed(() =>
@@ -121,8 +131,8 @@ const onboardingAnchor = computed(() =>
 
       <div class="room-icon">
         <img
-          v-if="roomPreviewUrl && showRoomImage"
-          :src="roomPreviewUrl ?? undefined"
+          v-if="previewUrl && showRoomImage"
+          :src="previewUrl"
           :alt="`${room.name} preview`"
           class="room-preview"
           @error="showRoomImage = false"
@@ -139,7 +149,7 @@ const onboardingAnchor = computed(() =>
 
           <div class="room-size text-theme-primary">
             <Icon icon="mdi:resize" class="w-4 h-4" />
-            <span>{{ room.size_min }}-{{ room.size_max }} cells</span>
+            <span>{{ cellsLabel }}</span>
           </div>
         </div>
 

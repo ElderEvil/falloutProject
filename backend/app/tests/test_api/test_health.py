@@ -5,6 +5,7 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.config import settings
+from app.core.health_check import HealthCheckResult, HealthCheckService, ServiceStatus
 
 
 @pytest.mark.parametrize("failed_service", [None, "postgresql", "redis"])
@@ -36,7 +37,7 @@ async def test_readiness_probes_only_critical_dependencies(
     assert body["status"] == ("not_ready" if failed_service else "ready")
     assert set(body["services"]) == {"postgresql", "redis"}
     for service, result in body["services"].items():
-        assert result["status"] == ("unhealthy" if service == failed_service else "healthy")
+        assert result == {"status": "unhealthy" if service == failed_service else "healthy"}
     redis_client.ping.assert_awaited_once()
     redis_client.close.assert_awaited_once()
     storage.assert_not_called()
@@ -52,3 +53,18 @@ async def test_liveness_stays_lightweight_and_does_not_probe_dependencies(async_
         response = await async_client.get("https://testserver/healthcheck")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+async def test_detailed_healthcheck_names_services_without_their_addresses(async_client, monkeypatch, caplog) -> None:
+    """The probe is public, so hosts and raw errors stay in the server log (#2005)."""
+    results = {
+        "redis": HealthCheckResult(
+            "redis", ServiceStatus.UNHEALTHY, "Redis connection failed: 10.0.0.7:6379", {"host": "10.0.0.7"}
+        )
+    }
+    monkeypatch.setattr(HealthCheckService, "check_all_services", AsyncMock(return_value=results))
+
+    response = await async_client.get("https://testserver/healthcheck?detailed=true")
+
+    assert response.json() == {"status": "degraded", "services": {"redis": {"status": "unhealthy"}}}
+    assert "redis is unhealthy: Redis connection failed: 10.0.0.7:6379" in caplog.text

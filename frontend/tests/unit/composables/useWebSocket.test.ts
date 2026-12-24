@@ -2,24 +2,30 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vite-plus/test'
 import { useChatWebSocket } from '@/core/composables/useWebSocket'
 
 /** Records the URL of every socket the composable opens, so URL construction is asserted. */
-function recordSockets(): { opened: string[]; restore: () => void } {
+function recordSockets(): {
+  opened: string[]
+  last: () => { onclose: (() => void) | null }
+  restore: () => void
+} {
   const original = globalThis.WebSocket
   const opened: string[] = []
+  const instances: { onclose: (() => void) | null }[] = []
   // @ts-expect-error - minimal stand-in for the browser WebSocket
   globalThis.WebSocket = class {
     static readonly CONNECTING = 0
     static readonly OPEN = 1
     onopen: null = null
     onmessage: null = null
-    onclose: null = null
+    onclose: (() => void) | null = null
     onerror: null = null
     constructor(url: string) {
       opened.push(url)
+      instances.push(this)
     }
     send() {}
     close() {}
   }
-  return { opened, restore: () => (globalThis.WebSocket = original) }
+  return { opened, last: () => instances.at(-1)!, restore: () => (globalThis.WebSocket = original) }
 }
 
 describe('useChatWebSocket', () => {
@@ -75,12 +81,31 @@ describe('useChatWebSocket', () => {
     const sockets = recordSockets()
 
     try {
-      useChatWebSocket(userId, dwellerId, 'auth token').connect()
+      useChatWebSocket(userId, dwellerId, () => 'auth token').connect()
     } finally {
       sockets.restore()
     }
 
     expect(sockets.opened).toEqual([`ws://localhost:8000${path}?token=auth%20token`])
+  })
+
+  it('reconnects with the current token, not the one from page load', () => {
+    vi.stubEnv('VITE_API_BASE_URL', 'http://localhost:8000')
+    vi.useFakeTimers()
+    const sockets = recordSockets()
+    let token = 'first'
+
+    try {
+      useChatWebSocket(userId, dwellerId, () => token).connect()
+      token = 'refreshed'
+      sockets.last().onclose?.()
+      vi.advanceTimersByTime(3000)
+    } finally {
+      sockets.restore()
+      vi.useRealTimers()
+    }
+
+    expect(sockets.opened.map((url) => url.split('token=')[1])).toEqual(['first', 'refreshed'])
   })
 
   it('starts disconnected and exposes its controls', () => {

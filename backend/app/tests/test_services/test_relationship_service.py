@@ -785,6 +785,29 @@ async def test_marry_records_family_entries(async_session, dweller, dweller_2):
         assert family[0]["ref"]["partner_id"] == str(other.id)
 
 
+@pytest.mark.parametrize("method", ["initiate_romance", "make_partners"])
+async def test_a_married_pair_cannot_step_back_to_marry_again(async_session, dweller, dweller_2, method):
+    """Stepping back and re-marrying paid the one-time bonus and wrote the bio entry again (#2081)."""
+    married = await _married(async_session, dweller, dweller_2)
+    with pytest.raises(ValidationException, match="already married"):
+        await getattr(RelationshipService, method)(async_session, dweller.id, dweller_2.id)
+    await async_session.rollback()
+    await async_session.refresh(married)
+    assert married.relationship_type == MARRIED
+
+
+async def test_partners_cannot_step_back_to_romance(async_session, dweller, dweller_2):
+    partners = await _make_partners(async_session, dweller, dweller_2)
+    partner_id = dweller_2.id
+    with pytest.raises(ValidationException, match="already partner"):
+        await RelationshipService.initiate_romance(async_session, dweller.id, dweller_2.id)
+    await async_session.rollback()
+    await async_session.refresh(partners)
+    await async_session.refresh(dweller)
+    assert partners.relationship_type == PARTNER
+    assert dweller.partner_id == partner_id
+
+
 async def test_make_partners_rejects_when_dweller_already_committed(async_session, dweller, dweller_2, dweller_3):
     await _make_partners(async_session, dweller, dweller_2)
     # dweller <-> dweller_3 is ROMANTIC at the romance threshold
@@ -857,6 +880,27 @@ async def test_break_up_commits_partner_links_and_ex_together(async_session, dwe
     assert dweller.partner_id is None
     assert dweller_2.partner_id is None
     assert partner_rel.relationship_type == EX
+
+
+async def test_make_partners_failure_leaves_stage_and_links_unchanged(async_session, db_connection, dweller, dweller_2):
+    relationship = await _seed(async_session, dweller, dweller_2, ROMANTIC, CONFIG.romance_threshold)
+
+    def reject_dweller_write(_connection, _cursor, statement, _parameters, _context, _executemany):
+        if statement.startswith("UPDATE dweller "):
+            raise RuntimeError("injected dweller write failure")
+
+    event.listen(db_connection.sync_connection, "before_cursor_execute", reject_dweller_write)
+    try:
+        with pytest.raises(RuntimeError, match="injected dweller write failure"):
+            await RelationshipService.make_partners(async_session, dweller.id, dweller_2.id)
+    finally:
+        event.remove(db_connection.sync_connection, "before_cursor_execute", reject_dweller_write)
+    await async_session.rollback()
+    for row in (relationship, dweller, dweller_2):
+        await async_session.refresh(row)
+    assert relationship.relationship_type == ROMANTIC
+    assert dweller.partner_id is None
+    assert dweller_2.partner_id is None
 
 
 async def test_break_up_failure_preserves_partner_links_and_relationship(

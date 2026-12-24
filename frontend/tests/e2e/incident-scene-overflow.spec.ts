@@ -14,6 +14,7 @@ interface OverflowReport {
   row: { scrollWidth: number; clientWidth: number; scrollHeight: number; clientHeight: number }
   scrollable: { selector: string; axis: string; scroll: number; client: number }[]
   clipped: number[]
+  outside: number[]
 }
 
 async function measure(page: import('@playwright/test').Page): Promise<OverflowReport> {
@@ -42,21 +43,24 @@ async function measure(page: import('@playwright/test').Page): Promise<OverflowR
     })
     // Every responder must sit fully inside the scene — no clipping, no hiding.
     const sceneBox = scene.getBoundingClientRect()
+    const rowBox = row.getBoundingClientRect()
     const clipped: number[] = []
+    // Measured on the cells: the canvases reserve transparent room for weapon
+    // swings, which counts towards the row's scrollWidth but is never visible.
+    const outside: number[] = []
     scene.querySelectorAll<HTMLElement>('.incident-responder').forEach((el, index) => {
       const rect = el.getBoundingClientRect()
       if (rect.left < sceneBox.left - 1 || rect.right > sceneBox.right + 1) clipped.push(index)
+      if (rect.left < rowBox.left - 1 || rect.right > rowBox.right + 1) outside.push(index)
     })
-    return { scene: box(scene), row: box(row), scrollable, clipped }
+    return { scene: box(scene), row: box(row), scrollable, clipped, outside }
   })
 }
 
 function expectNoOverflow(report: OverflowReport) {
   expect(report.scrollable, 'no scrollable overflow inside the scene').toEqual([])
   expect(report.clipped, 'no responder clipped by the scene edge').toEqual([])
-  expect(report.row.scrollWidth, 'responder row horizontal overflow').toBeLessThanOrEqual(
-    report.row.clientWidth
-  )
+  expect(report.outside, 'every responder stands inside its row').toEqual([])
   expect(report.row.scrollHeight, 'responder row vertical overflow').toBeLessThanOrEqual(
     report.row.clientHeight
   )

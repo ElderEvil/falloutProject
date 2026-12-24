@@ -14,7 +14,6 @@ import DwellerNameBadge from '@/modules/dwellers/components/DwellerNameBadge.vue
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
-import { residentWeapon } from '@/modules/combat/models/playback'
 import WorkStation from '@/modules/dwellers/components/WorkStation.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 
@@ -126,7 +125,6 @@ const activate = () => {
                 :happiness="dweller.happiness"
                 :pregnant="dweller.is_pregnant"
                 :outfit="dweller.outfit_name"
-                :weapon="residentWeapon(dweller)"
                 :clip="pose ? clip : (clip ?? 'idle')"
                 :health="dweller.health"
                 :max-health="dweller.max_health"

@@ -91,14 +91,12 @@ it('uses a mapped generic dweller rig when supplied', () => {
       ...props,
       dwellerModel: 'cleric-male',
       dwellerOutfitName: 'Combat armor',
-      dwellerWeapon: 'laserRifle',
     },
     global: {
       stubs: {
         VaultActor: {
-          props: ['model', 'outfit', 'weapon'],
-          template:
-            '<div data-test="actor" :data-model="model" :data-outfit="outfit" :data-weapon="weapon" />',
+          props: ['model', 'outfit'],
+          template: '<div data-test="actor" :data-model="model" :data-outfit="outfit" />',
         },
       },
     },
@@ -106,5 +104,4 @@ it('uses a mapped generic dweller rig when supplied', () => {
   const actor = wrapper.get('[data-test="actor"]')
   expect(actor.attributes('data-model')).toBe('cleric-male')
   expect(actor.attributes('data-outfit')).toBe('Combat armor')
-  expect(actor.attributes('data-weapon')).toBe('laserRifle')
 })

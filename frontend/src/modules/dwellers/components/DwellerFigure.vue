@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { residentWeapon } from '@/modules/combat/models/playback'
 import DwellerPortrait from './DwellerPortrait.vue'
 import VaultActor from './VaultActor.vue'
 import { dwellerRigModel, type RigAppearance } from '../models/dwellerRig'
@@ -80,20 +79,12 @@ const portraitUrl = computed(() => fallbackThumbnailUrl.value ?? fallbackImageUr
 </script>
 
 <template>
-  <!-- Leave muzzle room in square portraits. Travel copies keep their centered foot anchor. -->
-  <div
-    class="relative flex items-end justify-center"
-    :class="{
-      '[&>canvas[data-weapon]]:left-3/8': !fullFigure && facing !== 'left',
-      '[&>canvas[data-weapon]]:left-5/8': !fullFigure && facing === 'left',
-    }"
-  >
+  <div class="relative flex items-end justify-center">
     <VaultActor
       :model="model"
       :portrait-url="portraitUrl"
       :appearance="appearance"
       :outfit="outfit"
-      :weapon="residentWeapon(resident)"
       :pregnant="pregnant"
       :happiness="resident?.happiness"
       :clip="clip"

@@ -72,29 +72,11 @@ describe('DwellerFigure', () => {
     expect(wrapper.find('canvas').exists()).toBe(false)
   })
 
-  it('keeps roster and detailed explorer weapons aligned and clears unequipped gear', async () => {
-    const explorer = { ...resident, is_pregnant: false }
-    const weapon = { name: 'Fire hydrant bat', weapon_type: 'melee', weapon_subtype: 'blunt' }
+  it('leaves equipped weapons out of portraits', () => {
     const wrapper = mountFigure({
-      resident: { ...explorer, weapon_type: 'melee', weapon_family: 'fire hydrant bat' },
+      resident: { ...resident, is_pregnant: false, weapon_type: 'gun', weapon_subtype: 'pistol' },
     })
-    const actor = wrapper.getComponent(VaultActor)
-    expect(actor.props('weapon')).toBe('hydrant')
-    await wrapper.setProps({ resident: { ...explorer, weapon } })
-    expect(actor.props('weapon')).toBe('hydrant')
-    await wrapper.setProps({ resident: { ...explorer, weapon: null } })
-    expect(actor.props('weapon')).toBeUndefined()
-  })
-
-  it('keeps a named variant on its family silhouette in the detailed record', () => {
-    const wrapper = mountFigure({
-      resident: {
-        ...resident,
-        is_pregnant: false,
-        weapon: { name: 'Enhanced Fat Man', weapon_type: 'heavy', weapon_subtype: 'explosive' },
-      },
-    })
-    expect(wrapper.getComponent(VaultActor).props('weapon')).toBe('fatMan')
+    expect(wrapper.getComponent(VaultActor).props('weapon')).toBeUndefined()
   })
 
   it('reads the equipped outfit from a detailed dweller relation', () => {

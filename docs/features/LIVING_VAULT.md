@@ -45,6 +45,7 @@ The middle 40% is for stationary activity. A tight slot can skip walking entirel
 - Pairs in living quarters face each other, trade speaking turns, then sit or doze.
   Existing relationship data adds laughter, glances, awkward pauses or arguments.
 - Expressions follow activity first, then happiness during idle, walking and conversation.
+  The angry and smirk faces are reserved for raiders; `faceFor` never returns them.
   Non-legendary residents keep their existing portraits.
 - Work points in `roomMotion.ts` are horizontal percentages of the room art by tier and
   merge width. Project them through the centered cover crop before selecting a station.

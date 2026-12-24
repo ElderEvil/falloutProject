@@ -32,7 +32,7 @@ import VaultActor from './VaultActor.vue'
 import { dwellerRigModel } from '../models/dwellerRig'
 import { canDefendRoom } from '@/modules/combat/models/incident'
 import { roomWeapon } from '@/modules/combat/models/playback'
-import { incidentPanicClip, isIncidentPanicClip } from '../models/roomMotion'
+import { incidentPanicClip, isIncidentPanicClip, LEAVING } from '../models/roomMotion'
 import { vaultPetHeight, vaultPet } from '@/modules/pets/models/pet'
 import { getStaticImageUrl } from '@/core/utils/image'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip'
@@ -135,6 +135,9 @@ const conversation = computed(() => {
   }
   return kinds
 })
+
+const ambientOf = (id: string) =>
+  livingVault.value && motion?.leavingIds?.value.has(id) ? LEAVING : conversation.value.get(id)
 
 const tensionLink = computed(() => ({
   name: 'relationships',
@@ -485,7 +488,7 @@ watch(
       return {
         clip: defenderAction(index).clip,
         activity: activity(resident),
-        ambient: conversation.value.get(id),
+        ambient: ambientOf(id),
         slot: roomSlot(resident),
         adultHeight: bounds.adultHeight,
         station: fighting.value
@@ -632,7 +635,7 @@ const handleDragEnd = () => {
           v-bind="{
             'data-dweller-id': dweller.id,
             'data-defender': intrusion ? defenderRank(dweller) : undefined,
-            'data-ambient': conversation.get(dweller.id),
+            'data-ambient': ambientOf(dweller.id),
             'data-activity': livingVault && !fighting && !outcome ? activity(dweller) : undefined,
             'data-onboarding': canDepartToWasteland(dweller) ? 'dweller-drag-source' : undefined,
           }"

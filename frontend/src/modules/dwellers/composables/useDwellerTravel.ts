@@ -20,6 +20,8 @@ interface Placed {
 
 interface Controls {
   grantedExitId?: Ref<string | null>
+  /** Residents whose request to leave is still unanswered. */
+  leavingIds?: Ref<ReadonlySet<string>>
   paused?: Ref<boolean>
   speed?: Ref<number>
   debug?: Ref<boolean>
@@ -38,6 +40,7 @@ export interface RoomPose {
 export const vaultMotion: InjectionKey<{
   roomPoses?: Map<string, (id: string) => RoomPose | undefined>
   grantedExitId?: Ref<string | null>
+  leavingIds?: Ref<ReadonlySet<string>>
   enabled: Ref<boolean>
   paused: Ref<boolean>
   speed: Ref<number>
@@ -72,6 +75,7 @@ export function useDwellerTravel(
     paused,
     speed,
     grantedExitId: controls.grantedExitId,
+    leavingIds: controls.leavingIds,
     roomPoses: shallowReactive(new Map()),
   })
   const walks = new Map<string, () => void>()

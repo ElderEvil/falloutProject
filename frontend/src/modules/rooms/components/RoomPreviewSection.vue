@@ -22,8 +22,6 @@ import RoomThemeSelector from './RoomThemeSelector.vue'
 import RoomDwellerSlot from './RoomDwellerSlot.vue'
 
 interface Props {
-  compact?: boolean
-  showTheme?: boolean
   roomName: string
   imageUrl: string | null
   roomImageUrl: string | null
@@ -44,7 +42,6 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  showTheme: true,
   showApprenticeSlot: false,
   roomUnits: 3,
   assignEnabled: true,
@@ -175,11 +172,11 @@ onMounted(() => {
 <template>
   <section
     class="section room-preview-section room-scene"
-    :class="[sceneSizeClass, { 'standard-scene': compact }]"
+    :class="sceneSizeClass"
     :aria-label="`${roomName} room preview`"
   >
-    <div v-if="!compact || (roomStyle && showTheme)" class="preview-header">
-      <h3 v-if="!compact" class="section-title">
+    <div class="preview-header">
+      <h3 class="section-title">
         <Icon icon="mdi:image-outline" class="h-5 w-5" />
         Room Preview
       </h3>
@@ -476,18 +473,17 @@ onMounted(() => {
     aspect-ratio: auto;
   }
 
-  .standard-scene .room-image-container,
-  .standard-scene .room-image-frame {
-    height: 220px;
-    max-height: 220px;
-  }
-
-  .standard-scene.room-scene--small .room-image-frame {
-    width: min(100%, calc(220px * var(--room-image-aspect)));
+  /* A single-width room keeps its shape: stretched to the strip it is only a blur. */
+  .room-scene--small .room-image-frame {
+    width: min(100%, calc(148px * var(--room-image-aspect)));
   }
 
   .room-image {
     object-fit: cover;
+  }
+
+  .preview-header:has(> .section-title:only-child) {
+    display: none;
   }
 
   .preview-header {

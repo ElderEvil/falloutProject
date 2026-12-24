@@ -143,7 +143,7 @@ for (const width of [1280, 390]) {
       await expect(button).toBeDisabled()
     }
     finished = true
-    await expect(management.getByRole('button', { name: 'Unassign All Dwellers' })).toBeEnabled()
+    await expect(management.getByRole('button', { name: 'Unassign All' })).toBeEnabled()
     await expect(management.getByRole('button', { name: 'Destroy Room' })).toBeEnabled()
     await expect(
       dialog.locator('[data-arena-actor="dweller-0"] [data-outcome="victory"]')

@@ -145,6 +145,7 @@ const NAMED_RIG_NAMES = new Set<string>([
   'scribe valdez',
   'shamus rumple',
   'slavey mcslavesalot',
+  'snip snip',
   'snake oil salesman',
   'star paladin cross',
   'stephanie',
@@ -200,9 +201,9 @@ export function isNamedRig(name: string): boolean {
 }
 
 /**
- * Rig model passed to VaultActor. Legendary and named dwellers keep their name
- * so the renderer resolves the matching assembled preset; unnamed adult
- * humanoids use a stable generic preset.
+ * Rig model passed to VaultActor. Named dwellers keep their name so the
+ * renderer resolves the matching assembled preset; everyone else, including legendary
+ * dwellers without a preset of their own, uses a stable generic or race body.
  */
 export interface RigDweller extends PortraitIdentity {
   id: string
@@ -258,8 +259,7 @@ export function dwellerRigModel(dweller: RigDweller | null | undefined): string 
     const race = raceRigModel(dweller)
     if (race) return race
   }
-  if (dweller.rarity === 'legendary') return name.trim().toLowerCase() || undefined
-  if (named) return name
+  if (named) return dweller.rarity === 'legendary' ? name.trim().toLowerCase() : name
   if (!passesAsHuman(dweller)) return undefined
   return genericRigModel(
     dweller.id,

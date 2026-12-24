@@ -150,6 +150,18 @@ export function gripPoint(pose: Pose, skeleton: Skeleton, name: 'frontHand' | 'b
   return { x: joint.tx, y: joint.ty }
 }
 
+/** Clips authored for a chair that the room art does not provide. */
+export const seated = new Set([
+  'sit',
+  'doze',
+  'levelUpSit',
+  'workCards',
+  'workSitButtons',
+  'workSitDrinking',
+  'workSitHammering',
+  'workSitWriting',
+])
+
 export function drawGesture(
   ctx: CanvasRenderingContext2D,
   surface: HTMLCanvasElement,
@@ -160,7 +172,7 @@ export function drawGesture(
   size: number,
   pad: number
 ) {
-  if (clip === 'sit' || clip === 'doze') {
+  if (seated.has(clip)) {
     ctx.save()
     ctx.scale(ctx.canvas.width / size, ctx.canvas.height / size)
     ctx.translate((size - 160) / 2, size - 160 - pad)

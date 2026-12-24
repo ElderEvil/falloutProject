@@ -63,12 +63,12 @@ def bodies() -> dict[str, Body]:
         "supermutant-male-average-alt": ("MetalArmor-Male", None),
         "supermutant-male-behemoth": ("MoldaversArmor", None),
         "supermutant-male-behemoth-alt": ("robot_armor", None),
-        "supermutant-female-mild": ("BOSCasual", "hair_05"),
-        "supermutant-female-mild-alt": ("surgeon", "hair_09"),
-        "supermutant-female-average": ("raider", None),
-        "supermutant-female-average-alt": ("MetalArmor-Female", None),
-        "supermutant-female-behemoth": ("MoldaversArmor", None),
-        "supermutant-female-behemoth-alt": ("robot_armor", None),
+        "supermutant-female-mild": ("BOSCasual", "hair_18"),
+        "supermutant-female-mild-alt": ("surgeon", "hair_18"),
+        "supermutant-female-average": ("raider", "hair_13"),
+        "supermutant-female-average-alt": ("MetalArmor-Female", "hair_13"),
+        "supermutant-female-behemoth": ("MoldaversArmor", "hair_22"),
+        "supermutant-female-behemoth-alt": ("robot_armor", "hair_22"),
         "synth-gen1": ("Gen1Synth", None),
         "synth-gen1-alt": ("synth_armor", None),
         "synth-male-gen2": ("Gen2Synth", None),
@@ -81,6 +81,9 @@ def bodies() -> dict[str, Body]:
         words = name.removesuffix("-alt").split("-")
         sex = "female" if "female" in words else "male"
         color = (0.42, 0.36, 0.33) if words[0] == "ghoul" else (0.45, 0.28, 0.2)
+        if name.startswith("supermutant-female"):
+            # Every stock portrait of a female mutant ties back the same dark hair.
+            color = (0.36, 0.3, 0.18)
         result[name] = Body(words[0], words[-1], sex, outfit, hair, color)
     return result
 
@@ -109,7 +112,7 @@ TONES: dict[str, dict[str, Callable[[Image.Image], Image.Image]]] = {
         "glowing": glow,
     },
     "supermutant": {
-        "": recolor((0.7, 0.78, 0.5)),
+        "": recolor((0.78, 0.74, 0.41)),
         "green": recolor((0.55, 0.78, 0.5)),
         "dark": recolor((0.42, 0.56, 0.46)),
     },
@@ -527,7 +530,8 @@ def dress(studio: Studio, body: Body, tone: Callable) -> dict[int, apk.Piece]:
         "synth": (1.02, 1.03, 1.28),
     }[body.race]
     swaps = {}
-    for path in (skin, *apk.HANDS_FILES[sex]):
+    skirt = ["Female/skirt_body.png"] if sex == "female" else []
+    for path in (skin, *skirt, *apk.HANDS_FILES[sex]):
         original = path
         image = studio.art(path)
         if body.race == "synth" and sex == "male":
@@ -630,6 +634,8 @@ BULK = {
     "average": {"torso": 1.24, "arm": 1.36, "hand": 1.25, "leg": 1.14},
     "behemoth": {"torso": 1.42, "arm": 1.66, "hand": 1.45, "leg": 1.26},
 }
+# The female rig is far slimmer, so the same factors would leave her looking human.
+FEMALE_BULK = {"torso": 1.16, "arm": 1.36, "hand": 1.2, "leg": 1.08}
 
 
 def bulk(body: Body, parts: dict) -> dict[str, float]:
@@ -649,7 +655,8 @@ def bulk(body: Body, parts: dict) -> dict[str, float]:
     for part in parts:
         group = next((g for word, g in groups.items() if word in part.lower()), None)
         if group:
-            found[part] = BULK[body.state][group]
+            extra = FEMALE_BULK[group] if body.sex == "female" else 1
+            found[part] = round(BULK[body.state][group] * extra, 3)
     return found
 
 

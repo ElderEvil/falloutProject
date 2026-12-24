@@ -5,6 +5,7 @@ import { Button } from '@/core/components/ui/button'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import RewardItemCard from '@/core/components/common/RewardItemCard.vue'
 import ItemIcon from '@/core/components/common/ItemIcon.vue'
+import { vaultPet } from '@/modules/pets/models/pet'
 import PetFigure from '@/modules/pets/components/PetFigure.vue'
 import { getPetStats } from '@/core/models/items'
 import type { components } from '@/core/types/api.generated'
@@ -57,7 +58,7 @@ const stats = computed(() => (pet.value ? getPetStats(pet.value.effect) : []))
               <ItemIcon
                 :item="{ image_url: pet.image_url, name: pet.name }"
                 item-type="pet"
-                img-class="size-24 object-contain drop-shadow-[0_6px_10px_var(--color-surface-canvas)] sm:size-28"
+                :img-class="`object-contain drop-shadow-[0_6px_10px_var(--color-surface-canvas)] ${vaultPet(pet)?.species === 'macaw' ? 'size-32 self-end object-bottom' : 'size-24 sm:size-28'}`"
                 icon-class="size-16 opacity-80 drop-shadow-[0_0_12px_currentColor]"
               />
             </template>

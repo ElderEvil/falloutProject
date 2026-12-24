@@ -2576,23 +2576,23 @@
       "name": "Supermutant female mild",
       "sex": "female",
       "skin": "supermutant-female",
-      "hats": "race-female-supermutant-hair_05",
+      "hats": "race-female-supermutant-hair_18",
       "bulk": {
-        "backUpperArm": 1.12,
-        "backForearm": 1.12,
-        "backFoot": 1.04,
-        "backShin": 1.04,
-        "backThigh": 1.04,
-        "foot": 1.04,
-        "shin": 1.04,
-        "thigh": 1.04,
-        "torso": 1.08,
-        "upperArm": 1.12,
-        "forearm": 1.12,
-        "hand": 1.08,
-        "backHand": 1.08,
-        "fist": 1.08,
-        "backFist": 1.08
+        "backUpperArm": 1.523,
+        "backForearm": 1.523,
+        "backFoot": 1.123,
+        "backShin": 1.123,
+        "backThigh": 1.123,
+        "foot": 1.123,
+        "shin": 1.123,
+        "thigh": 1.123,
+        "torso": 1.253,
+        "upperArm": 1.523,
+        "forearm": 1.523,
+        "hand": 1.296,
+        "backHand": 1.296,
+        "fist": 1.296,
+        "backFist": 1.296
       },
       "bindings": {
         "backUpperArm": {
@@ -2719,23 +2719,23 @@
       "name": "Supermutant female mild alt",
       "sex": "female",
       "skin": "supermutant-female",
-      "hats": "race-female-supermutant-hair_09",
+      "hats": "race-female-supermutant-hair_18",
       "bulk": {
-        "backUpperArm": 1.12,
-        "backForearm": 1.12,
-        "backFoot": 1.04,
-        "backShin": 1.04,
-        "backThigh": 1.04,
-        "foot": 1.04,
-        "shin": 1.04,
-        "thigh": 1.04,
-        "torso": 1.08,
-        "upperArm": 1.12,
-        "forearm": 1.12,
-        "hand": 1.08,
-        "backHand": 1.08,
-        "fist": 1.08,
-        "backFist": 1.08
+        "backUpperArm": 1.523,
+        "backForearm": 1.523,
+        "backFoot": 1.123,
+        "backShin": 1.123,
+        "backThigh": 1.123,
+        "foot": 1.123,
+        "shin": 1.123,
+        "thigh": 1.123,
+        "torso": 1.253,
+        "upperArm": 1.523,
+        "forearm": 1.523,
+        "hand": 1.296,
+        "backHand": 1.296,
+        "fist": 1.296,
+        "backFist": 1.296
       },
       "bindings": {
         "backUpperArm": {
@@ -2865,23 +2865,23 @@
       "name": "Supermutant female average",
       "sex": "female",
       "skin": "supermutant-female",
-      "hats": "race-female",
+      "hats": "race-female-supermutant-hair_13",
       "bulk": {
-        "backUpperArm": 1.36,
-        "backForearm": 1.36,
-        "backFoot": 1.14,
-        "backShin": 1.14,
-        "backThigh": 1.14,
-        "foot": 1.14,
-        "shin": 1.14,
-        "thigh": 1.14,
-        "torso": 1.24,
-        "upperArm": 1.36,
-        "forearm": 1.36,
-        "hand": 1.25,
-        "backHand": 1.25,
-        "fist": 1.25,
-        "backFist": 1.25
+        "backUpperArm": 1.85,
+        "backForearm": 1.85,
+        "backFoot": 1.231,
+        "backShin": 1.231,
+        "backThigh": 1.231,
+        "foot": 1.231,
+        "shin": 1.231,
+        "thigh": 1.231,
+        "torso": 1.438,
+        "upperArm": 1.85,
+        "forearm": 1.85,
+        "hand": 1.5,
+        "backHand": 1.5,
+        "fist": 1.5,
+        "backFist": 1.5
       },
       "bindings": {
         "backUpperArm": {
@@ -3012,23 +3012,23 @@
       "name": "Supermutant female average alt",
       "sex": "female",
       "skin": "supermutant-female",
-      "hats": "race-female",
+      "hats": "race-female-supermutant-hair_13",
       "bulk": {
-        "backUpperArm": 1.36,
-        "backForearm": 1.36,
-        "backFoot": 1.14,
-        "backShin": 1.14,
-        "backThigh": 1.14,
-        "foot": 1.14,
-        "shin": 1.14,
-        "thigh": 1.14,
-        "torso": 1.24,
-        "upperArm": 1.36,
-        "forearm": 1.36,
-        "hand": 1.25,
-        "backHand": 1.25,
-        "fist": 1.25,
-        "backFist": 1.25
+        "backUpperArm": 1.85,
+        "backForearm": 1.85,
+        "backFoot": 1.231,
+        "backShin": 1.231,
+        "backThigh": 1.231,
+        "foot": 1.231,
+        "shin": 1.231,
+        "thigh": 1.231,
+        "torso": 1.438,
+        "upperArm": 1.85,
+        "forearm": 1.85,
+        "hand": 1.5,
+        "backHand": 1.5,
+        "fist": 1.5,
+        "backFist": 1.5
       },
       "bindings": {
         "backUpperArm": {
@@ -3158,23 +3158,23 @@
       "name": "Supermutant female behemoth",
       "sex": "female",
       "skin": "supermutant-female",
-      "hats": "race-female",
+      "hats": "race-female-supermutant-hair_22",
       "bulk": {
-        "backUpperArm": 1.66,
-        "backForearm": 1.66,
-        "backFoot": 1.26,
-        "backShin": 1.26,
-        "backThigh": 1.26,
-        "foot": 1.26,
-        "shin": 1.26,
-        "thigh": 1.26,
-        "torso": 1.42,
-        "upperArm": 1.66,
-        "forearm": 1.66,
-        "hand": 1.45,
-        "backHand": 1.45,
-        "fist": 1.45,
-        "backFist": 1.45
+        "backUpperArm": 2.258,
+        "backForearm": 2.258,
+        "backFoot": 1.361,
+        "backShin": 1.361,
+        "backThigh": 1.361,
+        "foot": 1.361,
+        "shin": 1.361,
+        "thigh": 1.361,
+        "torso": 1.647,
+        "upperArm": 2.258,
+        "forearm": 2.258,
+        "hand": 1.74,
+        "backHand": 1.74,
+        "fist": 1.74,
+        "backFist": 1.74
       },
       "bindings": {
         "backUpperArm": {
@@ -3303,23 +3303,23 @@
       "name": "Supermutant female behemoth alt",
       "sex": "female",
       "skin": "supermutant-female",
-      "hats": "race-female",
+      "hats": "race-female-supermutant-hair_22",
       "bulk": {
-        "backUpperArm": 1.66,
-        "backForearm": 1.66,
-        "backFoot": 1.26,
-        "backShin": 1.26,
-        "backThigh": 1.26,
-        "foot": 1.26,
-        "shin": 1.26,
-        "thigh": 1.26,
-        "torso": 1.42,
-        "upperArm": 1.66,
-        "forearm": 1.66,
-        "hand": 1.45,
-        "backHand": 1.45,
-        "fist": 1.45,
-        "backFist": 1.45
+        "backUpperArm": 2.258,
+        "backForearm": 2.258,
+        "backFoot": 1.361,
+        "backShin": 1.361,
+        "backThigh": 1.361,
+        "foot": 1.361,
+        "shin": 1.361,
+        "thigh": 1.361,
+        "torso": 1.647,
+        "upperArm": 2.258,
+        "forearm": 2.258,
+        "hand": 1.74,
+        "backHand": 1.74,
+        "fist": 1.74,
+        "backFist": 1.74
       },
       "bindings": {
         "backUpperArm": {
@@ -5346,7 +5346,7 @@
     },
     "race-supermutant.webp": {
       "supermutant-male-mild": {
-        "torso": [1242, 306, 105, 118],
+        "torso": [1380, 306, 105, 118],
         "pelvis": [1755, 556, 92, 90],
         "backThigh": [282, 669, 103, 60],
         "forearm": [912, 669, 85, 59],
@@ -5364,14 +5364,14 @@
         "backFoot": [1025, 1377, 68, 47]
       },
       "supermutant-male-mild-faces": {
-        "normal": [1819, 436, 115, 111],
+        "normal": [1926, 436, 115, 111],
         "smile": [0, 556, 115, 111],
         "sad": [117, 556, 115, 111],
         "angry": [234, 556, 115, 111],
         "kiss": [351, 556, 115, 111]
       },
       "supermutant-male-Vault33Suit_{sex}": {
-        "torso": [1349, 306, 105, 118],
+        "torso": [1487, 306, 105, 118],
         "forearm": [999, 669, 85, 59],
         "upperArm": [1832, 761, 103, 56],
         "backShin": [301, 880, 89, 56],
@@ -5383,7 +5383,7 @@
         "backFist": [1903, 938, 61, 55]
       },
       "supermutant-male-jumpsuit": {
-        "torso": [1456, 306, 105, 118],
+        "torso": [1594, 306, 105, 118],
         "forearm": [1086, 669, 85, 59],
         "upperArm": [1937, 761, 103, 56],
         "backForearm": [1529, 1052, 80, 54],
@@ -5394,7 +5394,7 @@
         "backFist": [1903, 938, 61, 55]
       },
       "supermutant-male-VaultSecurityOutfit_{sex}": {
-        "torso": [1563, 306, 105, 118],
+        "torso": [1701, 306, 105, 118],
         "forearm": [1173, 669, 85, 59],
         "upperArm": [0, 822, 103, 56],
         "backShin": [392, 880, 89, 56],
@@ -5406,7 +5406,7 @@
         "backFist": [1903, 938, 61, 55]
       },
       "supermutant-male-scientist": {
-        "torso": [1670, 306, 105, 118],
+        "torso": [1808, 306, 105, 118],
         "forearm": [1260, 669, 85, 59],
         "upperArm": [105, 822, 103, 56],
         "backForearm": [1693, 1052, 80, 54],
@@ -5417,7 +5417,7 @@
         "backFist": [1903, 938, 61, 55]
       },
       "supermutant-male-raider": {
-        "torso": [1777, 306, 105, 118],
+        "torso": [1915, 306, 105, 118],
         "forearm": [1347, 669, 85, 59],
         "upperArm": [210, 822, 103, 56],
         "backForearm": [1775, 1052, 80, 54],
@@ -5428,7 +5428,7 @@
         "backFist": [1903, 938, 61, 55]
       },
       "supermutant-male-combat_armor": {
-        "torso": [1884, 306, 105, 118],
+        "torso": [0, 436, 105, 118],
         "forearm": [1434, 669, 85, 59],
         "upperArm": [315, 822, 103, 56],
         "backForearm": [1857, 1052, 80, 54],
@@ -5439,7 +5439,7 @@
         "backFist": [1903, 938, 61, 55]
       },
       "supermutant-male-military": {
-        "torso": [0, 436, 105, 118],
+        "torso": [107, 436, 105, 118],
         "forearm": [1521, 669, 85, 59],
         "upperArm": [420, 822, 103, 56],
         "backForearm": [1939, 1052, 80, 54],
@@ -5450,14 +5450,14 @@
         "backFist": [1903, 938, 61, 55]
       },
       "supermutant-male-ncr_ranger": {
-        "torso": [107, 436, 105, 118],
+        "torso": [214, 436, 105, 118],
         "forearm": [1608, 669, 85, 59],
         "upperArm": [525, 822, 103, 56],
         "backForearm": [0, 1108, 80, 54],
         "backUpperArm": [1384, 1164, 87, 52]
       },
       "supermutant-male-PowerArmor_51": {
-        "torso": [214, 436, 105, 118],
+        "torso": [321, 436, 105, 118],
         "forearm": [1695, 669, 85, 59],
         "upperArm": [630, 822, 103, 56],
         "backShin": [483, 880, 89, 56],
@@ -5465,7 +5465,7 @@
         "backUpperArm": [1473, 1164, 87, 52]
       },
       "supermutant-male-EnclaveOfficerUniform": {
-        "torso": [321, 436, 105, 118],
+        "torso": [428, 436, 105, 118],
         "forearm": [1782, 669, 85, 59],
         "upperArm": [735, 822, 103, 56],
         "backShin": [574, 880, 89, 56],
@@ -5473,14 +5473,14 @@
         "backUpperArm": [1562, 1164, 87, 52]
       },
       "supermutant-male-RottedDuster": {
-        "torso": [428, 436, 105, 118],
+        "torso": [535, 436, 105, 118],
         "forearm": [1869, 669, 85, 59],
         "upperArm": [840, 822, 103, 56],
         "backForearm": [246, 1108, 80, 54],
         "backUpperArm": [1651, 1164, 87, 52]
       },
       "supermutant-male-PrewarCowboyOutfit": {
-        "torso": [535, 436, 105, 118],
+        "torso": [642, 436, 105, 118],
         "forearm": [1956, 669, 85, 59],
         "upperArm": [945, 822, 103, 56],
         "backForearm": [328, 1108, 80, 54],
@@ -5491,7 +5491,7 @@
         "backFist": [1903, 938, 61, 55]
       },
       "supermutant-male-gambler": {
-        "torso": [642, 436, 105, 118],
+        "torso": [749, 436, 105, 118],
         "forearm": [0, 761, 85, 59],
         "upperArm": [1050, 822, 103, 56],
         "backForearm": [410, 1108, 80, 54],
@@ -5502,7 +5502,7 @@
         "backFist": [1903, 938, 61, 55]
       },
       "supermutant-male-handyman": {
-        "torso": [749, 436, 105, 118],
+        "torso": [856, 436, 105, 118],
         "forearm": [87, 761, 85, 59],
         "upperArm": [1155, 822, 103, 56],
         "backForearm": [492, 1108, 80, 54],
@@ -5513,7 +5513,7 @@
         "backFist": [1903, 938, 61, 55]
       },
       "supermutant-male-lab": {
-        "torso": [856, 436, 105, 118],
+        "torso": [963, 436, 105, 118],
         "forearm": [174, 761, 85, 59],
         "upperArm": [1260, 822, 103, 56],
         "backForearm": [574, 1108, 80, 54],
@@ -5524,7 +5524,7 @@
         "backFist": [1903, 938, 61, 55]
       },
       "supermutant-male-baseballUniform": {
-        "torso": [963, 436, 105, 118],
+        "torso": [1070, 436, 105, 118],
         "forearm": [261, 761, 85, 59],
         "upperArm": [1365, 822, 103, 56],
         "backShin": [665, 880, 89, 56],
@@ -5537,7 +5537,7 @@
         "backFist": [1903, 938, 61, 55]
       },
       "supermutant-male-hazmat": {
-        "torso": [1070, 436, 105, 118],
+        "torso": [1177, 436, 105, 118],
         "forearm": [348, 761, 85, 59],
         "upperArm": [1470, 822, 103, 56],
         "backShin": [756, 880, 89, 56],
@@ -5545,7 +5545,7 @@
         "backUpperArm": [178, 1218, 87, 52]
       },
       "supermutant-male-scribe": {
-        "torso": [1177, 436, 105, 118],
+        "torso": [1284, 436, 105, 118],
         "forearm": [435, 761, 85, 59],
         "upperArm": [1575, 822, 103, 56],
         "backForearm": [820, 1108, 80, 54],
@@ -5556,7 +5556,7 @@
         "backFist": [1903, 938, 61, 55]
       },
       "supermutant-male-Courser": {
-        "torso": [1284, 436, 105, 118],
+        "torso": [1391, 436, 105, 118],
         "forearm": [522, 761, 85, 59],
         "upperArm": [1680, 822, 103, 56],
         "backShin": [847, 880, 89, 56],
@@ -5564,7 +5564,7 @@
         "backUpperArm": [356, 1218, 87, 52]
       },
       "supermutant-male-mild-alt": {
-        "torso": [1391, 436, 105, 118],
+        "torso": [1498, 436, 105, 118],
         "pelvis": [1849, 556, 92, 90],
         "backThigh": [387, 669, 103, 60],
         "forearm": [609, 761, 85, 59],
@@ -5583,7 +5583,7 @@
       },
       "supermutant-male-mild-alt-faces": {
         "none": [468, 556, 115, 111],
-        "normal": [1819, 436, 115, 111],
+        "normal": [1926, 436, 115, 111],
         "smile": [0, 556, 115, 111],
         "sad": [117, 556, 115, 111],
         "angry": [234, 556, 115, 111],
@@ -5599,7 +5599,7 @@
         "backFoot": [1165, 1377, 68, 47],
         "backUpperArm": [1117, 1164, 87, 52],
         "backForearm": [1775, 1052, 80, 54],
-        "torso": [1777, 306, 105, 118],
+        "torso": [1915, 306, 105, 118],
         "upperArm": [210, 822, 103, 56],
         "forearm": [1347, 669, 85, 59],
         "hand": [1938, 1272, 64, 49],
@@ -5615,7 +5615,7 @@
         "kiss": [1053, 556, 115, 111]
       },
       "supermutant-male-average-alt": {
-        "torso": [1498, 436, 105, 118],
+        "torso": [1605, 436, 105, 118],
         "pelvis": [0, 669, 92, 90],
         "backThigh": [597, 669, 103, 60],
         "forearm": [696, 761, 85, 59],
@@ -5640,7 +5640,7 @@
         "kiss": [1053, 556, 115, 111]
       },
       "supermutant-male-behemoth": {
-        "torso": [1605, 436, 105, 118],
+        "torso": [1712, 436, 105, 118],
         "pelvis": [94, 669, 92, 90],
         "backThigh": [702, 669, 103, 60],
         "forearm": [783, 761, 85, 59],
@@ -5665,7 +5665,7 @@
         "kiss": [1638, 556, 115, 111]
       },
       "supermutant-male-behemoth-alt": {
-        "torso": [1712, 436, 105, 118],
+        "torso": [1819, 436, 105, 118],
         "pelvis": [188, 669, 92, 90],
         "backThigh": [807, 669, 103, 60],
         "forearm": [870, 761, 85, 59],
@@ -5934,12 +5934,12 @@
         "backFist": [1648, 938, 62, 55]
       },
       "supermutant-female-mild-alt-faces": {
-        "none": [1748, 153, 136, 128],
         "normal": [920, 153, 136, 128],
         "smile": [1058, 153, 136, 128],
         "sad": [1196, 153, 136, 128],
         "angry": [1334, 153, 136, 128],
-        "kiss": [1472, 153, 136, 128]
+        "kiss": [1472, 153, 136, 128],
+        "none": [1610, 153, 136, 128]
       },
       "supermutant-female-average": {
         "backThigh": [1287, 761, 108, 58],
@@ -5959,11 +5959,12 @@
         "backFist": [1648, 938, 62, 55]
       },
       "supermutant-female-average-faces": {
-        "normal": [1886, 153, 136, 128],
-        "smile": [0, 306, 136, 128],
-        "sad": [138, 306, 136, 128],
-        "angry": [276, 306, 136, 128],
-        "kiss": [414, 306, 136, 128]
+        "normal": [1748, 153, 136, 128],
+        "smile": [1886, 153, 136, 128],
+        "sad": [0, 306, 136, 128],
+        "angry": [138, 306, 136, 128],
+        "kiss": [276, 306, 136, 128],
+        "none": [414, 306, 136, 128]
       },
       "supermutant-female-average-alt": {
         "torso": [575, 153, 113, 151],
@@ -5983,11 +5984,12 @@
         "foot": [339, 1427, 65, 37]
       },
       "supermutant-female-average-alt-faces": {
-        "normal": [1886, 153, 136, 128],
-        "smile": [0, 306, 136, 128],
-        "sad": [138, 306, 136, 128],
-        "angry": [276, 306, 136, 128],
-        "kiss": [414, 306, 136, 128]
+        "normal": [1748, 153, 136, 128],
+        "smile": [1886, 153, 136, 128],
+        "sad": [0, 306, 136, 128],
+        "angry": [138, 306, 136, 128],
+        "kiss": [276, 306, 136, 128],
+        "none": [414, 306, 136, 128]
       },
       "supermutant-female-behemoth": {
         "torso": [690, 153, 113, 151],
@@ -6011,7 +6013,8 @@
         "smile": [690, 306, 136, 128],
         "sad": [828, 306, 136, 128],
         "angry": [966, 306, 136, 128],
-        "kiss": [1104, 306, 136, 128]
+        "kiss": [1104, 306, 136, 128],
+        "none": [1242, 306, 136, 128]
       },
       "supermutant-female-behemoth-alt": {
         "torso": [805, 153, 113, 151],
@@ -6035,7 +6038,8 @@
         "smile": [690, 306, 136, 128],
         "sad": [828, 306, 136, 128],
         "angry": [966, 306, 136, 128],
-        "kiss": [1104, 306, 136, 128]
+        "kiss": [1104, 306, 136, 128],
+        "none": [1242, 306, 136, 128]
       }
     },
     "race-synth.webp": {
@@ -6585,46 +6589,46 @@
     },
     "race-hats.webp": {
       "race-male-faces": {
-        "combat_armor": [690, 650, 115, 111],
-        "military": [807, 650, 115, 111],
-        "ncr_ranger": [0, 780, 115, 111],
-        "PowerArmor_51": [117, 780, 115, 111],
-        "EnclaveOfficerUniform": [234, 780, 115, 111],
-        "RottedDuster": [351, 780, 115, 111],
-        "PrewarCowboyOutfit": [468, 780, 115, 111],
-        "baseballUniform": [585, 780, 115, 111],
-        "hazmat": [702, 780, 115, 111],
-        "military_cap": [819, 780, 115, 111],
-        "cowboy_hat": [0, 893, 115, 111],
-        "VaultSecurityOutfit_{sex}_helmet": [117, 893, 115, 111]
+        "combat_armor": [414, 780, 115, 111],
+        "military": [531, 780, 115, 111],
+        "ncr_ranger": [648, 780, 115, 111],
+        "PowerArmor_51": [765, 780, 115, 111],
+        "EnclaveOfficerUniform": [882, 780, 115, 111],
+        "RottedDuster": [0, 910, 115, 111],
+        "PrewarCowboyOutfit": [117, 910, 115, 111],
+        "baseballUniform": [234, 910, 115, 111],
+        "hazmat": [351, 910, 115, 111],
+        "military_cap": [468, 910, 115, 111],
+        "cowboy_hat": [585, 910, 115, 111],
+        "VaultSecurityOutfit_{sex}_helmet": [702, 910, 115, 111]
       },
       "race-male-ghoul-hair_ghoulking-faces": {
-        "EnclaveOfficerUniform": [234, 893, 115, 111],
-        "RottedDuster": [351, 893, 115, 111],
-        "PrewarCowboyOutfit": [468, 893, 115, 111],
-        "baseballUniform": [585, 893, 115, 111],
-        "military_cap": [702, 893, 115, 111],
-        "cowboy_hat": [819, 893, 115, 111],
-        "combat_armor": [690, 650, 115, 111],
-        "military": [807, 650, 115, 111],
-        "ncr_ranger": [0, 780, 115, 111],
-        "PowerArmor_51": [117, 780, 115, 111],
-        "hazmat": [702, 780, 115, 111],
-        "VaultSecurityOutfit_{sex}_helmet": [117, 893, 115, 111]
+        "EnclaveOfficerUniform": [819, 910, 115, 111],
+        "RottedDuster": [0, 1023, 115, 111],
+        "PrewarCowboyOutfit": [117, 1023, 115, 111],
+        "baseballUniform": [234, 1023, 115, 111],
+        "military_cap": [351, 1023, 115, 111],
+        "cowboy_hat": [468, 1023, 115, 111],
+        "combat_armor": [414, 780, 115, 111],
+        "military": [531, 780, 115, 111],
+        "ncr_ranger": [648, 780, 115, 111],
+        "PowerArmor_51": [765, 780, 115, 111],
+        "hazmat": [351, 910, 115, 111],
+        "VaultSecurityOutfit_{sex}_helmet": [702, 910, 115, 111]
       },
       "race-male-ghoul-tufts-faces": {
-        "EnclaveOfficerUniform": [0, 1006, 115, 111],
-        "RottedDuster": [117, 1006, 115, 111],
-        "PrewarCowboyOutfit": [234, 1006, 115, 111],
-        "military_cap": [351, 1006, 115, 111],
-        "combat_armor": [690, 650, 115, 111],
-        "military": [807, 650, 115, 111],
-        "ncr_ranger": [0, 780, 115, 111],
-        "PowerArmor_51": [117, 780, 115, 111],
-        "baseballUniform": [585, 780, 115, 111],
-        "hazmat": [702, 780, 115, 111],
-        "cowboy_hat": [0, 893, 115, 111],
-        "VaultSecurityOutfit_{sex}_helmet": [117, 893, 115, 111]
+        "EnclaveOfficerUniform": [585, 1023, 115, 111],
+        "RottedDuster": [702, 1023, 115, 111],
+        "PrewarCowboyOutfit": [819, 1023, 115, 111],
+        "military_cap": [0, 1136, 115, 111],
+        "combat_armor": [414, 780, 115, 111],
+        "military": [531, 780, 115, 111],
+        "ncr_ranger": [648, 780, 115, 111],
+        "PowerArmor_51": [765, 780, 115, 111],
+        "baseballUniform": [234, 910, 115, 111],
+        "hazmat": [351, 910, 115, 111],
+        "cowboy_hat": [585, 910, 115, 111],
+        "VaultSecurityOutfit_{sex}_helmet": [702, 910, 115, 111]
       },
       "race-female-ghoul-hair_05-faces": {
         "combat_armor": [0, 0, 136, 128],
@@ -6683,26 +6687,40 @@
         "VaultSecurityOutfit_{sex}_helmet": [552, 130, 136, 128]
       },
       "race-male-supermutant-hair_08-faces": {
-        "EnclaveOfficerUniform": [468, 1006, 115, 111],
-        "RottedDuster": [585, 1006, 115, 111],
-        "PrewarCowboyOutfit": [702, 1006, 115, 111],
-        "baseballUniform": [819, 1006, 115, 111],
-        "military_cap": [0, 1119, 115, 111],
-        "cowboy_hat": [117, 1119, 115, 111],
-        "combat_armor": [690, 650, 115, 111],
-        "military": [807, 650, 115, 111],
-        "ncr_ranger": [0, 780, 115, 111],
-        "PowerArmor_51": [117, 780, 115, 111],
-        "hazmat": [702, 780, 115, 111],
-        "VaultSecurityOutfit_{sex}_helmet": [117, 893, 115, 111]
+        "EnclaveOfficerUniform": [117, 1136, 115, 111],
+        "RottedDuster": [234, 1136, 115, 111],
+        "PrewarCowboyOutfit": [351, 1136, 115, 111],
+        "baseballUniform": [468, 1136, 115, 111],
+        "military_cap": [585, 1136, 115, 111],
+        "cowboy_hat": [702, 1136, 115, 111],
+        "combat_armor": [414, 780, 115, 111],
+        "military": [531, 780, 115, 111],
+        "ncr_ranger": [648, 780, 115, 111],
+        "PowerArmor_51": [765, 780, 115, 111],
+        "hazmat": [351, 910, 115, 111],
+        "VaultSecurityOutfit_{sex}_helmet": [702, 910, 115, 111]
       },
-      "race-female-supermutant-hair_05-faces": {
+      "race-female-supermutant-hair_18-faces": {
         "EnclaveOfficerUniform": [138, 520, 136, 128],
         "RottedDuster": [276, 520, 136, 128],
         "PrewarCowboyOutfit": [414, 520, 136, 128],
-        "baseballUniform": [552, 520, 136, 128],
-        "military_cap": [690, 520, 136, 128],
-        "cowboy_hat": [828, 520, 136, 128],
+        "military_cap": [552, 520, 136, 128],
+        "cowboy_hat": [690, 520, 136, 128],
+        "combat_armor": [0, 0, 136, 128],
+        "military": [138, 0, 136, 128],
+        "ncr_ranger": [276, 0, 136, 128],
+        "PowerArmor_51": [414, 0, 136, 128],
+        "baseballUniform": [0, 390, 136, 128],
+        "hazmat": [138, 130, 136, 128],
+        "VaultSecurityOutfit_{sex}_helmet": [552, 130, 136, 128]
+      },
+      "race-female-supermutant-hair_13-faces": {
+        "EnclaveOfficerUniform": [828, 520, 136, 128],
+        "RottedDuster": [0, 650, 136, 128],
+        "PrewarCowboyOutfit": [138, 650, 136, 128],
+        "baseballUniform": [276, 650, 136, 128],
+        "military_cap": [414, 650, 136, 128],
+        "cowboy_hat": [552, 650, 136, 128],
         "combat_armor": [0, 0, 136, 128],
         "military": [138, 0, 136, 128],
         "ncr_ranger": [276, 0, 136, 128],
@@ -6710,18 +6728,18 @@
         "hazmat": [138, 130, 136, 128],
         "VaultSecurityOutfit_{sex}_helmet": [552, 130, 136, 128]
       },
-      "race-female-supermutant-hair_09-faces": {
-        "EnclaveOfficerUniform": [0, 650, 136, 128],
-        "RottedDuster": [138, 650, 136, 128],
-        "PrewarCowboyOutfit": [276, 650, 136, 128],
-        "military_cap": [414, 650, 136, 128],
-        "cowboy_hat": [552, 650, 136, 128],
+      "race-female-supermutant-hair_22-faces": {
+        "EnclaveOfficerUniform": [690, 650, 136, 128],
+        "RottedDuster": [828, 650, 136, 128],
+        "PrewarCowboyOutfit": [0, 780, 136, 128],
+        "baseballUniform": [138, 780, 136, 128],
+        "cowboy_hat": [276, 780, 136, 128],
         "combat_armor": [0, 0, 136, 128],
         "military": [138, 0, 136, 128],
         "ncr_ranger": [276, 0, 136, 128],
         "PowerArmor_51": [414, 0, 136, 128],
-        "baseballUniform": [138, 260, 136, 128],
         "hazmat": [138, 130, 136, 128],
+        "military_cap": [552, 520, 136, 128],
         "VaultSecurityOutfit_{sex}_helmet": [552, 130, 136, 128]
       }
     }

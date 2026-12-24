@@ -216,6 +216,8 @@ it.each([true, false])(
           :data-dweller-id="d.id"
         >
           <canvas data-clip="walk" />
+          <canvas data-pet="macaw" />
+          <canvas data-pet="dog" />
         </div>
       </section>
     </div>`,
@@ -226,6 +228,10 @@ it.each([true, false])(
     const stop = vi.fn()
     const render = vi.fn(() => stop)
     travelRenderers.set(source, render)
+    const fly = vi.fn()
+    const walk = vi.fn()
+    travelRenderers.set(wrapper.get<HTMLCanvasElement>('[data-pet="macaw"]').element, fly)
+    travelRenderers.set(wrapper.get<HTMLCanvasElement>('[data-pet="dog"]').element, walk)
     const getContext = vi
       .spyOn(HTMLCanvasElement.prototype, 'getContext')
       .mockReturnValue(null as unknown as CanvasRenderingContext2D)
@@ -245,6 +251,11 @@ it.each([true, false])(
     expect(render).toHaveBeenCalledWith(
       expect.any(HTMLCanvasElement),
       expect.objectContaining({ running: false, evict: true })
+    )
+    expect(fly).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ running: true }))
+    expect(walk).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ running: false })
     )
     landed()
     await new Promise((resolve) => setTimeout(resolve))

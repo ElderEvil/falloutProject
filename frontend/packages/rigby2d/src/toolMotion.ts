@@ -91,7 +91,8 @@ export function toolAttachment(
   const cached = attachmentCache.get(cacheKey)
   if (cached) return { ...cached }
   const [, , sourceWidth, sourceHeight] = tool.sourceRect
-  const width = Math.min(120, Math.max(36, sourceWidth * 0.45))
+  // Keep the narrow pen at the same scale as the paper in the other hand.
+  const width = Math.min(120, Math.max(key === 'pen' ? 0 : 36, sourceWidth * 0.45))
   const height = (width * sourceHeight) / sourceWidth
   const alpha = ((anchor.rig.rotation - tool.angle) * Math.PI) / 180
   const px = (0.5 - tool.grip[0]) * width

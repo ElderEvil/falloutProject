@@ -122,7 +122,7 @@ describe('ArenaSupportPanel', () => {
   it('keeps room-management actions out of the support panel', () => {
     const wrapper = mountPanel()
 
-    expect(wrapper.text()).not.toContain('Unassign All Dwellers')
+    expect(wrapper.text()).not.toContain('Unassign All')
     expect(wrapper.text()).not.toContain('Destroy Room')
   })
 })

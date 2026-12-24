@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
-import { nextTick } from 'vue'
+import { nextTick, ref } from 'vue'
 import RoomPreviewSection from '@/modules/rooms/components/RoomPreviewSection.vue'
+import { vaultMotion } from '@/modules/dwellers/composables/useDwellerTravel'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 
 enableAutoUnmount(afterEach)
@@ -46,6 +47,42 @@ describe('RoomPreviewSection image aspect', () => {
 
     expect(image.attributes('style') ?? '').not.toContain('display: none')
     expect(wrapper.find('.dweller-sprites-overlay').exists()).toBe(true)
+  })
+})
+
+describe('RoomPreviewSection workstations', () => {
+  const pose = (station?: 'panel' | 'planter') => ({
+    activity: 'bubble',
+    slot: 0,
+    adultHeight: 0.5,
+    station,
+    style: { '--wander-face': '-1', '--route-share': '0.1' },
+  })
+  const mountLive = (station?: 'panel' | 'planter') =>
+    mount(RoomPreviewSection, {
+      props: { ...baseProps, assignedDwellers: [{ ...dweller('d1', 'Ada'), room_id: 'r1' }] },
+      global: {
+        provide: {
+          [vaultMotion as symbol]: {
+            enabled: ref(false),
+            paused: ref(false),
+            speed: ref(1),
+            roomPoses: new Map([['r1', () => pose(station)]]),
+          },
+        },
+      },
+    })
+
+  it.each([
+    ['panel', '.work-panel'],
+    ['planter', '.planter'],
+  ] as const)('shows the %s the resident works at in the vault grid', (station, selector) => {
+    const prop = mountLive(station).get(selector)
+    expect(prop.attributes('style')).toContain('--wander-face: -1')
+  })
+
+  it('leaves the slot clear when the grid has no station', () => {
+    expect(mountLive().find('.scene-station').exists()).toBe(false)
   })
 })
 

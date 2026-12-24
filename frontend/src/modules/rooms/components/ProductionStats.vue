@@ -36,7 +36,7 @@ defineProps<Props>()
   <section
     v-if="productionInfo"
     aria-label="Production Statistics"
-    class="rounded-md border border-theme-primary/30 bg-surface-sunken p-3 text-sm text-theme-primary tabular-nums"
+    class="production-readout rounded-md border border-theme-primary/30 bg-surface-sunken p-3 text-sm text-theme-primary tabular-nums"
   >
     <div class="flex items-center justify-between gap-2">
       <span class="font-bold uppercase">{{ productionInfo.resourceType }}</span>
@@ -103,6 +103,20 @@ defineProps<Props>()
 </template>
 
 <style scoped>
+/* Short landscape: one line, so the output stays above the pinned controls. */
+@media (min-width: 640px) and (max-height: 512px) {
+  .production-readout {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.125rem 0.75rem;
+  }
+
+  .production-readout > .my-2 {
+    flex: 1;
+  }
+}
+
 .section {
   display: flex;
   flex-direction: column;

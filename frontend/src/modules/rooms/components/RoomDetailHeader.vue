@@ -42,24 +42,7 @@ const officePerk = computed(() => {
 </script>
 
 <template>
-  <h2
-    v-if="workerSlots !== undefined"
-    class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-theme-primary"
-  >
-    <span class="terminal-glow flex items-center gap-2 text-xl font-bold"
-      ><Icon :icon="resourceIcon" />{{ room.name }}</span
-    >
-    <span class="header-metadata flex flex-wrap items-center gap-3 text-sm">
-      <span>Tier {{ room.tier }}</span>
-      <span>{{ roomSizeText }}</span>
-      <span v-if="activeTheme">{{ activeTheme }}</span>
-      <span v-if="room.capacity">Capacity: {{ room.capacity }}</span>
-      <span class="rounded border border-theme-primary/40 px-2 py-1"
-        >{{ workers ?? '…' }} / {{ workerSlots }} workers</span
-      >
-    </span>
-  </h2>
-  <div v-else class="modal-header min-w-0">
+  <div class="modal-header min-w-0">
     <div class="header-content">
       <h2 class="room-title terminal-glow">
         <Icon :icon="resourceIcon" class="room-icon" />
@@ -79,6 +62,10 @@ const officePerk = computed(() => {
         <span class="metadata-item">Capacity: {{ displayCapacity }}</span>
         <span class="metadata-divider">&middot;</span>
         <span class="metadata-item">Size: {{ roomSizeText }}</span>
+        <template v-if="workerSlots">
+          <span class="metadata-divider">&middot;</span>
+          <span class="metadata-item">Crew: {{ workers ?? '…' }} / {{ workerSlots }}</span>
+        </template>
       </div>
       <p v-if="officePerk" class="header-perk">
         <Icon icon="mdi:clipboard-text-clock" class="perk-icon" />

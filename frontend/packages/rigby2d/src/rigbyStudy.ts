@@ -49,6 +49,14 @@ import {
   RACES,
   type RaceBody,
 } from './raceRig'
+import {
+  isWardrobeOutfit,
+  skinPart,
+  WARDROBE,
+  wardrobeBindings,
+  wardrobeRegions,
+  wornPart,
+} from './wardrobe'
 import { setWorkTools, toolAttachment, toolSlotAttachments } from './toolMotion'
 
 type AssembledCharacter = {
@@ -118,6 +126,8 @@ export type StudyLook = Partial<Record<(typeof adornments)[number]['key'], strin
   outfit: string
   build?: string | null
   faceDetails?: readonly string[]
+  /** Skin layer under a wardrobe outfit; defaults to the body's own. */
+  skin?: string
   tool?: string
   originalStride?: boolean
 }
@@ -258,6 +268,7 @@ export const REGIONS: Record<string, Region> = Object.fromEntries([
   ),
   ...petRegions,
   ...raceRegions,
+  ...wardrobeRegions,
   ...castRegions,
   ...portraitRegions('amata'),
   ...portraitRegions('lucy'),
@@ -804,44 +815,21 @@ export function bakeActiveSkinAttachments(skeleton: Skeleton) {
 }
 
 // Only expose ink where the clothing sheet leaves bare skin.
-// Presets whose own costume leaves skin bare for ink.
-const BARE_ARMS = new Set([
-  'comedian-male',
-  'dr.-henry',
-  'empress-female',
-  'lucy-new-vegas',
-  'maximus',
-  'movie-fan-female',
-  'quest-dweller-retiree-woman',
-  'quest-melancholic-old-woman',
-  'quest-nvb-slave-03',
-  'quest-wyatt',
-  'scifi-fan-male',
-  'surgeon-female',
-])
-const BARE_UPPER_ARMS = new Set([
-  'bittercup',
-  'cait',
-  'conrad-kellogg',
-  'moldaver',
-  'quest-generic-railroad',
-  'three-dog',
-])
-const RAIDER_COSTUMES = new Set(['ninja-male', 'wrestler-male'])
-
 export function tattooAreas(body: string, outfit: string) {
   const original = outfit === 'original'
-  const raider = outfit === 'raider' || (original && RAIDER_COSTUMES.has(body))
-  const bareArms =
+  const sleeveless =
     outfit === 'combat_armor' ||
-    (outfit === 'gambler' &&
-      (isAssembledBody(body) || isRaceBody(body)) &&
-      bodySex(body) === 'w') ||
-    (original && BARE_ARMS.has(body))
+    (outfit === 'gambler' && (isAssembledBody(body) || isRaceBody(body)) && bodySex(body) === 'w')
   return {
-    upperArm: bareArms || raider || (original && BARE_UPPER_ARMS.has(body)),
-    forearm: bareArms,
-    torso: raider,
+    upperArm:
+      sleeveless ||
+      outfit === 'raider' ||
+      (original &&
+        ['bittercup', 'conrad-kellogg', 'dr.-henry', 'maximus', 'moldaver', 'three-dog'].includes(
+          body
+        )),
+    forearm: sleeveless || (original && ['dr.-henry', 'maximus'].includes(body)),
+    torso: outfit === 'raider',
   }
 }
 
@@ -877,11 +865,30 @@ export function createStudySkeleton(
   const assembled = isAssembledBody(body) ? ASSEMBLED.characters[body] : race
   const outfit = look && look.outfit !== 'original' ? `-${look.outfit}` : ''
   const donor = race && outfit ? RACE_DONORS[race.sex] : body
-  const worn = ASSEMBLED.bindings[ASSEMBLED.wardrobe[donor + outfit]] ?? assembled?.bindings
+  const dressed = assembled && isWardrobeOutfit(look?.outfit) ? look.outfit : undefined
+  const worn = dressed
+    ? wardrobeBindings(dressed, assembled!.sex)
+    : (ASSEMBLED.bindings[ASSEMBLED.wardrobe[donor + outfit]] ?? assembled?.bindings)
+  const skinGroup = look?.skin ?? race?.skin ?? `human-${assembled?.sex}`
+  // Race skins are painted in their tone; humans share one skin and tint it.
+  const skinTint =
+    assembled && 'skin' in assembled && Array.isArray(assembled.skin)
+      ? assembled.skin
+          .map((v) =>
+            Math.round(Math.min(v, 1) * 255)
+              .toString(16)
+              .padStart(2, '0')
+          )
+          .join('')
+      : undefined
   const clothing = race?.bulk.foot ? fitBoots(worn, race.bulk) : worn
   const face = look || race ? `${body}-faces-${look?.expression ?? 'normal'}` : ''
   // Races paint only what shows their skin, and share hats and the other clothes.
   const wornRegion = (piece: string) => {
+    if (dressed)
+      return WARDROBE[dressed].parts[piece]
+        ? wornPart(dressed, piece)
+        : skinPart(skinGroup, piece, dressed)
     const own = race && outfit ? `${race.skin}${outfit}-${piece}` : ''
     return REGIONS[own] ? own : `${donor}${outfit}-${piece}`
   }
@@ -958,13 +965,14 @@ export function createStudySkeleton(
     name: string,
     bone: string,
     attachments: Record<string, AttachmentJson>,
-    active: string | null
+    active: string | null,
+    tint?: string
   ) {
     slots.push({
       name,
       bone,
       attachment: active,
-      color: butch && name.startsWith('back') ? 'b6bdcaff' : undefined,
+      color: tint ?? (butch && name.startsWith('back') ? 'b6bdcaff' : undefined),
     })
     defaults[name] = attachments
   }
@@ -1005,7 +1013,16 @@ export function createStudySkeleton(
     return { type: 'mesh', path, width, height, vertices, triangles, uvs: uv }
   }
   const ink = look?.tattoo && look.tattoo !== 'none' ? look.tattoo : undefined
-  const areas = ink && look ? tattooAreas(body, look.outfit) : undefined
+  const areas = ink && look && !dressed ? tattooAreas(body, look.outfit) : undefined
+  function inked(piece: string, mesh: ReturnType<typeof bound>, name: string, bone: string) {
+    if (piece !== 'upperArm' && piece !== 'forearm' && piece !== 'torso') return
+    // Wardrobe clothes are drawn over the ink, so only bare skin shows it.
+    if (dressed ? !WARDROBE[dressed].skin.includes(piece) : !areas?.[piece]) return
+    // A chest piece would only smudge through the collar of anything but bare-chested outfits.
+    if (dressed && piece === 'torso' && !/raider|ninja|wrestler/.test(dressed)) return
+    const path = `${ink}-${piece === 'torso' ? (female ? 'midriff' : 'chest') : piece}`
+    if (REGIONS[path]) slot(name + 'Ink', bone, { ink: { ...mesh, path } }, 'ink')
+  }
   function part(
     name: string,
     bone: string,
@@ -1017,23 +1034,22 @@ export function createStudySkeleton(
     flip = false,
     rotation = 0
   ) {
-    slot(name, bone, {}, 'part')
-    if (assembled) {
-      const piece = name.startsWith('back')
+    const piece =
+      assembled && name.startsWith('back')
         ? 'back' + partName[0].toUpperCase() + partName.slice(1)
         : partName
+    const clothed = dressed && WARDROBE[dressed].parts[piece]
+    if (clothed && WARDROBE[dressed].skin.includes(piece)) {
+      const under = { ...bound(piece, bone), path: skinPart(skinGroup, piece, dressed) }
+      slot(name + 'Skin', bone, { skin: under }, 'skin', skinTint)
+      if (ink) inked(piece, under, name, bone)
+    }
+    slot(name, bone, {}, 'part', dressed && !clothed ? skinTint : undefined)
+    if (assembled) {
       const mesh = bound(piece, bone)
       const skin = skins[body]
       if (skin) Object.defineProperty(skin, name, { value: { part: mesh }, enumerable: true })
-      if (
-        areas &&
-        (piece === 'upperArm' || piece === 'forearm' || piece === 'torso') &&
-        areas[piece]
-      ) {
-        const area = piece === 'torso' ? (female ? 'midriff' : 'chest') : piece
-        const path = ink + '-' + area
-        if (REGIONS[path]) slot(name + 'Ink', bone, { ink: { ...mesh, path } }, 'ink')
-      }
+      if (ink && !clothed) inked(piece, mesh, name, bone)
       return
     }
     for (const outfit of Object.keys(skins)) {
@@ -1096,7 +1112,14 @@ export function createStudySkeleton(
     }
     part(`${side}Arm`, `${side}Arm`, 'upperArm', upperArmX, -22, upperArmWidth, upperArmHeight)
     part(`${side}Forearm`, `${side}Forearm`, 'forearm', 0, -20, forearmWidth, forearmHeight, true)
-    slot(handSlot, handSlot, assembled ? {} : { open: openHand, fist: fistHand }, 'open')
+    const gloved = dressed && WARDROBE[dressed].parts[side === 'front' ? 'hand' : 'backHand']
+    slot(
+      handSlot,
+      handSlot,
+      assembled ? {} : { open: openHand, fist: fistHand },
+      'open',
+      dressed && !gloved ? skinTint : undefined
+    )
     if (assembled) {
       skins[body][handSlot] = {
         open: bound(side === 'front' ? 'hand' : 'backHand'),

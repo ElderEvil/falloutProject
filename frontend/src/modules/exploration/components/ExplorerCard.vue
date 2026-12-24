@@ -99,7 +99,7 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
     @click="openDetailView"
   >
     <!-- Header: identity left, status top-right -->
-    <div class="card-header">
+    <div class="card-header flex-wrap">
       <div v-if="isParty" class="grid min-w-0 gap-2">
         <div
           class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-theme-primary"
@@ -169,7 +169,7 @@ const party = computed<(DwellerShort | Dweller)[]>(() => {
           >
         </div>
       </div>
-      <div class="card-status">
+      <div class="card-status ml-auto">
         <ExplorationStatusBadges :exploration="exploration" :dweller="dweller ?? null" />
         <TooltipProvider v-if="selected" :delay-duration="200">
           <Tooltip>

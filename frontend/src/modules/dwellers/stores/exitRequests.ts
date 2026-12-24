@@ -19,6 +19,8 @@ export const useExitRequestStore = defineStore('exitRequests', () => {
   const isLoading = ref(false)
   let loadSequence = 0
   let loadedVaultId: string | null = null
+  /** The newest load already started when each request was answered; it may predate the answer. */
+  const answeredDuring = new Map<string, number>()
 
   async function load(vaultId: string): Promise<void> {
     const sequence = ++loadSequence
@@ -28,7 +30,10 @@ export const useExitRequestStore = defineStore('exitRequests', () => {
     isLoading.value = true
     try {
       const loaded = await getExitRequests(vaultId)
-      if (sequence === loadSequence) requests.value = loaded
+      if (sequence !== loadSequence) return
+      requests.value = loaded.filter(
+        ({ dweller_id }) => sequence > (answeredDuring.get(dweller_id) ?? 0)
+      )
     } catch (error) {
       notifyErrorOnce(error, `Failed to load exit requests: ${getErrorMessage(error)}`)
     } finally {
@@ -36,11 +41,9 @@ export const useExitRequestStore = defineStore('exitRequests', () => {
     }
   }
 
-  /** Drop an answered request, and any poll that was read before the answer. */
+  /** Drop an answered request, also from any load that may have been read before the answer. */
   function settle(dwellerId: string): void {
-    if (!requests.value.some((request) => request.dweller_id === dwellerId)) return
-    loadSequence++
-    isLoading.value = false
+    answeredDuring.set(dwellerId, loadSequence)
     requests.value = requests.value.filter((request) => request.dweller_id !== dwellerId)
   }
 

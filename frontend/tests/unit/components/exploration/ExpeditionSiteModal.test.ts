@@ -196,6 +196,34 @@ describe('ExpeditionSiteModal', () => {
     }
   })
 
+  it('keeps acting out the focused check when the pointer leaves the options', async () => {
+    const wrapper = await mountRoom(choiceRoom, { dwellerName: 'Lucy' })
+    const clip = () => wrapper.getComponent(WastelandScene).props('clip')
+    const option = buttonByText(wrapper, 'Talk it out')!
+    await option.trigger('focusin')
+    await option.trigger('pointerover')
+    option.element.parentElement!.dispatchEvent(new Event('pointerleave'))
+    await flushPromises()
+    expect(clip()).toBe('talk')
+    await option.trigger('pointerover')
+    await option.trigger('focusout')
+    expect(clip()).toBe('talk')
+  })
+
+  it('ignores a roll answered after leaving the expedition and coming back', async () => {
+    const wrapper = await mountRoom(choiceRoom, { dwellerName: 'Lucy' })
+    let answer!: (value: SiteRoomView) => void
+    mockResolve.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    await buttonByText(wrapper, 'Talk it out')!.trigger('click')
+    const home = wrapper.props('explorationId')
+    await wrapper.setProps({ explorationId: 'another-run' })
+    await wrapper.setProps({ explorationId: home })
+    useExpeditionSiteStore().room = choiceRoom
+    answer({ ...choiceRoom, outcome: outcome('Rolled.', { check_passed: true }) })
+    await flushPromises()
+    expect(wrapper.getComponent(WastelandScene).props('clip')).toBe('idle')
+  })
+
   it('stops celebrating a check when the dweller retreats', async () => {
     const wrapper = await mountRoom(choiceRoom, { dwellerName: 'Lucy' })
     const clip = () => wrapper.getComponent(WastelandScene).props('clip')

@@ -313,34 +313,42 @@ const handleEnter = (siteId: string) => {
 }
 
 // The dweller acts out the check the player is weighing up, then shows how the roll went.
-const consideredStat = ref<string | null>(null)
+const hoveredStat = ref<string>()
+const focusedStat = ref<string>()
 const reaction = ref<ReturnType<typeof checkReaction>>()
 let reactionTimer: ReturnType<typeof setTimeout> | undefined
-const sceneClip = computed(() => reaction.value ?? checkClip(consideredStat.value) ?? 'idle')
+// Bumped whenever the scene moves on, so a late answer cannot act out an old roll.
+let reactionContext = 0
+const sceneClip = computed(
+  () => reaction.value ?? checkClip(hoveredStat.value ?? focusedStat.value) ?? 'idle'
+)
 
-const weighUp = ({ target }: Event) => {
-  const option = (target as Element).closest<HTMLElement>('[data-stat]')
-  consideredStat.value = option?.dataset.stat ?? null
+const statOf = ({ target }: Event) =>
+  (target as Element).closest<HTMLElement>('[data-stat]')?.dataset.stat
+const clearConsidered = () => {
+  hoveredStat.value = undefined
+  focusedStat.value = undefined
 }
 
 const endReaction = () => {
+  reactionContext++
   clearTimeout(reactionTimer)
   reaction.value = undefined
 }
 onUnmounted(endReaction)
 watch([() => props.explorationId, () => props.show], () => {
-  consideredStat.value = null
+  clearConsidered()
   endReaction()
 })
 
 const handleResolve = async (choiceId?: string) => {
-  const explorationId = props.explorationId
   endReaction()
+  const context = reactionContext
   try {
-    const next = await store.resolveNode(explorationId, choiceId)
+    const next = await store.resolveNode(props.explorationId, choiceId)
+    if (context !== reactionContext) return
     // The answered options are gone, so nothing is being weighed up any more.
-    if (!props.show || props.explorationId !== explorationId) return
-    consideredStat.value = null
+    clearConsidered()
     reaction.value = checkReaction(next.outcome?.check_passed)
     if (reaction.value) reactionTimer = setTimeout(endReaction, CHECK_REACTION_MS)
   } catch {
@@ -906,10 +914,10 @@ const terminalBanner = computed(() => {
               <div
                 v-if="room.node.options && room.node.options.length > 0"
                 :class="optionGridClass"
-                @pointerover="weighUp"
-                @pointerleave="consideredStat = null"
-                @focusin="weighUp"
-                @focusout="consideredStat = null"
+                @pointerover="hoveredStat = statOf($event)"
+                @pointerleave="hoveredStat = undefined"
+                @focusin="focusedStat = statOf($event)"
+                @focusout="focusedStat = undefined"
               >
                 <Button
                   v-for="option in room.node.options"

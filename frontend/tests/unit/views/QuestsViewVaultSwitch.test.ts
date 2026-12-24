@@ -108,4 +108,115 @@ describe('QuestsView vault-switch orchestration', () => {
     expect(fetchVaultQuests).toHaveBeenCalledTimes(1)
     expect(fetchVaultQuests).toHaveBeenCalledWith('vault-b')
   })
+
+  /** Two routed vaults whose quest request is answered per test. */
+  async function openBoard(fetchVaultQuests: (vaultId: string) => Promise<void>) {
+    useAuthStore().token = 'test-token'
+    const questStore = useQuestStore()
+    vi.spyOn(useRoomStore(), 'fetchRooms').mockResolvedValue('loaded')
+    vi.spyOn(useDwellerStore().filter, 'fetchDwellersByVault').mockResolvedValue()
+    vi.spyOn(questStore, 'fetchPartiesForActiveQuests').mockResolvedValue()
+    vi.spyOn(questStore, 'fetchAllQuests').mockResolvedValue()
+    const request = vi.spyOn(questStore, 'fetchVaultQuests').mockImplementation(fetchVaultQuests)
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/vault/:id/quests', component: QuestsView }],
+    })
+    await router.push('/vault/vault-a/quests')
+    const wrapper = mount(QuestsView, {
+      global: {
+        plugins: [router],
+        stubs: { ...stubs, PageContentRail: false, Tabs: { template: '<div><slot /></div>' } },
+      },
+    })
+    return { wrapper, router, request }
+  }
+
+  it('reports a failed load with a retry instead of an empty board', async () => {
+    let online = false
+    const { wrapper, request } = await openBoard(async () => {
+      if (!online) throw new Error('offline')
+      useQuestStore().vaultQuests = [
+        { ...questFixture('running'), started_at: '2026-01-01T00:00:00Z' } as never,
+      ]
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Quests could not be loaded')
+    expect(wrapper.text()).not.toContain('No active quests')
+
+    online = true
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    // The failed attempt must not have moved the player off the Active tab.
+    expect(wrapper.findAll('quest-card-stub')).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('No unlocked quests')
+  })
+
+  it('shows a loader while the first load runs', async () => {
+    let finish!: () => void
+    const { wrapper } = await openBoard(() => new Promise<void>((resolve) => (finish = resolve)))
+    await flushPromises()
+
+    expect(wrapper.get('[role="status"]').text()).toContain('Loading quests')
+    expect(wrapper.text()).not.toContain('No active quests')
+
+    finish()
+    await flushPromises()
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+  })
+
+  it('ignores a failure that arrives after switching to another vault', async () => {
+    let failA!: (error: Error) => void
+    const { wrapper, router } = await openBoard((id) =>
+      id === 'vault-a' ? new Promise<void>((_, reject) => (failA = reject)) : Promise.resolve()
+    )
+    await flushPromises()
+    await router.push('/vault/vault-b/quests')
+    await flushPromises()
+    failA(new Error('offline'))
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Quests could not be loaded')
+  })
+
+  it('drops the previous vault quests and its office lock when the next vault fails to load', async () => {
+    const { wrapper, router } = await openBoard(async (id) => {
+      if (id === 'vault-b') throw new Error('offline')
+      useQuestStore().vaultQuests = [
+        { ...questFixture('quest-a'), is_locked: true, lock_reason: "Requires Overseer's Office" },
+      ] as never
+    })
+    await flushPromises()
+    await router.push('/vault/vault-b/quests')
+    await flushPromises()
+
+    expect(useQuestStore().vaultQuests).toEqual([])
+    expect(wrapper.get('[role="alert"]').text()).toContain('Quests could not be loaded')
+  })
+
+  it('clears the error once a background refresh succeeds', async () => {
+    vi.useFakeTimers()
+    try {
+      let online = false
+      const { wrapper } = await openBoard(async () => {
+        if (!online) throw new Error('offline')
+      })
+      useQuestStore().vaultQuests = [
+        { ...questFixture('running'), started_at: '2026-01-01T00:00:00Z', duration_minutes: 60 },
+      ] as never
+      await flushPromises()
+      expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+
+      online = true
+      await vi.advanceTimersByTimeAsync(31_000)
+      await flushPromises()
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

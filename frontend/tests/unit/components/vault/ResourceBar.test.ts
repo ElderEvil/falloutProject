@@ -37,7 +37,7 @@ describe('ResourceBar', () => {
     const wrapper = mountBar({ label: 'Food', hoverText: 'Show food history' })
 
     const button = wrapper.get('[role="button"]')
-    expect(button.attributes('aria-label')).toBe('Show food history: 60 of 100')
+    expect(button.attributes('aria-label')).toBe('Show food history: 60/100 Food')
     // Meter semantics are dropped: a button must not carry aria-valuenow.
     expect(wrapper.find('[role="meter"]').exists()).toBe(false)
     expect(button.attributes('aria-valuenow')).toBeUndefined()

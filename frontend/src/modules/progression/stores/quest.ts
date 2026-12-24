@@ -124,6 +124,7 @@ export const useQuestStore = defineStore('quest', () => {
   const timedQuestLimitReached = computed(() => activeTimedQuestCount.value >= questSlotLimit.value)
 
   let vaultRequest = 0
+  let adoptedVaultId: string | null = null
   let partyRequest = 0
 
   /**
@@ -152,6 +153,17 @@ export const useQuestStore = defineStore('quest', () => {
     } finally {
       isLoading.value = false
     }
+  }
+
+  /** Quests belong to one vault: switching drops the old ones and any response still on its way. */
+  function adoptVault(vaultId: string): void {
+    if (adoptedVaultId !== null && adoptedVaultId !== vaultId) {
+      vaultRequest += 1
+      partyRequest += 1
+      vaultQuests.value = []
+      questPartyMap.value = {}
+    }
+    adoptedVaultId = vaultId
   }
 
   async function fetchVaultQuests(vaultId: string, options?: { silent?: boolean }): Promise<void> {
@@ -362,6 +374,7 @@ export const useQuestStore = defineStore('quest', () => {
     questSlotLimit,
     timedQuestLimitReached,
     fetchAllQuests,
+    adoptVault,
     fetchVaultQuests,
     fetchPartiesForActiveQuests,
     assignQuest,

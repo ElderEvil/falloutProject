@@ -9,7 +9,8 @@ import { loadOfflineIcons } from './core/icons/offline'
 
 // Register the bundled glyphs before the first render: icons resolve locally, and the
 // subset stays out of the critical path as a dynamic chunk.
-await loadOfflineIcons()
+// A failed chunk only costs the glyphs; the app still has to start.
+await loadOfflineIcons().catch((error) => console.error('Unable to load icons', error))
 
 const app = createApp(App)
 

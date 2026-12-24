@@ -1,7 +1,10 @@
 # Player Connections & Chat — Smallest Playable Slice (A1 + A2 + B1)
 
+> **Archived:** never merged. The `/connections` endpoints, the `player_connections` flag and the messages UI
+> described here lived only on the branches named below; master has none of them.
+>
 > Status: **plan + as-built notes.** First multiplayer slice chosen from the archived
-> [multiplayer backlog](../archive/features/MULTIPLAYER_BACKLOG.md).
+> [multiplayer backlog](MULTIPLAYER_BACKLOG.md).
 > Feature-flagged `player_connections`, **enabled by default** (backend PR #967 still ships it off;
 > the test branch #973 flips it on). This is the smallest version that is actually playable and safe —
 > not the full social system.

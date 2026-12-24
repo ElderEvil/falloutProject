@@ -224,7 +224,7 @@ describe('ObjectivesView', () => {
       await mountAndSettle(true)
 
       const collectAll = collectAllButton()
-      expect(collectAll.attributes('aria-label')).toBe('Collect rewards: 2')
+      expect(collectAll.attributes('aria-label')).toBe('Collect rewards: 2 Rewards ready')
       await collectAll.trigger('click')
       await flushPromises()
 

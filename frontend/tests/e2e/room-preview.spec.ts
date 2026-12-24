@@ -261,6 +261,7 @@ for (const occupancy of ['', '&full=1&onepet=1', '&full=1']) {
         })
       )
     await page.goto(`/tests/e2e/fixtures/room-preview.html?portrait=1${occupancy}`)
+    await expect(page.locator('.dweller-sprite-slot').first()).toBeVisible()
     const before = await measure()
     await page.goto(`/tests/e2e/fixtures/room-preview.html?portrait=1&pet=1${occupancy}`)
     await expect(page.locator('.combat-pet').first()).toBeVisible()

@@ -241,7 +241,9 @@ const linkedRoomId = computed(() => {
 
 function onRoomOpened() {
   openRoomId.value = null
-  if (route.query.room) void router.replace({ query: { ...route.query, room: undefined } })
+  // The link did its job: left in the address, it would reopen the room on every reload.
+  if (route.query.room || route.query.roomId)
+    void router.replace({ query: { ...route.query, room: undefined, roomId: undefined } })
 }
 
 watch(

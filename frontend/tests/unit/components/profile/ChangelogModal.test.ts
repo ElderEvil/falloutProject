@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vite-plus/test'
 import { createIconifyMock } from '../../helpers/mocks'
-import { mount, flushPromises } from '@vue/test-utils'
+import { enableAutoUnmount, mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ChangelogModal from '@/modules/profile/components/ChangelogModal.vue'
 
@@ -36,125 +36,61 @@ vi.mock('@/core/components/common/FormattedChangeDescription.vue', () => ({
   },
 }))
 
+enableAutoUnmount(afterEach)
+
+const open = async (lastSeenVersion = '2.9.4', show = true) => {
+  const wrapper = mount(ChangelogModal, {
+    props: { show, currentVersion: '2.9.5', lastSeenVersion },
+    attachTo: document.body,
+  })
+  await flushPromises()
+  return wrapper
+}
+const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')
+const button = (text: string) =>
+  [...document.body.querySelectorAll('button')].find((node) => node.textContent?.includes(text))
+
 describe('ChangelogModal', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
   })
 
-  describe('Footer Buttons', () => {
-    it('should NOT have "Close" button in footer', async () => {
-      const wrapper = mount(ChangelogModal, {
-        props: {
-          show: true,
-          currentVersion: '2.9.5',
-          lastSeenVersion: '2.9.4',
-        },
-        global: {
-          stubs: { Teleport: true },
-        },
-      })
-
-      await flushPromises()
-      expect(wrapper.text()).toContain('New feature')
-      expect(wrapper.find('[data-slot="card"]').exists()).toBe(true)
-      const buttons = wrapper.findAll('button')
-      const closeButton = buttons.find((btn) => btn.text().includes('Close'))
-      expect(closeButton).toBeUndefined()
-    })
-
-    it('should not show "Got it!" button when there are no new versions', async () => {
-      const wrapper = mount(ChangelogModal, {
-        props: {
-          show: true,
-          currentVersion: '2.9.5',
-          lastSeenVersion: '2.9.5',
-        },
-        global: {
-          stubs: { Teleport: true },
-        },
-      })
-
-      await flushPromises()
-      expect(wrapper.text()).toContain('All caught up')
-      const buttons = wrapper.findAll('button')
-      const gotItButton = buttons.find((btn) => btn.text().includes('Got it!'))
-      expect(gotItButton).toBeUndefined()
-    })
+  it('lists the new versions and marks the current one as seen', async () => {
+    const wrapper = await open()
+    expect(dialog()!.textContent).toContain('New feature')
+    button('Got it!')!.click()
+    expect(wrapper.emitted('markAsSeen')).toEqual([['2.9.5']])
+    expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
-  describe('Close Behavior', () => {
-    it('closes on Escape only while shown', async () => {
-      const wrapper = mount(ChangelogModal, {
-        props: {
-          show: true,
-          currentVersion: '2.9.5',
-          lastSeenVersion: '2.9.4',
-        },
-        global: {
-          stubs: { Teleport: true },
-        },
-      })
-
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-      expect(wrapper.emitted('close')).toHaveLength(1)
-
-      await wrapper.setProps({ show: false })
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-      expect(wrapper.emitted('close')).toHaveLength(1)
-    })
-
-    it('should emit close event when X button is clicked', async () => {
-      const wrapper = mount(ChangelogModal, {
-        props: {
-          show: true,
-          currentVersion: '2.9.5',
-          lastSeenVersion: '2.9.4',
-        },
-        global: {
-          stubs: { Teleport: true },
-        },
-      })
-
-      await wrapper.vm.$nextTick()
-      await wrapper.find('[aria-label="Close modal"]').trigger('click')
-      expect(wrapper.emitted('close')).toBeTruthy()
-    })
-
-    it('should emit only close (not markAsSeen) when backdrop is clicked', async () => {
-      const wrapper = mount(ChangelogModal, {
-        props: {
-          show: true,
-          currentVersion: '2.9.5',
-          lastSeenVersion: '2.9.4',
-        },
-        global: {
-          stubs: { Teleport: true },
-        },
-      })
-
-      await wrapper.vm.$nextTick()
-      await wrapper.find('.fixed.inset-0').trigger('click')
-
-      expect(wrapper.emitted('close')).toBeTruthy()
-      expect(wrapper.emitted('markAsSeen')).toBeFalsy()
-    })
+  it('has nothing to acknowledge when there are no new versions', async () => {
+    await open('2.9.5')
+    expect(dialog()!.textContent).toContain('All caught up')
+    expect(button('Got it!')).toBeUndefined()
   })
 
-  describe('Rendering', () => {
-    it('should not render when show is false', () => {
-      const wrapper = mount(ChangelogModal, {
-        props: {
-          show: false,
-          currentVersion: '2.9.5',
-          lastSeenVersion: '2.9.4',
-        },
-        global: {
-          stubs: { Teleport: true },
-        },
-      })
+  it('closes without marking the version as seen', async () => {
+    const wrapper = await open()
+    button('Close')!.click()
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(wrapper.emitted('markAsSeen')).toBeUndefined()
+  })
 
-      expect(wrapper.find('[data-slot="card"]').exists()).toBe(false)
-    })
+  it('closes on Escape only while shown', async () => {
+    const wrapper = await open()
+    const escape = () =>
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    escape()
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    await wrapper.setProps({ show: false })
+    await flushPromises()
+    escape()
+    expect(wrapper.emitted('close')).toHaveLength(1)
+  })
+
+  it('renders nothing while hidden', async () => {
+    await open('2.9.4', false)
+    expect(dialog()).toBeNull()
   })
 })

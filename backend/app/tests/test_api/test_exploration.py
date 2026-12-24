@@ -297,6 +297,22 @@ async def test_get_exploration_progress(async_client, superuser_token_headers, a
     assert 0 <= data["progress_percentage"] <= 100
 
 
+@pytest.mark.parametrize("paused", [False, True])
+async def test_elapsed_time_stops_when_the_run_ends(
+    async_client, superuser_token_headers, async_session, vault, dweller, paused
+) -> None:
+    run = await _send(async_session, vault, dweller)
+    run.start_time = utcnow() - timedelta(days=100)
+    run.complete()
+    run.end_time = run.start_time + timedelta(hours=8)
+    run.paused_at = run.start_time + timedelta(hours=2) if paused else None
+    await async_session.commit()
+
+    response = await async_client.get(f"/explorations/{run.id}/progress", headers=superuser_token_headers)
+
+    assert response.json()["elapsed_time_seconds"] == 8 * 3600
+
+
 @pytest.mark.parametrize(
     ("recalled", "distance", "enemies", "terminal"),
     [(True, 10, 2, ExplorationStatus.RECALLED), (False, 50, 5, ExplorationStatus.COMPLETED)],

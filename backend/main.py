@@ -261,6 +261,10 @@ async def perform_healthcheck(*, detailed: bool = False):
 
     health_check_service = HealthCheckService()
     results = await health_check_service.check_all_services(async_engine)
+    # The response omits the reason, and a missing configuration is logged nowhere else.
+    for name, result in results.items():
+        if result.status != ServiceStatus.HEALTHY:
+            logger.warning("Healthcheck: %s is %s: %s", name, result.status.value, result.message)
 
     return {
         "status": "ok" if all(r.status.value == "healthy" for r in results.values()) else "degraded",

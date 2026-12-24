@@ -592,8 +592,10 @@ export const useExplorationStore = defineStore('exploration', () => {
     vaultId: string,
     options: { includeParties?: boolean; silent?: boolean } = {}
   ): Promise<Exploration[]> {
+    const session = authStore.sessionGeneration
     const active = await fetchExplorationsByVault(vaultId, true, options.silent ?? false)
-    if (options.includeParties && vaultId === listedVaultId) {
+    const isCurrent = vaultId === listedVaultId && session === authStore.sessionGeneration
+    if (options.includeParties && isCurrent) {
       await fetchPartiesForActiveExplorations(vaultId)
     }
     return active

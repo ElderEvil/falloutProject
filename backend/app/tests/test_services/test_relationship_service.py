@@ -882,6 +882,27 @@ async def test_break_up_commits_partner_links_and_ex_together(async_session, dwe
     assert partner_rel.relationship_type == EX
 
 
+async def test_make_partners_failure_leaves_stage_and_links_unchanged(async_session, db_connection, dweller, dweller_2):
+    relationship = await _seed(async_session, dweller, dweller_2, ROMANTIC, CONFIG.romance_threshold)
+
+    def reject_dweller_write(_connection, _cursor, statement, _parameters, _context, _executemany):
+        if statement.startswith("UPDATE dweller "):
+            raise RuntimeError("injected dweller write failure")
+
+    event.listen(db_connection.sync_connection, "before_cursor_execute", reject_dweller_write)
+    try:
+        with pytest.raises(RuntimeError, match="injected dweller write failure"):
+            await RelationshipService.make_partners(async_session, dweller.id, dweller_2.id)
+    finally:
+        event.remove(db_connection.sync_connection, "before_cursor_execute", reject_dweller_write)
+    await async_session.rollback()
+    for row in (relationship, dweller, dweller_2):
+        await async_session.refresh(row)
+    assert relationship.relationship_type == ROMANTIC
+    assert dweller.partner_id is None
+    assert dweller_2.partner_id is None
+
+
 async def test_break_up_failure_preserves_partner_links_and_relationship(
     async_session, db_connection, dweller, dweller_2
 ):

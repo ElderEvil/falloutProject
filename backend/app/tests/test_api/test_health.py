@@ -55,7 +55,7 @@ async def test_liveness_stays_lightweight_and_does_not_probe_dependencies(async_
     assert response.json() == {"status": "ok"}
 
 
-async def test_detailed_healthcheck_names_services_without_their_addresses(async_client, monkeypatch) -> None:
+async def test_detailed_healthcheck_names_services_without_their_addresses(async_client, monkeypatch, caplog) -> None:
     """The probe is public, so hosts and raw errors stay in the server log (#2005)."""
     results = {
         "redis": HealthCheckResult(
@@ -67,3 +67,4 @@ async def test_detailed_healthcheck_names_services_without_their_addresses(async
     response = await async_client.get("https://testserver/healthcheck?detailed=true")
 
     assert response.json() == {"status": "degraded", "services": {"redis": {"status": "unhealthy"}}}
+    assert "redis is unhealthy: Redis connection failed: 10.0.0.7:6379" in caplog.text

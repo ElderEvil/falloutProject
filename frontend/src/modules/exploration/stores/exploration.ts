@@ -219,6 +219,8 @@ export const useExplorationStore = defineStore('exploration', () => {
   let sseInstance: ReturnType<typeof useSse> | null = null
   let sseWatchStop: (() => void) | null = null
   let currentVaultId = ''
+  /** The vault whose list was asked for last; slower answers for any other vault are dropped. */
+  let listedVaultId = ''
 
   function getExplorationByDwellerId(dwellerId: string) {
     const matches = explorations.value.filter(
@@ -517,6 +519,9 @@ export const useExplorationStore = defineStore('exploration', () => {
     activeOnly = true,
     silent = false
   ): Promise<Exploration[]> {
+    listedVaultId = vaultId
+    const session = authStore.sessionGeneration
+    const isCurrent = () => vaultId === listedVaultId && session === authStore.sessionGeneration
     if (!silent) {
       isLoading.value = true
       error.value = null
@@ -525,6 +530,7 @@ export const useExplorationStore = defineStore('exploration', () => {
       const fetched = (await explorationApi.getExplorationsByVault(vaultId, activeOnly)).map(
         fromExplorationShort
       )
+      if (!isCurrent()) return fetched
 
       explorations.value = fetched
       // The short list omits vitals received from expedition events.
@@ -544,7 +550,7 @@ export const useExplorationStore = defineStore('exploration', () => {
       error.value = null
       return fetched
     } catch (err) {
-      if (!silent) {
+      if (!silent && isCurrent()) {
         handleStoreError(err, 'Failed to fetch explorations')
         error.value = 'Failed to fetch explorations'
       }
@@ -555,6 +561,8 @@ export const useExplorationStore = defineStore('exploration', () => {
   }
 
   async function fetchPartiesForActiveExplorations(vaultId: string): Promise<void> {
+    const listed = listedVaultId
+    const session = authStore.sessionGeneration
     const activeRuns = Object.values(activeExplorations.value)
     const nextPartyMap: Record<string, ExplorationPartyMember[]> = {}
     for (const exploration of activeRuns) {
@@ -572,6 +580,7 @@ export const useExplorationStore = defineStore('exploration', () => {
         nextPartyMap[exploration.id] = []
       }
     }
+    if (listed !== listedVaultId || session !== authStore.sessionGeneration) return
     explorationPartyMap.value = nextPartyMap
   }
 
@@ -584,7 +593,7 @@ export const useExplorationStore = defineStore('exploration', () => {
     options: { includeParties?: boolean; silent?: boolean } = {}
   ): Promise<Exploration[]> {
     const active = await fetchExplorationsByVault(vaultId, true, options.silent ?? false)
-    if (options.includeParties) {
+    if (options.includeParties && vaultId === listedVaultId) {
       await fetchPartiesForActiveExplorations(vaultId)
     }
     return active

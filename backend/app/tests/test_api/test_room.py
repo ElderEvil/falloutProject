@@ -261,7 +261,7 @@ async def test_buildable_rooms_offer_corridor(async_client, superuser_token_head
     response = await async_client.get(f"/rooms/buildable/{vault.id}/", headers=superuser_token_headers)
     assert response.status_code == 200
     corridor = next(r for r in response.json() if r["name"] == "Corridor")
-    assert (corridor["size_min"], corridor["size_max"], corridor["base_cost"]) == (1, 1, 100)
+    assert (corridor["size_min"], corridor["size_max"], corridor["base_cost"]) == (3, 3, 100)
 
 
 async def test_convert_corridor_endpoint_charges_net_price_and_guards_ownership(

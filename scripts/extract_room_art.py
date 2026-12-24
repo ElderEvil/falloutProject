@@ -525,7 +525,10 @@ class ApkBundle:
                 if material_ptr.m_PathID != 0:
                     try:
                         material = material_ptr.read()
-                        descriptor = self._shader_descriptor(sf, material.m_Shader)
+                        # Pointers inside a material are relative to the file that owns it,
+                        # which is often a shared asset file rather than the room's own.
+                        owner = material.object_reader.assets_file
+                        descriptor = self._shader_descriptor(owner, material.m_Shader)
                         for key, value in material.m_SavedProperties.m_Colors:
                             if key == "_Color":
                                 material_color = np.array(
@@ -539,7 +542,7 @@ class ApkBundle:
                                 )
                         for key, env_value in material.m_SavedProperties.m_TexEnvs:
                             if key == "_MainTex" and env_value.m_Texture.m_PathID != 0:
-                                tex = self._read_tex_ptr(sf, env_value.m_Texture)
+                                tex = self._read_tex_ptr(owner, env_value.m_Texture)
                     except Exception:
                         tex = None
                 if tex is None:
@@ -1028,6 +1031,9 @@ def clean_renderables(
         if SKIP_NODE_RE.search(str(renderable.get("gname", ""))):
             continue
         verts = renderable["verts"]
+        # Animated props that wait at the prefab origin until the game moves them.
+        if "_ani_" in renderable["gname"] and verts[:, 1].min() < -0.1:
+            continue
         filtered: list[tuple[int, np.ndarray]] = []
         for submesh_index, tris in renderable["tris"]:
             if len(tris) == 0:
@@ -1120,6 +1126,11 @@ def main() -> None:
                 "assets": manifest_assets,
             }
         )
+
+    if args.room is not None:
+        # A partial run must not replace the manifest of the full pack.
+        print(f"{rendered} scenes of {', '.join(args.room)} -> {scenes_dir}")
+        return
 
     manifest = {
         "version": 2,

@@ -28,7 +28,9 @@ Original Fallout Shelter 2.8.0 room art extracted from the Android APK
   - The front floor edge lands at `y ≈ 371/400`, matching row `77/83` of the app room frame.
   - Ceilings and upper wall trim sit within `y ≈ 0–27/400` (`0–6/83`) depending on the room family; walls and foreground props can touch the left/right/bottom canvas edges as they do in the app frame.
 - The raw `GeothermalLightmapFar-*`/`Energy2LightmapFar-*` RGB is strongly magenta and the exact game lightmap shader tint formula was not recovered, so baked lightmaps are applied as neutral luminance shading: `clip(1.5 × luma + 0.4, 0, 1.5)`.
-- Static cutaway only: animated room props, particles, characters, and runtime UI components are not rendered.
+- Animated props parked at the prefab origin (for example bottles on the Nuka-Cola line) are skipped.
+- A `--room` run renders only those scenes and leaves `manifest.json` alone.
+- Static cutaway only: moving room props, particles, characters, and runtime UI components are not rendered.
 - Extracted scene cleanup removes inactive prefabs, pure-black occlusion triangles, the classroom hamster/wheel props and the Vault Door dark foreground props.
 - These renders are not pixel-identical to the wiki reference PNGs, which use tighter framing and different grading.
 - Three `Rooms_HD` cells (`r1c3`, `r2c1`, `r2c3`) did not match a canonical project room and remain `atlas-extra-*`; `r8c1` is the Sunset Sarsaparilla Nuka-Cola bottler theme.

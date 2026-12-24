@@ -198,6 +198,55 @@ describe('QuestsView vault-switch orchestration', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('Quests could not be loaded')
   })
 
+  const running = (id: string) =>
+    ({
+      ...questFixture(id),
+      started_at: '2026-01-01T00:00:00Z',
+      duration_minutes: 60,
+    }) as never
+
+  it('keeps the Active tab when both vaults have quests in flight', async () => {
+    const { wrapper, router } = await openBoard(async (id) => {
+      await Promise.resolve()
+      useQuestStore().vaultQuests = [running(id)]
+    })
+    await flushPromises()
+    expect(wrapper.find('.filter-row').exists()).toBe(false)
+
+    await router.push('/vault/vault-b/quests')
+    await flushPromises()
+    expect(useQuestStore().vaultQuests.map((quest) => quest.id)).toEqual(['vault-b'])
+    expect(wrapper.find('.filter-row').exists()).toBe(false)
+    expect(wrapper.findAll('quest-card-stub')).toHaveLength(1)
+  })
+
+  it('keeps the retry when a refresh of the previous vault settles late', async () => {
+    vi.useFakeTimers()
+    try {
+      let finishPoll!: () => void
+      let requestsForA = 0
+      const { wrapper, router } = await openBoard((id) => {
+        if (id === 'vault-b') return Promise.reject(new Error('offline'))
+        requestsForA += 1
+        if (requestsForA > 1) return new Promise<void>((resolve) => (finishPoll = resolve))
+        useQuestStore().vaultQuests = [running('quest-a')]
+        return Promise.resolve()
+      })
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(31_000)
+      expect(requestsForA).toBe(2)
+
+      await router.push('/vault/vault-b/quests')
+      await flushPromises()
+      expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+      finishPoll()
+      await flushPromises()
+      expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('clears the error once a background refresh succeeds', async () => {
     vi.useFakeTimers()
     try {

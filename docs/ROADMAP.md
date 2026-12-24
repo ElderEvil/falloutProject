@@ -60,8 +60,9 @@ No PR is approved for merge by this roadmap.
   [`deployment/k3s/README.md`](../deployment/k3s/README.md#issue-885-closure-evidence).
 - Fix demonstrated correctness/security blockers promptly. Avoid unrelated rewrites or library migrations.
 - **Departure pool: design only.** The caravan merchants replaced the Trading Post in #1784, which also removed
-  the unreferenced `departure_pool_service.py`. Living departures still record their lifecycle, availability and
-  consent; claiming a departed dweller from another vault needs a new entry point first.
+  the unreferenced `departure_pool_service.py`. Living departures still record their lifecycle and
+  availability; collecting sharing consent and an entry point for claiming a departed dweller from another
+  vault are both still to be built.
 
 ## Platform boundary: 3.0 shipped, 3.1 gated
 

@@ -1,8 +1,16 @@
 <script setup lang="ts">
-import { defineAsyncComponent, getCurrentInstance, onErrorCaptured, ref, watch } from 'vue'
+import { defineAsyncComponent, getCurrentInstance, h, onErrorCaptured, ref, watch } from 'vue'
 
 // Off the startup path: almost no visit ever needs it.
-const AppErrorScreen = defineAsyncComponent(() => import('./AppErrorScreen.vue'))
+const AppErrorScreen = defineAsyncComponent({
+  loader: () => import('./AppErrorScreen.vue'),
+  // If even that chunk is unreachable, a reload is the only thing left to offer.
+  errorComponent: () =>
+    h('div', { role: 'alert', class: 'p-4' }, [
+      h('p', 'This screen stopped working.'),
+      h('button', { class: 'underline', onClick: () => window.location.reload() }, 'Reload'),
+    ]),
+})
 
 const props = defineProps<{
   /** Changing it (e.g. on navigation) gives the content a fresh start. */

@@ -175,6 +175,7 @@ export const useQuestStore = defineStore('quest', () => {
       const quests = await questApi.listVaultQuests(vaultId)
       if (request !== vaultRequest || session !== authStore.sessionGeneration) return
       vaultQuests.value = quests
+      adoptedVaultId = vaultId
     } catch (error: unknown) {
       if (request !== vaultRequest || session !== authStore.sessionGeneration) return
       if (!silent) notifyErrorOnce(error, 'Failed to load vault quests')

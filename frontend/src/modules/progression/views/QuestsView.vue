@@ -160,7 +160,13 @@ const activeQuestsList = computed(() => [
   })),
 ])
 
+const isLoadingBoard = ref(false)
+const loadFailed = ref(false)
+let latestLoad = 0
+
 const selectAvailableIfEmpty = () => {
+  // Switching vaults empties the list until the new board arrives; that says nothing about its tabs.
+  if (isLoadingBoard.value) return
   if (activeTab.value === 'active' && activeQuestsList.value.length === 0) {
     activeTab.value = 'available'
   }
@@ -168,13 +174,12 @@ const selectAvailableIfEmpty = () => {
 
 watch(activeQuestsList, selectAvailableIfEmpty)
 
-const isLoadingBoard = ref(false)
-const loadFailed = ref(false)
-let latestLoad = 0
-
 const refreshActiveQuests = async () => {
   if (!vaultId.value || travellingOrActiveQuests.value.length === 0) return
+  const load = latestLoad
   await questStore.fetchVaultQuests(vaultId.value, { silent: true })
+  // The store drops a stale answer without failing, so it says nothing about a newer board.
+  if (load !== latestLoad) return
   loadFailed.value = false
   await loadPartyMembers()
 }
@@ -389,12 +394,14 @@ function openOverseersOffice(): void {
 /** Load the board; only the newest load may report its outcome. */
 async function loadVault(id: string): Promise<void> {
   const load = ++latestLoad
-  questStore.adoptVault(id)
   isLoadingBoard.value = true
+  questStore.adoptVault(id)
   loadFailed.value = false
   try {
     await fetchBoard(id)
-    if (load === latestLoad) selectAvailableIfEmpty()
+    if (load !== latestLoad) return
+    isLoadingBoard.value = false
+    selectAvailableIfEmpty()
   } catch {
     // The stores already announced the cause.
     if (load === latestLoad) loadFailed.value = true

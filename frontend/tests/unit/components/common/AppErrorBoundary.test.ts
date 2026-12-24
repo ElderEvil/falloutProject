@@ -43,6 +43,25 @@ describe('AppErrorBoundary', () => {
     expect(wrapper.text()).toBe('Healthy screen')
   })
 
+  it('still offers a reload when the error screen itself cannot load', async () => {
+    vi.resetModules()
+    vi.doMock('@/core/components/common/AppErrorScreen.vue', () => {
+      throw new Error('chunk is gone')
+    })
+    const { default: Boundary } = await import('@/core/components/common/AppErrorBoundary.vue')
+    const wrapper = mount(Boundary, {
+      props: { resetKey: '/a' },
+      slots: { default: () => (opened.value ? h(Screen) : h('p', 'Home')) },
+    })
+    wrapper.vm.$.appContext.config.errorHandler = () => undefined
+    opened.value = true
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    vi.doUnmock('@/core/components/common/AppErrorScreen.vue')
+    expect(wrapper.get('[role="alert"]').text()).toContain('This screen stopped working')
+    expect(wrapper.get('[role="alert"] button').text()).toBe('Reload')
+  })
+
   it('clears the failure when the player moves to another screen', async () => {
     const wrapper = mountBoundary(Screen)
     opened.value = true

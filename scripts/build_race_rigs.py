@@ -85,10 +85,10 @@ def bodies() -> dict[str, Body]:
         "supermutant-female-behemoth-alt": ("robot_armor", "hair_22"),
         "synth-gen1": ("Gen1Synth", None),
         "synth-gen1-alt": ("synth_armor", None),
-        "synth-male-gen2": ("Gen2Synth", None),
-        "synth-male-gen2-alt": ("institute_jumpsuit", None),
-        "synth-female-gen2": ("synth_armor", None),
-        "synth-female-gen2-alt": ("institute_jumpsuit", None),
+        "synth-male-gen2": ("Gen2Synth", "hair_21-2"),
+        "synth-male-gen2-alt": ("institute_jumpsuit", "hair_07"),
+        "synth-female-gen2": ("synth_armor", "hair_17"),
+        "synth-female-gen2-alt": ("institute_jumpsuit", "hair_06"),
     }
     result = {}
     for name, (outfit, hair) in table.items():
@@ -98,6 +98,9 @@ def bodies() -> dict[str, Body]:
         if name.startswith("supermutant-female"):
             # Every stock portrait of a female mutant ties back the same dark hair.
             color = (0.36, 0.3, 0.18)
+        # The Institute gives its second generation tidy hair, dark or ash blond.
+        if name.startswith("synth"):
+            color = (0.82, 0.7, 0.48) if name.endswith("-alt") else (0.34, 0.27, 0.24)
         result[name] = Body(words[0], words[-1], sex, outfit, hair, color)
     return result
 

@@ -172,11 +172,12 @@ export function drawGesture(
   size: number,
   pad: number
 ) {
-  if (seated.has(clip)) {
+  // Robots have no hips to seat, so they go without a stool.
+  const hips = pose.world[skeleton.bones.findIndex(({ name }) => name === 'pelvis')]
+  if (hips && seated.has(clip)) {
     ctx.save()
     ctx.scale(ctx.canvas.width / size, ctx.canvas.height / size)
     const floor = size - pad - 4
-    const hips = pose.world[skeleton.bones.findIndex(({ name }) => name === 'pelvis')]
     // Wider than the hips, so the seat shows on both sides of any outfit.
     const seat = size - hips.ty + 10
     ctx.translate(hips.tx + 2, seat)

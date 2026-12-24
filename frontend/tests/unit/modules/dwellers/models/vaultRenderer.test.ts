@@ -1,6 +1,7 @@
 import { portraitDye } from '@fallout/rigby2d/hair'
 import { Pose, type Skeleton } from '@fallout/rigby2d'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { drawGesture } from '../../../../../packages/rigby2d/src/gestures'
 import { ASSEMBLED, REGIONS } from '@fallout/rigby2d/dwellers'
 import { creatureFraming, creatureHeight, creatureTextureUrl } from '@fallout/rigby2d/creatures'
 
@@ -95,6 +96,30 @@ it.each([
     const { image } = pose.slotAttachment(skeleton, head)!
     expect(REGIONS[image!]).toBeDefined()
   }
+})
+
+it.each(['Snip Snip', 'greaser-male'])('draws %s in a seated clip', (model) => {
+  animateVaultActor(canvas(), model, () => ({ clip: 'sit', speed: 1 }))
+  const { skeleton } = animateRig.mock.lastCall![1]
+  const pose = new Pose(skeleton)
+  pose.reset(skeleton)
+  pose.updateWorld(skeleton)
+  const surface = canvas()
+  const ctx = {
+    canvas: surface,
+    save: vi.fn(),
+    scale: vi.fn(),
+    translate: vi.fn(),
+    beginPath: vi.fn(),
+    roundRect: vi.fn(),
+    fill: vi.fn(),
+    stroke: vi.fn(),
+    restore: vi.fn(),
+    drawImage: vi.fn(),
+  }
+  drawGesture(ctx as unknown as CanvasRenderingContext2D, surface, pose, skeleton, 'sit', 0, 160, 0)
+  expect(ctx.drawImage).toHaveBeenCalledOnce()
+  expect(ctx.save).toHaveBeenCalledTimes(ctx.restore.mock.calls.length)
 })
 
 it('keeps work slots without requiring tools for the first frame', () => {

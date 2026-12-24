@@ -1160,10 +1160,8 @@ def main() -> None:
     hair_styles = hair_style_images(config, pieces, store)
 
     atlas, rects = pack_atlas(part_images)
-    args.out.mkdir(parents=True, exist_ok=True)
-    atlas_path = args.out / "characters.webp"
-    atlas.save(atlas_path, "WEBP", lossless=True, method=4)
     options = {}
+    sheets = {}
     for page, images in (
         ("faces.webp", faces),
         ("face-details.webp", face_details),
@@ -1176,11 +1174,18 @@ def main() -> None:
         print(f"{page}: {sheet.width}x{sheet.height}")
         if sheet.height > MAX_TEXTURE:
             raise ValueError(f"{page} is taller than many graphics cards can load")
+        sheets[page] = sheet
+        options[page] = bounds
+
+    # Nothing is written until every page fits, so a rejected build leaves the old set whole.
+    args.out.mkdir(parents=True, exist_ok=True)
+    atlas_path = args.out / "characters.webp"
+    atlas.save(atlas_path, "WEBP", lossless=True, method=4)
+    for page, sheet in sheets.items():
         # Faces are the largest page every vault downloads, and cover the base head whole.
         lossy = page == "faces.webp"
         quality = {"quality": 85, "alpha_quality": 100} if lossy else {"lossless": True}
         sheet.save(args.out / page, "WEBP", method=4, **quality)
-        options[page] = bounds
 
     # Tool props are standalone hand sprites from the APK Tool piece class.
     used_tool_keys: set[str] = set()

@@ -165,12 +165,13 @@ export function animateVaultActor(
   const maternity = pregnant && (character ?? race)?.sex === 'female'
   const wears = (name?: string | null) => wardrobeOutfit(name, sex === 'w' ? 'female' : 'male')
   const outfit = maternity ? 'maternity' : outfitName?.trim()
-  // Without an equipped outfit a race keeps the clothes of its state of being.
-  const rigOutfit =
-    character || race
-      ? (wears(outfit) ??
-        (character && (ordinary || !outfit) ? wears('Vault jumpsuit') : undefined))
+  // Without an equipped outfit synths wear the Institute uniform; other races keep the clothes of their state.
+  const uniform = body?.startsWith('synth-')
+    ? 'Advanced Institute jumper'
+    : character && (ordinary || !outfit)
+      ? 'Vault jumpsuit'
       : undefined
+  const rigOutfit = character || race ? (wears(outfit) ?? wears(uniform)) : undefined
   const armored = character?.outfit?.endsWith('/power_armor.png')
   // A named dweller in their own costume keeps its helmet, unless they chose a new haircut.
   const ownCostume = !ordinary && (!rigOutfit || SIGNATURE_OUTFITS[body ?? ''] === rigOutfit)

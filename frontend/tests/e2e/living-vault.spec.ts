@@ -359,7 +359,7 @@ test('the dev lab plays the resident and pet clips and preserves incident outcom
   const petHeight = (pet: typeof dog) =>
     pet.evaluate((el) => el.clientHeight / el.closest('.dweller-avatar')!.clientHeight)
   expect(await petHeight(dog)).toBeCloseTo(0.65, 1)
-  expect(await petHeight(page.locator('canvas[data-pet="cat"]'))).toBeCloseTo(0.46, 1)
+  expect(await petHeight(page.locator('canvas[data-pet="cat"]'))).toBeCloseTo(0.34, 1)
   await expect(figure).toHaveCSS('animation-name', /^dweller-face/)
   await expect(dog).toHaveCSS('animation-name', 'none')
   const petFrame = () => dog.evaluate((el: HTMLCanvasElement) => el.toDataURL())

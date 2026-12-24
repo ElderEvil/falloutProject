@@ -37,7 +37,6 @@ import { useFallbackImage } from '../composables/useFallbackImage'
 import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlayback'
 import { combatShifts, type Fighter } from '@/modules/combat/models/formation'
 import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
-import { vaultPetHeight } from '@/modules/pets/models/pet'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import { invaderKeys } from '@/modules/dwellers/models/roomIncident'
 import { incidentPanicClip, isIncidentPanicClip } from '@/modules/dwellers/models/roomMotion'
@@ -284,7 +283,6 @@ const fireFlames = ['hazard-flame--side', 'hazard-flame--main', 'hazard-flame--t
 // the extra defenders stay in the fight (and the header count), shown as a
 // compact +N chip instead of cards too small to read.
 const MAX_VISIBLE_RESPONDERS = 6
-const dogHeight = `${vaultPetHeight('dog') * 100}%`
 type SceneResident = Pick<IncidentParticipant, 'id' | 'name' | 'dweller'> & { evacuee?: boolean }
 const visibleResidents = computed(() => {
   // Reserve lanes for responders before showing anyone fleeing the room.
@@ -926,10 +924,6 @@ function responderWeapon(responder: SceneResident) {
   left: 0;
   translate: -50% 0;
   aspect-ratio: 1;
-  height: 45%;
-}
-.incident-actor :deep(.combat-pet[data-species='dog']) {
-  height: v-bind(dogHeight);
 }
 .incident-actor :deep(.combat-pet[data-species='macaw']),
 .incident-actor :deep(.combat-pet[data-species='drone']) {
@@ -1038,12 +1032,17 @@ function responderWeapon(responder: SceneResident) {
   --travel: 16px;
   --recoil: 8px;
 }
-.incident-responder[aria-current='true'] {
+/* A pet that closed in stands at the raider's feet, so keep it in front of them. */
+.incident-responder[aria-current='true'],
+.incident-responder:has(.combat-pet) {
   z-index: 11;
 }
 /* IncidentWeaponEffect draws at 20. */
 .in-front {
   z-index: 21;
+}
+.incident-responder.in-front:has(.combat-pet) {
+  z-index: 22;
 }
 .incident-scene :deep(.damage-number) {
   top: 0;

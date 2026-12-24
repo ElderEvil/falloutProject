@@ -205,10 +205,13 @@ ROOT_NAME_RE = re.compile(r"^m(?:sh|hs)_.+_optimized$", re.IGNORECASE)
 TIER_SIZE_RE = re.compile(r"[Ll](\d+)_[Rr](\d+)_optimized$")
 SCENE_WIDTH_PER_BAY = 612
 SCENE_HEIGHT = 400
-CAMERA_POSITION = (0.0, 3.6, 10.7)
-CAMERA_PITCH_DEG = -2.86
-CAMERA_VFOV_DEG = 33.0
-SCENE_GAIN = 1.12
+CAMERA_POSITION = (0.0, 3.15, 50.0)
+CAMERA_PITCH_DEG = -0.26
+CAMERA_VFOV_DEG = 7.8
+SCENE_GAIN = 0.5
+ROOM_EXPOSURE = {"classroom": 1.5, "nuclear-reactor": 1.5}
+ROOM_CAMERA_OFFSET_X = {"vault-door": 0.725}
+ENTRANCE_LIGHT_GAIN = 0.15
 LIGHTMAP_GAIN = 1.5
 LIGHTMAP_OFFSET = 0.4
 
@@ -264,6 +267,26 @@ def sample_bilinear(tex: np.ndarray, uv: np.ndarray) -> np.ndarray:
     return out.reshape(*shape, tex.shape[2])
 
 
+def srgb_to_linear(values: np.ndarray) -> np.ndarray:
+    """Convert sRGB-encoded RGB values to linear light."""
+    values = np.clip(values, 0.0, 1.0)
+    return np.where(
+        values <= 0.04045,
+        values / 12.92,
+        np.power((values + 0.055) / 1.055, 2.4),
+    ).astype(np.float32)
+
+
+def linear_to_srgb(values: np.ndarray) -> np.ndarray:
+    """Convert linear-light RGB values to sRGB encoding."""
+    values = np.clip(values, 0.0, None)
+    return np.where(
+        values <= 0.0031308,
+        values * 12.92,
+        1.055 * np.power(values, 1.0 / 2.4) - 0.055,
+    ).astype(np.float32)
+
+
 class ApkBundle:
     """Access room prefabs, textures, and lightmaps from a loaded APK bundle."""
 
@@ -274,8 +297,9 @@ class ApkBundle:
         if not isinstance(outer, BundleFile):
             raise TypeError(f"Expected a Unity asset bundle at {path}")
         self.files = outer.files
-        self.tex_cache: dict[tuple[int, int], np.ndarray] = {}
+        self.tex_cache: dict[tuple[str, int], np.ndarray] = {}
         self.lm_cache: dict[tuple[str, int, int], np.ndarray | None] = {}
+        self.shader_cache: dict[tuple[int, int, int], dict[str, Any]] = {}
 
     def _resolve_file(
         self, sf: Any, file_id: int
@@ -291,6 +315,63 @@ class ApkBundle:
         ).name
         return self.files.get(name), name
 
+    def _shader_descriptor(self, sf: Any, shader_ptr: Any) -> dict[str, Any]:
+        """Read pass state and property names for a material's shader."""
+        default: dict[str, Any] = {
+            "name": "",
+            "uses_texture": True,
+            "uses_color": True,
+            "uses_vertex_color": True,
+            "uses_vertex_alpha": False,
+            "cull": 0,
+            "z_write": True,
+            "src_blend": 1,
+            "dst_blend": 0,
+            "write_alpha": True,
+            "transparent": False,
+            "additive": False,
+        }
+        if shader_ptr is None or shader_ptr.m_PathID == 0:
+            return default
+        key = (id(sf), int(shader_ptr.m_FileID), int(shader_ptr.m_PathID))
+        cached = self.shader_cache.get(key)
+        if cached is not None:
+            return cached
+        try:
+            shader = shader_ptr.read()
+            parsed = shader.m_ParsedForm
+            name = str(parsed.m_Name)
+            properties = {str(prop.m_Name) for prop in parsed.m_PropInfo.m_Props}
+            pass_state = parsed.m_SubShaders[0].m_Passes[0].m_State
+            blend_state = pass_state.rtBlend0
+            cull = round(float(pass_state.culling.val))
+            z_write = float(pass_state.zWrite.val) > 0.5
+            src_blend = round(float(blend_state.srcBlend.val))
+            dst_blend = round(float(blend_state.destBlend.val))
+            col_mask = round(float(blend_state.colMask.val))
+            descriptor = {
+                "name": name,
+                "uses_texture": "_MainTex" in properties,
+                "uses_color": "_Color" in properties,
+                "uses_vertex_color": (
+                    "VertexColor" in name
+                    or "FakeDynamicLightmap" in name
+                    or "Entrance_light" in name
+                ),
+                "uses_vertex_alpha": "Entrance_light" in name,
+                "cull": cull,
+                "z_write": z_write,
+                "src_blend": src_blend,
+                "dst_blend": dst_blend,
+                "write_alpha": bool(col_mask & 8),
+                "transparent": not z_write or src_blend != 1 or dst_blend != 0,
+                "additive": src_blend == 5 and dst_blend == 1,
+            }
+        except Exception:
+            descriptor = dict(default)
+        self.shader_cache[key] = descriptor
+        return descriptor
+
     def _read_texture(self, sf: Any, path_id: int) -> np.ndarray | None:
         obj = sf.objects.get(path_id)
         if obj is None or obj.type.name != "Texture2D":
@@ -304,13 +385,14 @@ class ApkBundle:
     def _read_tex_ptr(self, sf: Any, ptr: Any) -> np.ndarray | None:
         if ptr is None or ptr.m_PathID == 0:
             return None
-        key = (id(sf), ptr.m_PathID)
+        target_sf, target_name = self._resolve_file(sf, ptr.m_FileID)
+        if target_sf is None or target_name is None:
+            return None
+        key = (target_name, ptr.m_PathID)
         if key in self.tex_cache:
             return self.tex_cache[key]
-        try:
-            data = ptr.read()
-            tex = np.asarray(data.image.convert("RGBA")).astype(np.float32) / 255.0
-        except Exception:
+        tex = self._read_texture(target_sf, ptr.m_PathID)
+        if tex is None:
             return None
         self.tex_cache[key] = tex
         return tex
@@ -383,6 +465,8 @@ class ApkBundle:
         def visit(tid: int, parent: np.ndarray) -> None:
             matrix = parent @ t_local[tid]
             go = go_of_t[tid]
+            if go is not None and not bool(getattr(go, "m_IsActive", True)):
+                return
             gname = go.m_Name if go is not None else ""
             components = []
             if go is not None:
@@ -429,11 +513,30 @@ class ApkBundle:
             indices = np.array(mesh_handler.m_IndexBuffer, dtype=np.int32)
             renderer = sf.objects[mr].read()
             materials = []
+            material_colors = []
+            material_tints = []
+            shader_descriptors = []
+            material_transparent = []
             for material_ptr in renderer.m_Materials:
                 tex = None
+                material_color = np.ones(4, dtype=np.float32)
+                material_tint = np.ones(4, dtype=np.float32)
+                descriptor = self._shader_descriptor(sf, None)
                 if material_ptr.m_PathID != 0:
                     try:
                         material = material_ptr.read()
+                        descriptor = self._shader_descriptor(sf, material.m_Shader)
+                        for key, value in material.m_SavedProperties.m_Colors:
+                            if key == "_Color":
+                                material_color = np.array(
+                                    [value.r, value.g, value.b, value.a],
+                                    dtype=np.float32,
+                                )
+                            elif key == "_RLightTint":
+                                material_tint = np.array(
+                                    [value.r, value.g, value.b, value.a],
+                                    dtype=np.float32,
+                                )
                         for key, env_value in material.m_SavedProperties.m_TexEnvs:
                             if key == "_MainTex" and env_value.m_Texture.m_PathID != 0:
                                 tex = self._read_tex_ptr(sf, env_value.m_Texture)
@@ -442,6 +545,10 @@ class ApkBundle:
                 if tex is None:
                     tex = np.ones((1, 1, 4), dtype=np.float32)
                 materials.append(tex)
+                material_colors.append(material_color)
+                material_tints.append(material_tint)
+                shader_descriptors.append(descriptor)
+                material_transparent.append(bool(descriptor["transparent"]))
             lm_ptr = self._lightmap_component(sf, go)
             lightmap = self._read_lightmap_ptr(sf, *lm_ptr) if lm_ptr else None
             submeshes = []
@@ -458,6 +565,10 @@ class ApkBundle:
                     "cols": cols,
                     "tris": submeshes,
                     "mats": materials,
+                    "mat_colors": material_colors,
+                    "mat_tints": material_tints,
+                    "mat_shaders": shader_descriptors,
+                    "mat_transparent": material_transparent,
                     "lm": lightmap,
                 }
             )
@@ -509,6 +620,7 @@ def render_scene(
     camera_position: tuple[float, float, float],
     pitch_deg: float,
     vertical_fov_deg: float,
+    gain_scale: float = 1.0,
 ) -> Image.Image:
     """Rasterize renderables through the fixed cutaway camera."""
     cam_pos = np.array(camera_position, dtype=np.float64)
@@ -526,6 +638,112 @@ def render_scene(
     cx, cy = width / 2, height / 2
     color = np.zeros((height, width, 4), dtype=np.float32)
     depth = np.full((height, width), np.inf, dtype=np.float64)
+
+    def draw_triangle(
+        sx: np.ndarray,
+        sy: np.ndarray,
+        z: np.ndarray,
+        uv0: np.ndarray,
+        uv1: np.ndarray | None,
+        cols: np.ndarray,
+        tex: np.ndarray,
+        mat_color: np.ndarray,
+        mat_tint: np.ndarray,
+        shader: dict[str, Any],
+        lightmap: np.ndarray | None,
+        tri: np.ndarray,
+        write_depth: bool,
+    ) -> None:
+        if np.any(z[tri] <= 0.1):
+            return
+        x0, y0, z0 = sx[tri[0]], sy[tri[0]], z[tri[0]]
+        x1, y1, z1 = sx[tri[1]], sy[tri[1]], z[tri[1]]
+        x2, y2, z2 = sx[tri[2]], sy[tri[2]], z[tri[2]]
+        minx = int(max(0, math.floor(min(x0, x1, x2))))
+        maxx = int(min(width - 1, math.ceil(max(x0, x1, x2))))
+        miny = int(max(0, math.floor(min(y0, y1, y2))))
+        maxy = int(min(height - 1, math.ceil(max(y0, y1, y2))))
+        if minx > maxx or miny > maxy:
+            return
+        denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+        if abs(denom) < 1e-9:
+            return
+        cull = int(shader.get("cull", 0))
+        if cull == 2 and denom <= 0.0:
+            return
+        if cull == 1 and denom >= 0.0:
+            return
+        xs = np.arange(minx, maxx + 1) + 0.5
+        ys = np.arange(miny, maxy + 1) + 0.5
+        gx, gy = np.meshgrid(xs, ys)
+        w0 = ((y1 - y2) * (gx - x2) + (x2 - x1) * (gy - y2)) / denom
+        w1 = ((y2 - y0) * (gx - x2) + (x0 - x2) * (gy - y2)) / denom
+        w2 = 1 - w0 - w1
+        mask = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
+        if not mask.any():
+            return
+        subdepth = depth[miny : maxy + 1, minx : maxx + 1]
+        invz = w0 / z0 + w1 / z1 + w2 / z2
+        zz = 1.0 / invz
+        mask &= zz < subdepth
+        if not mask.any():
+            return
+        subcolor = color[miny : maxy + 1, minx : maxx + 1]
+        p0 = w0 / z0 * zz
+        p1 = w1 / z1 * zz
+        p2 = w2 / z2 * zz
+        uv = _interp(uv0, tri, p0, p1, p2)
+        col = _interp(cols, tri, p0, p1, p2)
+        shader_name = str(shader.get("name", ""))
+        is_lights = shader_name.endswith("/Lights")
+        is_entrance_light = shader_name.endswith("/Entrance_light")
+        is_transparent_colored = shader_name.endswith(
+            "/Unlit_Transparent_Colored_Modulated"
+        )
+        tex_color = sample_bilinear(tex, uv)
+        alpha_shape = w0.shape
+        if is_lights:
+            rgb = col[..., :3] * mat_color[:3]
+            alpha = np.clip(col[..., 3] * mat_color[3], 0.0, 1.0)
+        elif is_entrance_light:
+            rgb = col[..., :3] * mat_tint[:3] * mat_color[:3] * ENTRANCE_LIGHT_GAIN
+            alpha = np.clip(col[..., 3] * mat_tint[3] * mat_color[3], 0.0, 1.0)
+        elif is_transparent_colored:
+            rgb = srgb_to_linear(tex_color[..., :3]) * mat_color[:3]
+            alpha = np.clip(tex_color[..., 3] * mat_color[3], 0.0, 1.0)
+        else:
+            rgb = srgb_to_linear(tex_color[..., :3])
+            if shader.get("uses_color", True):
+                rgb = rgb * mat_color[:3]
+            if shader.get("uses_vertex_color", True):
+                rgb = rgb * col[..., :3]
+            if not shader.get("transparent", False):
+                alpha = np.ones(alpha_shape, dtype=np.float32)
+            else:
+                alpha = np.clip(tex_color[..., 3] * mat_color[3], 0.0, 1.0)
+            if lightmap is not None and uv1 is not None:
+                lmc = sample_bilinear(lightmap, _interp(uv1, tri, p0, p1, p2))
+                rgb = rgb * lmc[..., :3]
+        if shader.get("transparent", False):
+            if shader.get("additive", False):
+                out_rgb = rgb * alpha[..., None] + subcolor[..., :3]
+            else:
+                out_rgb = rgb * alpha[..., None] + subcolor[..., :3] * (
+                    1.0 - alpha[..., None]
+                )
+            if shader.get("write_alpha", True):
+                out_a = alpha + subcolor[..., 3] * (1.0 - alpha)
+            else:
+                out_a = subcolor[..., 3]
+        else:
+            out_rgb = rgb
+            out_a = np.ones_like(out_rgb[..., 0])
+        if write_depth:
+            subdepth[mask] = zz[mask]
+        subcolor[..., :3][mask] = out_rgb[mask]
+        subcolor[..., 3][mask] = out_a[mask]
+
+    deferred: list[tuple[float, Any]] = []
     for renderable in renderables:
         verts = renderable["verts"]
         view = (verts - cam_pos) @ rotation.T
@@ -535,68 +753,89 @@ def render_scene(
         uv0 = renderable["uv0"]
         uv1 = renderable["uv1"]
         cols = renderable["cols"]
+        lightmap = renderable["lm"]
         for submesh_index, tris in renderable["tris"]:
-            tex = (
-                renderable["mats"][submesh_index]
-                if submesh_index < len(renderable["mats"])
-                else renderable["mats"][0]
+            material_index = (
+                submesh_index if submesh_index < len(renderable["mats"]) else 0
             )
+            tex = renderable["mats"][material_index]
+            mat_color = renderable["mat_colors"][material_index]
+            mat_tint = renderable["mat_tints"][material_index]
+            shader = renderable["mat_shaders"][material_index]
             for tri in tris:
-                if np.any(z[tri] <= 0.1):
-                    continue
-                x0, y0, z0 = sx[tri[0]], sy[tri[0]], z[tri[0]]
-                x1, y1, z1 = sx[tri[1]], sy[tri[1]], z[tri[1]]
-                x2, y2, z2 = sx[tri[2]], sy[tri[2]], z[tri[2]]
-                minx = int(max(0, math.floor(min(x0, x1, x2))))
-                maxx = int(min(width - 1, math.ceil(max(x0, x1, x2))))
-                miny = int(max(0, math.floor(min(y0, y1, y2))))
-                maxy = int(min(height - 1, math.ceil(max(y0, y1, y2))))
-                if minx > maxx or miny > maxy:
-                    continue
-                denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
-                if abs(denom) < 1e-9:
-                    continue
-                xs = np.arange(minx, maxx + 1) + 0.5
-                ys = np.arange(miny, maxy + 1) + 0.5
-                gx, gy = np.meshgrid(xs, ys)
-                w0 = ((y1 - y2) * (gx - x2) + (x2 - x1) * (gy - y2)) / denom
-                w1 = ((y2 - y0) * (gx - x2) + (x0 - x2) * (gy - y2)) / denom
-                w2 = 1 - w0 - w1
-                mask = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
-                if not mask.any():
-                    continue
-                subdepth = depth[miny : maxy + 1, minx : maxx + 1]
-                invz = w0 / z0 + w1 / z1 + w2 / z2
-                zz = 1.0 / invz
-                mask &= zz < subdepth
-                if not mask.any():
-                    continue
-                subcolor = color[miny : maxy + 1, minx : maxx + 1]
-                p0 = w0 / z0 * zz
-                p1 = w1 / z1 * zz
-                p2 = w2 / z2 * zz
-
-                uv = _interp(uv0, tri, p0, p1, p2)
-                col = _interp(cols, tri, p0, p1, p2)
-                tex_color = sample_bilinear(tex, uv)
-                rgb = tex_color[..., :3] * col[..., :3]
-                alpha = tex_color[..., 3] * col[..., 3]
-                if renderable["lm"] is not None and uv1 is not None:
-                    lmc = sample_bilinear(
-                        renderable["lm"], _interp(uv1, tri, p0, p1, p2)
+                if shader.get("transparent", False):
+                    if np.any(z[tri] <= 0.1):
+                        continue
+                    deferred.append(
+                        (
+                            float(z[tri].mean()),
+                            (
+                                sx,
+                                sy,
+                                z,
+                                uv0,
+                                uv1,
+                                cols,
+                                tex,
+                                mat_color,
+                                mat_tint,
+                                shader,
+                                lightmap,
+                                tri,
+                            ),
+                        )
                     )
-                    rgb *= lmc[..., :3]
-                    if lmc[..., 3].min() < 0.99:
-                        alpha *= lmc[..., 3]
-                out_rgb = rgb * alpha[..., None] + subcolor[..., :3] * (
-                    1 - alpha[..., None]
-                )
-                out_a = alpha + subcolor[..., 3] * (1 - alpha)
-                subdepth[mask] = zz[mask]
-                subcolor[..., :3][mask] = out_rgb[mask]
-                subcolor[..., 3][mask] = out_a[mask]
-    arr = np.clip(color * SCENE_GAIN, 0, 1) * 255
-    return Image.fromarray(arr.astype(np.uint8), "RGBA")
+                else:
+                    draw_triangle(
+                        sx,
+                        sy,
+                        z,
+                        uv0,
+                        uv1,
+                        cols,
+                        tex,
+                        mat_color,
+                        mat_tint,
+                        shader,
+                        lightmap,
+                        tri,
+                        True,
+                    )
+    deferred.sort(key=lambda item: item[0], reverse=True)
+    for _, job in deferred:
+        (
+            sx,
+            sy,
+            z,
+            uv0,
+            uv1,
+            cols,
+            tex,
+            mat_color,
+            mat_tint,
+            shader,
+            lightmap,
+            tri,
+        ) = job
+        draw_triangle(
+            sx,
+            sy,
+            z,
+            uv0,
+            uv1,
+            cols,
+            tex,
+            mat_color,
+            mat_tint,
+            shader,
+            lightmap,
+            tri,
+            False,
+        )
+    rgb = linear_to_srgb(np.clip(color[..., :3] * SCENE_GAIN * gain_scale, 0.0, 1.0))
+    color[..., :3] = rgb
+    arr = np.clip(color, 0, 1) * 255
+    return Image.fromarray(np.rint(arr).astype(np.uint8), "RGBA")
 
 
 def scan_inventory(bundle: ApkBundle) -> dict[str, list[str]]:
@@ -692,18 +931,45 @@ def build_scene_plan(bundle: ApkBundle) -> list[dict[str, Any]]:
     return rooms
 
 
-def _runs(flags: np.ndarray) -> list[tuple[int, int]]:
-    runs = []
-    start = None
-    for index, value in enumerate(flags):
-        if value and start is None:
-            start = index
-        elif not value and start is not None:
-            runs.append((start, index))
-            start = None
-    if start is not None:
-        runs.append((start, len(flags)))
-    return runs
+def _opaque_boxes(mask: np.ndarray) -> list[dict[str, int]]:
+    """Find connected opaque rectangles by merging overlapping row runs."""
+    active: list[dict[str, int]] = []
+    boxes: list[dict[str, int]] = []
+    for y in range(mask.shape[0]):
+        columns = np.flatnonzero(mask[y])
+        if not len(columns):
+            boxes.extend(active)
+            active = []
+            continue
+        cuts = np.where(np.diff(columns) > 1)[0] + 1
+        runs = [
+            (int(segment[0]), int(segment[-1]) + 1)
+            for segment in np.split(columns, cuts)
+        ]
+        used: set[int] = set()
+        next_active: list[dict[str, int]] = []
+        for x0, x1 in runs:
+            match = next(
+                (
+                    index
+                    for index, box in enumerate(active)
+                    if index not in used and not (x1 < box["x0"] or x0 > box["x1"])
+                ),
+                None,
+            )
+            if match is not None:
+                used.add(match)
+                box = active[match]
+                box["x0"] = min(box["x0"], x0)
+                box["x1"] = max(box["x1"], x1)
+                box["y1"] = y + 1
+                next_active.append(box)
+            else:
+                next_active.append({"x0": x0, "x1": x1, "y0": y, "y1": y + 1})
+        boxes.extend(box for index, box in enumerate(active) if index not in used)
+        active = next_active
+    boxes.extend(active)
+    return boxes
 
 
 def extract_icons(bundle: ApkBundle, out_dir: Path) -> list[dict[str, Any]]:
@@ -713,23 +979,27 @@ def extract_icons(bundle: ApkBundle, out_dir: Path) -> list[dict[str, Any]]:
     icons_dir = out_dir / "icons"
     cells_dir = icons_dir / "atlas-cells"
     cells_dir.mkdir(parents=True, exist_ok=True)
-    rows = []
-    for y0, y1 in _runs(mask.any(axis=1)):
-        height = y1 - y0
-        if not 100 <= height <= 140:
-            continue
-        cols = [
-            (x0, x1)
-            for x0, x1 in _runs(mask[y0:y1].any(axis=0))
-            if 180 <= x1 - x0 <= 260
-        ]
-        if cols:
-            rows.append((y0, y1, cols))
+    boxes = [
+        box
+        for box in _opaque_boxes(mask)
+        if 180 <= box["x1"] - box["x0"] <= 260 and 100 <= box["y1"] - box["y0"] <= 140
+    ]
+    boxes.sort(key=lambda box: (box["y0"], box["x0"]))
+    rows: list[list[dict[str, int]]] = []
+    row_y = None
+    for box in boxes:
+        if row_y is None or abs(box["y0"] - row_y) > 20:
+            rows.append([])
+            row_y = box["y0"]
+        rows[-1].append(box)
     icon_entries: list[dict[str, Any]] = []
-    for row_index, (y0, _, cols) in enumerate(rows, start=1):
-        for col_index, (x0, _) in enumerate(cols, start=1):
+    for row_index, row in enumerate(rows, start=1):
+        for col_index, box in enumerate(
+            sorted(row, key=lambda item: item["x0"]), start=1
+        ):
             cell = f"r{row_index}c{col_index}"
             metadata = ICON_METADATA[cell]
+            x0, y0 = box["x0"], box["y0"]
             crop = atlas.crop((x0, y0, x0 + 200, y0 + 114))
             crop.save(cells_dir / f"{cell}.png")
             crop.save(icons_dir / f"{metadata['slug']}.png")
@@ -744,6 +1014,36 @@ def extract_icons(bundle: ApkBundle, out_dir: Path) -> list[dict[str, Any]]:
                 }
             )
     return icon_entries
+
+
+SKIP_NODE_RE = re.compile(r"class_room.*(?:hamster|_wheel$)", re.IGNORECASE)
+
+
+def clean_renderables(
+    slug: str, renderables: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Remove known non-scene artifacts baked into room prefabs."""
+    cleaned = []
+    for renderable in renderables:
+        if SKIP_NODE_RE.search(str(renderable.get("gname", ""))):
+            continue
+        verts = renderable["verts"]
+        filtered: list[tuple[int, np.ndarray]] = []
+        for submesh_index, tris in renderable["tris"]:
+            if len(tris) == 0:
+                filtered.append((submesh_index, tris))
+                continue
+            keep = renderable["cols"][tris, :3].max(axis=(1, 2)) >= 0.02
+            if slug == "vault-door":
+                v = verts[tris]
+                centroid = v.mean(axis=1)
+                dark = renderable["cols"][tris, :3].max(axis=(1, 2)) < 0.3
+                front_low = (centroid[:, 1] < 1.6) & (centroid[:, 2] > -2.6)
+                keep &= ~(dark & front_low)
+            filtered.append((submesh_index, tris[keep]))
+        renderable["tris"] = filtered
+        cleaned.append(renderable)
+    return cleaned
 
 
 def save_scene(image: Image.Image, path: Path, fmt: str) -> None:
@@ -777,6 +1077,9 @@ def main() -> None:
     rendered = 0
     for room in rooms:
         manifest_assets = []
+        camera_x = ROOM_CAMERA_OFFSET_X.get(room["slug"], CAMERA_POSITION[0])
+        camera_position = (camera_x, CAMERA_POSITION[1], CAMERA_POSITION[2])
+        exposure_scale = ROOM_EXPOSURE.get(room["slug"], 1.0)
         for entry in room["entries"]:
             width = SCENE_WIDTH_PER_BAY * entry["bays"]
             size = entry["bays"] * 3
@@ -794,24 +1097,32 @@ def main() -> None:
             )
             if args.room is not None and room["slug"] not in args.room:
                 continue
-            renderables = bundle.load_room(entry["file"], entry["root"])
+            renderables = clean_renderables(
+                room["slug"], bundle.load_room(entry["file"], entry["root"])
+            )
             apply_lightmap_shading(renderables)
             image = render_scene(
                 renderables,
                 width,
                 SCENE_HEIGHT,
-                CAMERA_POSITION,
+                camera_position,
                 CAMERA_PITCH_DEG,
                 CAMERA_VFOV_DEG,
+                exposure_scale,
             )
             save_scene(image, scenes_dir / filename, args.format)
             rendered += 1
         manifest_rooms.append(
-            {"room": room["room"], "slug": room["slug"], "assets": manifest_assets}
+            {
+                "room": room["room"],
+                "slug": room["slug"],
+                "camera_x": camera_x,
+                "assets": manifest_assets,
+            }
         )
 
     manifest = {
-        "version": 1,
+        "version": 2,
         "source": "Fallout Shelter 2.8.0 Android APK room prefabs and Rooms_HD atlas",
         "generated_by": "scripts/extract_room_art.py",
         "scene_camera": {
@@ -821,9 +1132,22 @@ def main() -> None:
             "bay_width_px": SCENE_WIDTH_PER_BAY,
             "height_px": SCENE_HEIGHT,
             "gain": SCENE_GAIN,
+            "floor_baseline_px": 371,
+            "room_exposure": ROOM_EXPOSURE,
+            "camera_offset_x": ROOM_CAMERA_OFFSET_X,
         },
-        "scene_lighting": "neutral luminance from original baked lightmap: clip(1.5*luma + 0.4, 0, 1.5)",
-        "scene_output": "PNG/WebP RGBA transparent background; width = 612 * bays, height = 400",
+        "scene_color": (
+            "linear-light composition; sRGB texture decode; exposure 0.5; "
+            "room_exposure multiplies output for dark room families"
+        ),
+        "scene_lighting": (
+            "neutral luminance from original baked lightmap: "
+            "clip(1.5*luma + 0.4, 0, 1.5); Entrance_light gain 0.15"
+        ),
+        "scene_output": (
+            "PNG/WebP RGBA transparent background; width = 612 * bays, height = 400; "
+            "front floor baseline at row 371/400 (77/83 app frame); linear-light sRGB"
+        ),
         "rooms": manifest_rooms,
         "icons": icon_entries,
     }

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createAxiosMock } from '../../helpers/mocks'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, nextTick, reactive } from 'vue'
+import { defineComponent, nextTick, reactive, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import RoomDwellers from '@/modules/dwellers/components/RoomDwellers.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
@@ -13,6 +13,7 @@ import { makeDweller } from '../../helpers/dwellerFixtures'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
+import { vaultMotion } from '@/modules/dwellers/composables/useDwellerTravel'
 import { TooltipProvider } from '@/core/components/ui/tooltip'
 import axios from '@/core/plugins/axios'
 import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
@@ -777,4 +778,32 @@ it('keeps the static portrait fallback when a room event fires with Living Vault
   } finally {
     localStorage.removeItem('visual-effects:living-vault-choice')
   }
+})
+
+it('marks a dweller whose request to leave is still open until it is answered', async () => {
+  const leavingIds = ref<ReadonlySet<string>>(new Set(['d1']))
+  const wrapper = mount(
+    defineComponent({
+      components: { RoomDwellers, TooltipProvider },
+      template: '<TooltipProvider><RoomDwellers room-id="r1" /></TooltipProvider>',
+    }),
+    {
+      attachTo: document.body,
+      global: {
+        provide: {
+          [vaultMotion as symbol]: {
+            enabled: ref(true),
+            paused: ref(false),
+            speed: ref(1),
+            leavingIds,
+          },
+        },
+      },
+    }
+  )
+  const ambient = () => wrapper.get('[data-dweller-id="d1"]').attributes('data-ambient')
+  expect(ambient()).toBe('leaving')
+  leavingIds.value = new Set()
+  await nextTick()
+  expect(ambient()).toBeUndefined()
 })

@@ -27,6 +27,7 @@ const props = withDefaults(
     imageUrl?: string | null
     thumbnailUrl?: string | null
     compact?: boolean
+    clip?: string
     pet?: components['schemas']['CombatPet'] | null
   }>(),
   {
@@ -38,6 +39,7 @@ const props = withDefaults(
     imageUrl: null,
     thumbnailUrl: null,
     compact: false,
+    clip: 'idle',
     scene: null,
   }
 )
@@ -89,7 +91,8 @@ const { url: sceneImage, onError: imageFailed } = useFallbackImage(() => [fullIm
       </div>
       <div
         v-if="dwellerName"
-        class="actor-ground-shadow absolute bottom-[8%] left-1/2 h-[44%] aspect-[1/2] -translate-x-1/2"
+        class="actor-ground-shadow absolute bottom-[8%] left-1/2 aspect-[1/2] -translate-x-1/2"
+        :class="compact ? 'h-[68%]' : 'h-[44%]'"
         :aria-label="`${dwellerName} on expedition`"
         role="group"
       >
@@ -98,7 +101,7 @@ const { url: sceneImage, onError: imageFailed } = useFallbackImage(() => [fullIm
           :appearance="dwellerAppearance"
           :portrait-url="thumbnailUrl ?? imageUrl"
           :outfit="dwellerOutfitName"
-          clip="idle"
+          :clip="clip"
           facing="right"
           :label="dwellerName"
           variant="fill"

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import * as managementApi from '../api/management'
 import type { components } from '@/core/types/api.generated'
 import { isMature, type Dweller, type DwellerShort } from '../models/dweller'
@@ -35,6 +35,8 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     }
   >()
   let confirmedSession: string | null = null
+  /** Dwellers whose refused move is being undone in this tick, so the vault does not animate it. */
+  const revertedMoves = new Set<string>()
 
   const lineage = ref<LineageResponse | null>(null)
   const isLoadingLineage = ref(false)
@@ -130,6 +132,19 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     }
   }
 
+  /** Put a dweller back in the last room the server confirmed. */
+  function revertAssignment(dwellerId: string): void {
+    const confirmed = confirmedAssignments.get(dwellerId)
+    revertedMoves.add(dwellerId)
+    patchRoomAssignment(
+      dwellerId,
+      confirmed?.roomId ?? null,
+      confirmed?.status,
+      confirmed?.apprenticeStat
+    )
+    void nextTick(() => revertedMoves.delete(dwellerId))
+  }
+
   /** Whether the roster has since moved this dweller out of the room it was posted to. */
   function assignmentMovedOn(dwellerId: string, roomId: string): boolean {
     const roster = filterStore.allDwellers.length ? filterStore.allDwellers : filterStore.dwellers
@@ -211,13 +226,7 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
       return data
     } catch (error) {
       if (ownsAssignmentMutation(dwellerId, mutation) && sessionIdentity() === identity) {
-        const confirmed = confirmedAssignments.get(dwellerId)
-        patchRoomAssignment(
-          dwellerId,
-          confirmed?.roomId ?? null,
-          confirmed?.status,
-          confirmed?.apprenticeStat
-        )
+        revertAssignment(dwellerId)
       }
       handleStoreError(error, `Failed to assign dweller ${dwellerId} to room ${roomId}`)
       throw error
@@ -300,13 +309,7 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
       return data
     } catch (error) {
       if (ownsAssignmentMutation(dwellerId, mutation) && sessionIdentity() === identity) {
-        const confirmed = confirmedAssignments.get(dwellerId)
-        patchRoomAssignment(
-          dwellerId,
-          confirmed?.roomId ?? null,
-          confirmed?.status,
-          confirmed?.apprenticeStat
-        )
+        revertAssignment(dwellerId)
       }
       handleStoreError(error, `Failed to unassign dweller ${dwellerId}`)
       throw error
@@ -588,6 +591,7 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
   }
 
   return {
+    revertedMoves,
     assignDwellerToRoom,
     unassignDwellerFromRoom,
     softDeleteDweller,

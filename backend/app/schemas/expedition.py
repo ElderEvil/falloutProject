@@ -241,6 +241,8 @@ class NodeOutcome(BaseModel):
     """What the last resolution did."""
 
     text: str
+    # Whether the SPECIAL roll of this step passed; ``None`` when nothing was rolled.
+    check_passed: bool | None = None
     damage_taken: int = 0
     caps_gained: int = 0
     loot_gained: list[str] = Field(default_factory=list)

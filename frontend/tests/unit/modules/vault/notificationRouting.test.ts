@@ -12,6 +12,43 @@ const route = (payload: Record<string, unknown>) =>
 describe('getNotificationRoute', () => {
   it.each([
     [
+      'the workshop for a newly learned outfit',
+      { notification_type: 'recipe_unlocked', meta_data: { item_type: 'outfit' } },
+      '/vault/vault-1?room=outfit',
+    ],
+    [
+      'the vault for a recipe without a catalog',
+      { notification_type: 'recipe_unlocked' },
+      '/vault/vault-1',
+    ],
+    [
+      'the petition desk',
+      { notification_type: 'petition_opened', meta_data: { relationship_id: 'pair' } },
+      '/vault/vault-1?room=office',
+    ],
+    [
+      'the vault for a cache payout',
+      {
+        notification_type: 'achievement_unlocked',
+        meta_data: { event_type: 'resource_cache', caps: 45 },
+      },
+      '/vault/vault-1',
+    ],
+    [
+      'the newborn instead of the announcing parent',
+      {
+        notification_type: 'baby_born',
+        from_dweller_id: 'mother',
+        meta_data: { child_id: 'baby' },
+      },
+      '/vault/vault-1/dwellers/baby',
+    ],
+    [
+      'the parent for a legacy birth notice',
+      { notification_type: 'baby_born', from_dweller_id: 'mother' },
+      '/vault/vault-1/dwellers/mother',
+    ],
+    [
       'the reported journey site, preserving the older update fallback',
       {
         notification_type: 'exploration_update',

@@ -297,7 +297,7 @@ it('passes persisted expression updates to the renderer state', async () => {
     configurable: true,
   })
   expect(animateVaultActor.mock.calls[0]![9]).toMatchObject({ expression: 'angry' })
-  expect(animateVaultActor.mock.calls[0]![2]().expression).toBe('angry')
+  expect(animateVaultActor.mock.calls[0]![2]().expression).toBe('normal')
   await wrapper.setProps({ appearance: { expression: 'smiling' } })
   await settle()
   Object.defineProperty(wrapper.get('canvas').element.parentElement!, 'getAnimations', {

@@ -9,6 +9,7 @@ import {
 } from './dweller'
 import roomWorkClipData from './roomWorkClips.json'
 
+// Dwellers never sneer or scowl: the angry and smirk faces belong to raiders (`raiderRig`).
 const SAVED_EXPRESSION_FACES: Readonly<Record<string, Expression>> = {
   neutral: 'normal',
   stoic: 'normal',
@@ -16,11 +17,11 @@ const SAVED_EXPRESSION_FACES: Readonly<Record<string, Expression>> = {
   laughing: 'laugh',
   proud: 'smile',
   heroic: 'smile',
-  mischievous: 'smirk',
-  flirty: 'smirk',
-  angry: 'angry',
-  frustrated: 'angry',
-  determined: 'angry',
+  mischievous: 'smile',
+  flirty: 'smile',
+  angry: 'normal',
+  frustrated: 'sad',
+  determined: 'normal',
   skeptical: 'skeptical',
   suspicious: 'skeptical',
   sad: 'sad',
@@ -49,13 +50,18 @@ export function faceFor(
   if (clip === 'victory') return 'smile'
   if (['awkward', 'defeat', 'incidentExtinguish', 'extinguish'].includes(clip)) return 'sad'
   if (clip.startsWith('attack') || ['glare', 'argue', 'guard', 'kick'].includes(clip))
-    return 'angry'
+    return 'normal'
   if (defending || clip.startsWith('incident')) return 'normal'
   if (clip === 'laugh' || clip === 'kiss') return clip
   if (['dance', 'glance', 'levelUp', 'walkHappy'].includes(clip) || clip.startsWith('nuka'))
     return 'smile'
   if (clip === 'walkPoisoned') return 'sick'
-  if (['walkCrippled', 'walkUnhappy', 'walkEvict', 'runEvict'].includes(clip)) return 'sad'
+  if (
+    ['walkCrippled', 'walkConcussed', 'walkUnhappy', 'walkEvict', 'runEvict', 'idleEvict'].includes(
+      clip
+    )
+  )
+    return 'sad'
   if (irradiated) return 'sick'
   if (saved) return saved
   if (clip !== 'idle' && clip !== 'walk' && clip !== 'talk') return 'normal'
@@ -82,7 +88,19 @@ export function isIncidentPanicClip(clip: string | undefined): boolean {
   return clip === 'incidentChildRun' || clip === 'incidentPregnantRun'
 }
 
-export type LocomotionClip = 'walk' | 'walkHappy' | 'walkUnhappy' | 'walkPoisoned' | 'walkCrippled'
+export type LocomotionClip =
+  | 'walk'
+  | 'walkHappy'
+  | 'walkUnhappy'
+  | 'walkPoisoned'
+  | 'walkCrippled'
+  | 'walkConcussed'
+
+/** Below this share of health a limp turns into a stagger. */
+const STAGGER_HEALTH_PERCENT = 25
+
+/** `data-ambient` of a dweller whose request to leave the vault is still open. */
+export const LEAVING = 'leaving'
 
 export interface DwellerMotionState {
   health?: number
@@ -95,16 +113,15 @@ export interface DwellerMotionState {
 export function locomotionClip(state?: DwellerMotionState): LocomotionClip {
   if (!state) return 'walk'
   if (isSeverelyIrradiated(state.radiation, state.maxHealth ?? 0)) return 'walkPoisoned'
-  if (
-    state.health != null &&
-    state.maxHealth &&
-    getHealthPercentage({
+  if (state.health != null && state.maxHealth) {
+    const health = getHealthPercentage({
       health: state.health,
       max_health: state.maxHealth,
       radiation: state.radiation ?? 0,
-    }) < NEEDS_CARE_HEALTH_PERCENT
-  )
-    return 'walkCrippled'
+    })
+    if (health < STAGGER_HEALTH_PERCENT) return 'walkConcussed'
+    if (health < NEEDS_CARE_HEALTH_PERCENT) return 'walkCrippled'
+  }
   const mood = getHappinessLevel(state.happiness)
   if (mood === 'high') return 'walkHappy'
   if (mood === 'low' || mood === 'critical') return 'walkUnhappy'
@@ -137,8 +154,10 @@ export function roomClip(
   roomName?: string,
   room?: RoomWorkClipOptions
 ) {
-  if (canWalk && ((phase >= 0.1 && phase < 0.3) || (phase >= 0.7 && phase < 0.9)))
-    return locomotionClip(state)
+  const walking = canWalk && ((phase >= 0.1 && phase < 0.3) || (phase >= 0.7 && phase < 0.9))
+  // Someone who asked to leave has downed tools and waits for an answer.
+  if (ambient === LEAVING) return walking ? 'walkEvict' : 'idleEvict'
+  if (walking) return locomotionClip(state)
   if (phase < 0.3 || phase >= 0.7) {
     if (phase >= 0.9 && ['rest', 'speaker', 'listener', 'exercise', 'lift'].includes(activity))
       return 'stretch'
@@ -152,7 +171,7 @@ export function roomClip(
       if (ambient === 'rivalry' || ambient === 'friction') return speaking ? 'argue' : 'glare'
       if (ambient === 'awkward') return speaking ? 'awkward' : 'idle'
       if (ambient === 'quiet_company') return 'idle'
-      if (ambient === 'romance') return speaking ? 'talk' : 'glance'
+      if (ambient === 'romance') return !speaking ? 'glance' : cycle % 3 === 2 ? 'kiss' : 'talk'
       if (ambient === 'bonding' || cycle % 4 === 2) return speaking ? 'talk' : 'laugh'
       return speaking ? 'talk' : 'idle'
     }

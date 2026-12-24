@@ -6,7 +6,9 @@ import ItemIcon from '@/core/components/common/ItemIcon.vue'
 import { useCountdown } from '@/core/composables/useCountdown'
 import { computeRemainingSeconds } from '@/core/utils/time'
 import type { CaravanState, CaravanStockLine } from '../services/caravanService'
+import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { formatCountdown } from '../utils/countdown'
+import { TRADER_LOOKS } from '../models/traderLooks'
 
 /** The shop itself: the trader, the cart and the caps. Pure presentation — the page owns the data. */
 const props = defineProps<{ state: CaravanState; busyItem?: string | null }>()
@@ -58,6 +60,8 @@ function buy(line: CaravanStockLine): void {
   emit('buy', line.item_name, quantityFor(line))
 }
 
+const trader = computed(() => TRADER_LOOKS[props.state.merchant?.id ?? ''])
+
 /** A merchant titled "chems and meds" should not also be introduced as trading in chems. */
 const specialtyLine = computed(() => {
   const title = props.state.merchant?.title?.toLowerCase() ?? ''
@@ -91,11 +95,25 @@ const rarityTone: Record<string, string> = {
     <!-- The trader, in one strip: who, what, how long, how much. -->
     <div class="w-full max-w-3xl rounded border-2 border-terminal-green/40 bg-surface-raised p-4">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Icon
-          icon="mdi:truck-delivery"
-          class="h-8 w-8 shrink-0 text-terminal-green/80"
-          ariaHidden="true"
-        />
+        <div
+          class="relative flex shrink-0 items-center justify-center"
+          :class="trader ? 'h-28 w-14' : 'size-8'"
+        >
+          <VaultActor
+            :model="trader?.model"
+            :outfit="trader?.outfit"
+            clip="talk"
+            facing="right"
+            :label="state.merchant.name"
+            variant="fill"
+          >
+            <Icon
+              icon="mdi:truck-delivery"
+              class="size-8 text-terminal-green/80"
+              ariaHidden="true"
+            />
+          </VaultActor>
+        </div>
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-baseline gap-2">
             <h2 class="text-xl leading-tight font-bold">{{ state.merchant.name }}</h2>

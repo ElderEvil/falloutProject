@@ -279,9 +279,13 @@ Options:
    existing clips.
 3. **Locomotion states (partial):** room walks and transfers use `walk_happy`, `walk_unhappy`,
    `walk_crippled` and `walk_poisoned`; granted exit requests walk out through the vault door with
-   `walk_evict`. `walk_concussed`, `run_evict` and `idle_evict` stay motion-lab-only because no
-   gameplay state selects them yet. `pregnant_incident_run` and incident reactions are wired in
+   `walk_evict`. Below 25% health the limp becomes `walk_concussed`, and a dweller whose exit
+   request is unanswered stops working and waits with `idle_evict` / `walk_evict`. `run_evict`
+   stays motion-lab-only because no gameplay state selects it yet. `pregnant_incident_run` and incident reactions are wired in
    room scenes.
+   Expedition stat checks use the `challenge*` clips (`statChecks.ts`): the dweller acts out the
+   option under the pointer or focus, then cheers or slumps on the server's `check_passed`.
+   Romantic pairs in living quarters blow a `kiss` every third exchange.
 4. **Incident/death/level-up reactions (complete):** `extinguish`, outcome cheers/slumps,
    room rush results, roster level-ups, youth/pregnancy panic sprints, the incident death pose,
    unarmed incident kicks and `incidentUnsheathe` / `incidentSheathe` weapon transitions are wired;

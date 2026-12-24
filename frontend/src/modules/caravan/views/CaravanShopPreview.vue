@@ -13,7 +13,7 @@ const hours = (count: number) => new Date(now + count * 3_600_000).toISOString()
 const inTown: CaravanState = {
   status: 'in_town',
   merchant: {
-    id: 'wolfgang',
+    id: 'crazy_wolfgang',
     name: 'Crazy Wolfgang',
     title: 'Junk merchant, Canterbury Commons',
     specialty: 'junk',

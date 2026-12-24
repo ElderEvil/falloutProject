@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.199.0 (2026-12-24)
+
+### Features
+
+* **dwellers:** add original faces, child clothes and closer outfit matches ([#2088](https://github.com/ElderEvil/falloutProject/issues/2088)) 661ca97
+
 ## 3.198.3 (2026-12-24)
 
 ### Bug Fixes

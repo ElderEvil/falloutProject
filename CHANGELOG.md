@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.201.0 (2026-12-24)
+
+### Features
+
+* wire up unused animations, expedition checks and notification links ([#2092](https://github.com/ElderEvil/falloutProject/issues/2092)) 654e5bc
+
 ## 3.200.0 (2026-12-24)
 
 ### Features

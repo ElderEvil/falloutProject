@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DefaultLayout from '@/modules/vault/components/shell/DefaultLayout.vue'
+import AppErrorBoundary from '@/core/components/common/AppErrorBoundary.vue'
 import { Toaster } from '@/core/components/ui/toast'
 import GaryOverlay from '@/core/components/easter-eggs/GaryOverlay.vue'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
@@ -180,7 +181,11 @@ provide('availableThemes', availableThemes)
 <template>
   <div>
     <DefaultLayout :isFlickering="isFlickeringEnabled" :flicker-opacity="flickerOpacity">
-      <router-view></router-view>
+      <router-view v-slot="{ Component }">
+        <AppErrorBoundary :reset-key="route.path">
+          <component :is="Component" />
+        </AppErrorBoundary>
+      </router-view>
     </DefaultLayout>
     <Toaster />
     <AdminTerminal v-if="authStore.isAuthenticated && authStore.isSuperuser" />

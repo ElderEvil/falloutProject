@@ -41,9 +41,10 @@ const interactiveAttrs = computed(() =>
         role: 'button',
         tabindex: '0',
         'aria-disabled': props.disabled ? 'true' : undefined,
+        // The visible text stays inside the name, so voice control can target what is on screen.
         'aria-label': props.disabled
-          ? `${props.label}: ${props.value}`
-          : `${props.hoverText}: ${props.value}`,
+          ? `${props.value} ${props.label}`
+          : `${props.hoverText}: ${props.value} ${props.label}`,
       }
     : {}
 )
@@ -126,9 +127,7 @@ const cardClasses = computed(() =>
         <Card size="sm" :class="[cardClasses, attrs.class]" v-bind="rootAttrs">
           <Icon :icon="icon" :class="iconClasses" :ariaHidden="true" />
           <div class="min-w-0">
-            <div :class="valueClasses">
-              {{ value }}
-            </div>
+            <div :class="valueClasses">{{ value }}{{ ' ' }}</div>
             <div :class="labelClasses">
               <span :class="isInteractive && !disabled && 'group-hover:hidden'">{{ label }}</span>
               <span v-if="isInteractive" :class="['hidden', !disabled && 'group-hover:inline']">{{
@@ -144,9 +143,7 @@ const cardClasses = computed(() =>
   <Card v-else size="sm" :class="cardClasses" v-bind="rootAttrs">
     <Icon :icon="icon" :class="iconClasses" :ariaHidden="true" />
     <div class="min-w-0">
-      <div :class="valueClasses">
-        {{ value }}
-      </div>
+      <div :class="valueClasses">{{ value }}{{ ' ' }}</div>
       <div :class="labelClasses">
         <span :class="isInteractive && !disabled && 'group-hover:hidden'">{{ label }}</span>
         <span v-if="isInteractive" :class="['hidden', !disabled && 'group-hover:inline']">{{

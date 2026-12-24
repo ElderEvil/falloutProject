@@ -80,7 +80,7 @@ describe('PageHeaderMetric', () => {
     const cardEl = wrapper.find('[role="button"]')
     expect(cardEl.attributes('role')).toBe('button')
     expect(cardEl.attributes('tabindex')).toBe('0')
-    expect(cardEl.attributes('aria-label')).toBe('Collect rewards: 3')
+    expect(cardEl.attributes('aria-label')).toBe('Collect rewards: 3 Rewards ready')
     expect(wrapper.text()).toContain('Rewards ready')
     expect(wrapper.text()).toContain('Collect rewards')
 
@@ -103,6 +103,7 @@ describe('PageHeaderMetric', () => {
 
     const cardEl = wrapper.find(card)
     expect(cardEl.attributes('aria-disabled')).toBe('true')
+    expect(cardEl.attributes('aria-label')).toBe('0 Rewards ready')
     await cardEl.trigger('click')
     await cardEl.trigger('keydown', { key: 'Enter' })
     expect(wrapper.emitted('click')).toBeUndefined()

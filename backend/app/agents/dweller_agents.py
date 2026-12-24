@@ -4,6 +4,7 @@ from pydantic_ai import Agent, RunContext
 
 from app.agents.deps import BackstoryDeps, ExtendBioDeps, MilestoneLineDeps, VisualAttributesDeps
 from app.core.enums import GenderEnum
+from app.options.appearance import face_accessory_options
 from app.schemas.dweller import DwellerVisualAttributes
 from app.schemas.dweller_ai import DwellerBackstory, ExtendedBio
 from app.services.ai_service import AIService
@@ -120,9 +121,13 @@ def visual_attributes_instructions(ctx: RunContext[VisualAttributesDeps]) -> str
         equipment_context = (
             f"\nThe dweller carries these items: {', '.join(ctx.deps.equipped_items)}. "
             "The 'object_held' field MUST be exactly one of these items (or empty if the list is empty). "
-            "The 'accessory' field MUST be exactly one of these items (or empty if the list is empty). "
+            "The 'accessory' field MUST be exactly one of these items or a face accessory listed below. "
             "NEVER invent items the dweller does not carry."
         )
+    equipment_context += (
+        f"\nFace accessories: {', '.join(face_accessory_options)}. Set 'accessory' to one of these exact names "
+        "only when the biography or personality suggests it; most dwellers wear none, so leave it empty."
+    )
 
     return (
         f"Create visual attributes for {ctx.deps.first_name} {ctx.deps.last_name}. "

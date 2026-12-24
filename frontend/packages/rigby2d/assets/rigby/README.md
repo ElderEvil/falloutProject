@@ -146,7 +146,8 @@ rigged characters and writes the generated files beside the pages above:
 
 - `characters.webp` — lossless packed atlas of original body parts, heads, hands and optional coat panels.
 - `faces.webp` — expressions, hair and headwear overlays.
-- `face-details.webp` — sex-cropped face-detail masks (makeup, freckles, scars, eyepatch, face paint).
+- `face-details.webp` — sex-cropped face-detail masks (makeup, freckles, scars, wrinkles, eyepatch,
+  face paint, glasses, goggles, monocle and masks).
 - `hair-styles.webp` — sex-cropped grayscale hair layers (long, ponytail, bun, braided, dreadlocks) that
   `build-barbershop-dyes.mjs` paints into every dye sheet, gradients included. Source art only; the game loads the dye sheets.
 - `raider-hair.webp` — dyed cuts, a matching beard and separate facial details.

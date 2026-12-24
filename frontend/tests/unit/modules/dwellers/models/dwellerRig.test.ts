@@ -275,6 +275,50 @@ describe('rig appearance details', () => {
     expect(rigDetailsForAppearance({ distinguishing_features: [feature] })).toEqual(expected)
   })
 
+  it.each([
+    ['Glasses', ['glasses']],
+    ['Round Glasses', ['round-glasses']],
+    ['cat-eye glasses', ['cat-eye-glasses']],
+    ['Sunglasses', ['sunglasses']],
+    ['Aviators', ['aviators']],
+    ['Goggles', ['goggles']],
+    ['Monocle', ['monocle']],
+    ['Surgical Mask', ['surgical-mask']],
+    ['Bandit Mask', ['bandit-mask']],
+    ['Clown Nose', ['clown-nose']],
+    ['Goggles (worn on forehead)', []],
+    ['Gas Mask', []],
+    ['magnifying glasses', []],
+    ['Pistol', []],
+    ['None', []],
+  ])('maps the accessory %s', (accessory, faceDetails) => {
+    expect(rigDetailsForAppearance({ accessory })).toEqual({ faceDetails })
+  })
+
+  it('wears one accessory over scars and wrinkles', () => {
+    expect(
+      rigDetailsForAppearance(
+        {
+          accessory: 'Monocle',
+          distinguishing_features: ['wears glasses', 'scar across the nose', 'scar over left eye'],
+        },
+        { elder: true }
+      ).faceDetails
+    ).toEqual(['wrinkles', 'scar-nose', 'scar-eye', 'monocle'])
+    expect(
+      rigDetailsForAppearance({ distinguishing_features: ['thick glasses'] }).faceDetails
+    ).toEqual(['glasses'])
+  })
+
+  it('hides mouth and nose jewelry behind a surgical mask', () => {
+    expect(
+      rigDetailsForAppearance({
+        accessory: 'Surgical Mask',
+        distinguishing_features: ['lip ring', 'septum piercing', 'ear piercing'],
+      })
+    ).toEqual({ faceDetails: ['surgical-mask'], earrings: 'stud' })
+  })
+
   it('keeps missing and unsupported features out of the rig look', () => {
     expect(rigDetailsForAppearance(null)).toEqual({ faceDetails: [] })
     expect(

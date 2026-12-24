@@ -29,6 +29,7 @@ function recipe(resident: Dweller | DwellerShort, source: string) {
     distinguishing_features: Array.isArray(attrs?.distinguishing_features)
       ? attrs.distinguishing_features
       : undefined,
+    accessory: typeof attrs?.accessory === 'string' ? attrs.accessory : undefined,
   }
   const outfit = 'outfit' in resident ? resident.outfit?.name : resident.outfit_name
   const pregnant = 'is_pregnant' in resident && resident.is_pregnant

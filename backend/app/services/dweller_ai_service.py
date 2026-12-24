@@ -26,6 +26,7 @@ from app.crud.vault import vault as vault_crud
 from app.models import User
 from app.models.base import SPECIALModel
 from app.models.dweller import BIO_MAX_CHARS, Dweller
+from app.options.appearance import face_accessory_options
 from app.options.races import RaceOption, passes_as_human, race_of
 from app.schemas.dweller import DwellerReadFull, DwellerUpdate, DwellerVisualAttributes
 from app.schemas.llm_interaction import LLMInteractionCreate
@@ -89,14 +90,10 @@ EQUIPMENT_RESTRICTED_FIELDS = ("accessory", "object_held")
 
 
 def restrict_equipment_fields(visual_attributes: dict[str, Any], equipped_items: list[str]) -> None:
-    """Remove accessory/object_held fields that do not match equipped items."""
-    if equipped_items:
-        owned = set(equipped_items)
-        for field in EQUIPMENT_RESTRICTED_FIELDS:
-            if field in visual_attributes and visual_attributes[field] not in owned:
-                visual_attributes.pop(field)
-    else:
-        for field in EQUIPMENT_RESTRICTED_FIELDS:
+    """Remove accessory/object_held fields that do not match equipped items or a cosmetic face accessory."""
+    allowed = {"accessory": {*equipped_items, *face_accessory_options}, "object_held": set(equipped_items)}
+    for field in EQUIPMENT_RESTRICTED_FIELDS:
+        if visual_attributes.get(field) not in allowed[field]:
             visual_attributes.pop(field, None)
 
 

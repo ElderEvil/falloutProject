@@ -280,6 +280,7 @@ export type RigAppearance = HairTraits & {
   build?: string | null
   makeup?: string | null
   distinguishing_features?: string[] | null
+  accessory?: string | null
 }
 export type FighterAppearances = ReadonlyMap<string, RigAppearance | null | undefined>
 
@@ -321,13 +322,38 @@ export function makeupFaceDetail(makeup?: string | null): string | undefined {
   return 'makeup'
 }
 
+// First match wins, so the specific names come before plain glasses.
+const FACE_ACCESSORIES: readonly (readonly [RegExp, string])[] = [
+  [/\bclown nose\b/, 'clown-nose'],
+  [/\b(surgical|medical|surgeons?) mask\b/, 'surgical-mask'],
+  [/\b(thief|bandit|domino) mask\b/, 'bandit-mask'],
+  [/\bmonocle\b/, 'monocle'],
+  [/\bgoggles\b/, 'goggles'],
+  [/\baviators?\b/, 'aviators'],
+  [/\b(sunglasses|shades)\b/, 'sunglasses'],
+  [/\bcat ?eye\b.*\bglasses\b/, 'cat-eye-glasses'],
+  [/\bround\b.*\b(glasses|spectacles)\b/, 'round-glasses'],
+  [/\b(eye)?glasses\b|\bspectacles\b/, 'glasses'],
+]
+const NOT_WORN = /\b(forehead|neck|pocket|belt|hand|broken|magnifying|without|no)\b/
+
+/** Glasses and masks worn on the face; anything pushed up or carried stays descriptive. */
+export function faceAccessoryDetail(accessory?: string | null): string | undefined {
+  const value = normalizeTrait(accessory)
+  if (NOT_WORN.test(value)) return undefined
+  return FACE_ACCESSORIES.find(([name]) => name.test(value))?.[1]
+}
+
 /**
  * Map persisted appearance fields onto visuals already available in the rig:
  * extracted face-mask overlays and the lab's piercing/tattoo adornments.
  * Free-form traits without matching artwork (for example birthmarks or
  * prosthetic limbs) stay descriptive only; eye colour has no rig asset.
  */
-export function rigDetailsForAppearance(appearance?: RigAppearance | null): RigAppearanceDetails {
+export function rigDetailsForAppearance(
+  appearance?: RigAppearance | null,
+  { elder = false, ownFace = false } = {}
+): RigAppearanceDetails {
   const faceDetails: string[] = []
   let earrings: string | undefined
   let septum: string | undefined
@@ -336,6 +362,8 @@ export function rigDetailsForAppearance(appearance?: RigAppearance | null): RigA
   const addDetail = (detail: string | undefined) => {
     if (detail && !faceDetails.includes(detail)) faceDetails.push(detail)
   }
+  let accessory = faceAccessoryDetail(appearance?.accessory)
+  if (elder) addDetail('wrinkles')
   addDetail(makeupFaceDetail(appearance?.makeup))
   for (const raw of appearance?.distinguishing_features ?? []) {
     const feature = normalizeTrait(raw)
@@ -346,9 +374,18 @@ export function rigDetailsForAppearance(appearance?: RigAppearance | null): RigA
       continue
     }
     if (!OFF_FACE.test(feature)) {
-      if (/\bscar(s|red|ring)?\b/.test(feature)) addDetail('scar')
+      if (/\bscar(s|red|ring)?\b/.test(feature))
+        addDetail(
+          /\bnose\b/.test(feature)
+            ? 'scar-nose'
+            : /\b(eye|eyebrow|brow)\b/.test(feature)
+              ? 'scar-eye'
+              : 'scar'
+        )
+      if (/\bwrinkle(s|d)?\b/.test(feature)) addDetail('wrinkles')
       if (/\bfreckle(s|d)?\b|\bmoles?\b/.test(feature)) addDetail('freckles')
     }
+    accessory ??= faceAccessoryDetail(feature)
     if (/\beye ?patch\b/.test(feature)) addDetail('eyepatch')
     if (/\b(war|face) ?paint\b/.test(feature)) addDetail('face-paint')
     if (/^skull$|\bskull\b.*\b(paint|makeup)\b/.test(feature)) addDetail('skull')
@@ -368,6 +405,10 @@ export function rigDetailsForAppearance(appearance?: RigAppearance | null): RigA
     else if (/^(\w+ )?(piercings?|pierced)$/.test(feature) && !UNDRAWN_PIERCING.test(feature))
       earrings ??= 'stud'
   }
+  // Worn over scars and makeup. A surgical mask also hides the mouth and nose jewelry.
+  if (ownFace) accessory = undefined
+  addDetail(accessory)
+  if (accessory === 'surgical-mask') septum = lip = undefined
   return {
     faceDetails,
     ...(earrings ? { earrings } : {}),

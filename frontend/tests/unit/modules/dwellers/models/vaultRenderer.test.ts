@@ -482,7 +482,7 @@ it('keeps saved layered styles under an elder gray tint and lets headgear cover 
     hair_style: 'Long Hair',
     headgear: 'Beanie',
   })
-  expect(attachmentImage(covered.skeleton)('headwear')).toBe('greaser-male-faces-beanie')
+  expect(attachmentImage(covered.skeleton)('headwear')).toBe('comedian-male-faces-beanie')
 })
 
 it.each([
@@ -788,7 +788,7 @@ it('keeps open helmets compatible with facial hair and hides facial hair under s
     hair_color: 'red',
   })
   const openSlot = attachmentImage(open.skeleton)
-  expect(openSlot('headwear')).toBe('greaser-male-faces-combat_armor')
+  expect(openSlot('headwear')).toBe('comedian-male-faces-combat_armor')
   expect(openSlot('features')).toBe('features-jericho')
   expect(open.pages).toContain('raider-hair.webp')
 
@@ -798,7 +798,7 @@ it('keeps open helmets compatible with facial hair and hides facial hair under s
     hair_color: 'red',
   })
   const sealedSlot = attachmentImage(sealed.skeleton)
-  expect(sealedSlot('headwear')).toBe('greaser-male-faces-PowerArmor_51')
+  expect(sealedSlot('headwear')).toBe('comedian-male-faces-PowerArmor_51')
   expect(sealedSlot('features')).toBeUndefined()
   expect(sealed.pages).not.toContain('raider-hair.webp')
 })
@@ -904,4 +904,45 @@ it('draws a super mutant in equipped clothes, a hat and its saved skin tone', ()
 it('leaves a ghoul without equipped clothes in those of its state', () => {
   animateVaultActor(canvas(), 'ghoul-male-feral', () => ({ clip: 'idle', speed: 1 }))
   expect(animateRig.mock.lastCall?.[1].pages).toEqual(['race-ghoul.webp'])
+})
+
+it('draws a saved accessory and wrinkles for elders', () => {
+  const rig = renderResident(
+    'greaser-male',
+    '/static/dweller_images/variants/elder/FOS_Dw_Default_Human_Elder_Male_SkinPale_HairGray.webp',
+    { accessory: 'Monocle' }
+  )
+  expect(attachmentImage(rig.skeleton)('faceDetail0')).toBe('face-detail-male-wrinkles')
+  expect(attachmentImage(rig.skeleton)('faceDetail1')).toBe('face-detail-male-monocle')
+  expect(rig.pages).toContain('face-details.webp')
+})
+
+it.each(['survivor-male', 'greaser-male'])(
+  'does not bake the glasses or beard of %s into a hat',
+  (model) => {
+    const { skeleton } = renderResident(model, '', { headgear: 'cowboy hat', accessory: 'Glasses' })
+    expect(attachmentImage(skeleton)('headwear')).toBe('comedian-male-faces-cowboy_hat')
+    expect(attachmentImage(skeleton)('faceDetail0')).toBe('face-detail-male-glasses')
+  }
+)
+
+it('keeps a bald dweller bald under a hat', () => {
+  const { skeleton } = renderResident('survivor-male', '', {
+    hair_style: 'bald',
+    headgear: 'Bandana',
+  })
+  expect(attachmentImage(skeleton)('headwear')).toBe('sports-fan-male-faces-bandana')
+})
+
+it('keeps the glasses a named dweller already wears', () => {
+  const { skeleton } = renderResident('Dr. Henry', '', { accessory: 'Aviators' })
+  expect(skeleton.slots.some(({ name }) => name.startsWith('faceDetail'))).toBe(false)
+})
+
+it('hides a beard behind a surgical mask', () => {
+  const { skeleton } = renderResident('greaser-male', '', {
+    facial_hair: 'Full Beard',
+    accessory: 'Surgical Mask',
+  })
+  expect(skeleton.slots.some(({ name }) => name === 'features')).toBe(false)
 })

@@ -151,6 +151,7 @@ watch(
     () => props.appearance?.build,
     () => props.appearance?.makeup,
     () => props.appearance?.distinguishing_features?.join('|'),
+    () => props.appearance?.accessory,
     () => props.robotTools?.left,
     () => props.robotTools?.saw,
   ],

@@ -179,7 +179,14 @@ export function animateVaultActor(
     ? 'none'
     : (rigHeadgearForName(appearance?.headgear, !race) ?? ownHeadwear)
   const sealedHeadwear = rigHeadgearCoversFace(headwear)
-  const details = race ? undefined : rigDetailsForAppearance(appearance)
+  const details = race
+    ? undefined
+    : rigDetailsForAppearance(appearance, {
+        elder: ordinary && !!portraitUrl?.includes('/variants/elder/'),
+        // Named dwellers keep the glasses, mask or beard drawn into their own face.
+        ownFace: !ordinary && !!character?.faceMask,
+      })
+  const masked = details?.faceDetails.includes('surgical-mask')
   const hasDetails = Boolean(
     details &&
     (details.faceDetails.length ||
@@ -197,7 +204,8 @@ export function animateVaultActor(
           hair: sealedHeadwear ? 'none' : (cut ?? 'none'),
           hairSource: traits?.hairSource,
           ...(hairStyle ? { hairStyle } : {}),
-          facialHair: sealedHeadwear ? null : traits ? (traits.facialHair ?? null) : undefined,
+          facialHair:
+            sealedHeadwear || masked ? null : traits ? (traits.facialHair ?? null) : undefined,
           headwear,
           outfit: rigOutfit ?? 'original',
           skin: body && isRaceBody(body) ? raceSkin(body, appearance?.skin_tone) : undefined,

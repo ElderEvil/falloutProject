@@ -35,7 +35,20 @@
     "face-paint": "Face paint",
     "skull": "Skull paint",
     "scar": "Scar",
-    "eyepatch": "Eyepatch"
+    "eyepatch": "Eyepatch",
+    "scar-nose": "Scar across the nose",
+    "scar-eye": "Scar beside the eye",
+    "wrinkles": "Wrinkles",
+    "glasses": "Glasses",
+    "round-glasses": "Round glasses",
+    "cat-eye-glasses": "Cat-eye glasses",
+    "sunglasses": "Sunglasses",
+    "aviators": "Aviators",
+    "goggles": "Goggles",
+    "monocle": "Monocle",
+    "surgical-mask": "Surgical mask",
+    "bandit-mask": "Bandit mask",
+    "clown-nose": "Clown nose"
   },
   "faceDetailPieces": {
     "makeup": {"male": "Female/faceMasks/makeup.png", "female": "Female/faceMasks/makeup.png"},
@@ -49,7 +62,20 @@
     "face-paint": {"male": "Male/faceMasks/face_paint.png", "female": "Female/faceMasks/face_paint.png"},
     "skull": {"male": "Male/faceMasks/skull_face_paint.png", "female": "Female/faceMasks/skull_face_paint.png"},
     "scar": {"male": "Male/faceMasks/scars_01.png", "female": "Female/faceMasks/scars.png"},
-    "eyepatch": {"male": "Female/faceMasks/eyepatch_Stephanie.png", "female": "Female/faceMasks/eyepatch_Stephanie.png"}
+    "eyepatch": {"male": "Female/faceMasks/eyepatch_Stephanie.png", "female": "Female/faceMasks/eyepatch_Stephanie.png"},
+    "scar-nose": {"male": "Male/faceMasks/scars_02.png", "female": "Female/faceMasks/scars.png"},
+    "scar-eye": {"male": "Male/faceMasks/scars_03.png", "female": "Female/faceMasks/scars.png"},
+    "wrinkles": {"male": "Male/faceMasks/wrinkles.png", "female": "Female/faceMasks/wrinkles.png"},
+    "glasses": {"male": "Male/faceMasks/Doctor_spectacles.png", "female": "Female/faceMasks/glasses_03.png"},
+    "round-glasses": {"male": "Male/faceMasks/glasses_Wilzig.png", "female": "Female/faceMasks/glasses_02.png"},
+    "cat-eye-glasses": {"male": "Male/faceMasks/glasses2.png", "female": "Female/faceMasks/glasses.png"},
+    "sunglasses": {"male": "Male/faceMasks/Regs_sunglasses.png", "female": "Female/faceMasks/Courser_sunglasses.png"},
+    "aviators": {"male": "Male/faceMasks/Courser_sunglasses.png", "female": "Female/faceMasks/Courser_sunglasses.png"},
+    "goggles": {"male": "Male/faceMasks/gogges.png", "female": "Female/faceMasks/raider_glasses.png"},
+    "monocle": {"male": "Male/faceMasks/monocle.png", "female": "Female/faceMasks/monocle.png"},
+    "surgical-mask": {"male": "Female/faceMasks/surgeonmask.png", "female": "Female/faceMasks/surgeonmask.png"},
+    "bandit-mask": {"male": "Male/faceMasks/thief_mask.png", "female": "Female/faceMasks/thief_mask.png"},
+    "clown-nose": {"male": "Male/faceMasks/clown_nose.png", "female": "Female/faceMasks/clown_nose.png"}
   },
   "hairStyles": {
     "long": "Long hair",

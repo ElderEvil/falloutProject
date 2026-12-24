@@ -1301,12 +1301,19 @@ export function createStudySkeleton(
       const own = headwear === 'none' || headwear === 'original'
       const hair =
         headwear === 'none' && assembled.helmet && !hairSource ? dyedHair + '-none' : dyedHair
+      // Hat art bakes in the preset's beard or goggles; saved traits draw those separately.
+      const hatSource =
+        !own && standard && !female && assembled.faceMask && look.facialHair !== undefined
+          ? look.hair === 'bald'
+            ? 'sports-fan-male'
+            : 'comedian-male'
+          : body
       const layerName =
         look.hairStyle && !race
           ? `hair-style-${assembled.sex}-${look.hairStyle}-dye-${dye ?? 'brown'}`
           : undefined
       const layer = headwear === 'none' && layerName && REGIONS[layerName] ? layerName : undefined
-      const path = layer ?? (own && dye && REGIONS[hair] ? hair : headRegion(body, headwear))
+      const path = layer ?? (own && dye && REGIONS[hair] ? hair : headRegion(hatSource, headwear))
       // Live expression changes select the original headwear attachment.
       const key = mode === 'live' ? 'original' : 'overlay'
       const aligned = !layer && mode === 'live' && own && (hairSource || look.outfit === 'original')

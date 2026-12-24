@@ -207,7 +207,9 @@ Options:
    cells; free-form build values adjust human rig volume (slim through overweight, clamped).
    Makeup and distinguishing features map from extracted APK face masks and the lab's existing
    adornments: makeup, freckles/beauty marks, scars, eyepatches, face paint, piercings
-   (earrings, septum, lip) and tattoos. Saved hair styles missing from the named portrait
+   (earrings, septum, lip) and tattoos. `accessory` draws glasses, sunglasses, goggles, a monocle,
+   surgical and bandit masks or a clown nose; the canonical names live in `face_accessory_options`
+   and only AI-generated appearances set them today. Elders get wrinkles. Saved hair styles missing from the named portrait
    donors now use the sex-cropped `hair-styles.webp` layers baked into each dye sheet
    (long, ponytail, bun, braided and dreadlocks), while the existing donor layers remain for
    short, wavy, curly and buzz cuts. Eye colour has no rig artwork and remains descriptive

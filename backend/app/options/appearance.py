@@ -126,6 +126,20 @@ fully_covering_headgear: set[str] = {
     "Courser Hood",
 }
 
+# Cosmetic face accessories the actor rig can draw. They are not inventory items.
+face_accessory_options: list[str] = [
+    "Glasses",
+    "Round Glasses",
+    "Cat-Eye Glasses",
+    "Sunglasses",
+    "Aviators",
+    "Goggles",
+    "Monocle",
+    "Surgical Mask",
+    "Bandit Mask",
+    "Clown Nose",
+]
+
 # Facial hair options
 beard_options: list[str] = [
     "None",

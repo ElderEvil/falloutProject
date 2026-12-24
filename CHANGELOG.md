@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.196.2 (2026-12-24)
+
+### Bug Fixes
+
+* **dwellers:** fit super mutant boots to their thicker legs ([#2078](https://github.com/ElderEvil/falloutProject/issues/2078)) 66c119d
+
 ## 3.196.1 (2026-12-23)
 
 ### Bug Fixes

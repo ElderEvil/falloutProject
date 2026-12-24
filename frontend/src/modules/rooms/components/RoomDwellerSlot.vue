@@ -454,6 +454,11 @@ const activate = () => {
   translate: 0 4.8%;
 }
 
+/* The silhouettes use the same stock art, so they need the same shift to stand on the floor. */
+.empty-dweller-silhouette {
+  translate: 0 4.8%;
+}
+
 .scene-dweller :deep(.scene-dweller-portrait),
 .scene-dweller :deep(.scene-dweller-icon) {
   width: 100%;

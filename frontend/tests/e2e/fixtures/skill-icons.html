@@ -11,10 +11,13 @@
       import '../../../src/assets/tailwind.css'
       import '../../../src/assets/main.css'
       import { createApp, h } from 'vue'
+      import { loadOfflineIcons } from '../../../src/core/icons/offline'
       import CombatSkillIcon from '../../../src/modules/combat/components/CombatSkillIcon.vue'
       import CombatantMeters from '../../../src/modules/rooms/components/CombatantMeters.vue'
       import ArenaRing from '../../../src/modules/rooms/components/ArenaRing.vue'
       import ArenaSupportPanel from '../../../src/modules/rooms/components/ArenaSupportPanel.vue'
+
+      await loadOfflineIcons()
 
       const skills = [
         ['unarmed', 'Haymaker'],

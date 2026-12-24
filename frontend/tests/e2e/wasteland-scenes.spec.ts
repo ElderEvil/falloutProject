@@ -1,5 +1,23 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { blockStatic, serveStatic } from './support/api'
+
+/** Height of the drawn figure. Rig canvases keep different empty margins around it. */
+const figureHeight = (actor: Locator) =>
+  actor.evaluate((canvas: HTMLCanvasElement) => {
+    const copy = document.createElement('canvas')
+    copy.width = canvas.width
+    copy.height = canvas.height
+    const ctx = copy.getContext('2d')!
+    ctx.drawImage(canvas, 0, 0)
+    const { data } = ctx.getImageData(0, 0, copy.width, copy.height)
+    const drawn = (_: unknown, y: number) =>
+      data
+        .subarray(y * copy.width * 4, (y + 1) * copy.width * 4)
+        .some((v, i) => i % 4 === 3 && v > 40)
+    const rows = Array.from({ length: copy.height }, drawn)
+    const height = rows.lastIndexOf(true) - rows.indexOf(true) + 1
+    return (height / copy.height) * canvas.getBoundingClientRect().height
+  })
 
 for (const width of [390, 1280]) {
   test(`equipped pet appears in the expedition combat preview at ${width}px`, async ({ page }) => {
@@ -87,8 +105,9 @@ test('raiders match dweller height and both scale when the scene container resiz
     dweller: (await dweller.boundingBox())!,
     raider: (await raider.boundingBox())!,
   }
-  expect(before.raider.height / before.dweller.height).toBeGreaterThan(0.85)
-  expect(before.raider.height / before.dweller.height).toBeLessThan(1.15)
+  const heightRatio = (await figureHeight(raider)) / (await figureHeight(dweller))
+  expect(heightRatio).toBeGreaterThan(0.85)
+  expect(heightRatio).toBeLessThan(1.15)
   // Keep the viewport fixed: scaling must follow the picture, not a viewport breakpoint.
   await dialog.getByLabel('Battlefield space').evaluate((el) => {
     el.parentElement!.style.height = '320px'
@@ -169,11 +188,16 @@ for (const glow of ['off', 'subtle', 'normal', 'strong']) {
       await expect(title).not.toHaveCSS('text-shadow', 'none')
     }
     await expect(title).toHaveCSS('overflow', 'visible')
-    const bounds = (await title.boundingBox())!
+    // The dialog clips its content, so the letters need room for the widest solid glow (15px).
+    const letters = await title.evaluate((node) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return range.getBoundingClientRect().toJSON() as DOMRect
+    })
     const frame = (await dialog.boundingBox())!
-    expect(bounds.x - frame.x).toBeGreaterThan(20)
-    expect(bounds.y - frame.y).toBeGreaterThan(20)
-    expect(bounds.x + bounds.width).toBeLessThan(frame.x + frame.width - 20)
+    expect(letters.x - frame.x).toBeGreaterThan(15)
+    expect(letters.y - frame.y).toBeGreaterThan(15)
+    expect(letters.x + letters.width).toBeLessThan(frame.x + frame.width - 15)
     // Same-document preference changes must also reach the teleported header.
     await page.evaluate(() => {
       localStorage.setItem('visual-effects:glow', 'off')

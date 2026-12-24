@@ -20,6 +20,9 @@ const resident = makeDweller({
     hair_style: 'Curly Hair',
     hair_color: 'brown',
     headgear: 'Combat Helmet',
+    build: 'slim',
+    makeup: 'dark',
+    distinguishing_features: ['scar'],
   },
 })
 
@@ -175,7 +178,12 @@ it('draws a single shared still only when visible and refreshes on a style chang
   reveal()
   await vi.waitFor(() => expect(wrapper.get('img').attributes('src')).toMatch(/^data:/))
   expect(draw.mock.calls[0]![1]).toBe('engineer-female')
-  expect(draw.mock.calls[0]![9]).toMatchObject({ headgear: 'Combat Helmet' })
+  expect(draw.mock.calls[0]![9]).toMatchObject({
+    headgear: 'Combat Helmet',
+    build: 'slim',
+    makeup: 'dark',
+    distinguishing_features: ['scar'],
+  })
   expect(stop).toHaveBeenCalledTimes(1)
   await wrapper.setProps({ resident: { ...resident, id: 'different' } })
   await flushPromises()

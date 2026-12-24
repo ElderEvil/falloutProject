@@ -555,6 +555,59 @@ it.each(humanHeadwear)('renders persisted human headgear %s as %s', (name, key) 
   expect(image('hair')).toBeUndefined()
 })
 
+it('applies saved makeup, distinguishing features and build to human rigs', () => {
+  const rig = renderResident(
+    'engineer-female',
+    '',
+    {
+      makeup: 'glitter',
+      build: 'overweight',
+      distinguishing_features: ['scar', 'septum piercing', 'lip ring', 'rose tattoo'],
+    },
+    'Combat armor'
+  )
+  const pose = new Pose(rig.skeleton)
+  pose.reset(rig.skeleton)
+  const image = (name: string) => {
+    const index = rig.skeleton.slots.findIndex((slot: { name: string }) => slot.name === name)
+    return index < 0 ? undefined : pose.slotAttachment(rig.skeleton, index)?.image
+  }
+  expect(image('faceDetail0')).toBe('face-detail-female-glitter')
+  expect(image('faceDetail1')).toBe('face-detail-female-scar')
+  expect(rig.pages).toContain('face-details.webp')
+  expect(image('septum')).toBe('ring')
+  expect(image('lip')).toBe('labret')
+  expect(image('frontArmInk')).toBe('rose-upperArm')
+})
+
+it('widens the human rig for heavier builds without changing the average rig', () => {
+  const torsoWidth = (rig: ReturnType<typeof renderResident>) => {
+    const pose = new Pose(rig.skeleton)
+    pose.reset(rig.skeleton)
+    pose.updateWorld(rig.skeleton)
+    const torso = rig.skeleton.slots.findIndex((slot: { name: string }) => slot.name === 'torso')
+    const quad = pose.quads(rig.skeleton).find((entry: { slot: number }) => entry.slot === torso)!
+    const xs = quad.positions.map(([x]: [number, number]) => x)
+    return Math.max(...xs) - Math.min(...xs)
+  }
+  const average = renderResident('greaser-male', '')
+  const slim = renderResident('greaser-male', '', { build: 'slim' })
+  const heavy = renderResident('greaser-male', '', { build: 'overweight' })
+  expect(torsoWidth(slim)).toBeLessThan(torsoWidth(average))
+  expect(torsoWidth(heavy)).toBeGreaterThan(torsoWidth(average))
+})
+
+it('does not apply human face details or build scaling to race rigs', () => {
+  const rig = renderResident('ghoul-male-sane', '', {
+    makeup: 'glitter',
+    build: 'overweight',
+    distinguishing_features: ['scar', 'septum piercing'],
+  })
+  const names = rig.skeleton.slots.map((slot: { name: string }) => slot.name)
+  expect(names.some((name) => name.startsWith('faceDetail'))).toBe(false)
+  expect(names).not.toContain('septum')
+})
+
 function attachmentImage(skeleton: ReturnType<typeof renderResident>['skeleton']) {
   const pose = new Pose(skeleton)
   pose.reset(skeleton)

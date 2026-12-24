@@ -30,6 +30,20 @@
     "baseballUniform": "Baseball cap",
     "hazmat": "Hazmat helmet"
   },
+  "faceDetails": {
+    "makeup": "Classic makeup",
+    "makeup-02": "Green face paint",
+    "makeup-03": "Beauty marks",
+    "makeup-04": "Kiss marks",
+    "makeup-05": "Soft liner",
+    "makeup-06": "Dramatic makeup",
+    "freckles": "Freckles",
+    "glitter": "Glitter makeup",
+    "face-paint": "Face paint",
+    "skull": "Skull paint",
+    "scar": "Scar",
+    "eyepatch": "Eyepatch"
+  },
   "outfits": {
     "Vault33Suit_{sex}": "Vault 33 suit",
     "jumpsuit": "Vault jumpsuit",
@@ -3113,6 +3127,36 @@
         "PowerArmor_51": [1242, 0, 136, 128],
         "hazmat": [1932, 0, 136, 128],
         "hooded_coat": [3312, 0, 136, 128]
+      }
+    },
+    "face-details.webp": {
+      "face-detail-male": {
+        "makeup": [1518, 0, 115, 111],
+        "makeup-02": [1635, 0, 115, 111],
+        "makeup-03": [1752, 0, 115, 111],
+        "makeup-04": [1869, 0, 115, 111],
+        "makeup-05": [1986, 0, 115, 111],
+        "makeup-06": [2103, 0, 115, 111],
+        "glitter": [2220, 0, 115, 111],
+        "face-paint": [2337, 0, 115, 111],
+        "skull": [2454, 0, 115, 111],
+        "scar": [2571, 0, 115, 111],
+        "eyepatch": [2688, 0, 115, 111],
+        "freckles": [1752, 0, 115, 111]
+      },
+      "face-detail-female": {
+        "makeup": [0, 0, 136, 128],
+        "makeup-02": [138, 0, 136, 128],
+        "makeup-03": [276, 0, 136, 128],
+        "makeup-04": [414, 0, 136, 128],
+        "makeup-05": [552, 0, 136, 128],
+        "makeup-06": [690, 0, 136, 128],
+        "glitter": [828, 0, 136, 128],
+        "face-paint": [966, 0, 136, 128],
+        "skull": [1104, 0, 136, 128],
+        "scar": [1242, 0, 136, 128],
+        "eyepatch": [1380, 0, 136, 128],
+        "freckles": [276, 0, 136, 128]
       }
     },
     "raider-hair.webp": {

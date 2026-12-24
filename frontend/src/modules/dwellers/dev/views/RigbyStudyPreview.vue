@@ -189,7 +189,8 @@ watch(species, () => {
 })
 const closeUp = ref(params.get('view') === 'close')
 const travel = ref(character.value === 'butch-modular')
-function originalLook(): StudyLook {
+type LabAppearance = StudyLook & { faceDetail: string }
+function originalLook(): LabAppearance {
   return {
     expression: assembledMeta.value?.expression ?? 'smile',
     outfit: 'original',
@@ -198,14 +199,20 @@ function originalLook(): StudyLook {
     septum: 'none',
     lip: 'none',
     tattoo: 'none',
+    faceDetail: 'none',
     headwear: assembledMeta.value?.helmet ? 'original' : 'none',
   }
 }
-const appearance = ref(originalLook())
+const appearance = ref<LabAppearance>(originalLook())
 const originalStride = ref(false)
 const look = computed(() =>
   assembledMeta.value
-    ? { ...appearance.value, originalStride: originalStride.value, tool: tool.value }
+    ? {
+        ...appearance.value,
+        faceDetails: appearance.value.faceDetail === 'none' ? [] : [appearance.value.faceDetail],
+        originalStride: originalStride.value,
+        tool: tool.value,
+      }
     : undefined
 )
 const outfitChoices = computed(() => {
@@ -241,11 +248,20 @@ const controls = computed(
         label: 'Hair',
         choices: hairChoices(assembledMeta.value?.sex),
       },
+      {
+        key: 'faceDetail',
+        label: 'Face detail',
+        choices: { none: 'None', ...ASSEMBLED.faceDetails },
+      },
       ...adornments,
     ] as const
 )
 function setAppearance(key: (typeof controls.value)[number]['key'], value: unknown) {
   if (typeof value !== 'string' || !value) return
+  if (key === 'faceDetail') {
+    appearance.value.faceDetail = value
+    return
+  }
   if (key === 'hair' && value !== 'none') appearance.value.headwear = 'none'
   if (key === 'headwear' && value !== 'none') appearance.value.hair = 'none'
   appearance.value[key] = value
@@ -372,7 +388,7 @@ function exportRig() {
     ? 'Rig exported. Export Atlas and place pets.webp beside it.'
     : robot.value
       ? 'Rig exported. Export Atlas and place cast.webp beside it.'
-      : 'Rig exported. Export Atlas and place characters.webp, both outfit WebPs, faces.webp, raider-hair.webp, adornments.svg, weapons.png, tools.webp and outfit-masks.webp beside it.'
+      : 'Rig exported. Export Atlas and place characters.webp, both outfit WebPs, faces.webp, face-details.webp, raider-hair.webp, adornments.svg, weapons.png, tools.webp and outfit-masks.webp beside it.'
 }
 function reloadRig() {
   reload.value++

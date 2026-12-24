@@ -24,6 +24,11 @@ function recipe(resident: Dweller | DwellerShort, source: string) {
     headgear: typeof attrs?.headgear === 'string' ? attrs.headgear : undefined,
     skin_tone: typeof attrs?.skin_tone === 'string' ? attrs.skin_tone : undefined,
     expression: typeof attrs?.expression === 'string' ? attrs.expression : undefined,
+    build: typeof attrs?.build === 'string' ? attrs.build : undefined,
+    makeup: typeof attrs?.makeup === 'string' ? attrs.makeup : undefined,
+    distinguishing_features: Array.isArray(attrs?.distinguishing_features)
+      ? attrs.distinguishing_features
+      : undefined,
   }
   const outfit = 'outfit' in resident ? resident.outfit?.name : resident.outfit_name
   const pregnant = 'is_pregnant' in resident && resident.is_pregnant

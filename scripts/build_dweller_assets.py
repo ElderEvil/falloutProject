@@ -288,6 +288,30 @@ def tint_masked(
     return Image.fromarray((np.clip(arr, 0, 1) * 255).astype(np.uint8), "RGBA")
 
 
+def face_detail_images(
+    config: dict[str, Any],
+    pieces: dict[int, Piece],
+    store: TextureStore,
+) -> dict[str, dict[str, Image.Image]]:
+    """Pack transparent face-mask overlays aligned to each sex's head crop."""
+    native_sizes = {
+        sex: piece_image(
+            resolve_piece(pieces, f"{sex.title()}/faceMasks/face_paint.png"), store
+        ).size
+        for sex in ("male", "female")
+    }
+    groups: dict[str, dict[str, Image.Image]] = {}
+    for sex in ("male", "female"):
+        group: dict[str, Image.Image] = {}
+        for key, sources in config.get("faceDetailPieces", {}).items():
+            image = piece_image(resolve_piece(pieces, sources[sex]), store)
+            if image.size != native_sizes[sex]:
+                image = image.resize(native_sizes[sex], Image.Resampling.LANCZOS)
+            group[key] = image
+        groups[f"face-detail-{sex}"] = group
+    return groups
+
+
 def crop_alpha(image: Image.Image, threshold: int = 0) -> Image.Image:
     alpha = np.array(image.convert("RGBA"))[:, :, 3]
     ys, xs = np.where(alpha > threshold)
@@ -1067,6 +1091,8 @@ def main() -> None:
                 recipe["facemask"], store
             ).crop(box)
 
+    face_details = face_detail_images(config, pieces, store)
+
     atlas, rects = pack_atlas(part_images)
     args.out.mkdir(parents=True, exist_ok=True)
     atlas_path = args.out / "characters.webp"
@@ -1074,6 +1100,7 @@ def main() -> None:
     options = {}
     for page, images in (
         ("faces.webp", faces),
+        ("face-details.webp", face_details),
         ("raider-hair.webp", raider_hair),
         ("outfits.webp", outfits["Male"]),
         ("outfits-female.webp", outfits["Female"]),
@@ -1148,6 +1175,7 @@ def main() -> None:
         "headwear": config["headwear"]
         | config.get("humanHeadwear", {})
         | config["outfitHeadwear"],
+        "faceDetails": config.get("faceDetails", {}),
         "outfits": {**config.get("outfits", {}), **config.get("femaleOutfits", {})},
         "options": options,
         "tools": tools_manifest,

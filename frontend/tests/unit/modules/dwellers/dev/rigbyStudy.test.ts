@@ -17,6 +17,7 @@ import {
   bodySex,
   createStudySkeleton,
   headwearChoices,
+  buildScale,
   isAssembledBody,
   outfitMaskRegion,
   stride,
@@ -1831,6 +1832,41 @@ it('packs hair for both head shapes and keeps legendary facial features separate
   const bearded = createStudySkeleton('maximus', false, { ...look, hair: 'bearded' })
   const index = bearded.slots.findIndex((s) => s.name === 'features')
   expect(new Pose(bearded).slotAttachment(bearded, index)?.image).toBe('male-beard')
+})
+
+it('maps the free-form build trait onto bounded body-width factors', () => {
+  expect(buildScale(undefined)).toBe(1)
+  expect(buildScale('average')).toBe(1)
+  expect(buildScale('slim')).toBeLessThan(1)
+  expect(buildScale('lean')).toBe(buildScale('slim'))
+  expect(buildScale('athletic')).toBeCloseTo(0.98)
+  expect(buildScale('muscular')).toBeGreaterThan(1)
+  expect(buildScale('broad')).toBe(buildScale('muscular'))
+  expect(buildScale('stocky')).toBeGreaterThan(buildScale('muscular'))
+  expect(buildScale('overweight')).toBeGreaterThan(buildScale('stocky'))
+  expect(buildScale('unknown')).toBe(1)
+})
+
+it.each(['male', 'female'] as const)(
+  'packages every saved face detail for the %s head crop',
+  (sex) => {
+    for (const key of Object.keys(ASSEMBLED.faceDetails)) {
+      expect(REGIONS[`face-detail-${sex}-${key}`]?.page).toBe('face-details.webp')
+    }
+  }
+)
+
+it('places face details below headwear and above the base head layer', () => {
+  const rig = createStudySkeleton('engineer-female', false, {
+    outfit: 'original',
+    headwear: 'none',
+    expression: 'smile',
+    faceDetails: ['glitter', 'scar'],
+  })
+  const order = rig.slots.map((slot) => slot.name)
+  expect(order.indexOf('head')).toBeLessThan(order.indexOf('faceDetail0'))
+  expect(order.indexOf('faceDetail0')).toBeLessThan(order.indexOf('faceDetail1'))
+  expect(order.indexOf('faceDetail1')).toBeLessThan(order.indexOf('headwear'))
 })
 
 it('ships all remaining APK piece classes: tools, helmet masks and outfit coloring masks', () => {

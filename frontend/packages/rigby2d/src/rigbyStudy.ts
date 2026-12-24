@@ -14,6 +14,7 @@ import dyes from '../assets/rigby/dyes.json'
 import violetUrl from '../assets/rigby/violet.webp'
 import auroraUrl from '../assets/rigby/aurora.webp'
 import facesUrl from '../assets/rigby/faces.webp'
+import faceDetailsUrl from '../assets/rigby/face-details.webp'
 import femaleOutfitsUrl from '../assets/rigby/outfits-female.webp'
 import outfitsUrl from '../assets/rigby/outfits.webp'
 import outfitMasksUrl from '../assets/rigby/outfit-masks.webp'
@@ -115,6 +116,8 @@ export type StudyLook = Partial<Record<(typeof adornments)[number]['key'], strin
   expression: string
   headwear: string
   outfit: string
+  build?: string | null
+  faceDetails?: readonly string[]
   tool?: string
   originalStride?: boolean
 }
@@ -126,6 +129,7 @@ export const ASSEMBLED = charactersJson as unknown as {
   characters: Record<AssembledBody, AssembledCharacter>
   expressions: Record<string, string>
   headwear: Record<string, string>
+  faceDetails: Record<string, string>
   outfits: Record<string, string>
   tools: Record<string, { label: string; path: string; rect: Rect }>
   outfitMasks: Record<string, { mask: string; rect: Rect }>
@@ -168,6 +172,7 @@ export const ATLAS_IMAGES = {
   'weapons.png': weaponsUrl,
   'characters.webp': charactersUrl,
   'faces.webp': facesUrl,
+  'face-details.webp': faceDetailsUrl,
   'black.webp': blackUrl,
   'blonde.webp': blondeUrl,
   'brown.webp': brownUrl,
@@ -757,6 +762,33 @@ function buildEquipmentAnimations(
   return raw
 }
 
+/** Map the free-form build trait onto a bounded body-width adjustment (1 = average). */
+export function buildScale(build?: string | null): number {
+  const key = build?.trim().toLowerCase()
+  if (!key) return 1
+  if (/(slim|lean|wiry|slender|slight)/.test(key)) return 0.92
+  if (/athletic/.test(key)) return 0.98
+  if (/(muscular|broad|sturdy|brutish|buff)/.test(key)) return 1.08
+  if (/stocky/.test(key)) return 1.12
+  if (/(overweight|round|heavy|plump|fat)/.test(key)) return 1.16
+  return 1
+}
+
+const BODY_VOLUME = new Set([
+  'torso',
+  'pelvis',
+  'backUpperArm',
+  'upperArm',
+  'backForearm',
+  'forearm',
+  'backThigh',
+  'thigh',
+  'backShin',
+  'shin',
+  'backExtras',
+  'extras',
+])
+
 /** Copy the active skin's attachments into the default slots so an exported rig stands alone. */
 export function bakeActiveSkinAttachments(skeleton: Skeleton) {
   const skin = skeleton.skin ? skeleton.findSkin(skeleton.skin) : null
@@ -832,6 +864,7 @@ export function createStudySkeleton(
   }
   const butch = body === 'butch'
   const female = assembled ? assembled.sex === 'female' : body === 'female'
+  const volumeWidth = race ? 1 : buildScale(look?.build)
   const bodyWidth = 0.86
   const shoulder = 38 * bodyWidth * (female ? 0.84 : 1)
   const hip = (butch ? 14 : 19) * bodyWidth * (female ? 1.22 : 1)
@@ -924,7 +957,9 @@ export function createStudySkeleton(
       triangles: number[] = []
     const offsets: Record<string, number[]> = profile.offsets
     // A super mutant is a human rig with thicker parts and larger hands.
-    const thick = /foot/i.test(piece) ? 1 : (race?.bulk[piece] ?? 1)
+    const thick = /foot/i.test(piece)
+      ? 1
+      : (race?.bulk[piece] ?? (BODY_VOLUME.has(piece) ? volumeWidth : 1))
     const [dx, dy] = bone.endsWith('_Skirt')
       ? offsets[bone === 'L_Skirt' ? 'frontSkirt' : 'backSkirt']
       : [0, 0]
@@ -1151,6 +1186,14 @@ export function createStudySkeleton(
     const { vertices, width, height } = head
     const headX = (x: number) => vertices[2] + ((vertices[4] - vertices[2]) * x) / width
     const headY = (y: number) => vertices[3] + ((vertices[1] - vertices[3]) * y) / height
+    const faceDetailGroup = `face-detail-${assembled.sex === 'female' ? 'female' : 'male'}`
+    let detailIndex = 0
+    for (const detail of new Set(look.faceDetails ?? [])) {
+      if (!detail || detail === 'none') continue
+      const path = `${faceDetailGroup}-${detail}`
+      if (!REGIONS[path]) continue
+      slot(`faceDetail${detailIndex++}`, 'head', { overlay: { ...head, path } }, 'overlay')
+    }
     const jewel = (name: string, path: string | undefined, x: number, y: number, size: number) => {
       if (!path || REGIONS[path]?.page !== 'adornments.svg') return
       slot(

@@ -6,7 +6,9 @@ import {
   dwellerRigModel,
   genericRigModel,
   isGenericRigModel,
+  makeupFaceDetail,
   raceRigModel,
+  rigDetailsForAppearance,
 } from '@/modules/dwellers/models/dwellerRig'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 
@@ -169,5 +171,78 @@ describe('raceRigModel', () => {
     expect(dwellerRigModel({ ...named, rarity: 'rare' })).toBe('The Ghoul')
     expect(dwellerRigModel(person('ghoul', 'sane', { age_group: 'child' }))).toBeUndefined()
     expect(raceRigModel(person('human'))).toBeUndefined()
+  })
+})
+
+describe('rig appearance details', () => {
+  it.each([
+    ['dark', 'makeup-06'],
+    ['smoky eyeshadow', 'makeup-06'],
+    ['glitter', 'glitter'],
+    ['skull', 'skull'],
+    ['war paint', 'face-paint'],
+    ['green festival', 'makeup-02'],
+    ['kiss marks', 'makeup-04'],
+    ['freckles', 'makeup-03'],
+    ['soft liner', 'makeup-05'],
+    ['classic', 'makeup'],
+    ['', undefined],
+    ['none', undefined],
+    ['natural', undefined],
+  ] as const)('maps makeup %j to %s', (makeup, expected) => {
+    expect(makeupFaceDetail(makeup)).toBe(expected)
+  })
+
+  it('maps supported distinguishing features to existing face and jewelry art', () => {
+    expect(
+      rigDetailsForAppearance({
+        distinguishing_features: [
+          'battle scar',
+          'eyepatch',
+          'freckles',
+          'mole',
+          'rose tattoo',
+          'ear piercing',
+          'septum piercing',
+          'lip ring',
+        ],
+      })
+    ).toEqual({
+      faceDetails: ['scar', 'eyepatch', 'freckles'],
+      earrings: 'stud',
+      septum: 'ring',
+      lip: 'labret',
+      tattoo: 'rose',
+    })
+    expect(
+      rigDetailsForAppearance({
+        makeup: 'glitter',
+        distinguishing_features: [
+          'atom tattoo',
+          'nose horseshoe piercing',
+          'cuff piercing',
+          'birthmark',
+        ],
+      })
+    ).toEqual({
+      faceDetails: ['glitter'],
+      septum: 'horseshoe',
+      lip: 'cuff',
+      tattoo: 'atom',
+    })
+    expect(
+      rigDetailsForAppearance({ distinguishing_features: ['bolt tattoo', 'prosthetic limb'] })
+    ).toEqual({
+      faceDetails: [],
+      tattoo: 'bolt',
+    })
+    expect(rigDetailsForAppearance({})).toEqual({ faceDetails: [] })
+  })
+
+  it('keeps missing and unsupported features out of the rig look', () => {
+    expect(rigDetailsForAppearance(null)).toEqual({ faceDetails: [] })
+    expect(
+      rigDetailsForAppearance({ distinguishing_features: ['birthmark', 'prosthetic limb', ''] })
+    ).toEqual({ faceDetails: [] })
   })
 })

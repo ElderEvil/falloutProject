@@ -276,8 +276,96 @@ export type RigAppearance = HairTraits & {
    */
   headgear?: string | null
   expression?: string | null
+  height?: string | null
+  build?: string | null
+  makeup?: string | null
+  distinguishing_features?: string[] | null
 }
 export type FighterAppearances = ReadonlyMap<string, RigAppearance | null | undefined>
+
+export interface RigAppearanceDetails {
+  faceDetails: string[]
+  earrings?: string
+  septum?: string
+  lip?: string
+  tattoo?: string
+}
+
+/** Map the free-form makeup field onto an extracted face-mask overlay. */
+export function makeupFaceDetail(makeup?: string | null): string | undefined {
+  const value = makeup?.trim().toLowerCase()
+  if (!value || ['none', 'no makeup', 'natural', 'bare'].includes(value)) return undefined
+  if (/glitter|sparkle|shimmer/.test(value)) return 'glitter'
+  if (/skull|skeleton|bone/.test(value)) return 'skull'
+  if (/war\s*paint|face\s*paint|bandit|smear|eye\s*black|camouflage/.test(value))
+    return 'face-paint'
+  if (/green|festival|clown|jester/.test(value)) return 'makeup-02'
+  if (/kiss|heart|cherry|rouge/.test(value)) return 'makeup-04'
+  if (/freckle|beauty/.test(value)) return 'makeup-03'
+  if (/dark|smoky|smokey|goth|glam|dramatic|eyeliner|eyeshadow|winged|evening/.test(value))
+    return 'makeup-06'
+  if (/liner|soft|subtle/.test(value)) return 'makeup-05'
+  return 'makeup'
+}
+
+/**
+ * Map persisted appearance fields onto visuals already available in the rig:
+ * extracted face-mask overlays and the lab's piercing/tattoo adornments.
+ * Free-form traits without matching artwork (for example birthmarks or
+ * prosthetic limbs) stay descriptive only; eye colour has no rig asset.
+ */
+export function rigDetailsForAppearance(appearance?: RigAppearance | null): RigAppearanceDetails {
+  const faceDetails: string[] = []
+  let earrings: string | undefined
+  let septum: string | undefined
+  let lip: string | undefined
+  let tattoo: string | undefined
+  const addDetail = (detail: string | undefined) => {
+    if (detail && !faceDetails.includes(detail)) faceDetails.push(detail)
+  }
+  addDetail(makeupFaceDetail(appearance?.makeup))
+  for (const raw of appearance?.distinguishing_features ?? []) {
+    const feature = String(raw).trim().toLowerCase()
+    if (!feature) continue
+    if (feature.includes('scar')) addDetail('scar')
+    if (/eye\s*patch/.test(feature)) addDetail('eyepatch')
+    if (/freckle|\bmole(s)?\b/.test(feature)) addDetail('freckles')
+    if (/war\s*paint|face\s*paint/.test(feature)) addDetail('face-paint')
+    if (/skull/.test(feature)) addDetail('skull')
+    if (/tattoo|\bink\b/.test(feature)) {
+      if (/atom|orbit|science/.test(feature)) tattoo ??= 'atom'
+      else if (/bolt|lightning|voltage/.test(feature)) tattoo ??= 'bolt'
+      else tattoo ??= 'rose'
+    }
+    if (/pierc|septum|labret|horseshoe|\bring\b|\bcuff\b|\bstud\b|\bbites\b/.test(feature)) {
+      let placed = false
+      if (/septum|nose/.test(feature)) {
+        septum ??= /horseshoe/.test(feature) ? 'horseshoe' : 'ring'
+        placed = true
+      }
+      if (/lip|labret|snake|cuff|bites/.test(feature)) {
+        lip ??= /cuff/.test(feature) ? 'cuff' : /bite|snake/.test(feature) ? 'bites' : 'labret'
+        placed = true
+      }
+      if (/ear/.test(feature)) {
+        earrings ??= /hoop|ring/.test(feature)
+          ? 'hoop'
+          : /drop|garnet/.test(feature)
+            ? 'drop'
+            : 'stud'
+        placed = true
+      }
+      if (!placed) earrings ??= 'stud'
+    }
+  }
+  return {
+    faceDetails,
+    ...(earrings ? { earrings } : {}),
+    ...(septum ? { septum } : {}),
+    ...(lip ? { lip } : {}),
+    ...(tattoo ? { tattoo } : {}),
+  }
+}
 
 // Headwear shared by humans and the non-human race pages built with the APK rigs.
 const RACE_HEADGEAR_BY_NAME: Readonly<Record<string, string>> = {

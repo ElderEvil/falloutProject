@@ -23,6 +23,34 @@
     "newsboy_cap": {"male": "Male/helmets/basseball_cap.png", "female": "Female/helmets/baseball_cap.png"},
     "hooded_coat": {"male": "Male/helmets/environment.png", "female": "Female/helmets/environment.png"}
   },
+  "faceDetails": {
+    "makeup": "Classic makeup",
+    "makeup-02": "Green face paint",
+    "makeup-03": "Beauty marks",
+    "makeup-04": "Kiss marks",
+    "makeup-05": "Soft liner",
+    "makeup-06": "Dramatic makeup",
+    "freckles": "Freckles",
+    "glitter": "Glitter makeup",
+    "face-paint": "Face paint",
+    "skull": "Skull paint",
+    "scar": "Scar",
+    "eyepatch": "Eyepatch"
+  },
+  "faceDetailPieces": {
+    "makeup": {"male": "Female/faceMasks/makeup.png", "female": "Female/faceMasks/makeup.png"},
+    "makeup-02": {"male": "Female/faceMasks/makeup_02.png", "female": "Female/faceMasks/makeup_02.png"},
+    "makeup-03": {"male": "Female/faceMasks/makeup_03.png", "female": "Female/faceMasks/makeup_03.png"},
+    "makeup-04": {"male": "Female/faceMasks/makeup_04.png", "female": "Female/faceMasks/makeup_04.png"},
+    "makeup-05": {"male": "Female/faceMasks/makeup_05.png", "female": "Female/faceMasks/makeup_05.png"},
+    "makeup-06": {"male": "Female/faceMasks/makeup_06.png", "female": "Female/faceMasks/makeup_06.png"},
+    "freckles": {"male": "Female/faceMasks/makeup_03.png", "female": "Female/faceMasks/makeup_03.png"},
+    "glitter": {"male": "Male/faceMasks/glitter_makeup.png", "female": "Female/faceMasks/glitter_makeup.png"},
+    "face-paint": {"male": "Male/faceMasks/face_paint.png", "female": "Female/faceMasks/face_paint.png"},
+    "skull": {"male": "Male/faceMasks/skull_face_paint.png", "female": "Female/faceMasks/skull_face_paint.png"},
+    "scar": {"male": "Male/faceMasks/scars_01.png", "female": "Female/faceMasks/scars.png"},
+    "eyepatch": {"male": "Female/faceMasks/eyepatch_Stephanie.png", "female": "Female/faceMasks/eyepatch_Stephanie.png"}
+  },
   "outfitHeadwear": {
     "combat_armor": "Combat helmet",
     "military": "Military helmet",

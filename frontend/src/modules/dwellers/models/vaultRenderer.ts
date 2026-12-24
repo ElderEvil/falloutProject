@@ -30,6 +30,7 @@ import {
 import { animateRig, type AtlasPage, type PlaybackState } from '@fallout/rigby2d/renderer'
 import {
   isGenericRigModel,
+  rigDetailsForAppearance,
   rigHeadgearCoversFace,
   rigHeadgearForName,
   type RigAppearance,
@@ -191,8 +192,18 @@ export function animateVaultActor(
   const armored = character?.outfit?.endsWith('/power_armor.png')
   const headwear = maternity ? 'none' : (rigHeadgearForName(appearance?.headgear, !race) ?? 'none')
   const sealedHeadwear = rigHeadgearCoversFace(headwear)
+  const details = race ? undefined : rigDetailsForAppearance(appearance)
+  const hasDetails = Boolean(
+    details &&
+    (details.faceDetails.length ||
+      details.earrings ||
+      details.septum ||
+      details.lip ||
+      details.tattoo)
+  )
+  const build = race ? undefined : appearance?.build
   const look =
-    (character || race) && (cut || rigOutfit || headwear !== 'none')
+    (character || race) && (cut || rigOutfit || headwear !== 'none' || hasDetails || Boolean(build))
       ? {
           hair: sealedHeadwear ? 'none' : (cut ?? 'none'),
           hairSource: traits?.hairSource,
@@ -200,6 +211,12 @@ export function animateVaultActor(
           headwear,
           outfit: rigOutfit ?? 'original',
           expression: character?.expression ?? 'normal',
+          ...(build ? { build } : {}),
+          ...(details?.faceDetails.length ? { faceDetails: details.faceDetails } : {}),
+          ...(details?.earrings ? { earrings: details.earrings } : {}),
+          ...(details?.septum ? { septum: details.septum } : {}),
+          ...(details?.lip ? { lip: details.lip } : {}),
+          ...(details?.tattoo ? { tattoo: details.tattoo } : {}),
         }
       : undefined
   const skeleton = creature
@@ -216,7 +233,8 @@ export function animateVaultActor(
       : [robot ? 'cast.webp' : (sheet ?? (body ? 'characters.webp' : 'pets.webp'))]
   if (look) {
     if (!race) pages.push('faces.webp')
-    else if (headwear !== 'none') pages.push('race-hats.webp')
+    if (look.faceDetails?.length) pages.push('face-details.webp')
+    if (race && headwear !== 'none') pages.push('race-hats.webp')
     // The assembled slots account for maternity, built-in beards and helmet coverage.
     if (skeleton.slots.some(({ name }) => name === 'hair' || name === 'features'))
       pages.push('raider-hair.webp')

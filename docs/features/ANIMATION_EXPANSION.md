@@ -203,8 +203,14 @@ Options:
    extracted APK piece (bandana, bowler hat, fedora, ushanka, beanie, newsboy cap and
    hooded coat join the shared outfit/helmet headwear). Outfit coloring masks now tint the
    masked cloth regions with each source outfit's APK color palette, so special and generic
-   presets match their authored colors. The new human-only headwear pieces await a separate
-   race-atlas rebuild; race-specific headgear remains future work.
+   presets match their authored colors. Character height scales standing figures and portrait
+   cells; free-form build values adjust human rig volume (slim through overweight, clamped).
+   Makeup and distinguishing features map from extracted APK face masks and the lab's existing
+   adornments: makeup, freckles/beauty marks, scars, eyepatches, face paint, piercings
+   (earrings, septum, lip) and tattoos. Eye colour has no rig artwork and remains descriptive
+   only, as do features without matching art such as birthmarks and prosthetic limbs. The new
+   human-only headwear pieces await a separate race-atlas rebuild; race-specific headgear
+   remains future work.
 5. **Generic random dwellers:** the 20 generic and 27 quest presets are assembled, and ordinary
    adult human/synth dwellers now get a stable id-hashed generic preset across rooms, incidents,
    arena and exploration; named rare/quest templates keep their exact preset. Ghouls, super

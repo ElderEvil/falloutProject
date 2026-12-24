@@ -230,6 +230,20 @@ describe('Quest Store', () => {
     })
   })
 
+  describe('adoptVault', () => {
+    it('keeps quests another page already loaded for the vault', async () => {
+      const store = useQuestStore()
+      store.adoptVault('vault-a')
+      vi.mocked(axios.get).mockResolvedValueOnce({ data: [vaultQuest()] })
+      await store.fetchVaultQuests('vault-b')
+
+      store.adoptVault('vault-b')
+      expect(store.vaultQuests).toHaveLength(1)
+      store.adoptVault('vault-a')
+      expect(store.vaultQuests).toEqual([])
+    })
+  })
+
   describe('assignQuest', () => {
     it('should assign quest and refresh vault quests', async () => {
       vi.mocked(axios.post).mockResolvedValueOnce({ data: vaultQuest() })

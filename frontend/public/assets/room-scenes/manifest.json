@@ -2,19 +2,19 @@
   "version": 1,
   "assets": [
     {
-      "id": "corridor-v1",
+      "id": "corridor-v2",
       "role": "room_detail_scene",
       "catalog_key": "Corridor",
       "tiers": [1],
-      "sizes": [1],
-      "path": "/assets/room-scenes/corridor-v1.webp",
+      "sizes": [3],
+      "path": "/assets/room-scenes/corridor-v2.webp",
       "encoding": "webp",
-      "width": 865,
-      "height": 724,
+      "width": 588,
+      "height": 344,
       "alpha": false,
       "actor_anchors": [],
-      "size_behavior": "Empty lateral passage with open left and right edges",
-      "source": "OpenAI image generation using the tier 1 Living Quarters and Fitness sprites as style references"
+      "size_behavior": "Empty lateral passage with doorways at both edges; stretched to its cell so both doorways stay visible",
+      "source": "OpenAI image generation using corridor-v1 and the size-3 room scenes as style references"
     },
     {
       "id": "arena-cartoon-tier-1-v1",

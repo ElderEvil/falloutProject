@@ -170,7 +170,8 @@ const rootAttrs = computed(() =>
     ? {
         role: 'button',
         tabindex: '0',
-        'aria-label': `${props.hoverText}: ${props.current} of ${props.max}`,
+        'aria-label':
+          `${props.hoverText}: ${props.current}/${props.max} ${props.label ?? ''}`.trim(),
         onClick: handleClick,
         onKeydown: handleKeydown,
       }
@@ -247,7 +248,7 @@ function handleKeydown(event: KeyboardEvent): void {
                   <span
                     class="resource-value text-black drop-shadow-[0_2px_4px_rgba(255,255,255,0.9)]"
                   >
-                    {{ props.current }}/{{ props.max }}
+                    {{ props.current }}/{{ props.max }}{{ ' ' }}
                   </span>
                 </div>
               </div>

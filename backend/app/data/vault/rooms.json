@@ -35,8 +35,8 @@
     "t2_upgrade_cost": null,
     "t3_upgrade_cost": null,
     "capacity_formula": null,
-    "size_min": 1,
-    "size_max": 1
+    "size_min": 3,
+    "size_max": 3
   },
   {
     "name": "Living room",

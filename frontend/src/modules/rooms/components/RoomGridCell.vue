@@ -159,7 +159,7 @@ function handleDragLeave(event: DragEvent): void {
         decoding="async"
         @error="imageFailed"
       />
-      <!-- 1-unit cells (elevator, corridor): icon only, no text -->
+      <!-- 1-unit cells (elevator, corridors saved before they were 3 units): icon only, no text -->
       <div v-if="isSmallCell" class="small-cell-icon">
         <Icon
           :icon="room.name.toLowerCase() === 'corridor' ? 'mdi:door-open' : 'mdi:elevator'"

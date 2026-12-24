@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.203.0 (2026-12-24)
+
+### Features
+
+* **rooms:** make the corridor a 3-unit room with new art and a build-menu picture ([#2094](https://github.com/ElderEvil/falloutProject/issues/2094)) 0fa1862
+
 ## 3.202.1 (2026-12-24)
 
 ### Bug Fixes

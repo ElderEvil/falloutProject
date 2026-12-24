@@ -41,7 +41,7 @@ export function isElevator(room: Room | null): boolean {
 
 /** A corridor reserves a slot for a later room; it holds nobody and rounds no queue. */
 export function isCorridor(room: Pick<Room, 'name'> | null): boolean {
-  return room?.name.toLowerCase() === 'corridor'
+  return room?.name.trim().toLowerCase() === 'corridor'
 }
 
 /** The Barbershop is matched by exact name, mirroring the backend predicate (not its `misc.` category). */

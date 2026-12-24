@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.197.0 (2026-12-24)
+
+### Features
+
+* **dwellers:** make animated actors honor customization ([#2079](https://github.com/ElderEvil/falloutProject/issues/2079)) e0c05da
+
 ## 3.196.2 (2026-12-24)
 
 ### Bug Fixes

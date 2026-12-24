@@ -5,6 +5,7 @@ import type { SoundKey } from '@/core/audio/soundManifest'
 
 export enum IncidentType {
   RAIDER_ATTACK = 'raider_attack',
+  SYNTH_RAID = 'synth_raid',
   RADROACH_INFESTATION = 'radroach_infestation',
   MOLE_RAT_ATTACK = 'mole_rat_attack',
   DEATHCLAW_ATTACK = 'deathclaw_attack',
@@ -92,6 +93,7 @@ export interface IncidentListResponse {
 
 export const INCIDENT_ICON_MAP: Record<IncidentType, string> = {
   [IncidentType.RAIDER_ATTACK]: 'mdi:robber',
+  [IncidentType.SYNTH_RAID]: 'mdi:robot',
   [IncidentType.RADROACH_INFESTATION]: 'mdi:bug',
   [IncidentType.FIRE]: 'mdi:fire',
   [IncidentType.MOLE_RAT_ATTACK]: 'mdi:paw',
@@ -106,6 +108,7 @@ export function getIncidentIcon(type: IncidentType): string {
 
 export const INCIDENT_SOUND_MAP: Record<IncidentType, SoundKey> = {
   [IncidentType.RAIDER_ATTACK]: 'incidentRaider',
+  [IncidentType.SYNTH_RAID]: 'incidentRaider',
   [IncidentType.RADROACH_INFESTATION]: 'incidentRadroach',
   [IncidentType.MOLE_RAT_ATTACK]: 'incidentMolerat',
   [IncidentType.FERAL_GHOUL_ATTACK]: 'incidentFeralGhoul',

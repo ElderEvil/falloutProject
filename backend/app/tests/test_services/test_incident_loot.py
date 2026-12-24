@@ -81,6 +81,8 @@ LOOT_CASES = [
     (IncidentType.FERAL_GHOUL_ATTACK, 5, True, "junk", "common"),
     (IncidentType.RAIDER_ATTACK, 3, True, "weapon", "common"),
     (IncidentType.RAIDER_ATTACK, 8, True, "weapon", "rare"),
+    (IncidentType.SYNTH_RAID, 3, True, "weapon", "common"),
+    (IncidentType.SYNTH_RAID, 8, True, "weapon", "rare"),
     (IncidentType.DEATHCLAW_ATTACK, 5, True, "junk", "rare"),
     (IncidentType.DEATHCLAW_ATTACK, 9, True, "junk", "legendary"),
 ]

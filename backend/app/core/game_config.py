@@ -86,6 +86,12 @@ class IncidentConfig(BaseSettings):
     deathclaw_min_population_survival: int = Field(
         default=35, description="Living dwellers required before Deathclaw attacks can spawn in survival mode", ge=0
     )
+    synth_raid_min_population: int = Field(
+        default=40, description="Living dwellers required before synth raids can spawn in standard mode", ge=0
+    )
+    synth_raid_min_population_survival: int = Field(
+        default=25, description="Living dwellers required before synth raids can spawn in survival mode", ge=0
+    )
     spread_duration: int = Field(default=60, description="Seconds before incident spreads to adjacent rooms", ge=10)
     max_spread_count: int = Field(
         default=0, description="Maximum incident spreads; temporarily disabled for balance", ge=0, le=10
@@ -127,6 +133,8 @@ class IncidentConfig(BaseSettings):
     weight_mole_rat: int = 25
     weight_radscorpion: int = 12
     weight_raider: int = 10
+    # Off until no pod of the release before the synth raid can still read the new type; 3 is the intended weight.
+    weight_synth_raid: int = 0
     weight_feral_ghoul: int = 5
     weight_deathclaw: int = 2
 
@@ -138,6 +146,7 @@ class IncidentConfig(BaseSettings):
             IncidentType.MOLE_RAT_ATTACK: self.difficulty_mole_rat,
             IncidentType.RADSCORPION_ATTACK: self.difficulty_radscorpion,
             IncidentType.RAIDER_ATTACK: self.difficulty_raider,
+            IncidentType.SYNTH_RAID: self.difficulty_raider,
             IncidentType.FERAL_GHOUL_ATTACK: self.difficulty_feral_ghoul,
             IncidentType.DEATHCLAW_ATTACK: self.difficulty_deathclaw,
         }
@@ -149,6 +158,10 @@ class IncidentConfig(BaseSettings):
             if mode == VaultModeEnum.SURVIVAL.value:
                 return self.deathclaw_min_population_survival
             return self.deathclaw_min_population
+        if incident_type == IncidentType.SYNTH_RAID:
+            if mode == VaultModeEnum.SURVIVAL.value:
+                return self.synth_raid_min_population_survival
+            return self.synth_raid_min_population
         return 0
 
     def get_spawn_weights(
@@ -165,6 +178,7 @@ class IncidentConfig(BaseSettings):
             IncidentType.MOLE_RAT_ATTACK: self.weight_mole_rat,
             IncidentType.RADSCORPION_ATTACK: self.weight_radscorpion,
             IncidentType.RAIDER_ATTACK: self.weight_raider,
+            IncidentType.SYNTH_RAID: self.weight_synth_raid,
             IncidentType.FERAL_GHOUL_ATTACK: self.weight_feral_ghoul,
             IncidentType.DEATHCLAW_ATTACK: self.weight_deathclaw,
         }
@@ -202,6 +216,7 @@ class IncidentConfig(BaseSettings):
         """Incidents that spawn at vault door (0,0) - external threats."""
         return {
             IncidentType.RAIDER_ATTACK.value,
+            IncidentType.SYNTH_RAID.value,
             IncidentType.DEATHCLAW_ATTACK.value,
             IncidentType.FERAL_GHOUL_ATTACK.value,
         }
@@ -283,6 +298,7 @@ class CombatConfig(BaseSettings):
     incident_threat_health_multipliers: dict[str, Annotated[float, Field(gt=0, allow_inf_nan=False)]] = Field(
         default_factory=lambda: {
             IncidentType.RAIDER_ATTACK.value: 2.0,
+            IncidentType.SYNTH_RAID.value: 2.0,
             IncidentType.FERAL_GHOUL_ATTACK.value: 2.0,
             IncidentType.MOLE_RAT_ATTACK.value: 2.0,
         },

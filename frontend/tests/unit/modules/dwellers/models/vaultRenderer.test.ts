@@ -325,6 +325,7 @@ describe('animateVaultActor weapon clips', () => {
     ['hit', 'junkJet', 'hitJunkJet'],
     ['hitGun', 'laserPistol', 'hitInstitutePistol'],
     ['hitGun', 'alienBlaster', 'hitInstitutePistol'],
+    ['hitGun', 'institutePistol', 'hitInstitutePistol'],
     ['hitRifle', 'laserRifle', 'hitInstituteRifle'],
   ] as const)('maps %s with %s to %s', (clip, weapon, expected) => {
     expect(equipped(clip, weapon)).toBe(expected)
@@ -343,6 +344,7 @@ describe('animateVaultActor weapon clips', () => {
     ['junkJet', 'kickJunkJet'],
     ['laserPistol', 'kickInstitutePistol'],
     ['alienBlaster', 'kickInstitutePistol'],
+    ['institutePistol', 'kickInstitutePistol'],
     ['laserRifle', 'kickInstituteRifle'],
   ] as const)('maps kick with %s to %s', (weapon, expected) => {
     expect(equipped('kick', weapon)).toBe(expected)

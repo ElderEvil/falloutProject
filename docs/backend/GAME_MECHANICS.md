@@ -716,8 +716,11 @@ Incident type selection is no longer population-blind. `IncidentConfig.get_spawn
 drops every threat the vault's living population has not qualified for; `roll_incident_type` uses the gated
 table, and a wave already in progress keeps its type without re-rolling.
 
-- Only **Deathclaw attacks** are gated today: 60 living dwellers in standard mode, 35 in survival
-  (`deathclaw_min_population` / `deathclaw_min_population_survival`). Every other threat has a 0 gate.
+- **Deathclaw attacks** need 60 living dwellers in standard mode, 35 in survival
+  (`deathclaw_min_population` / `deathclaw_min_population_survival`). Every other threat but the synth raid has a 0 gate.
+- **Synth raids** need 40, or 25 in survival (`synth_raid_min_population` / `synth_raid_min_population_survival`).
+  They ship with `weight_synth_raid = 0`: once no pod of an older release is left, set `INCIDENT_WEIGHT_SYNTH_RAID=3`.
+  The weight only stops fresh random rolls; a raid a superuser starts behaves like any other.
 - The count is the **living** population (`count_living_in_vault` — not soft-deleted, not dead). Dead and
   archived dwellers never influence incident eligibility; the living definition used everywhere else now
   also gates the pre-spawn population check.

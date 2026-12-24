@@ -92,7 +92,7 @@ export function roomStrike(canvas: HTMLCanvasElement, tick: number) {
   const y = (lunge?.impactY ?? box.top + box.height * 0.46) - bounds.top
   const size = Math.min(box.height, attacker.getBoundingClientRect().height) * 0.115
   const style = getComputedStyle(canvas)
-  const laser = weapon === 'laserPistol'
+  const laser = ['laserPistol', 'institutePistol', 'laserRifle'].includes(weapon ?? '')
   const color = style.getPropertyValue(laser ? '--color-danger' : '--color-warning')
   ctx.setTransform(canvas.width / bounds.width, 0, 0, canvas.height / bounds.height, 0, 0)
   ctx.lineCap = 'round'

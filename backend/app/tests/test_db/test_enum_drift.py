@@ -40,6 +40,7 @@ PG_ENUM_LABELS_SNAPSHOT: dict[str, set[str]] = {
     "incidentstatus": {"ACTIVE", "SPREADING", "RESOLVED", "FAILED"},
     "incidenttype": {
         "RAIDER_ATTACK",
+        "SYNTH_RAID",
         "RADROACH_INFESTATION",
         "MOLE_RAT_ATTACK",
         "DEATHCLAW_ATTACK",

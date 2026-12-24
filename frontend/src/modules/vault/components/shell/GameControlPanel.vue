@@ -56,6 +56,7 @@ const testIncidents = [
   { type: IncidentType.MOLE_RAT_ATTACK, label: 'Mole Rat', icon: 'mdi:paw' },
   { type: IncidentType.RADSCORPION_ATTACK, label: 'Radscorpion', icon: 'mdi:spider' },
   { type: IncidentType.RAIDER_ATTACK, label: 'Raider', icon: 'mdi:robber' },
+  { type: IncidentType.SYNTH_RAID, label: 'Synth', icon: 'mdi:robot' },
   { type: IncidentType.FERAL_GHOUL_ATTACK, label: 'Feral Ghoul', icon: 'mdi:biohazard' },
   { type: IncidentType.DEATHCLAW_ATTACK, label: 'Deathclaw', icon: 'mdi:axe-battle' },
 ]

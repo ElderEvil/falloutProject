@@ -68,6 +68,7 @@ const heavyClips: Partial<Record<StudyWeapon, SpecialistFamily>> = {
 const specialistReactions: Partial<Record<StudyWeapon, SpecialistFamily>> = {
   ...heavyClips,
   laserPistol: 'InstitutePistol',
+  institutePistol: 'InstitutePistol',
   alienBlaster: 'InstitutePistol',
   laserRifle: 'InstituteRifle',
 }
@@ -98,6 +99,7 @@ const specialistKicks: Partial<Record<StudyWeapon, string>> = {
   flamer: 'kickFlamer',
   junkJet: 'kickJunkJet',
   laserPistol: 'kickInstitutePistol',
+  institutePistol: 'kickInstitutePistol',
   alienBlaster: 'kickInstitutePistol',
   laserRifle: 'kickInstituteRifle',
 }

@@ -412,6 +412,7 @@ describe('IncidentScene', () => {
 
   it.each([
     ['raider_attack', 'Raider', '/raider_images/variants/', false],
+    ['synth_raid', 'Synth', '/raider_images/variants/synth.webp', false],
     ['deathclaw_attack', 'Deathclaw', '/assembled/deathclaw.webp', true],
   ])('renders %s artwork with the right threat scale', (type, alt, src, scaled) => {
     const threat = mountScene({ incident: incident({ type }) }).get(`img[alt="${alt}"]`)
@@ -756,6 +757,48 @@ it('shows a pregnant responder’s real strike and weapon when she participates'
   })
   expect(wrapper.getComponent(VaultActor).props('clip')).toBe('attack')
   expect(wrapper.getComponent(VaultActor).props('weapon')).toBe('pistol')
+})
+
+it('lines up three identical synths that shoot with the gun they carry', async () => {
+  vi.useFakeTimers()
+  const shot = {
+    id: 'shot-1',
+    kind: 'hit',
+    message: 'Synth hits Alice for 3',
+    data: null,
+    action: {
+      actor_id: 'threat',
+      effect: 'shot',
+      skill: null,
+      targets: [{ target_id: 'd1', damage: 3, health_before: 100, health_after: 97 }],
+    },
+  }
+  const raid = (events: unknown[]) =>
+    incident({
+      type: 'synth_raid',
+      progress: { current: 0, target: 8, label: 'Synths neutralized' },
+      events,
+    } as never)
+  const wrapper = mountScene({ dwellers: [dweller()], incident: raid([]) })
+  const actors = () =>
+    wrapper
+      .findAllComponents(VaultActor)
+      .filter((actor) => actor.find('canvas[data-raider]').exists())
+  expect(actors()).toHaveLength(3)
+  for (const actor of actors())
+    expect({ 'synth-pistol': 'institutePistol', 'synth-rifle': 'laserRifle' }).toHaveProperty(
+      actor.find('canvas').attributes('data-raider')!,
+      actor.props('weapon')
+    )
+  await wrapper.setProps({ incident: raid([shot]) })
+  await vi.advanceTimersByTimeAsync(150)
+  const firing = actors().filter((actor) => actor.props('clip')?.startsWith('attack'))
+  expect(firing).toHaveLength(1)
+  expect(firing[0].props('clip')).toBe(
+    firing[0].props('weapon') === 'laserRifle' ? 'attackRifle' : 'attackGun'
+  )
+  wrapper.unmount()
+  vi.useRealTimers()
 })
 
 it('caps raiders at three and removes defeated enemies without replacing the survivors', async () => {

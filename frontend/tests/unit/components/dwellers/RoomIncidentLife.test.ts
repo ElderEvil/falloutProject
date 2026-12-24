@@ -144,6 +144,36 @@ describe('RoomIncidentLife', () => {
     expect(raider.find('.invader-art--raider').exists()).toBe(true)
     expect(raider.find('.invader-art--raider img').exists()).toBe(true)
     raider.unmount()
+
+    const synths = mount(RoomIncidentLife, {
+      props: {
+        incident: incident({ type: 'synth_raid', difficulty: 7 }),
+        side: 'left',
+        nearby: false,
+        step: 0,
+      },
+    })
+    const looks = synths
+      .findAllComponents(VaultActor)
+      .map((actor) => actor.find('canvas').attributes('data-raider'))
+    // A smaller squad is the back of the full one, as in the open room, so the last gun matches there.
+    const pair = mount(RoomIncidentLife, {
+      props: {
+        incident: incident({ type: 'synth_raid', difficulty: 4 }),
+        side: 'left',
+        nearby: false,
+        step: 0,
+      },
+    })
+    expect(
+      pair
+        .findAllComponents(VaultActor)
+        .map((actor) => actor.find('canvas').attributes('data-raider'))
+    ).toEqual(looks.slice(1))
+    pair.unmount()
+    expect(looks).toHaveLength(3)
+    expect(new Set(looks)).toEqual(new Set(['synth-pistol', 'synth-rifle']))
+    synths.unmount()
   })
 
   it('plays digging, attack-variant and death clips for extracted creatures', async () => {

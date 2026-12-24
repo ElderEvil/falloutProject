@@ -19,6 +19,7 @@ export const firearms = {
   revolver: firearm('Revolver', 'pistol', [1271, 157, 148, 93], 21, 10, 68),
   scopedRevolver: firearm('Scoped revolver', 'pistol', [1259, 264, 178, 113], 24, 11, 80),
   laserPistol: firearm('Laser pistol', 'pistol', [1266, 1272, 173, 92], 23, 10, 77),
+  institutePistol: firearm('Institute pistol', 'pistol', [896, 1088, 227, 112], 26, 11, 98),
   alienBlaster: firearm('Alien blaster', 'pistol', [1265, 862, 202, 130], 24, 12, 86),
   rifle: firearm('Hunting rifle', 'rifle', [921, 238, 295, 84], -29, 3, 140),
   assaultRifle: firearm('Assault rifle', 'rifle', [896, 134, 320, 87], -27, 3, 148),

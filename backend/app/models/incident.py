@@ -44,6 +44,9 @@ INCIDENT_DEFINITIONS: dict[IncidentType, IncidentDefinition] = {
     IncidentType.RAIDER_ATTACK: IncidentDefinition(
         IncidentFamily.INTRUSION, IncidentObjective.DEFEAT, "Intruders neutralized", "Send defenders", "breach"
     ),
+    IncidentType.SYNTH_RAID: IncidentDefinition(
+        IncidentFamily.INTRUSION, IncidentObjective.DEFEAT, "Synths neutralized", "Send defenders", "breach"
+    ),
     IncidentType.DEATHCLAW_ATTACK: IncidentDefinition(
         IncidentFamily.INTRUSION, IncidentObjective.DEFEAT, "Intruders neutralized", "Send defenders", "breach"
     ),

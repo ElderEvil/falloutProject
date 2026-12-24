@@ -15,7 +15,12 @@ def test_split_proportional_distributes_the_total_and_handles_edge_cases():
 
 def test_threat_health_multiplier_only_applies_to_mid_tier_threats():
     threat = 50.0
-    for incident_type in (IncidentType.RAIDER_ATTACK, IncidentType.FERAL_GHOUL_ATTACK, IncidentType.MOLE_RAT_ATTACK):
+    for incident_type in (
+        IncidentType.RAIDER_ATTACK,
+        IncidentType.SYNTH_RAID,
+        IncidentType.FERAL_GHOUL_ATTACK,
+        IncidentType.MOLE_RAT_ATTACK,
+    ):
         assert incident_math.threat_health(incident_type, threat) == pytest.approx(100.0)
     for incident_type in (IncidentType.FIRE, IncidentType.DEATHCLAW_ATTACK):
         assert incident_math.threat_health(incident_type, threat) == threat

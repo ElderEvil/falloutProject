@@ -8,6 +8,7 @@ import {
   RACES,
   racePage,
 } from '@fallout/rigby2d/races'
+import { wardrobeOutfit } from '@fallout/rigby2d/wardrobe'
 import { describe, expect, it } from 'vite-plus/test'
 
 const limbs = ['thigh', 'shin', 'foot', 'upperArm', 'forearm', 'hand', 'fist']
@@ -188,12 +189,34 @@ it('paints saved skin tones on pages that share the base layout', () => {
   for (const page of Object.keys(raceImages)) expect(described).toContain(layoutPage(page))
 })
 
-it.each(RACE_IDS.filter((id) => id.startsWith('supermutant-female')))(
-  '%s ties back her hair like her stock portrait',
-  (id) => {
-    expect(raceRegions.some(([name]) => name === `${id}-faces-none`)).toBe(true)
+it.each([
+  ['supermutant-female-mild', 'surgeonfemalespecial'],
+  ['supermutant-male-behemoth', 'jumpsuit'],
+] as const)('%s keeps its own boots and shoulder plate over %s', (id, outfit) => {
+  const sex = RACES[id].sex
+  const worn = images(live(id, `${sex}-${outfit}`))
+  expect(worn).toMatchObject({
+    frontFoot: `wear-${sex}-mutant-kit-foot`,
+    backFoot: `wear-${sex}-mutant-kit-backFoot`,
+    frontArmKit: `wear-${sex}-mutant-kit-upperArm`,
+    frontShinKit: `wear-${sex}-mutant-kit-shin`,
+  })
+  expect(worn).not.toHaveProperty('backArmKit')
+  expect(worn).not.toHaveProperty('frontFootSkin')
+})
+
+it('leaves the shoulder plate off sealed suits and other races', () => {
+  for (const [id, outfit] of [
+    ['supermutant-male-average', 'male-powerarmor-51'],
+    ['supermutant-female-average', 'female-combatarmor'],
+    ['supermutant-male-behemoth', wardrobeOutfit('Legate armor', 'male')!],
+    ['ghoul-male-sane', 'male-jumpsuit'],
+  ] as const) {
+    const worn = images(live(id, outfit))
+    expect(worn.frontFoot).toBe(`wear-${outfit}-foot`)
+    expect(worn).not.toHaveProperty('frontArmKit')
   }
-)
+})
 
 it('gives super mutants a smaller head and wider shoulders in every clip', () => {
   const setup = (body: Parameters<typeof live>[0], clip: string) => {

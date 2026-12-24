@@ -17,7 +17,7 @@ import {
 import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import type { RobotTools } from '@fallout/rigby2d/cast'
 import { isRaceBody, racePage, raceSkin, RACES, type RaceBody } from '@fallout/rigby2d/races'
-import { WARDROBE, wardrobeOutfit, wardrobePage } from '@fallout/rigby2d/wardrobe'
+import { WARDROBE, wardrobeOutfit, mutantKit, wardrobePage } from '@fallout/rigby2d/wardrobe'
 import { petRig, type PetLook } from '@fallout/rigby2d/pets'
 export { petClipKey } from '@fallout/rigby2d/pets'
 import {
@@ -252,6 +252,8 @@ export function animateVaultActor(
     if (skeleton.slots.some(({ name }) => name === 'hair' || name === 'features'))
       pages.push('raider-hair.webp')
     if (rigOutfit) pages.push('skins.webp', wardrobePage(rigOutfit))
+    const kit = mutantKit(body ?? '', rigOutfit)
+    if (kit) pages.push(wardrobePage(kit))
   }
   if (dye && !look) pages.push('faces.webp')
   if (dye) pages.push(`${dye}.webp`)

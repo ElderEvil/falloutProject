@@ -530,7 +530,8 @@ def dress(studio: Studio, body: Body, tone: Callable) -> dict[int, apk.Piece]:
         "synth": (1.02, 1.03, 1.28),
     }[body.race]
     swaps = {}
-    for path in (skin, *apk.HANDS_FILES[sex]):
+    skirt = ["Female/skirt_body.png"] if sex == "female" else []
+    for path in (skin, *skirt, *apk.HANDS_FILES[sex]):
         original = path
         image = studio.art(path)
         if body.race == "synth" and sex == "male":

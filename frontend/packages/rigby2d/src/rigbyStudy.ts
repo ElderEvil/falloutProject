@@ -48,6 +48,14 @@ import {
   RACES,
   type RaceBody,
 } from './raceRig'
+import {
+  isWardrobeOutfit,
+  skinPart,
+  WARDROBE,
+  wardrobeBindings,
+  wardrobeRegions,
+  wornPart,
+} from './wardrobe'
 import { setWorkTools, toolAttachment, toolSlotAttachments } from './toolMotion'
 
 type AssembledCharacter = {
@@ -115,6 +123,8 @@ export type StudyLook = Partial<Record<(typeof adornments)[number]['key'], strin
   expression: string
   headwear: string
   outfit: string
+  /** Skin layer under a wardrobe outfit; defaults to the body's own. */
+  skin?: string
   tool?: string
   originalStride?: boolean
 }
@@ -253,6 +263,7 @@ export const REGIONS: Record<string, Region> = Object.fromEntries([
   ),
   ...petRegions,
   ...raceRegions,
+  ...wardrobeRegions,
   ...castRegions,
   ...portraitRegions('amata'),
   ...portraitRegions('lucy'),
@@ -822,11 +833,30 @@ export function createStudySkeleton(
   const assembled = isAssembledBody(body) ? ASSEMBLED.characters[body] : race
   const outfit = look && look.outfit !== 'original' ? `-${look.outfit}` : ''
   const donor = race && outfit ? RACE_DONORS[race.sex] : body
-  const worn = ASSEMBLED.bindings[ASSEMBLED.wardrobe[donor + outfit]] ?? assembled?.bindings
+  const dressed = assembled && isWardrobeOutfit(look?.outfit) ? look.outfit : undefined
+  const worn = dressed
+    ? wardrobeBindings(dressed, assembled!.sex)
+    : (ASSEMBLED.bindings[ASSEMBLED.wardrobe[donor + outfit]] ?? assembled?.bindings)
+  const skinGroup = look?.skin ?? race?.skin ?? `human-${assembled?.sex}`
+  // Race skins are painted in their tone; humans share one skin and tint it.
+  const skinTint =
+    assembled && 'skin' in assembled && Array.isArray(assembled.skin)
+      ? assembled.skin
+          .map((v) =>
+            Math.round(Math.min(v, 1) * 255)
+              .toString(16)
+              .padStart(2, '0')
+          )
+          .join('')
+      : undefined
   const clothing = race?.bulk.foot ? fitBoots(worn, race.bulk) : worn
   const face = look || race ? `${body}-faces-${look?.expression ?? 'normal'}` : ''
   // Races paint only what shows their skin, and share hats and the other clothes.
   const wornRegion = (piece: string) => {
+    if (dressed)
+      return WARDROBE[dressed].parts[piece]
+        ? wornPart(dressed, piece)
+        : skinPart(skinGroup, piece, dressed)
     const own = race && outfit ? `${race.skin}${outfit}-${piece}` : ''
     return REGIONS[own] ? own : `${donor}${outfit}-${piece}`
   }
@@ -902,13 +932,14 @@ export function createStudySkeleton(
     name: string,
     bone: string,
     attachments: Record<string, AttachmentJson>,
-    active: string | null
+    active: string | null,
+    tint?: string
   ) {
     slots.push({
       name,
       bone,
       attachment: active,
-      color: butch && name.startsWith('back') ? 'b6bdcaff' : undefined,
+      color: tint ?? (butch && name.startsWith('back') ? 'b6bdcaff' : undefined),
     })
     defaults[name] = attachments
   }
@@ -959,11 +990,17 @@ export function createStudySkeleton(
     flip = false,
     rotation = 0
   ) {
-    slot(name, bone, {}, 'part')
-    if (assembled) {
-      const piece = name.startsWith('back')
+    const piece =
+      assembled && name.startsWith('back')
         ? 'back' + partName[0].toUpperCase() + partName.slice(1)
         : partName
+    const clothed = dressed && WARDROBE[dressed].parts[piece]
+    if (clothed && WARDROBE[dressed].skin.includes(piece)) {
+      const under = { ...bound(piece, bone), path: skinPart(skinGroup, piece, dressed) }
+      slot(name + 'Skin', bone, { skin: under }, 'skin', skinTint)
+    }
+    slot(name, bone, {}, 'part', dressed && !clothed ? skinTint : undefined)
+    if (assembled) {
       const mesh = bound(piece, bone)
       const skin = skins[body]
       if (skin) Object.defineProperty(skin, name, { value: { part: mesh }, enumerable: true })
@@ -1038,7 +1075,14 @@ export function createStudySkeleton(
     }
     part(`${side}Arm`, `${side}Arm`, 'upperArm', upperArmX, -22, upperArmWidth, upperArmHeight)
     part(`${side}Forearm`, `${side}Forearm`, 'forearm', 0, -20, forearmWidth, forearmHeight, true)
-    slot(handSlot, handSlot, assembled ? {} : { open: openHand, fist: fistHand }, 'open')
+    const gloved = dressed && WARDROBE[dressed].parts[side === 'front' ? 'hand' : 'backHand']
+    slot(
+      handSlot,
+      handSlot,
+      assembled ? {} : { open: openHand, fist: fistHand },
+      'open',
+      dressed && !gloved ? skinTint : undefined
+    )
     if (assembled) {
       skins[body][handSlot] = {
         open: bound(side === 'front' ? 'hand' : 'backHand'),

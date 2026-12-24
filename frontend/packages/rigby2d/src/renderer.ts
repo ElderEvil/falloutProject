@@ -3,6 +3,7 @@ import { drawGesture, gestures, poseGesture, seated } from './gestures'
 import { Pose, WebGLRenderer, parseAtlas, type Skeleton, type TextureLookup } from '../runtime'
 import { layoutPage } from './raceRig'
 import { REGIONS, ATLAS_IMAGES, atlasPage } from './rigbyStudy'
+import { wardrobeImages } from './wardrobe'
 import {
   isKickClip,
   isMeleeAttack,
@@ -23,7 +24,7 @@ export type PlaybackState = {
   speed: number
   beat?: CombatBeat
 }
-export type AtlasPage = keyof typeof ATLAS_IMAGES
+export type AtlasPage = keyof typeof ATLAS_IMAGES | keyof typeof wardrobeImages
 
 type Tick = (now: number, group: number) => (() => void) | undefined
 
@@ -81,7 +82,10 @@ function createStage() {
   }
   async function load(page: AtlasPage) {
     const image = new Image()
-    image.src = ATLAS_IMAGES[page]
+    image.src =
+      page in ATLAS_IMAGES
+        ? ATLAS_IMAGES[page as keyof typeof ATLAS_IMAGES]
+        : wardrobeImages[page as keyof typeof wardrobeImages]
     await image.decode()
     if (stage?.surface !== surface) return () => null
     const text = atlasPage(page)

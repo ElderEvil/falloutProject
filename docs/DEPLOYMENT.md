@@ -828,13 +828,15 @@ curl https://your-api-domain.com/healthcheck
 **Detailed:**
 ```bash
 curl https://your-api-domain.com/healthcheck?detailed=true
-# {"status":"ok","services":{"postgresql":{"status":"healthy",...},"redis":{"status":"healthy",...},...}}
+# {"status":"ok","services":{"postgresql":{"status":"healthy"},"redis":{"status":"healthy"},...}}
 ```
+
+Both probes are public, so they name each service's status only; hosts and error text are in the backend log.
 
 **Readiness (Kubernetes):**
 ```bash
 curl -fsS https://your-api-domain.com/readiness
-# {"status":"ready","services":{"postgresql":{...},"redis":{...}}}
+# {"status":"ready","services":{"postgresql":{"status":"healthy"},"redis":{"status":"healthy"}}}
 ```
 
 Readiness checks only PostgreSQL and Redis and returns HTTP 503 when either is unavailable. Optional

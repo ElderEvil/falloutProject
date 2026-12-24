@@ -54,7 +54,7 @@ from app.admin.views import (
 )
 from app.api.v1.api import api_router as api_router_v1
 from app.core.config import settings
-from app.core.health_check import HealthCheckService, ServiceStatus
+from app.core.health_check import HealthCheckResult, HealthCheckService, ServiceStatus
 from app.core.logfire_config import configure_logfire
 from app.core.logging import setup_logging
 from app.core.static_files import CachedStaticFiles
@@ -248,9 +248,14 @@ app.add_middleware(RequestIdMiddleware)
 app.mount("/static", CachedStaticFiles(directory="app/static"), name="static")
 
 
+def _public_statuses(results: dict[str, HealthCheckResult]) -> dict[str, dict[str, str]]:
+    """Per-service status only: both probes are public, so hosts and raw errors stay in the server log."""
+    return {name: {"status": result.status.value} for name, result in results.items()}
+
+
 @app.get("/healthcheck", status_code=status.HTTP_200_OK)
 async def perform_healthcheck(*, detailed: bool = False):
-    """Health check endpoint; detailed=True returns per-service information."""
+    """Health check endpoint; detailed=True returns per-service statuses."""
     if not detailed:
         return {"status": "ok"}
 
@@ -259,14 +264,7 @@ async def perform_healthcheck(*, detailed: bool = False):
 
     return {
         "status": "ok" if all(r.status.value == "healthy" for r in results.values()) else "degraded",
-        "services": {
-            service_name: {
-                "status": result.status.value,
-                "message": result.message,
-                "details": result.details,
-            }
-            for service_name, result in results.items()
-        },
+        "services": _public_statuses(results),
     }
 
 
@@ -289,14 +287,7 @@ async def perform_readiness_check() -> JSONResponse:
         status_code=status.HTTP_200_OK if ready else status.HTTP_503_SERVICE_UNAVAILABLE,
         content={
             "status": "ready" if ready else "not_ready",
-            "services": {
-                service_name: {
-                    "status": result.status.value,
-                    "message": result.message,
-                    "details": result.details,
-                }
-                for service_name, result in results.items()
-            },
+            "services": _public_statuses(results),
         },
     )
 

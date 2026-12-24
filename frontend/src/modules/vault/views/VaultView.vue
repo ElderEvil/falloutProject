@@ -5,7 +5,7 @@ import { Icon } from '@iconify/vue/offline'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/modules/auth/stores/auth'
-import { isOverseersOffice } from '@/modules/rooms/models/roomParts'
+import { craftingItemType, isOverseersOffice } from '@/modules/rooms/models/roomParts'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useVaultStore } from '../stores/vault'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
@@ -231,7 +231,11 @@ const loadVaultData = async (id: string) => {
 const linkedRoomId = computed(() => {
   if (route.query.roomId) return route.query.roomId
   if (roomStore.roomsLoadedVaultId !== vaultId.value) return null
-  if (route.query.room === 'office') return roomStore.rooms.find(isOverseersOffice)?.id
+  const target = route.query.room
+  if (target === 'office') return roomStore.rooms.find(isOverseersOffice)?.id
+  if (target === 'weapon' || target === 'outfit') {
+    return roomStore.rooms.find((room) => craftingItemType(room) === target)?.id
+  }
   return null
 })
 

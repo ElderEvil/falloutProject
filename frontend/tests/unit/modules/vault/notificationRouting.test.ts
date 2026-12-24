@@ -12,6 +12,16 @@ const route = (payload: Record<string, unknown>) =>
 describe('getNotificationRoute', () => {
   it.each([
     [
+      'the workshop for a newly learned outfit',
+      { notification_type: 'recipe_unlocked', meta_data: { item_type: 'outfit' } },
+      '/vault/vault-1?room=outfit',
+    ],
+    [
+      'the vault for a recipe without a catalog',
+      { notification_type: 'recipe_unlocked' },
+      '/vault/vault-1',
+    ],
+    [
       'the petition desk',
       { notification_type: 'petition_opened', meta_data: { relationship_id: 'pair' } },
       '/vault/vault-1?room=office',

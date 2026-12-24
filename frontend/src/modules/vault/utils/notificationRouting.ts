@@ -134,6 +134,10 @@ export function getNotificationRoute(notification: NotificationNavigationContext
       return typeof notification.meta_data?.caps === 'number'
         ? vaultPath
         : `${vaultPath}/objectives`
+    case 'recipe_unlocked': {
+      const type = metadataString(notification, 'item_type')
+      return type === 'weapon' || type === 'outfit' ? `${vaultPath}?room=${type}` : vaultPath
+    }
     case 'petition_opened':
       return `${vaultPath}?room=office`
     case 'room_unlocked':

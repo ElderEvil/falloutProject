@@ -3,6 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import IncidentScene from '@/modules/rooms/components/IncidentScene.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
+import { vaultPet, vaultPetHeight } from '@/modules/pets/models/pet'
 import type { Incident } from '@/modules/combat/models/incident'
 
 // jsdom never evaluates media queries, so the reduced-motion contract is guarded
@@ -445,6 +446,18 @@ describe('IncidentScene', () => {
     expect(pet.find('img').attributes('src')).toContain('/pet.png')
     expect(pet.find('.actor-ground-shadow').exists()).toBe(true)
   })
+
+  it.each(['Siamese', 'Mini Deathclaw', 'German Shepherd'])(
+    'draws a %s in a fight at its room size',
+    (name) => {
+      const wrapper = mountScene({
+        dwellers: [dweller({ pet: { name, image_url: '/pet.png' } })],
+      })
+      const pet = wrapper.get<HTMLElement>('[data-species]')
+      const height = parseFloat(pet.element.style.getPropertyValue('--pet-height'))
+      expect(height).toBeCloseTo(vaultPetHeight(vaultPet({ name, image_url: null })!.species) * 100)
+    }
+  )
 
   it('plays the resolution cue when an active scene finishes', async () => {
     const wrapper = mountScene({ incident: incident({ status: 'active' }), dwellers: [dweller()] })

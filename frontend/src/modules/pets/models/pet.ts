@@ -7,9 +7,14 @@ export type Pet = components['schemas']['PetRead']
 
 // Square pet rig frame as a fraction of the owner's height.
 export const combatPetHeight = 0.35
-export const groundPetScale = (species: PetLook['species']) => (species === 'dog' ? 1.85 : 1.3)
+const groundPetScales: Partial<Record<PetLook['species'], number>> = {
+  dog: 1.85,
+  cat: 0.96,
+  'mini-deathclaw': 1.92,
+}
+export const groundPetScale = (species: PetLook['species']) => groundPetScales[species] ?? 1.3
 export const vaultPetHeight = (species: PetLook['species']) =>
-  species === 'dog' || species === 'cat' ? combatPetHeight * groundPetScale(species) : 0.5
+  species in groundPetScales ? combatPetHeight * groundPetScale(species) : 0.5
 
 export type FlyingPetPhase = 'ground' | 'takeoff' | 'hover' | 'landing'
 

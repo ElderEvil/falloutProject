@@ -5,6 +5,10 @@ type Rect = [number, number, number, number]
 type Quad = { bone: string; uv: number[]; xy: number[]; outline?: [number, number][] }
 type Sex = 'male' | 'female'
 type Outfit = {
+  /** The original sheet these clothes come from. */
+  art: string
+  /** Where the clothes end on the torso, when skin would show in the gap below. */
+  hem?: number
   parts: Record<string, Rect>
   /** Parts that show skin, on their own or around the clothes. */
   skin: string[]

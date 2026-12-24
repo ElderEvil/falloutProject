@@ -20,6 +20,8 @@ type RaceData = {
   hats: string
   /** How much thicker than a human each part is. */
   bulk: Record<string, number>
+  /** Head size, how far each shoulder moves out and overall height, against a human's. */
+  build?: { head: number; shoulder: number; height: number }
   bindings: Record<
     string,
     { bone: string; xy: number[]; uv: number[]; outline?: [number, number][] }

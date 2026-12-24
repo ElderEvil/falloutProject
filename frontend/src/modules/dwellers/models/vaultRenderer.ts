@@ -17,7 +17,7 @@ import {
 import { isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import type { RobotTools } from '@fallout/rigby2d/cast'
 import { isRaceBody, racePage, raceSkin, RACES, type RaceBody } from '@fallout/rigby2d/races'
-import { wardrobeOutfit, wardrobePage } from '@fallout/rigby2d/wardrobe'
+import { WARDROBE, wardrobeOutfit, wardrobePage } from '@fallout/rigby2d/wardrobe'
 import { petRig, type PetLook } from '@fallout/rigby2d/pets'
 export { petClipKey } from '@fallout/rigby2d/pets'
 import {
@@ -72,11 +72,10 @@ const specialistReactions: Partial<Record<StudyWeapon, SpecialistFamily>> = {
   laserRifle: 'InstituteRifle',
 }
 
-// Presets whose hat, mask or crown belongs to the outfit they own.
+// Bodies whose hat, mask or crown belongs to an outfit drawn on another sheet.
 const SIGNATURE_OUTFITS: Readonly<Record<string, string>> = {
-  piper: 'female-piperspecial',
-  'three-dog': 'male-three-dog',
-  legate: 'male-legate',
+  'sarah-lyons': 'female-powerarmor-51',
+  'star-paladin-cross': 'female-powerarmor-51',
   'ninja-male': 'male-ninjasuit',
   'professor-male': 'male-professorspecial',
   'movie-fan-female': 'female-moviefanfemalespecial',
@@ -167,11 +166,13 @@ export function animateVaultActor(
   const wears = (name?: string | null) => wardrobeOutfit(name, sex === 'w' ? 'female' : 'male')
   const outfit = maternity ? 'maternity' : outfitName?.trim()
   // Without an equipped outfit synths wear the Institute uniform; other races keep the clothes of their state.
-  const uniform = body?.startsWith('synth-')
-    ? 'Advanced Institute jumper'
-    : character && (ordinary || !outfit)
-      ? 'Vault jumpsuit'
-      : undefined
+  // The first generation is a bare machine, so it goes without.
+  const uniform =
+    body?.startsWith('synth-') && !body.startsWith('synth-gen1')
+      ? 'Advanced Institute jumper'
+      : character && (ordinary || !outfit)
+        ? 'Vault jumpsuit'
+        : undefined
   // Every other outfit is cut for an adult body.
   const youth = typeof model === 'string' && isYouthRigModel(model)
   const rigOutfit = youth
@@ -181,7 +182,11 @@ export function animateVaultActor(
       : undefined
   const armored = character?.outfit?.endsWith('/power_armor.png')
   // A named dweller in their own costume keeps its helmet, unless they chose a new haircut.
-  const ownCostume = !ordinary && (!rigOutfit || SIGNATURE_OUTFITS[body ?? ''] === rigOutfit)
+  const signature = SIGNATURE_OUTFITS[body ?? '']
+  const ownCostume =
+    !ordinary &&
+    (!rigOutfit ||
+      (signature ? signature === rigOutfit : WARDROBE[rigOutfit].art === character?.outfit))
   const ownHeadwear = character?.helmet && ownCostume && !cut ? 'original' : 'none'
   const headwear = maternity
     ? 'none'
@@ -263,7 +268,8 @@ export function animateVaultActor(
     canvas.dataset.weapon = equipped
   } else delete canvas.dataset.weapon
   // The enclosed power helmet sits lower than the hair on the standard rig.
-  const displayScale = arena && armored && (!look || headwear === 'original') ? 1.1 : 1
+  const displayScale =
+    arena && armored && (!look || headwear === 'original') ? 1.1 : (race?.build?.height ?? 1)
   const grid = canvas.closest('.room-grid')
   const room = grid && canvas.closest('.room-dwellers')
   const cadence = grid

@@ -1,6 +1,7 @@
 import { portraitDye } from '@fallout/rigby2d/hair'
 import { Pose, type Skeleton } from '@fallout/rigby2d'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { ASSEMBLED, REGIONS } from '@fallout/rigby2d/dwellers'
 import { creatureFraming, creatureHeight, creatureTextureUrl } from '@fallout/rigby2d/creatures'
 
 const animateRig = vi.hoisted(() => vi.fn(() => vi.fn()))
@@ -51,6 +52,48 @@ it('renders child and teen rigs from the youth recipes', () => {
   for (const model of ['child-male', 'child-female', 'teen-male', 'teen-female'] as const) {
     animateVaultActor(canvas(), model, () => ({ clip: 'idle', speed: 1 }))
     expect(animateRig.mock.lastCall?.[1].skeleton.skin).toBe(model)
+  }
+})
+
+it.each([
+  ['child-male', 'wardrobe/male-child.webp'],
+  ['teen-female', 'wardrobe/female-child.webp'],
+])('keeps %s in child clothes whatever is equipped', (model, page) => {
+  for (const outfit of [undefined, 'Vault jumpsuit', 'Swimsuit']) {
+    animateVaultActor(
+      canvas(),
+      model,
+      () => ({ clip: 'idle', speed: 1 }),
+      undefined,
+      undefined,
+      undefined,
+      false,
+      false,
+      outfit
+    )
+    const { pages } = animateRig.mock.lastCall![1]
+    expect(pages.filter((name: string) => name.startsWith('wardrobe/'))).toEqual([page])
+  }
+})
+
+it.each([
+  'greaser-male',
+  'child-female',
+  'ghoul-male-sane',
+  'supermutant-female-mild',
+  'synth-gen1',
+])('gives %s artwork for every expression', (model) => {
+  animateVaultActor(canvas(), model, () => ({ clip: 'idle', speed: 1 }))
+  const { skeleton } = animateRig.mock.lastCall![1]
+  const head = skeleton.slots.findIndex(({ name }: { name: string }) => name === 'head')
+  const faces = Object.keys(ASSEMBLED.expressions)
+  expect(faces).toEqual(expect.arrayContaining(['fear', 'laugh', 'smirk', 'sick', 'dead']))
+  const pose = new Pose(skeleton)
+  pose.reset(skeleton)
+  for (const face of faces) {
+    pose.attachment[head] = face
+    const { image } = pose.slotAttachment(skeleton, head)!
+    expect(REGIONS[image!]).toBeDefined()
   }
 })
 

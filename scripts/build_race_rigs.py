@@ -27,7 +27,21 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 ASSETS = Path("frontend/packages/rigby2d/assets")
-MOODS = ("normal", "smile", "sad", "angry", "kiss")
+MOODS = (
+    "normal",
+    "smile",
+    "sad",
+    "angry",
+    "kiss",
+    "fear",
+    "laugh",
+    "smirk",
+    "skeptical",
+    "sick",
+    "dead",
+)
+# Moods without visible pupils: no glowing or clouded eyes are painted over them.
+SHUT_EYES = ("kiss", "laugh", "dead")
 # Ordinary dwellers whose rendered clothes the races share wherever no skin shows.
 DONORS = {"male": "comedian-male", "female": "librarian-female"}
 Color = tuple[float, float, float]
@@ -204,7 +218,7 @@ class Studio:
         self, sex: str, mood: str, nose: bool, mouth: bool = True, lipstick: bool = True
     ) -> Image.Image:
         """An original expression, optionally without its nose, mouth or lipstick."""
-        sheet = self.art(f"{apk.FACES_DIR[sex]}/{mood}.png")
+        sheet = apk.face_art(self.pieces, self.store, sex, mood)
         canvas = Image.new("RGBA", apk.HEAD_CANVAS[sex])
         canvas.alpha_composite(sheet, (1, 0) if sex == "female" else (0, 0))
         place = LAYOUTS[sex]
@@ -301,6 +315,8 @@ def ghoul_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.I
     head.alpha_composite(
         studio.face(sex, mood, nose=False, lipstick=body.state == "sane")
     )
+    if mood in SHUT_EYES:
+        return head
     clouded = {"sane": (), "wild": place.eyes[1:], "feral": place.eyes}[body.state]
     head.alpha_composite(
         dots(
@@ -329,6 +345,12 @@ def synth_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.I
             "sad": (120, 104, 30),
             "angry": (240, 52, 30),
             "kiss": (255, 140, 170),
+            "fear": (255, 158, 40),
+            "laugh": (255, 250, 170),
+            "smirk": (250, 240, 110),
+            "skeptical": (205, 176, 36),
+            "sick": (150, 168, 48),
+            "dead": (44, 40, 26),
         }
         arr[lamp, :3] = colour[mood]
         return Image.fromarray(arr)
@@ -346,9 +368,11 @@ def synth_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.I
         )
     head = tone(head)
     head.alpha_composite(studio.face(sex, mood, nose=True))
+    if mood in SHUT_EYES:
+        return head
     irises = [
         (
-            (ex, ey + (1 if mood in ("sad", "angry") else 0)),
+            (ex, ey + (1 if mood in ("sad", "angry", "skeptical", "sick") else 0)),
             (2.3, 3.6),
             (244, 226, 38, 255),
         )
@@ -482,7 +506,14 @@ def mutant_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.
                 ],
             )
         )
-        tilt = {"normal": 2, "smile": 0, "sad": -3, "angry": 4, "kiss": 0}[mood]
+        tilt = {
+            "normal": 2,
+            "sad": -3,
+            "fear": -3,
+            "sick": -3,
+            "angry": 4,
+            "skeptical": 4,
+        }.get(mood, 0)
         head.alpha_composite(
             stroke(
                 size,

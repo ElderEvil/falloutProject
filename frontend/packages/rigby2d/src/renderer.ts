@@ -15,7 +15,18 @@ import {
 } from './sourceMotion'
 
 export type CombatBeat = { phase: 'prepare' | 'impact'; seconds: number; contact?: number }
-export type Expression = 'normal' | 'smile' | 'sad' | 'angry'
+export type Expression =
+  | 'normal'
+  | 'smile'
+  | 'sad'
+  | 'angry'
+  | 'kiss'
+  | 'fear'
+  | 'laugh'
+  | 'smirk'
+  | 'skeptical'
+  | 'sick'
+  | 'dead'
 export type ClipBounds = readonly number[]
 export type ClipTransform = { scale: number; x: number; y: number }
 export type PlaybackState = {

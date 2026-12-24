@@ -93,6 +93,12 @@ const lipCenters: Record<string, [number, number, number, number]> = {
   sad: [45, 106, 38, 88],
   angry: [45, 106, 35, 90],
   kiss: [44, 111, 35, 93],
+  fear: [51, 112, 42, 95],
+  laugh: [46, 110, 38, 93],
+  smirk: [45, 106, 35, 90],
+  skeptical: [45, 107, 37, 89],
+  sick: [46, 108, 38, 92],
+  dead: [41, 104, 36, 94],
 }
 
 export const adornments = [
@@ -1189,7 +1195,7 @@ export function createStudySkeleton(
     'head'
   )
   if (assembled && mode === 'live') {
-    for (const emotion of ['normal', 'smile', 'sad', 'angry']) {
+    for (const emotion of Object.keys(ASSEMBLED.expressions)) {
       defaults.head[emotion] = { ...bound('head'), path: headRegion(body, emotion) }
     }
   }

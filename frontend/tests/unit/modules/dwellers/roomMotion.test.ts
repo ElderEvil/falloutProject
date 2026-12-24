@@ -200,7 +200,7 @@ it('maps every APK room and worker slot through tier and footprint', () => {
   expect(roomWorkClip('Athletics room', 'idle', { size: 6, tier: 1, slot: 0 })).toBe('workBoxing')
   expect(roomWorkClip('Fitness room', 'idle', { size: 9, tier: 2, slot: 2 })).toBe('workTreadmill')
   expect(roomWorkClip('Lounge', 'idle', { size: 9, tier: 3, slot: 0 })).toBe('workSinging')
-  expect(roomWorkClip('Game room', 'idle', { size: 9, tier: 3, slot: 1 })).toBe('workBowling')
+  expect(roomWorkClip('Game room', 'idle', { size: 9, tier: 3, slot: 1 })).toBe('workPingPong')
   // BuildingGun travels between stations; its slot stays at the fixed bench.
   expect(roomWorkClip('Weapon workshop', 'idle', { size: 9, tier: 1, slot: 2 })).toBe(
     'workInventory'
@@ -292,23 +292,36 @@ it('keeps social, rest and idle stops ahead of room work clips', () => {
 })
 
 it.each([
+  ['Athletics Room', 2, 'workEasel'],
+  ['Game Room', 3, 'workBowling'],
+  ['Lounge', 2, 'workDrunk'],
+])('keeps %s workers standing in their slot', (room, sections, clip) => {
+  const clips = [1, 2, 3].flatMap((tier) =>
+    Array.from({ length: 12 }, (_, slot) =>
+      roomWorkClip(room, 'idle', { tier, size: sections * 3, slot })
+    )
+  )
+  expect(clips).not.toContain(clip)
+})
+
+it.each([
   ['neutral', 'normal'],
   ['stoic', 'normal'],
   ['smiling', 'smile'],
-  ['laughing', 'smile'],
+  ['laughing', 'laugh'],
   ['proud', 'smile'],
   ['heroic', 'smile'],
-  ['mischievous', 'smile'],
-  ['flirty', 'smile'],
+  ['mischievous', 'smirk'],
+  ['flirty', 'smirk'],
   ['angry', 'angry'],
   ['frustrated', 'angry'],
   ['determined', 'angry'],
-  ['skeptical', 'angry'],
-  ['suspicious', 'angry'],
+  ['skeptical', 'skeptical'],
+  ['suspicious', 'skeptical'],
   ['sad', 'sad'],
-  ['terrified', 'sad'],
-  ['shocked', 'sad'],
-  ['confused', 'sad'],
+  ['terrified', 'fear'],
+  ['shocked', 'fear'],
+  ['confused', 'skeptical'],
   ['awkward', 'sad'],
 ] as const)('maps persisted expression %s to the %s rig face', (saved, expected) => {
   expect(faceForExpression(saved)).toBe(expected)
@@ -316,17 +329,24 @@ it.each([
 })
 
 it('keeps action and mood faces ahead of the saved resting expression', () => {
-  expect(faceFor('cower', 50, false, 'smiling')).toBe('sad')
+  expect(faceFor('cower', 50, false, 'smiling')).toBe('fear')
   expect(faceFor('incidentExtinguish', 50, false, 'smiling')).toBe('sad')
   expect(faceFor('incidentSheathe', 50, false, 'smiling')).toBe('normal')
   expect(faceFor('operate', 50, false, 'smiling')).toBe('smile')
   expect(faceFor('attack', 50, false, 'sad')).toBe('angry')
   expect(faceFor('victory', 10, false, 'sad')).toBe('smile')
-  expect(faceFor('hit', 95, true, 'smile')).toBe('sad')
+  expect(faceFor('hit', 95, true, 'smile')).toBe('fear')
   expect(faceFor('walkHappy', 50, false, 'sad')).toBe('smile')
   expect(faceFor('operate', 95, false, 'stoic')).toBe('normal')
   expect(faceFor('idle', 95, false, 'unknown')).toBe('smile')
   expect(faceForExpression(null)).toBeUndefined()
+})
+
+it('shows severe radiation on the resting face, but not over actions', () => {
+  expect(faceFor('idle', 95, false, 'smiling', true)).toBe('sick')
+  expect(faceFor('operate', 95, false, null, true)).toBe('sick')
+  expect(faceFor('attack', 95, false, null, true)).toBe('angry')
+  expect(faceFor('dance', 95, false, null, true)).toBe('smile')
 })
 
 it('uses mood between tasks and lets incidents and results override it', () => {
@@ -334,18 +354,20 @@ it('uses mood between tasks and lets incidents and results override it', () => {
   expect(faceFor('walk', 25)).toBe('sad')
   expect(faceFor('operate', 95)).toBe('normal')
   expect(faceFor('attackRifle', 95)).toBe('angry')
-  expect(faceFor('attack', 95, true)).toBe('normal')
+  expect(faceFor('attack', 95, true)).toBe('angry')
   expect(faceFor('idle', 95, true)).toBe('normal')
-  expect(faceFor('incidentChildRun', 95, true)).toBe('sad')
-  expect(faceFor('incidentPregnantRun', 95, true)).toBe('sad')
-  expect(faceFor('hit', 95, true)).toBe('sad')
+  expect(faceFor('incidentChildRun', 95, true)).toBe('fear')
+  expect(faceFor('incidentPregnantRun', 95, true)).toBe('fear')
+  expect(faceFor('hit', 95, true)).toBe('fear')
   expect(faceFor('extinguish', 95)).toBe('sad')
   expect(faceFor('defeat', 95)).toBe('sad')
-  expect(faceFor('deathWasteland', 95)).toBe('sad')
+  expect(faceFor('deathWasteland', 95)).toBe('dead')
   expect(faceFor('victory', 10)).toBe('smile')
   expect(faceFor('walkHappy', 50)).toBe('smile')
   expect(faceFor('walkCrippled', 95)).toBe('sad')
-  expect(faceFor('walkPoisoned', 95)).toBe('sad')
+  expect(faceFor('walkPoisoned', 95)).toBe('sick')
+  expect(faceFor('laugh', 95)).toBe('laugh')
+  expect(faceFor('kiss', 95)).toBe('kiss')
   expect(faceFor('walkUnhappy', 95)).toBe('sad')
 })
 

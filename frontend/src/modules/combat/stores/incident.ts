@@ -28,6 +28,7 @@ export const useIncidentStore = defineStore('incident', () => {
   const isPolling = ref(false)
   const sseConnected = ref(false)
   let sseInstance: ReturnType<typeof useSse> | null = null
+  let stopSseWatches: (() => void) | null = null
   let incidentPolling: ReturnType<typeof usePolling> | null = null
   let stopPollingCadenceWatch: (() => void) | null = null
   let pendingStartPolling: ReturnType<typeof usePolling> | null = null
@@ -406,7 +407,7 @@ export const useIncidentStore = defineStore('incident', () => {
     })
     void sseInstance.start()
 
-    watch(
+    const stopEventWatch = watch(
       () => sseInstance?.event.value,
       (evt) => {
         if (!evt || evt.event !== 'incident') return
@@ -505,15 +506,21 @@ export const useIncidentStore = defineStore('incident', () => {
     // interval keeps ticking for as long as the vault is polled and the refresh
     // itself decides whether a fetch is needed. Pausing it here would freeze any
     // open overlay on its first fetch.
-    watch(
+    const stopStatusWatch = watch(
       () => sseInstance?.status.value,
       (status) => {
         sseConnected.value = status === 'open'
       }
     )
+    stopSseWatches = () => {
+      stopEventWatch()
+      stopStatusWatch()
+    }
   }
 
   function stopSseSubscription(): void {
+    stopSseWatches?.()
+    stopSseWatches = null
     if (sseInstance) {
       sseInstance.stopReconnect()
       sseInstance.close()

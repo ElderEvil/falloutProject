@@ -631,6 +631,19 @@ describe('Incident Store', () => {
       expect(listApi.mock.calls.length).toBeGreaterThan(1)
     })
 
+    it('announces an event once after the stream was restarted', async () => {
+      listApi.mockResolvedValue(emptyList)
+      store.startPolling('vault-1', 'token')
+      store.startPolling('vault-1', 'token')
+      store.startPolling('vault-1', 'token')
+      await flushPromises()
+      listApi.mockClear()
+
+      await deliver({ type: 'incident_spawned', incident_id: 'incident-9' })
+
+      expect(listApi).toHaveBeenCalledTimes(1)
+    })
+
     it('restarts polling when startPolling is called while already polling', async () => {
       pollActive()
       store.startPolling('vault-1', 'token', 1000)

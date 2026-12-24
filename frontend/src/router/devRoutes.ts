@@ -42,6 +42,14 @@ const DEV_PAGES: DevPage[] = [
     component: () => import('@/modules/dwellers/dev/DwellerStudio.vue'),
   },
   {
+    path: 't51-lighting',
+    name: 't51-lighting',
+    title: 'T-51 lighting lab',
+    description: 'Compare the original armor with dynamic metallic shading on the same moving rig.',
+    group: 'Art and motion',
+    component: () => import('@/modules/dwellers/dev/views/ArmorLightingLab.vue'),
+  },
+  {
     path: 'dweller-motion-lab',
     name: 'dweller-motion-lab',
     title: 'Dweller motion lab',

@@ -508,3 +508,37 @@ test('specialist motion persists across actions and resets on changing equipment
   await expect(family).toHaveText('Match equipment')
   await expect(page.getByText('FightInstitutePistol →')).toBeVisible()
 })
+
+test('T-51 lights affect only the armor comparison while paused', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dev/t51-lighting')
+  const canvas = page.getByLabel('T-51 original and lit armor comparison')
+  await expect(page.getByText('Loading armor…')).toHaveCount(0)
+  await expect(canvas).toBeVisible()
+  const halves = () =>
+    canvas.evaluate((source: HTMLCanvasElement) => {
+      const half = document.createElement('canvas')
+      half.width = source.width / 2
+      half.height = source.height
+      const ctx = half.getContext('2d')!
+      return [0, 1].map((i) => {
+        ctx.clearRect(0, 0, half.width, half.height)
+        ctx.drawImage(source, -i * half.width, 0)
+        return ctx.getImageData(0, 0, half.width, half.height).data.reduce((sum, v) => sum + v, 0)
+      })
+    })
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await expect
+    .poll(async () => {
+      const [a, b] = await halves()
+      return a !== b
+    })
+    .toBe(true)
+  const before = await halves()
+  await page.getByRole('button', { name: 'Alarm' }).click()
+  const after = await halves()
+  expect(after[0] === before[0]).toBe(true)
+  expect(after[1] !== before[1]).toBe(true)
+  await page.getByRole('button', { name: 'Vault size' }).click()
+  await expect(canvas).toHaveCSS('width', '256px')
+})

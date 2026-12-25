@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.211.0 (2026-12-25)
+
+### Features
+
+* **dwellers:** redraw super mutants with their own heads, builds and portraits ([#2115](https://github.com/ElderEvil/falloutProject/issues/2115)) 43fde6c
+
 ## 3.210.1 (2026-12-25)
 
 ### Bug Fixes

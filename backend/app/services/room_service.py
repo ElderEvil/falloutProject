@@ -18,6 +18,7 @@ from app.models.room import Room
 from app.schemas.dweller import DwellerUpdate
 from app.schemas.room import RoomBuild, RoomCreate, RoomUpdate
 from app.services.room_assignment_policy import vault_placement_guard
+from app.services.room_remodel_service import refuse_rooms_under_attack
 from app.services.training_service import training_service
 from app.services.user_service import user_service
 from app.services.vault.economy import production_capacity_fields
@@ -627,6 +628,8 @@ class RoomService:
                 room.vault_id,
                 conflict_detail=f"Vault {room.vault_id} is already being built in — try again",
             ):
+                # The fight, its journal and its team would be deleted along with the room.
+                await refuse_rooms_under_attack(db_session, room.vault_id, {room_id})
                 return await self._destroy_transaction(db_session, room_id)
         except ValueError as e:
             raise VaultOperationException(detail=str(e)) from e

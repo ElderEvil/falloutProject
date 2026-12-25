@@ -15,8 +15,10 @@ from app.models.room import Room
 from app.models.vault import Vault
 from app.services.combat import incident_publishing, incident_round, incident_spawning
 from app.services.combat.incident_service import incident_service
+from app.services.room_service import room_service
 from app.tests.factory.dwellers import create_fake_dweller
 from app.tests.test_services._hazard_team_helpers import empty_room
+from app.utils.exceptions import VaultOperationException
 from app.utils.time import utcnow
 
 
@@ -281,3 +283,20 @@ async def test_an_emptied_room_gets_its_own_window(
     await incident_service.process_incident(async_session, raid, 2)
 
     assert len(raid.rooms_affected) == rooms_taken
+
+
+@pytest.mark.asyncio
+async def test_a_room_the_fight_moved_into_cannot_be_demolished(async_session: AsyncSession, vault: Vault) -> None:
+    door = await _room(async_session, vault, "Vault Door", 0)
+    diner = await _room(async_session, vault, "Diner", 0, y=1)
+    await _guards(async_session, diner, 2)
+    raid = await _raid(async_session, door, age=60)
+    await _guards(async_session, door, 1)
+    await incident_service.process_incident(async_session, raid, 2)
+    assert raid.room_id == diner.id
+    raid_id, diner_id = raid.id, diner.id
+
+    with pytest.raises(VaultOperationException, match="Resolve the incident"):
+        await room_service.destroy_room(async_session, diner_id)
+
+    assert (await crud.incident_crud.get(async_session, raid_id)).room_id == diner_id

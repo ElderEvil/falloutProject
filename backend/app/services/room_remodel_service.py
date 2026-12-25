@@ -30,6 +30,18 @@ def _share(total: int | None, count: int, index: int) -> int | None:
     return quotient + (index < remainder)
 
 
+async def refuse_rooms_under_attack(db_session: AsyncSession, vault_id: UUID, room_ids: set[UUID]) -> None:
+    """Reject a layout change to rooms in an active incident; holds the incident lock until the caller commits."""
+    # Spawn/spread use this transaction lock too: no incident may start after our check.
+    if not await db_locks.try_advisory_xact_lock(db_session, f"incident-spawn:{vault_id}"):
+        raise ResourceConflictException(detail="Incident state is changing — try again.")
+    for incident in await incident_crud.get_active_by_vault(db_session, vault_id):
+        if incident.room_id in room_ids or {str(room_id) for room_id in room_ids}.intersection(
+            incident.rooms_affected or []
+        ):
+            raise VaultOperationException(detail="Resolve the incident before changing these rooms.")
+
+
 async def remodel_room(db_session: AsyncSession, room_id: UUID, other_room_id: UUID | None = None) -> list[Room]:
     """Split into base segments, or merge exactly two explicitly selected neighbors."""
     source = await crud.room.get(db_session, room_id)
@@ -47,13 +59,8 @@ async def remodel_room(db_session: AsyncSession, room_id: UUID, other_room_id: U
             await db_session.refresh(other)
             _validate_remodelable(other)
             rooms.append(other)
-        # Spawn/spread use this transaction lock too: no incident may start after our check.
-        if not await db_locks.try_advisory_xact_lock(db_session, f"incident-spawn:{source.vault_id}"):
-            raise ResourceConflictException(detail="Incident state is changing — try again.")
         ids = {room.id for room in rooms}
-        for incident in await incident_crud.get_active_by_vault(db_session, source.vault_id):
-            if incident.room_id in ids or {str(room_id) for room_id in ids}.intersection(incident.rooms_affected or []):
-                raise VaultOperationException(detail="Resolve the incident before changing these rooms.")
+        await refuse_rooms_under_attack(db_session, source.vault_id, ids)
 
         for room_id_to_lock in sorted(ids, key=str):
             await db_locks.advisory_xact_lock(db_session, room_occupancy_lock_key(room_id_to_lock))

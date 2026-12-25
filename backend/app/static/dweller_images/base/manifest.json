@@ -173,16 +173,11 @@
       "mode": "RGBA",
       "width": 300,
       "height": 600,
-      "model": "gpt-image-2.5-flare",
-      "quality": "medium",
-      "background": "transparent",
-      "size_requested": "1024x2048",
-      "downscaled_to": "300x600",
-      "prompt": "Official Fallout Shelter character portrait style: flat 2D cartoon illustration, thick clean dark brown outlines, muted flat colors, simple facial features, stylized big-head cartoon proportions with an oversized head and a compact body (the head is about one third of the full figure height), full body from head to toe, three-quarter view walking pose toward the viewer's right, centered, generous transparent margin, no text, no frame, no ground shadow, no background props. A female super mutant: massive muscular greenish-yellow skinned humanoid, heavy brow, small deep-set eyes, scarred face, scrap metal shoulder armor and leather harness, dark trousers, heavy boots, walking heavily.",
       "thumbnail_file": "FOS_Dw_Default_SuperMutant_Female_Average.webp",
       "thumbnail_width": 150,
       "thumbnail_height": 300,
-      "thumbnail_encoding": "webp"
+      "thumbnail_encoding": "webp",
+      "source": "Rendered from the game's own super mutant rig (scripts/build_race_rigs.py, walk clip), upscaled and fitted to 300x600."
     },
     {
       "file": "FOS_Dw_Default_SuperMutant_Female_Behemoth.webp",
@@ -193,17 +188,11 @@
       "mode": "RGBA",
       "width": 300,
       "height": 600,
-      "model": "gpt-image-2.5-flare",
-      "quality": "medium",
-      "background": "transparent",
-      "size_requested": "1024x2048",
-      "downscaled_to": "300x600",
-      "prompt": "Official Fallout Shelter character portrait style: flat 2D cartoon illustration, thick clean dark brown outlines, muted flat colors, simple facial features, stylized big-head cartoon proportions with an oversized head and a compact body (the head is about one third of the full figure height), full body from head to toe, three-quarter view walking pose toward the viewer's right, centered, generous transparent margin, no text, no frame, no ground shadow, no background props. A behemoth female super mutant: gigantic towering greenish-yellow skinned humanoid, enormous shoulders and arms, small head with deep-set eyes, heavy scavenged metal armor plates and a tire-iron harness, massive boots, lumbering forward.",
       "thumbnail_file": "FOS_Dw_Default_SuperMutant_Female_Behemoth.webp",
       "thumbnail_width": 150,
       "thumbnail_height": 300,
       "thumbnail_encoding": "webp",
-      "postprocess": "Head and neck enlarged ~35% for behemoth proportions; body and gear unchanged."
+      "source": "Rendered from the game's own super mutant rig (scripts/build_race_rigs.py, walk clip), upscaled and fitted to 300x600."
     },
     {
       "file": "FOS_Dw_Default_SuperMutant_Female_Mild.webp",
@@ -214,16 +203,11 @@
       "mode": "RGBA",
       "width": 300,
       "height": 600,
-      "model": "gpt-image-2.5-flare",
-      "quality": "medium",
-      "background": "transparent",
-      "size_requested": "1024x2048",
-      "downscaled_to": "300x600",
-      "prompt": "Official Fallout Shelter character portrait style: flat 2D cartoon illustration, thick clean dark brown outlines, muted flat colors, simple facial features, stylized big-head cartoon proportions with an oversized head and a compact body (the head is about one third of the full figure height), full body from head to toe, three-quarter view walking pose toward the viewer's right, centered, generous transparent margin, no text, no frame, no ground shadow, no background props. A mild female super mutant: large lean greenish-yellow skinned humanoid, heavy brow, small eyes, scarred face, simple leather harness and one scrap-metal shoulder pad, dark trousers, heavy boots, walking.",
       "thumbnail_file": "FOS_Dw_Default_SuperMutant_Female_Mild.webp",
       "thumbnail_width": 150,
       "thumbnail_height": 300,
-      "thumbnail_encoding": "webp"
+      "thumbnail_encoding": "webp",
+      "source": "Rendered from the game's own super mutant rig (scripts/build_race_rigs.py, walk clip), upscaled and fitted to 300x600."
     },
     {
       "file": "FOS_Dw_Default_SuperMutant_Male_Average.webp",
@@ -234,16 +218,11 @@
       "mode": "RGBA",
       "width": 300,
       "height": 600,
-      "model": "gpt-image-2.5-flare",
-      "quality": "medium",
-      "background": "transparent",
-      "size_requested": "1024x2048",
-      "downscaled_to": "300x600",
-      "prompt": "Official Fallout Shelter character portrait style: flat 2D cartoon illustration, thick clean dark brown outlines, muted flat colors, simple facial features, stylized big-head cartoon proportions with an oversized head and a compact body (the head is about one third of the full figure height), full body from head to toe, three-quarter view walking pose toward the viewer's right, centered, generous transparent margin, no text, no frame, no ground shadow, no background props. A male super mutant: massive muscular greenish-yellow skinned humanoid, heavy brow, small deep-set eyes, scarred face, scrap metal shoulder armor and leather harness, dark trousers, heavy boots, walking heavily.",
       "thumbnail_file": "FOS_Dw_Default_SuperMutant_Male_Average.webp",
       "thumbnail_width": 150,
       "thumbnail_height": 300,
-      "thumbnail_encoding": "webp"
+      "thumbnail_encoding": "webp",
+      "source": "Rendered from the game's own super mutant rig (scripts/build_race_rigs.py, walk clip), upscaled and fitted to 300x600."
     },
     {
       "file": "FOS_Dw_Default_SuperMutant_Male_Behemoth.webp",
@@ -254,17 +233,11 @@
       "mode": "RGBA",
       "width": 300,
       "height": 600,
-      "model": "gpt-image-2.5-flare",
-      "quality": "medium",
-      "background": "transparent",
-      "size_requested": "1024x2048",
-      "downscaled_to": "300x600",
-      "prompt": "Official Fallout Shelter character portrait style: flat 2D cartoon illustration, thick clean dark brown outlines, muted flat colors, simple facial features, stylized big-head cartoon proportions with an oversized head and a compact body (the head is about one third of the full figure height), full body from head to toe, three-quarter view walking pose toward the viewer's right, centered, generous transparent margin, no text, no frame, no ground shadow, no background props. A behemoth male super mutant: gigantic towering greenish-yellow skinned humanoid, enormous shoulders and arms, tiny head with deep-set eyes, heavy scavenged metal armor plates and a tire-iron harness, massive boots, lumbering forward.",
       "thumbnail_file": "FOS_Dw_Default_SuperMutant_Male_Behemoth.webp",
       "thumbnail_width": 150,
       "thumbnail_height": 300,
       "thumbnail_encoding": "webp",
-      "postprocess": "Head and neck enlarged ~35% for behemoth proportions; body and gear unchanged."
+      "source": "Rendered from the game's own super mutant rig (scripts/build_race_rigs.py, walk clip), upscaled and fitted to 300x600."
     },
     {
       "file": "FOS_Dw_Default_SuperMutant_Male_Mild.webp",
@@ -275,16 +248,11 @@
       "mode": "RGBA",
       "width": 300,
       "height": 600,
-      "model": "gpt-image-2.5-flare",
-      "quality": "medium",
-      "background": "transparent",
-      "size_requested": "1024x2048",
-      "downscaled_to": "300x600",
-      "prompt": "Official Fallout Shelter character portrait style: flat 2D cartoon illustration, thick clean dark brown outlines, muted flat colors, simple facial features, stylized big-head cartoon proportions with an oversized head and a compact body (the head is about one third of the full figure height), full body from head to toe, three-quarter view walking pose toward the viewer's right, centered, generous transparent margin, no text, no frame, no ground shadow, no background props. A mild male super mutant: large lean greenish-yellow skinned humanoid, heavy brow, small eyes, scarred face, simple leather harness and one scrap-metal shoulder pad, dark trousers, heavy boots, walking.",
       "thumbnail_file": "FOS_Dw_Default_SuperMutant_Male_Mild.webp",
       "thumbnail_width": 150,
       "thumbnail_height": 300,
-      "thumbnail_encoding": "webp"
+      "thumbnail_encoding": "webp",
+      "source": "Rendered from the game's own super mutant rig (scripts/build_race_rigs.py, walk clip), upscaled and fitted to 300x600."
     },
     {
       "file": "FOS_Dw_Default_Synth_Female_Gen2.webp",

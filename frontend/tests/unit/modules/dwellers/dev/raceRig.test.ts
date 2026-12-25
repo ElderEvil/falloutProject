@@ -192,20 +192,19 @@ it('paints saved skin tones on pages that share the base layout', () => {
 it.each([
   ['supermutant-female-mild', 'surgeonfemalespecial'],
   ['supermutant-male-behemoth', 'jumpsuit'],
-] as const)('%s keeps its own boots and shoulder plate over %s', (id, outfit) => {
+] as const)('%s keeps its own boots but not the shoulder plate with %s', (id, outfit) => {
   const sex = RACES[id].sex
   const worn = images(live(id, `${sex}-${outfit}`))
   expect(worn).toMatchObject({
     frontFoot: `wear-${sex}-mutant-kit-foot`,
     backFoot: `wear-${sex}-mutant-kit-backFoot`,
-    frontArmKit: `wear-${sex}-mutant-kit-upperArm`,
     frontShinKit: `wear-${sex}-mutant-kit-shin`,
   })
-  expect(worn).not.toHaveProperty('backArmKit')
+  expect(worn).not.toHaveProperty('frontArmKit')
   expect(worn).not.toHaveProperty('frontFootSkin')
 })
 
-it('leaves the shoulder plate off sealed suits and other races', () => {
+it('leaves the boots off sealed suits and other races', () => {
   for (const [id, outfit] of [
     ['supermutant-male-average', 'male-powerarmor-51'],
     ['supermutant-female-average', 'female-combatarmor'],
@@ -219,7 +218,7 @@ it('leaves the shoulder plate off sealed suits and other races', () => {
   ] as const) {
     const worn = images(live(id, outfit))
     expect(worn.frontFoot).toBe(`wear-${outfit}-foot`)
-    expect(worn).not.toHaveProperty('frontArmKit')
+    expect(worn).not.toHaveProperty('frontShinKit')
   }
 })
 
@@ -253,4 +252,26 @@ it('keeps the fists of both synth generations apart, since dark ones color them 
     expect(place(`synth-gen1-${fist}`)).toBeDefined()
     expect(place(`synth-gen1-${fist}`)).not.toEqual(place(`synth-male-gen2-${fist}`))
   }
+})
+
+it.each(['supermutant-female-average', 'supermutant-female-behemoth'] as const)(
+  'lets a hat replace the loose hair of %s',
+  (body) => {
+    expect(images(live(body)).headwear).toBe(`${body}-faces-none`)
+    expect(images(live(body, 'original', 'military_cap')).headwear).toMatch(/-faces-military_cap$/)
+  }
+)
+
+it('narrows a super mutant forearm to the hand it ends in', () => {
+  const { bulk, bindings } = RACES['supermutant-male-behemoth']
+  const rig = live('supermutant-male-behemoth')
+  const pose = new Pose(rig)
+  pose.reset(rig)
+  const slot = rig.slots.findIndex(({ name }) => name === 'frontForearm')
+  const mesh = pose.slotAttachment(rig, slot) as unknown as { vertices: number[] }
+  const width = (points: ArrayLike<number>) => Math.abs(points[0]! - points[6]!)
+  const elbow = (points: ArrayLike<number>) => Math.abs(points[2]! - points[4]!)
+  const { xy } = bindings.forearm!
+  const scale = width(mesh.vertices) / width(xy) / (elbow(mesh.vertices) / elbow(xy))
+  expect(scale).toBeCloseTo(bulk.hand! / bulk.forearm!)
 })

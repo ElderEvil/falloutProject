@@ -1043,7 +1043,9 @@ export function createStudySkeleton(
       ? offsets[bone === 'L_Skirt' ? 'frontSkirt' : 'backSkirt']
       : [0, 0]
     for (let i = 0; i < xy.length; i += 2) {
-      const x = (xy[i] - dx) * pelvisHeightAtRest * thick
+      // A forearm narrows to the width of the hand it ends in.
+      const wide = /forearm/i.test(piece) && xy[i + 1] < 0 ? (race?.bulk.hand ?? thick) : thick
+      const x = (xy[i] - dx) * pelvisHeightAtRest * wide
       const y = (xy[i + 1] - dy) * length * (/hand|fist/i.test(piece) ? Math.sqrt(thick) : 1)
       if (bone === 'Chest' || bone === 'Root') {
         const upper = xy[i + 1] > 0

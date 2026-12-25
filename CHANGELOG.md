@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.203.6 (2026-12-25)
+
+### Bug Fixes
+
+* **ui:** correct stale prices, lost refreshes and misleading radio and quest text ([#2104](https://github.com/ElderEvil/falloutProject/issues/2104)) 74daaf1
+
 ## 3.203.5 (2026-12-25)
 
 ### Bug Fixes

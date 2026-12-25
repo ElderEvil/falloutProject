@@ -172,3 +172,39 @@ async def test_swap_refreshes_cached_slot_before_displacing(async_session, dwell
     await async_session.refresh(stored_weapon)
     assert (stored_weapon.dweller_id, stored_weapon.storage_id) == (None, storage_id)
     assert [e[0] for e in deliveries[1]] == [GameEvent.ITEM_EQUIPPED]
+
+
+async def test_equip_refuses_gear_an_expedition_took_after_the_access_check(async_session, dweller, stored_weapon):
+    expedition_id = uuid4()
+    await async_session.execute(
+        update(Weapon)
+        .where(col(Weapon.id) == stored_weapon.id)
+        .values(storage_id=None, exploration_id=expedition_id)
+        .execution_options(synchronize_session=False)
+    )
+    await async_session.commit()
+    with pytest.raises(ResourceConflictException, match="expedition"):
+        await item_service.equip_item(async_session, item_id=stored_weapon.id, dweller_id=dweller.id, model=Weapon)
+    await async_session.rollback()
+    await async_session.refresh(stored_weapon)
+    assert (stored_weapon.dweller_id, stored_weapon.exploration_id) == (None, expedition_id)
+
+
+@pytest.mark.parametrize("action", ["sell_item", "scrap_item"])
+async def test_worn_gear_moved_to_an_expedition_cannot_be_sold_or_scrapped(
+    async_session, dweller, stored_weapon, deliveries, action
+):
+    stored_weapon.dweller_id, stored_weapon.storage_id = dweller.id, None
+    async_session.add(stored_weapon)
+    await async_session.commit()
+    await async_session.execute(
+        update(Weapon)
+        .where(col(Weapon.id) == stored_weapon.id)
+        .values(dweller_id=None, exploration_id=uuid4())
+        .execution_options(synchronize_session=False)
+    )
+    with pytest.raises(ResourceNotFoundException):
+        await getattr(item_service, action)(async_session, item_id=stored_weapon.id, model=Weapon)
+    await async_session.rollback()
+    assert await count_rows(async_session, Weapon) == 1
+    assert not deliveries[1]

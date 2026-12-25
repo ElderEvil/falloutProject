@@ -414,3 +414,23 @@ async def test_connects_to_validated_address_on_each_hop(monkeypatch):
     async with _client(handler) as client:
         await avatar_import_service.fetch_avatar_payload(f"https://{AVATAR_HOST}/start", client=client)
     assert resolutions == [(AVATAR_HOST, 443), ("images.example.org", 8443)]
+
+
+async def test_falls_back_to_the_next_validated_address_when_one_cannot_connect(monkeypatch):
+    other_ip = "93.184.216.35"
+    monkeypatch.setattr(avatar_import_service, "_resolve_host", lambda host, port: [PUBLIC_IP, other_ip])
+    dialled = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        dialled.append((request.url.host, request.headers["host"], request.extensions["sni_hostname"]))
+        if request.url.host == PUBLIC_IP:
+            raise httpx.ConnectError("refused", request=request)
+        return _image_response()
+
+    async with _client(handler) as client:
+        body, _extension, _content_type = await avatar_import_service.fetch_avatar_payload(
+            "https://img.example.com/a.png", client=client
+        )
+
+    assert body == PNG_BYTES
+    assert dialled == [(ip, "img.example.com", "img.example.com") for ip in (PUBLIC_IP, other_ip)]

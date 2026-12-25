@@ -4,6 +4,8 @@ import asyncio
 import ipaddress
 import logging
 import socket
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from typing import Protocol
 from urllib.parse import urljoin, urlparse
 from uuid import UUID, uuid4
@@ -69,7 +71,7 @@ def _is_blocked_address(address: str) -> bool:
     )
 
 
-async def _resolve_import_url(url: str) -> tuple[httpx.URL, str]:
+async def _resolve_import_url(url: str) -> tuple[httpx.URL, list[str]]:
     """Reject anything but https to a publicly routable host. Runs on every redirect hop."""
     try:
         parsed = httpx.URL(url)
@@ -94,7 +96,7 @@ async def _resolve_import_url(url: str) -> tuple[httpx.URL, str]:
     if any(_is_blocked_address(address) for address in addresses):
         logger.warning("Blocked avatar import for %s: resolves to a private or reserved address", hostname)
         raise AvatarImportRejectedException(detail="Avatar URL resolves to a private or reserved address.")
-    return parsed, addresses[0]
+    return parsed, addresses
 
 
 def _normalise_content_type(value: str) -> str:
@@ -112,21 +114,42 @@ async def _read_capped(response: httpx.Response) -> bytes:
     return bytes(buffer)
 
 
+@asynccontextmanager
+async def _open_stream(
+    client: httpx.AsyncClient, url: httpx.URL, addresses: list[str]
+) -> AsyncGenerator[httpx.Response]:
+    """Dial the checked addresses directly, moving to the next only when one cannot connect.
+
+    Keeps the original identity for virtual hosting and certificate verification, including across
+    relative redirects.
+    """
+    for index, address in enumerate(addresses):
+        request = client.build_request(
+            "GET",
+            url.copy_with(host=address),
+            headers={"Accept": "image/*", "Host": url.netloc.decode("ascii")},
+            extensions={"sni_hostname": url.raw_host.decode("ascii")},
+        )
+        try:
+            response = await client.send(request, stream=True, follow_redirects=False)
+        except httpx.ConnectError, httpx.ConnectTimeout:
+            if index == len(addresses) - 1:
+                raise
+            continue
+        try:
+            yield response
+        finally:
+            await response.aclose()
+        return
+
+
 async def _fetch_avatar(url: str, client: httpx.AsyncClient) -> tuple[bytes, str, str]:
     """Stream the image, following at most MAX_REDIRECTS hops with a fresh host check each time."""
     current = url
     for _ in range(MAX_REDIRECTS + 1):
-        original, address = await _resolve_import_url(current)
-        # Dial the checked address directly. Keep the original identity for virtual
-        # hosting and certificate verification, including across relative redirects.
+        original, addresses = await _resolve_import_url(current)
         try:
-            async with client.stream(
-                "GET",
-                original.copy_with(host=address),
-                headers={"Accept": "image/*", "Host": original.netloc.decode("ascii")},
-                extensions={"sni_hostname": original.raw_host.decode("ascii")},
-                follow_redirects=False,
-            ) as response:
+            async with _open_stream(client, original, addresses) as response:
                 if 300 <= response.status_code < 400:
                     location = response.headers.get("location")
                     if not location:

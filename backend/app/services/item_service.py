@@ -45,7 +45,8 @@ async def _lock_stored_item[ItemT: Weapon | Outfit | Junk](
     item = await lock_item(db_session, model, item_id)
     if getattr(item, "dweller_id", None) is not None:
         raise ResourceConflictException(detail=f"Cannot {action} an equipped item. Unequip it first.")
-    if item.storage_id != storage_id:
+    # Worn gear can move into an expedition's custody, which leaves both storage ids empty.
+    if item.storage_id is None or item.storage_id != storage_id:
         raise ResourceNotFoundException(model, item_id)
     return vault, item
 

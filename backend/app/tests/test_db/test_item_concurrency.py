@@ -93,3 +93,27 @@ async def test_waiting_writer_rechecks_owner_after_equip(live_pg_engine, action)
                 await conn.execute(delete(Weapon).where(col(Weapon.id).in_(item_ids)))
                 await conn.execute(delete(Junk).where(col(Junk.storage_id) == storage_id))
                 await conn.execute(delete(Storage).where(col(Storage.id) == storage_id))
+
+
+@pytest.mark.integration
+async def test_equip_leaves_the_vault_open_to_foreign_key_checks(live_pg_engine) -> None:
+    """An expedition departure holds its dweller, then checks the vault: equip must not close that circle."""
+    maker = async_sessionmaker(live_pg_engine, class_=AsyncSession, expire_on_commit=False)
+    async with maker() as first, maker() as second:
+        _, vault, wearer = await vault_with_dweller(first)
+        storage = await crud.vault.create_storage(db_session=first, vault_id=vault.id)
+        item = build_weapon({"name": "Test pistol"}, RarityEnum.COMMON, storage.id)
+        first.add(item)
+        await first.commit()
+        vault_id, storage_id, item_id = vault.id, storage.id, item.id
+        try:
+            await crud.weapon.equip(db_session=first, item_id=item_id, dweller_id=wearer.id, commit=False)
+            # The lock PostgreSQL takes to check a foreign key; NOWAIT raises if equip blocks it.
+            check = text("SELECT id FROM vault WHERE id = :id FOR KEY SHARE NOWAIT")
+            assert await second.scalar(check, {"id": vault_id}) == vault_id
+        finally:
+            await second.rollback()
+            await first.rollback()
+            async with live_pg_engine.begin() as conn:
+                await conn.execute(delete(Weapon).where(col(Weapon.id) == item_id))
+                await conn.execute(delete(Storage).where(col(Storage.id) == storage_id))

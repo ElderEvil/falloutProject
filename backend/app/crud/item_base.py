@@ -195,7 +195,8 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
             select(Vault.id)
             .join(Dweller, col(Dweller.vault_id) == Vault.id)
             .where(col(Dweller.id) == dweller_id, ~col(Vault.is_deleted))
-            .with_for_update(of=Vault)
+            # NO KEY UPDATE: a departing expedition holds the wearer and then checks this row's foreign key.
+            .with_for_update(of=Vault, key_share=True)
         )
         vault_id = ensure_found(vault_id, Dweller, identifier=dweller_id)
         dweller = await db_session.scalar(
@@ -216,6 +217,9 @@ class CRUDItem[ModelType: Weapon | Outfit | Pet, CreateSchemaType: SQLModel, Upd
 
         item = await lock_item(db_session, self.model, item_id)
         item_vault_id = await get_item_vault_id(db_session, item)
+        expedition_id = getattr(item, "exploration_id", None)
+        if expedition_id is not None and expedition_id != held_exploration_id:
+            raise ResourceConflictException(detail=f"{self.model.__name__} {item_id} is away on an expedition.")
         # Internal grants can equip newly created, unassigned gear out on an expedition.
         if item_vault_id is not None:
             if item_vault_id != dweller.vault_id:

@@ -55,6 +55,7 @@ from app.db.session import get_async_session
 from app.models.world_snapshot import WorldSnapshot
 from app.schemas.user import UserCreate
 from app.services.dweller_service import dweller_service
+from app.tests.factory.users import create_fake_user
 from app.tests.factory.vaults import random_vault_number
 from app.tests.utils.user import authentication_token_from_email
 from app.tests.utils.utils import get_superuser_token_headers
@@ -324,7 +325,7 @@ async def vault_fixture(async_session: AsyncSession) -> "Vault":
     fake = Faker()
 
     # Create user first
-    user_in = UserCreate(username=fake.user_name(), email=fake.email(), password=fake.password())
+    user_in = UserCreate(**create_fake_user())
     user = await crud.user.create(db_session=async_session, obj_in=user_in)
 
     # Create vault
@@ -523,7 +524,7 @@ async def room_with_dwellers_fixture(
 
     fake = Faker()
 
-    user_in = UserCreate(username=fake.user_name(), email=fake.email(), password=fake.password())
+    user_in = UserCreate(**create_fake_user())
     user = await crud.user.create(db_session=async_session, obj_in=user_in)
 
     vault_in = VaultCreateWithUserID(

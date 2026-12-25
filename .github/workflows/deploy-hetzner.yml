@@ -485,7 +485,7 @@ jobs:
             while [ "$n" -lt "$MAX_RETRIES" ]; do
               n=$((n + 1))
               echo "  attempt $n/$MAX_RETRIES..."
-              if kubectl exec deployment/backend -n fallout -- python3 -c "import urllib.request,json;d=json.load(urllib.request.urlopen('http://localhost:8000/healthcheck?detailed=true',timeout=10));assert d.get('status') == 'ok', d" 2>/dev/null; then
+              if kubectl exec deployment/backend -n fallout -- python3 -c "import urllib.request,json;d=json.load(urllib.request.urlopen('http://localhost:8000/readiness',timeout=10));assert d.get('status') == 'ready', d" 2>/dev/null; then
                 echo "  Health check passed."
                 exit 0
               fi
@@ -498,6 +498,22 @@ jobs:
             echo "Health check failed after $MAX_RETRIES attempts!"
             kubectl logs -n fallout deployment/backend --tail=30
             exit 1
+          SHELL
+
+      # Readiness covers only what the API needs to serve traffic. Image storage and the job
+      # broker must not fail a deploy, but a release that lost them should say so.
+      - name: Check optional integrations
+        run: |
+          ssh -o BatchMode=yes hetzner-prod << 'SHELL'
+            kubectl exec -i deployment/backend -n fallout -- python3 - 2>/dev/null << 'PYTHON' || echo "::warning::Could not check image storage and background jobs"
+          import asyncio
+          from app.core.health_check import HealthCheckService
+          from app.db.session import async_engine
+
+          for name, result in asyncio.run(HealthCheckService().check_all_services(async_engine)).items():
+              prefix = "" if result.status == "healthy" else "::warning::"
+              print(f"{prefix}{name} is {result.status}")
+          PYTHON
           SHELL
 
       - name: Verify persistent API logs

@@ -51,7 +51,8 @@ const timeRemaining = computed(() => {
     )
     return `Travelling home — ${remainingMinutes}m left`
   }
-  if (progressPercentage.value >= 100) return 'Rewards ready'
+  // The trip home starts when the mission ends; rewards wait for the return.
+  if (progressPercentage.value >= 100) return 'Mission complete — heading home'
 
   const remainingMinutes = Math.ceil(
     (props.quest.duration_minutes ?? 0) * (1 - progressPercentage.value / 100)

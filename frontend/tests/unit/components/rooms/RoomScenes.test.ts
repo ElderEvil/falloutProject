@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import gridImages from '@/modules/rooms/models/roomGridImages.json'
 import {
+  getKnownRoomSceneAspect,
   getRoomDetailScene,
   getRoomGridScene,
+  getRoomIconScene,
   ARENA_DETAIL_SCENES,
   RESPONSE_DETAIL_SCENES,
 } from '@/modules/rooms/models/roomScenes'
@@ -25,6 +27,26 @@ const arenaRoom = (tier: number) =>
     size_min: 6,
     image_url: '/static/room_images/arena.webp',
   }) as Room
+
+const webpDimensions = (bytes: Buffer) => {
+  let offset = 12
+  while (offset + 8 <= bytes.length) {
+    const chunk = bytes.toString('ascii', offset, offset + 4)
+    const size = bytes.readUInt32LE(offset + 4)
+    if (chunk === 'VP8X')
+      return {
+        width: 1 + bytes.readUIntLE(offset + 12, 3),
+        height: 1 + bytes.readUIntLE(offset + 15, 3),
+      }
+    if (chunk === 'VP8 ')
+      return {
+        width: bytes.readUInt16LE(offset + 14) & 0x3fff,
+        height: bytes.readUInt16LE(offset + 16) & 0x3fff,
+      }
+    offset += 8 + size + (size % 2)
+  }
+  throw new Error('WebP dimensions not found')
+}
 
 const mountGridCell = (room: Room) =>
   mount(RoomGridCell, {
@@ -79,7 +101,9 @@ describe('room detail scene roles', () => {
       const bytes = readFileSync(`public${url}`)
       expect(bytes.toString('ascii', 8, 12)).toBe('WEBP')
       expect(bytes.length).toBeLessThan(40000)
-      expect(bytes.readUInt16LE(26) & 0x3fff).toBeLessThanOrEqual(768)
+      const { width, height } = webpDimensions(bytes)
+      expect(width).toBeLessThanOrEqual(768)
+      expect(height).toBeLessThanOrEqual(256)
     }
   })
 
@@ -123,6 +147,83 @@ describe('room detail scene roles', () => {
     }
   )
 
+  it.each([
+    ['Vault Door', 6],
+    ['Elevator', 1],
+    ['Elevator', 3],
+    ["Overseer's Office", 6],
+  ])('keeps the current sprite for %s (size %i), whose pack scene reads worse', (name, size) => {
+    const room = { ...arenaRoom(1), name, category: 'Misc.', size, size_min: size }
+    expect(getRoomDetailScene(room as Room)).toBeNull()
+  })
+
+  it('uses the extracted APK scenes and icons for every canonical room footprint', () => {
+    const manifest = JSON.parse(
+      readFileSync('public/assets/room-scenes/apk/manifest.json', 'utf8')
+    ) as {
+      rooms: {
+        room: string
+        assets: { tier: number; size: number; file: string; width: number; height: number }[]
+      }[]
+      icons: { room: string | null; file: string }[]
+    }
+    const keepsSprite = ['Vault Door', 'Elevator', "Overseer's Office"]
+    for (const entry of manifest.rooms) {
+      if (keepsSprite.includes(entry.room)) continue
+      for (const asset of entry.assets) {
+        const room = {
+          ...arenaRoom(asset.tier),
+          name: entry.room,
+          category: 'production',
+          size: asset.size,
+          size_min: 3,
+          room_style: 'default',
+        } as Room
+        expect(getRoomDetailScene(room)).toBe(asset.file)
+        expect(getRoomGridScene(room)).toMatch(/^\/assets\/room-grid\/.+\.webp$/)
+        expect(readFileSync(`public${asset.file}`).length).toBeGreaterThan(0)
+      }
+    }
+    for (const icon of manifest.icons) {
+      if (!icon.room) continue
+      const resolved = getRoomIconScene({ name: icon.room })
+      if (resolved) expect(readFileSync(`public${resolved}`).length).toBeGreaterThan(0)
+    }
+    expect(getRoomIconScene({ name: 'Power Generator' })).toBe(
+      '/assets/room-scenes/apk/icons/power-generator.png'
+    )
+    expect(getRoomIconScene({ name: 'Vault Door' })).toBeNull()
+    expect(getRoomIconScene({ name: 'Custom' })).toBeNull()
+  })
+
+  it('knows APK scene aspect ratios before the image loads', () => {
+    expect(
+      getKnownRoomSceneAspect('/assets/room-scenes/apk/scenes/power-generator-t2-s6.webp')
+    ).toBeCloseTo(3.06, 2)
+    expect(
+      getKnownRoomSceneAspect('/assets/room-scenes/apk/scenes/classroom-t3-s9.webp')
+    ).toBeCloseTo(4.59, 2)
+    expect(getKnownRoomSceneAspect('/static/room_images/arena.webp')).toBeNull()
+    expect(getKnownRoomSceneAspect(null)).toBeNull()
+  })
+
+  it('keeps themed room variants on their configured image_url fallback', () => {
+    const diner = {
+      ...arenaRoom(3),
+      name: 'Diner',
+      category: 'production',
+      size: 9,
+      size_min: 3,
+      room_style: 'party',
+      image_url: '/static/room_images/FOS Diner Party.png',
+    } as Room
+    expect(getRoomDetailScene(diner)).toBeNull()
+    expect(getRoomGridScene(diner)).toBe(gridImages[diner.image_url!])
+    expect(getRoomDetailScene({ ...diner, room_style: 'default' })).toBe(
+      '/assets/room-scenes/apk/scenes/diner-t3-s9.webp'
+    )
+  })
+
   it.each([1, 2, 3])('uses compact Arena artwork in the grid at tier %i', (tier) => {
     const room = arenaRoom(tier)
     expect(mountGridCell(room).get('img').attributes('src')).toBe(getRoomGridScene(room))
@@ -137,7 +238,7 @@ describe('room detail scene roles', () => {
     )
     expect(getRoomDetailScene({ ...arena, tier: 4 })).toBeNull()
     expect(getRoomDetailScene({ ...arena, category: 'production' })).toBeNull()
-    expect(getRoomDetailScene({ ...arena, name: 'Power Generator' })).toBeNull()
+    expect(getRoomDetailScene({ ...arena, name: 'Custom' })).toBeNull()
     expect(getRoomDetailScene(null)).toBeNull()
   })
 

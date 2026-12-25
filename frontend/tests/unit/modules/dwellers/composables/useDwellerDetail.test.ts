@@ -144,6 +144,19 @@ describe('useDwellerDetail', () => {
     })
   })
 
+  it('keeps the revival price on screen when a revival fails', async () => {
+    const { death } = useDwellerStore()
+    vi.spyOn(death, 'getRevivalCost').mockResolvedValue({ revival_cost: 300 } as never)
+    vi.spyOn(death, 'reviveDweller').mockResolvedValue(null)
+    const { detail } = await mountDetail(makeDweller({ is_dead: true, status: 'dead' } as never))
+    expect(detail.revivalCost.value).toEqual({ revival_cost: 300 })
+
+    await detail.actions.revive()
+    await flushPromises()
+
+    expect(detail.revivalCost.value).toEqual({ revival_cost: 300 })
+  })
+
   it('does not refetch details after soft-delete and navigates back to the roster', async () => {
     const { detail, fetchDetails } = await mountDetail()
     const { management } = useDwellerStore()

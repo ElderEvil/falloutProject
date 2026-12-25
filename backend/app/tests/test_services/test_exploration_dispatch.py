@@ -32,6 +32,7 @@ from app.services.game_tick.dwellers_tick import process_explorations
 from app.services.map import bio_registration, reads
 from app.services.notification_service import NotificationService
 from app.services.world_snapshot_service import world_snapshot_service
+from app.tests.factory.users import create_fake_user
 from app.utils import road_routes
 from app.utils.encounter import profile_for
 from app.utils.exceptions import ResourceNotFoundException, ValidationException
@@ -720,7 +721,7 @@ async def test_dispatch_rejects_foreign_member(
     fake = Faker()
     user = await crud.user.create(
         db_session=async_session,
-        obj_in=UserCreate(username=fake.user_name(), email=fake.email(), password=fake.password()),
+        obj_in=UserCreate(**create_fake_user()),
     )
     vault2 = await crud.vault.create(
         db_session=async_session,

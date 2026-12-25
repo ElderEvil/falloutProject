@@ -544,6 +544,31 @@ test('room motion keeps playing when the transfer scene is unavailable', async (
     .toBe(true)
 })
 
+test('the vault grid renders APK scenes with residents on the floor baseline', async ({ page }) => {
+  await openVault(page)
+  const diner = page.locator('.room-grid .built-room').filter({ hasText: 'Diner' }).first()
+  const image = diner.locator('.room-background-image')
+  await expect(image).toHaveAttribute('src', /^\/assets\/room-grid\/.+\.webp$/)
+  await expect
+    .poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth))
+    .toBeGreaterThan(0)
+  const geometry = await diner.evaluate((room) => {
+    const image = room.querySelector<HTMLImageElement>('.room-background-image')!
+    const avatar = room.querySelector('.dweller-avatar')!
+    const imageBox = image.getBoundingClientRect()
+    const scale = Math.max(
+      imageBox.width / image.naturalWidth,
+      imageBox.height / image.naturalHeight
+    )
+    const drawnHeight = image.naturalHeight * scale
+    const top = imageBox.top + (imageBox.height - drawnHeight) / 2
+    // The extracted APK scenes put the front floor edge at row 371/400 (77/83).
+    const floor = top + drawnHeight * (371 / 400)
+    return { gap: avatar.getBoundingClientRect().bottom - floor }
+  })
+  expect(Math.abs(geometry.gap)).toBeLessThan(1)
+})
+
 test('the debug route stays aligned with the vault when the page scrolls', async ({ page }) => {
   await page.setViewportSize({ width: 940, height: 800 })
   await page.goto('/dev/living-vault')
@@ -561,7 +586,7 @@ test('the debug route stays aligned with the vault when the page scrolls', async
   expect(await offset()).toBeCloseTo(before)
 })
 
-test('a dweller lands on the floor when a narrower room shrinks the figure', async ({ page }) => {
+test('a dweller keeps their size and lands on the floor of a narrower room', async ({ page }) => {
   await page.setViewportSize({ width: 940, height: 990 })
   await page.goto('/dev/living-vault')
   await page.getByRole('combobox', { name: 'Dweller', exact: true }).click()
@@ -578,12 +603,12 @@ test('a dweller lands on the floor when a narrower room shrinks the figure', asy
     }
     const box = ghost.getBoundingClientRect()
     return {
-      shrink: ghost.offsetHeight - destination.height,
+      resized: ghost.offsetHeight - destination.height,
       dx: box.left + box.width / 2 - destination.left - destination.width / 2,
       dy: box.bottom - destination.bottom,
     }
   })
-  expect(landing.shrink).toBeGreaterThan(10)
+  expect(Math.abs(landing.resized)).toBeLessThan(1)
   expect(Math.abs(landing.dy)).toBeLessThan(1)
   expect(Math.abs(landing.dx)).toBeLessThan(1)
 })
@@ -718,8 +743,8 @@ test('room routines share the walk clock and yield to fire response', async ({ p
     .locator('.work-panel')
   const station = await panel.boundingBox()
   await seek(0.8)
-  await expect(actor('piper')).toHaveAttribute('data-clip', 'walkHappy')
-  await expect(dog).toHaveAttribute('data-clip', 'Walk')
+  await expect(actor('amata')).toHaveAttribute('data-clip', 'walkHappy')
+  await expect(page.locator('canvas[data-pet="cat"]')).toHaveAttribute('data-clip', 'Walk')
   expect(await panel.boundingBox()).toEqual(station)
   await seek(1.4)
   await expect(actor('betty')).toHaveAttribute('data-clip', 'workComputer')
@@ -780,6 +805,8 @@ test('mole rats stand on the room floor once they have surfaced', async ({ page 
   await page.goto('/dev/living-vault')
   await page.getByRole('button', { name: 'mole rat attack', exact: true }).click()
   const rat = page.locator('.invader-art canvas[data-creature="mole-rat"]').first()
+  // Actors only animate on screen, and this lab room can sit below the fold.
+  await rat.scrollIntoViewIfNeeded()
   await expect(rat).toHaveAttribute('data-clip', /idle|attack/i, { timeout: 15000 })
   const sunk = await rat.evaluate(
     (canvas) =>
@@ -820,6 +847,8 @@ test('room details preserve grid workstation directions, heights and worker acti
     }))
   )
   expect(work.some((w) => w.face < 0)).toBe(true)
+  // An adult stands just under the painted doors, however crowded the room is.
+  expect(work[1]!.ratio).toBeCloseTo(0.446, 2)
   await room.click({ position: { x: 10, y: 10 } })
   const actors = page.locator('.room-image-frame canvas[data-body]:visible')
   await expect(actors).toHaveCount(3, { timeout: 15000 })
@@ -849,9 +878,11 @@ test('room details preserve grid workstation directions, heights and worker acti
     }, progress)
   const start = await seek(0)
   const walking = await seek(0.18)
-  expect(walking).toBeLessThan(start)
+  const direction = detail[1]!.face
+  if (direction < 0) expect(walking).toBeLessThan(start)
+  else expect(walking).toBeGreaterThan(start)
   await expect(worker).toHaveAttribute('data-clip', /^walk/)
-  expect(await seek(0.45)).toBeLessThan(walking)
+  expect(Math.abs((await seek(0.45)) - start)).toBeGreaterThan(Math.abs(walking - start))
   await expect(worker).toHaveAttribute('data-clip', 'workSitDrinking')
   const pet = page.locator('.room-image-frame canvas[data-pet="dog"]')
   await expect(pet).toBeVisible()

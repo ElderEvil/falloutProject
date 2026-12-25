@@ -83,8 +83,7 @@ defineProps<Props>()
           </div>
           <div class="stat-card">
             <div class="stat-label">Recruits</div>
-            <div class="stat-value">{{ radioStats.recruitmentRate.toFixed(2) }} /min</div>
-            <div class="stat-subvalue">{{ radioStats.ratePerHour.toFixed(2) }} /hour</div>
+            <div class="stat-value">{{ radioStats.ratePerHour.toFixed(2) }} /hour</div>
           </div>
           <div class="stat-card">
             <div class="stat-label">Recruit ETA</div>

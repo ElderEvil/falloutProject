@@ -54,7 +54,6 @@ describe('RoomPreviewSection workstations', () => {
   const pose = (station?: 'panel' | 'planter') => ({
     activity: 'bubble',
     slot: 0,
-    adultHeight: 0.5,
     station,
     style: { '--wander-face': '-1', '--route-share': '0.1' },
   })

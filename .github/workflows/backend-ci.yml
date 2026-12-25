@@ -11,6 +11,11 @@ on:
       - '.github/actions/backend-test-setup/**'
       - 'scripts/pre-push'
       - '.pre-commit-config.yaml'
+      # Inputs of the generated API types check.
+      - 'frontend/src/core/types/api.generated.ts'
+      - 'frontend/package.json'
+      - 'frontend/pnpm-lock.yaml'
+      - '.github/actions/frontend-setup/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -135,3 +140,38 @@ jobs:
       - name: Prove the shards partition the suite
         working-directory: backend
         run: uv run python scripts/check_shard_coverage.py --splits 3
+
+  api-types:
+    name: Generated API types
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Set up frontend
+        uses: ./.github/actions/frontend-setup
+
+      - name: Export the OpenAPI schema
+        working-directory: backend
+        run: |
+          cp .env.example .env
+          uv sync --locked
+          uv run python scripts/export_openapi.py "$RUNNER_TEMP/openapi.json"
+
+      # `pnpm run types:generate` reads the same schema from a running backend.
+      - name: Fail when the committed types are out of date
+        working-directory: frontend
+        run: |
+          pnpm exec openapi-typescript "$RUNNER_TEMP/openapi.json" -o src/core/types/api.generated.ts
+          git diff --exit-code -- src/core/types/api.generated.ts

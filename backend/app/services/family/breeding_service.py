@@ -428,10 +428,13 @@ class BreedingService:
         # pet never influences the roll.
         twin_chance = min(1.0, game_config.breeding.twin_chance + pet_modifiers_for(mother).twin_chance_pct)
 
-        vault, population = await vault_crud.lock_population_for_update(db_session, vault_id)
+        vault, occupied_beds = await vault_crud.lock_population_for_update(db_session, vault_id)
+        living_before = await vault_crud.get_population(db_session=db_session, vault_id=vault_id)
         active_pregnancies = await BreedingService.get_active_pregnancies(db_session, vault_id)
         reserved_elsewhere = sum(1 for other in active_pregnancies if other.id != pregnancy.id)
-        available = vault_crud.available_population_slots(vault.population_max, population, reserved=reserved_elsewhere)
+        available = vault_crud.available_population_slots(
+            vault.population_max, occupied_beds, reserved=reserved_elsewhere
+        )
 
         count = 1
         if random.random() < twin_chance:
@@ -481,7 +484,7 @@ class BreedingService:
         if vault.user_id:
             try:
                 await notification_service.notify_room_unlocks(
-                    db_session, vault.user_id, vault_id, previous_population=population
+                    db_session, vault.user_id, vault_id, previous_population=living_before
                 )
             except Exception:
                 logger.exception("Failed to notify room unlocks for vault %s", vault_id)

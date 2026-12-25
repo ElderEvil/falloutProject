@@ -3,7 +3,6 @@ import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { Icon } from '@iconify/vue/offline'
 import {
-  getDwellerFigureScale,
   isApprentice,
   orderRoomDwellers,
   type DwellerShort,
@@ -16,7 +15,11 @@ import {
   type RushOutcome,
 } from '@/modules/dwellers/composables/useDwellerReactions'
 import { useFallbackImage } from '../composables/useFallbackImage'
-import { gridSceneForSource, RESPONSE_DETAIL_SCENES } from '../models/roomScenes'
+import {
+  getKnownRoomSceneAspect,
+  gridSceneForSource,
+  RESPONSE_DETAIL_SCENES,
+} from '../models/roomScenes'
 import type { RoomStyleValue } from '../models/room'
 import RoomThemeSelector from './RoomThemeSelector.vue'
 import RoomDwellerSlot from './RoomDwellerSlot.vue'
@@ -100,8 +103,6 @@ const liveBand = computed(() => {
   if (!pose) return undefined
   return {
     '--frame-width': `${frameWidth.value}px`,
-    '--tallest': Math.max(1, ...orderedDwellers.value.map(getDwellerFigureScale)),
-    '--adult-height': `${pose.adultHeight * 100}%`,
     '--slot-count':
       props.dwellerCapacity +
       Number(props.showApprenticeSlot) +
@@ -142,8 +143,9 @@ const sceneImage = ref<HTMLImageElement | null>(null)
 
 function primeImage(url = sceneImageUrl.value) {
   const cachedAspect = url ? imageAspects.get(url) : undefined
-  imageAspect.value = cachedAspect ?? 1.53
-  imageReady.value = !url || cachedAspect !== undefined
+  const knownAspect = getKnownRoomSceneAspect(url)
+  imageAspect.value = cachedAspect ?? knownAspect ?? 1.53
+  imageReady.value = !url || cachedAspect !== undefined || knownAspect !== null
 }
 
 primeImage()
@@ -207,10 +209,7 @@ onMounted(() => {
             @load="rememberImageAspect"
             @error="imageFailed"
           />
-          <div
-            class="room-image-placeholder"
-            :class="{ 'has-image': imageReady, 'living-scene': liveBand }"
-          >
+          <div class="room-image-placeholder" :class="{ 'has-image': imageReady }">
             <p
               v-if="!sceneImageUrl"
               class="absolute inset-x-1 top-1 flex items-center justify-center gap-1 text-xs text-theme-primary/70"
@@ -431,25 +430,17 @@ onMounted(() => {
 .dweller-sprites-overlay {
   position: absolute;
   right: 0.5rem;
-  bottom: 6%;
   left: 0.5rem;
   z-index: 10;
   display: flex;
-  /* Reserved occupant band: 44.6% of the frame height, above the floor. Slots
+  /* Reserved occupant band: the shared resident height, above the floor. Slots
      take 100% of this band, so actor size follows the room image rather than
-     the viewport. */
-  height: 44.6%;
+     the viewport. The APK scene baseline sits at row 371/400 = 7.25% above
+     the frame bottom (77/83 in the app frame), so feet rest on that floor. */
+  bottom: 7.25%;
+  height: calc(var(--resident-share) * 100%);
   align-items: flex-end;
   justify-content: space-evenly;
-}
-
-.living-scene .dweller-sprites-overlay {
-  /* Leave space for the badge above tall figures and a lane for each button. */
-  height: min(
-    var(--adult-height),
-    calc((94% - 16px) / var(--tallest)),
-    calc((var(--frame-width) - 16px) * 1.45 / var(--slot-count))
-  );
 }
 
 /* Short landscape: the scene is context, not the main control surface. Keep a

@@ -1008,13 +1008,13 @@ function responderWeapon(responder: SceneResident) {
 }
 .is-raid .scene-backdrop {
   height: var(--room-height);
-  object-position: center 93%;
+  object-position: center 92.75%;
 }
 .is-raid .scene-lanes {
-  --scene-actor-height: calc(var(--room-height) * 0.446);
+  --scene-actor-height: calc(var(--room-height) * var(--resident-share));
   display: flex;
   justify-content: center;
-  bottom: calc(2.5rem + var(--room-height) * 0.07);
+  bottom: calc(2.5rem + var(--room-height) * 0.0725);
   gap: clamp(1rem, 9cqw, 7rem);
   padding-inline: 0.375rem;
 }

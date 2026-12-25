@@ -107,6 +107,12 @@ onUnmounted(clear)
 </template>
 
 <style scoped>
+/* Stand beside the onboarding guide, whose claim button sits in the same corner. */
+@media (min-width: 48rem) {
+  :global(body:has(.onboarding-card) .vault-boy-feedback) {
+    right: 27rem;
+  }
+}
 .vault-feedback-enter-active,
 .vault-feedback-leave-active {
   transition:

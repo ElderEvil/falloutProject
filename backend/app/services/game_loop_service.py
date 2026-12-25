@@ -434,9 +434,6 @@ class GameLoopService:
     async def get_vault_status(self, db_session: AsyncSession, vault_id: UUID) -> dict:
         """Get current game loop status for a vault."""
         game_state = await self._get_or_create_game_state(db_session, vault_id)
-        game_state.update_activity()
-        db_session.add(game_state)
-        await db_session.commit()
 
         return {
             "vault_id": str(vault_id),

@@ -191,7 +191,11 @@ const milestoneAction = computed(() => {
         variant="outline"
         :disabled="claiming"
         @click="router.push(`/vault/${vaultId}/objectives`)"
-        >{{ readyCount ? `View ${readyCount} ready rewards` : 'View milestones' }}</Button
+        >{{
+          readyCount
+            ? `View ${readyCount} ready ${readyCount === 1 ? 'reward' : 'rewards'}`
+            : 'View milestones'
+        }}</Button
       >
       <Button size="sm" variant="ghost" :disabled="claiming" @click="emit('hide')"
         >Hide guide</Button

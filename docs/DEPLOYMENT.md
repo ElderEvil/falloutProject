@@ -533,7 +533,7 @@ Before going live, verify every item:
 - [ ] **Health check:** hit the backend's detailed health endpoint and confirm `smtp` reports `healthy`:
 
   ```bash
-  curl https://<your-api-host>/healthcheck?detailed=true | jq .services.smtp
+  curl -H "Authorization: Bearer $SUPERUSER_TOKEN" "https://<your-api-host>/healthcheck?detailed=true" | jq .services.smtp
   ```
 
   Replace `<your-api-host>` with your deployed backend API hostname (e.g. the value of `PRODUCTION_API_URL`).
@@ -567,7 +567,7 @@ The `SMTP_TLS` and `SMTP_SSL` flags are inverted from conventional naming. For p
 STARTTLS upgrade is requested and the connection may be plaintext. Prefer exactly one.
 
 **Health check reports SMTP unhealthy.**
-Run the detailed health endpoint and inspect the `smtp` entry. The error message includes the host, port,
+Run the detailed health check as a superuser and inspect `smtp`. Backend logs include the host, port,
 and the underlying exception. Common causes: wrong port for the TLS mode, firewall blocking the port, or
 the Mailcow stack not fully started yet.
 
@@ -827,11 +827,11 @@ curl https://your-api-domain.com/healthcheck
 
 **Detailed:**
 ```bash
-curl https://your-api-domain.com/healthcheck?detailed=true
+curl -H "Authorization: Bearer $SUPERUSER_TOKEN" "https://your-api-domain.com/healthcheck?detailed=true"
 # {"status":"ok","services":{"postgresql":{"status":"healthy"},"redis":{"status":"healthy"},...}}
 ```
 
-Both probes are public, so they name each service's status only; hosts and error text are in the backend log.
+Detailed checks require a superuser access token. Hosts and error text stay in the backend log.
 
 **Readiness (Kubernetes):**
 ```bash

@@ -8,8 +8,7 @@ test('room preview dweller feet align with the floor inside the room frame', asy
     const frameBounds = frame.getBoundingClientRect()
     return (frameBounds.bottom - overlayBounds.bottom) / frameBounds.height
   })
-  expect(lift).toBeGreaterThanOrEqual(0.05)
-  expect(lift).toBeLessThanOrEqual(0.07)
+  expect(lift).toBeCloseTo(0.0725, 3)
 })
 
 test('room preview portraits keep their aspect ratio and size over the room background', async ({

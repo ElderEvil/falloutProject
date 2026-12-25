@@ -6,6 +6,7 @@ from uuid import UUID
 
 from sqlalchemy import CursorResult, Row, and_, func, or_
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import aliased
 from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -124,12 +125,22 @@ class CRUDVault(CRUDBase[Vault, VaultCreate, VaultUpdate]):
     async def get_population(*, db_session: AsyncSession, vault_id: UUID) -> int:
         """Current living population (dead and soft-deleted excluded).
 
-        The one definition shared by breeding, transfers, objectives, vault display and the
-        radio recruitment cap.
+        The one definition shared by objectives, requirements and vault display. Capacity checks
+        use get_occupied_beds instead.
         """
         from app.crud.dweller import dweller as dweller_crud
 
         return await dweller_crud.count_living_in_vault(db_session, vault_id)
+
+    @staticmethod
+    async def get_occupied_beds(*, db_session: AsyncSession, vault_id: UUID) -> int:
+        """Beds in use: the living, plus the dead who can still be revived.
+
+        A revivable dweller keeps their bed, so nobody takes it before they come back.
+        """
+        from app.crud.dweller import dweller as dweller_crud
+
+        return await dweller_crud.count_occupying_beds(db_session, vault_id)
 
     @staticmethod
     def population_limit_reached(population_max: int | None, population: int) -> bool:
@@ -150,13 +161,13 @@ class CRUDVault(CRUDBase[Vault, VaultCreate, VaultUpdate]):
         return max(0, population_max - population - reserved)
 
     async def lock_population_for_update(self, db_session: AsyncSession, vault_id: UUID) -> tuple[Vault, int]:
-        """Lock the vault row and return (vault, living population).
+        """Lock the vault row and return (vault, occupied beds).
 
         One atomic read for every capacity-sensitive mutation — recruitment, reward grants,
-        breeding, transfers — against the same living-population definition.
+        breeding, transfers — against the same get_occupied_beds definition.
         """
         vault = await self.lock_for_update(db_session, vault_id)
-        population = await self.get_population(db_session=db_session, vault_id=vault_id)
+        population = await self.get_occupied_beds(db_session=db_session, vault_id=vault_id)
         return vault, population
 
     @staticmethod
@@ -185,12 +196,12 @@ class CRUDVault(CRUDBase[Vault, VaultCreate, VaultUpdate]):
         return list((await db_session.execute(query)).scalars().all())
 
     async def get_population_space(self, *, db_session: AsyncSession, vault_id: UUID) -> tuple[int | None, int]:
-        """Population cap with total living-dweller count; (None, 0) when the vault is missing.
+        """Population cap with occupied beds; (None, 0) when the vault is missing.
 
-        Counts every living dweller, assigned or not — an unassigned dweller still occupies a
+        Counts every dweller, assigned or not — an unassigned dweller still occupies a
         bunk (assigned-only counting let vaults overflow).
         """
-        population = await self.get_population(db_session=db_session, vault_id=vault_id)
+        population = await self.get_occupied_beds(db_session=db_session, vault_id=vault_id)
         vault_check = await db_session.execute(select(Vault.population_max).where(Vault.id == vault_id))
         return (vault_check.scalar_one_or_none(), population)
 
@@ -202,6 +213,15 @@ class CRUDVault(CRUDBase[Vault, VaultCreate, VaultUpdate]):
             # GROUP BY and cannot multiply the room/dweller aggregates.
             return select(column).where(GameState.vault_id == self.model.id).limit(1).scalar_subquery()
 
+        # Aliased, so the living-only Dweller join below is not what this correlates against.
+        fallen = aliased(Dweller)
+        awaiting_revival = (
+            select(func.count(fallen.id))
+            .where(fallen.vault_id == self.model.id, ~fallen.is_deleted, fallen.is_dead, ~fallen.is_permanently_dead)
+            .correlate(self.model)
+            .scalar_subquery()
+        )
+
         return (
             select(
                 self.model,
@@ -211,6 +231,7 @@ class CRUDVault(CRUDBase[Vault, VaultCreate, VaultUpdate]):
                 func.coalesce(func.max(Storage.radaway), 0).label("radaway"),
                 _scalar_per_vault(GameState.is_paused).label("is_paused"),
                 _scalar_per_vault(GameState.paused_at).label("paused_at"),
+                awaiting_revival.label("awaiting_revival_count"),
             )
             .select_from(Vault)
             .join(Room, Room.vault_id == self.model.id, isouter=True)

@@ -331,9 +331,9 @@ describe('OnboardingSpotlight', () => {
   it('does not dim housing when the raised price is unaffordable, and shows it', async () => {
     seedHousing(125)
     await startFrom(...THROUGH_STAFFING)
-    expect(document.body.textContent).toContain('Build more Living Quarters')
+    expect(document.body.textContent).toContain('Build another Living room')
     expect(document.body.querySelector('.onboarding-note')?.textContent).toContain(
-      'Not enough caps for Living Quarters (need 150)'
+      'Not enough caps for a Living room (need 150)'
     )
     expect(document.querySelector('.onboarding-cutout')).toBeNull()
   })
@@ -385,6 +385,38 @@ describe('OnboardingSpotlight', () => {
     expect(document.body.textContent).not.toContain('Send a dweller exploring')
     expect(document.querySelector('.onboarding-cutout')).toBeNull()
     expect(findButton('Claim 25 caps')).toBeDefined()
+  })
+
+  it('points at the claim, not at Build, once the new room has earned its reward', async () => {
+    seedHousing(500)
+    boundedAnchor('build')
+    await startFrom('orientation.resources', 'orientation.generator', 'orientation.staffing')
+    await vi.waitFor(() => expect(document.querySelector('.onboarding-cutout')).not.toBeNull())
+    const objectives = useObjectivesStore().objectives
+    objectives[0]!.progress = objectives[0]!.total
+    await flushPromises()
+
+    expect(document.querySelector('.onboarding-cutout')).toBeNull()
+    expect(findButton('Claim 25 caps')).toBeDefined()
+  })
+
+  it('keeps the highlight below the fixed vault header', async () => {
+    useObjectivesStore().objectives = [objective('depart', { templateKey: DEPARTURE_KEY })]
+    stores.dweller.filter.allDwellersLoadedVaultId = 'v1'
+    stores.dweller.filter.allDwellers = [
+      { id: 'a', age_group: 'adult', status: 'resting', health: 50 },
+    ]
+    const main = document.createElement('main')
+    main.style.paddingTop = '88px'
+    document.body.appendChild(main)
+    // Scrolled halfway under the header: 60px to 208px.
+    main.appendChild(addAnchor('dweller-drag-source', () => rect(60, 260, 148)))
+    await startFrom(...THROUGH_HOUSING)
+    await vi.waitFor(() => expect(document.querySelector('.onboarding-cutout')).not.toBeNull())
+
+    const { top, height } = document.querySelector<HTMLElement>('.onboarding-cutout')!.style
+    expect(top).toBe('88px')
+    expect(parseFloat(top) + parseFloat(height)).toBe(212)
   })
 
   it('offers to reveal an explorer hidden behind the fixed vault header', async () => {

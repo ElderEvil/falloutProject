@@ -186,11 +186,6 @@ const actions = computed(() =>
 .right {
   transform: scaleX(-1);
 }
-@container (max-width:190px) {
-  .incident-life {
-    --scene-actor-height: 60%;
-  }
-}
 .pack {
   width: 45%;
   flex-direction: row-reverse;

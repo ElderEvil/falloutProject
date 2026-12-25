@@ -12,6 +12,7 @@ vi.mock('@/modules/dwellers/stores/dwellerFilter', () => ({
   useDwellerFilterStore: () => ({
     dwellers: [],
     detailedDwellers: {},
+    refreshDwellerProjections: vi.fn().mockResolvedValue(undefined),
   }),
 }))
 
@@ -224,6 +225,9 @@ describe('DwellerDeath Store', () => {
       vi.mocked(axios.post).mockResolvedValueOnce({ data: revival })
       const vaultStore = useVaultStore()
       vaultStore.activeVaultId = 'v1'
+      vaultStore.loadedVaults = {
+        v1: { id: 'v1', bottle_caps: 10 } as unknown as VaultWithNumbers,
+      }
       vi.spyOn(vaultStore, 'refreshVault').mockRejectedValueOnce(new Error('Network error'))
       vi.spyOn(console, 'warn').mockImplementation(() => {})
 
@@ -245,8 +249,11 @@ describe('DwellerDeath Store', () => {
         v1: { id: 'v1', bottle_caps: 1000 } as unknown as VaultWithNumbers,
       }
 
+      const refresh = vi.spyOn(vaultStore, 'refreshVault').mockResolvedValueOnce(undefined)
+
       await useDwellerDeathStore().reviveDweller('d1')
       expect(vaultStore.loadedVaults.v1.bottle_caps).toBe(500)
+      expect(refresh).toHaveBeenCalledWith('v1')
     })
   })
 })

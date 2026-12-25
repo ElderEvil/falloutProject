@@ -500,6 +500,22 @@ jobs:
             exit 1
           SHELL
 
+      # Readiness covers only what the API needs to serve traffic. Image storage and the job
+      # broker must not fail a deploy, but a release that lost them should say so.
+      - name: Check optional integrations
+        run: |
+          ssh -o BatchMode=yes hetzner-prod << 'SHELL'
+            kubectl exec -i deployment/backend -n fallout -- python3 - 2>/dev/null << 'PYTHON' || echo "::warning::Could not check image storage and background jobs"
+          import asyncio
+          from app.core.health_check import HealthCheckService
+          from app.db.session import async_engine
+
+          for name, result in asyncio.run(HealthCheckService().check_all_services(async_engine)).items():
+              prefix = "" if result.status == "healthy" else "::warning::"
+              print(f"{prefix}{name} is {result.status}")
+          PYTHON
+          SHELL
+
       - name: Verify persistent API logs
         run: |
           ssh -o BatchMode=yes hetzner-prod << 'SHELL'

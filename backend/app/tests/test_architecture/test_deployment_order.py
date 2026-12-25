@@ -395,3 +395,13 @@ def test_manifest_apply_pins_images_and_keeps_maintenance_writers_stopped(
     if not fail_apply:
         assert {doc["kind"] for doc in applied} == {"Deployment", "Service", "Ingress"}
         assert all(doc["metadata"]["name"] != "postgres" for doc in applied)
+
+
+def test_optional_integrations_warn_after_the_health_check_without_failing_the_deploy() -> None:
+    steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["deploy"]["steps"]
+    names = [step.get("name") for step in steps]
+    assert names.index("Check optional integrations") == names.index("Health check") + 1
+    script = steps[names.index("Check optional integrations")]["run"]
+    program = script.split("<< 'PYTHON'", 1)[1].split("\n", 1)[1].split("\nPYTHON\n", 1)[0]
+    compile(program, "integration-check", "exec")
+    assert '|| echo "::warning::' in script

@@ -3,11 +3,14 @@
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import event, update
 from sqlalchemy.exc import SQLAlchemyError
+from sqlmodel import col
 
 from app import crud
-from app.core.enums import RarityEnum
+from app.core.enums import DwellerStatusEnum, RarityEnum
 from app.core.event_bus import GameEvent, event_bus
+from app.models.dweller import Dweller
 from app.models.junk import Junk
 from app.models.outfit import Outfit
 from app.models.weapon import Weapon
@@ -25,7 +28,7 @@ def deliveries(async_session):
     async def receive(kind, vault_id, data):
         events.append((kind, vault_id, data, len(commits)))
 
-    kinds = (GameEvent.RESOURCE_COLLECTED, GameEvent.ITEM_SCRAPPED)
+    kinds = (GameEvent.RESOURCE_COLLECTED, GameEvent.ITEM_SCRAPPED, GameEvent.ITEM_EQUIPPED)
     for kind in kinds:
         event_bus.subscribe(kind, receive)
     try:
@@ -113,3 +116,95 @@ async def test_sell_rollback_on_sqlalchemy_error(async_session, vault, stored_we
     await async_session.refresh(stored_weapon)
     assert vault.bottle_caps == caps
     assert stored_weapon.storage_id == storage_id
+
+
+async def test_equip_rechecks_wearer_after_access_check(async_session, dweller, stored_weapon, deliveries):
+    await async_session.execute(
+        update(Dweller)
+        .where(col(Dweller.id) == dweller.id)
+        .values(status=DwellerStatusEnum.EXPLORING)
+        .execution_options(synchronize_session=False)
+    )
+    with pytest.raises(ResourceConflictException, match="outside"):
+        await item_service.equip_item(async_session, item_id=stored_weapon.id, dweller_id=dweller.id, model=Weapon)
+    await async_session.rollback()
+    await async_session.refresh(stored_weapon)
+    assert stored_weapon.dweller_id is None
+    assert not deliveries[1]
+
+
+async def test_swap_rolls_back_both_items_before_delivery(async_session, dweller, stored_weapon, deliveries):
+    old = build_weapon({"name": "Old pistol"}, RarityEnum.COMMON)
+    old.dweller_id = dweller.id
+    async_session.add(old)
+    await async_session.commit()
+    wearer_id, storage_id = dweller.id, stored_weapon.storage_id
+
+    def abort_after_swap(*_):
+        raise RuntimeError("late swap")
+
+    event.listen(async_session.sync_session, "after_flush_postexec", abort_after_swap)
+    try:
+        with pytest.raises(RuntimeError, match="late swap"):
+            await item_service.equip_item(async_session, item_id=stored_weapon.id, dweller_id=wearer_id, model=Weapon)
+    finally:
+        event.remove(async_session.sync_session, "after_flush_postexec", abort_after_swap)
+    await async_session.rollback()
+    await async_session.refresh(old)
+    await async_session.refresh(stored_weapon)
+    assert (old.dweller_id, old.storage_id) == (wearer_id, None)
+    assert (stored_weapon.dweller_id, stored_weapon.storage_id) == (None, storage_id)
+    assert not deliveries[1]
+
+
+async def test_swap_refreshes_cached_slot_before_displacing(async_session, dweller, stored_weapon, deliveries):
+    replacement = build_weapon({"name": "Replacement"}, RarityEnum.COMMON, stored_weapon.storage_id)
+    async_session.add(replacement)
+    await async_session.commit()
+    storage_id = stored_weapon.storage_id
+    await async_session.execute(
+        update(Weapon)
+        .where(col(Weapon.id) == stored_weapon.id)
+        .values(dweller_id=dweller.id, storage_id=None)
+        .execution_options(synchronize_session=False)
+    )
+    await item_service.equip_item(async_session, item_id=replacement.id, dweller_id=dweller.id, model=Weapon)
+    await async_session.refresh(stored_weapon)
+    assert (stored_weapon.dweller_id, stored_weapon.storage_id) == (None, storage_id)
+    assert [e[0] for e in deliveries[1]] == [GameEvent.ITEM_EQUIPPED]
+
+
+async def test_equip_refuses_gear_an_expedition_took_after_the_access_check(async_session, dweller, stored_weapon):
+    expedition_id = uuid4()
+    await async_session.execute(
+        update(Weapon)
+        .where(col(Weapon.id) == stored_weapon.id)
+        .values(storage_id=None, exploration_id=expedition_id)
+        .execution_options(synchronize_session=False)
+    )
+    await async_session.commit()
+    with pytest.raises(ResourceConflictException, match="expedition"):
+        await item_service.equip_item(async_session, item_id=stored_weapon.id, dweller_id=dweller.id, model=Weapon)
+    await async_session.rollback()
+    await async_session.refresh(stored_weapon)
+    assert (stored_weapon.dweller_id, stored_weapon.exploration_id) == (None, expedition_id)
+
+
+@pytest.mark.parametrize("action", ["sell_item", "scrap_item"])
+async def test_worn_gear_moved_to_an_expedition_cannot_be_sold_or_scrapped(
+    async_session, dweller, stored_weapon, deliveries, action
+):
+    stored_weapon.dweller_id, stored_weapon.storage_id = dweller.id, None
+    async_session.add(stored_weapon)
+    await async_session.commit()
+    await async_session.execute(
+        update(Weapon)
+        .where(col(Weapon.id) == stored_weapon.id)
+        .values(dweller_id=None, exploration_id=uuid4())
+        .execution_options(synchronize_session=False)
+    )
+    with pytest.raises(ResourceNotFoundException):
+        await getattr(item_service, action)(async_session, item_id=stored_weapon.id, model=Weapon)
+    await async_session.rollback()
+    assert await count_rows(async_session, Weapon) == 1
+    assert not deliveries[1]

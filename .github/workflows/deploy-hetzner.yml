@@ -485,7 +485,7 @@ jobs:
             while [ "$n" -lt "$MAX_RETRIES" ]; do
               n=$((n + 1))
               echo "  attempt $n/$MAX_RETRIES..."
-              if kubectl exec deployment/backend -n fallout -- python3 -c "import urllib.request,json;d=json.load(urllib.request.urlopen('http://localhost:8000/healthcheck?detailed=true',timeout=10));assert d.get('status') == 'ok', d" 2>/dev/null; then
+              if kubectl exec deployment/backend -n fallout -- python3 -c "import urllib.request,json;d=json.load(urllib.request.urlopen('http://localhost:8000/readiness',timeout=10));assert d.get('status') == 'ready', d" 2>/dev/null; then
                 echo "  Health check passed."
                 exit 0
               fi

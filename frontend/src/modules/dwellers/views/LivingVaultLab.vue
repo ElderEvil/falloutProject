@@ -266,8 +266,9 @@ const debug = ref(false)
 const reduced = ref(false)
 const { prefersReducedMotion } = useVisualEffects()
 const enabled = computed(() => !reduced.value && !prefersReducedMotion.value)
-useDwellerTravel(roster, enabled, { paused, speed, debug, entrance: true })
 const waiting = computed(() => roster.value.filter((d) => !d.room_id && d.status !== 'exploring'))
+const waitingIds = computed(() => new Set(waiting.value.map((d) => d.id)))
+useDwellerTravel(roster, enabled, { paused, speed, debug, waitingIds })
 const waitingOpen = ref(false)
 function dropInto(event: DragEvent, roomName: string | null) {
   const { dwellerId } = JSON.parse(event.dataTransfer?.getData('application/json') || '{}')
@@ -435,8 +436,12 @@ function randomMoves(count: number) {
           />
           <div
             v-else
-            class="rock col-span-3 h-full"
-            :style="{ backgroundPositionY: `${(1 - index) * 146}px` }"
+            class="col-span-3 h-full bg-size-[208px]"
+            :class="
+              index === 1
+                ? 'bg-[url(/assets/room-scenes/entrance-rock.webp)]'
+                : 'bg-[url(/assets/room-scenes/entrance-cavern.webp)]'
+            "
             aria-hidden="true"
           />
           <section
@@ -530,10 +535,6 @@ function randomMoves(count: number) {
 <style scoped>
 .floor {
   grid-template-columns: repeat(25, minmax(0, 1fr));
-}
-/* The first floor below ground shows the stony edge, the rest plain cavern. */
-.rock {
-  background: url('/assets/room-scenes/entrance-rock.webp') top / 292px 584px;
 }
 [data-units='3'] {
   grid-column: span 3;

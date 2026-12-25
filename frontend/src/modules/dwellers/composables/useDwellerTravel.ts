@@ -36,8 +36,8 @@ interface Controls {
   paused?: Ref<boolean>
   speed?: Ref<number>
   debug?: Ref<boolean>
-  /** The scene draws the ground outside the door, so residents without a room stand there. */
-  entrance?: boolean
+  /** Residents without a room who wait on the ground outside the door. */
+  waitingIds?: Ref<ReadonlySet<string>>
 }
 
 export interface RoomPose {
@@ -71,6 +71,8 @@ export const travelRenderers = new WeakMap<
 >()
 
 const outside = Symbol('wasteland')
+// The entrance is a few steps wide; at full pace a goodbye would be over in a blink.
+const STROLL_MS = 900
 /** The room id of residents waiting outside the vault door. */
 export const VAULT_ENTRANCE = 'vault-entrance'
 const roomBox = (avatar: HTMLElement | null) =>
@@ -174,7 +176,7 @@ export function useDwellerTravel(
           d.id,
           d.status === 'exploring'
             ? outside
-            : (d.room_id ?? (controls.entrance ? VAULT_ENTRANCE : null)),
+            : (d.room_id ?? (controls.waitingIds?.value.has(d.id) ? VAULT_ENTRANCE : null)),
         ])
       ),
     (rooms, before, cleanup) => {
@@ -199,6 +201,8 @@ export function useDwellerTravel(
         const leaving = removed || room === outside
         const returning = !removed && was === outside
         if (!leaving && !returning && (!room || !was)) continue
+        // Setting out from the entrance, or coming home to it, never passes the vault door.
+        const outdoors = (leaving || returning) && [was, room].includes(VAULT_ENTRANCE)
         const outward = leaving || room === VAULT_ENTRANCE
         // The door also opens for anyone walking between the entrance and a room.
         const crossing =
@@ -218,7 +222,9 @@ export function useDwellerTravel(
         void nextTick(() => {
           if (stale || !enabled.value) return
           const to = removed ? null : avatarOf(id)
-          const traveller = (returning ? to : from) ?? source ?? explorerOf(id)
+          // Only the front of the queue is drawn; the rest set out as they will arrive.
+          const unseen = was === VAULT_ENTRANCE ? to : null
+          const traveller = (returning ? to : from) ?? source ?? explorerOf(id) ?? unseen
           if (!traveller || (!to && !door)) return
           const endBox = to?.getBoundingClientRect()
           const threshold =
@@ -230,7 +236,7 @@ export function useDwellerTravel(
           const start = returning ? threshold : removed && !was ? inner : (startBox ?? inner)
           const end = removed ? threshold : (endBox ?? (leaving ? threshold : inner))
           if (!start || !end) return
-          walk(id, traveller, start, end, to, door, outward, sourceRoom, removed)
+          walk(id, traveller, start, end, to, outdoors ? null : door, outward, sourceRoom, removed)
         })
       }
     }
@@ -248,12 +254,13 @@ export function useDwellerTravel(
     evict = false
   ) {
     // The walk lives in the grid's stacking context, so modals and the control bar paint over it.
-    const scene = (to ?? door)?.closest<HTMLElement>('[data-vault-scene]')
+    const anchorEl = to ?? door ?? entranceEl()
+    const scene = anchorEl?.closest<HTMLElement>('[data-vault-scene]')
     if (!scene) return
     const ghost = inertCopy(traveller)
     const stopActors: (() => void)[] = []
     // Match the rig's stride cadence to the route's 230 px/s floor speed.
-    const running = !door
+    const running = !door && !!to && !to.closest('[data-vault-entrance]')
     // Run loops take 17–21 frames at 30 fps, compared with 28 for walking.
     const seconds = (running ? 19 : 28) / 30
     const stride = Math.max(1, Math.min(3, (230 * seconds) / (0.9 * Math.max(24, start.height))))
@@ -291,7 +298,9 @@ export function useDwellerTravel(
     // The heavy cog takes its time. A leaver walks while it rolls open and reaches the
     // threshold no sooner than it clears, then it reseals; a returner waits for it to open.
     const walking = door ? Math.max(route.duration, leaving ? DOOR_OPEN_MS : DOOR_CLOSE_MS) : 0
-    const duration = door ? walking + (leaving ? DOOR_CLOSE_MS : DOOR_OPEN_MS) : route.duration
+    const duration = door
+      ? walking + (leaving ? DOOR_CLOSE_MS : DOOR_OPEN_MS)
+      : Math.max(route.duration, running ? 0 : STROLL_MS)
     const lead = door && !leaving ? DOOR_OPEN_MS : 0
     const points = route.points.map((point) => ({
       ...point,
@@ -332,7 +341,7 @@ export function useDwellerTravel(
       const x = next.x < box.left ? box.left : box.right
       return [cutout(x - 1 - o.x, box.top - o.y, x + 1 - o.x, box.bottom - o.y)]
     })
-    if (door && !entranceBox()) {
+    if (door && !entranceEl()) {
       const edge = door.getBoundingClientRect()
       walls.push(
         cutout(
@@ -343,8 +352,9 @@ export function useDwellerTravel(
         )
       )
     }
-    if (walls.length)
-      corridor.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${walls.join(',')})`
+    // The outline itself hides anyone who has walked off past the entrance.
+    if (walls.length || entranceEl())
+      corridor.style.clipPath = `polygon(${['evenodd', '0 0', '100% 0', '100% 100%', '0 100%', '0 0', ...walls].join(',')})`
     corridor.append(ghost)
     scene.append(corridor)
     if (import.meta.env.DEV && controls.debug?.value) corridor.append(drawRoute(points, o))
@@ -465,7 +475,6 @@ export function useDwellerTravel(
     }
     // The overlay scrolls with the scene. Follow the anchor so rooms that shift inside the
     // scene (a banner collapsing above the grid) move the whole route with them.
-    const anchorEl = to ?? door
     const planned = anchorEl?.getBoundingClientRect()
     let follow = 0
     const track = () => {
@@ -477,7 +486,7 @@ export function useDwellerTravel(
     }
     track()
     const observer = new MutationObserver(() => {
-      if (!(to ?? door)?.isConnected) stop()
+      if (!anchorEl?.isConnected) stop()
     })
     observer.observe(document.body, { childList: true, subtree: true })
     function reveal() {
@@ -582,12 +591,11 @@ function footfalls(points: ReturnType<typeof travelRoute>['points'], height: num
   return frames
 }
 
-const entranceBox = () =>
-  document.querySelector<HTMLElement>('[data-vault-entrance]')?.getBoundingClientRect()
+const entranceEl = () => document.querySelector<HTMLElement>('[data-vault-entrance]')
 
 function doorThreshold(door: HTMLElement, figure: DOMRect) {
   const box = door.getBoundingClientRect()
-  const ground = entranceBox()
+  const ground = entranceEl()?.getBoundingClientRect()
   return new DOMRect(
     // Past the ground outside, or in the doorway when the scene has none.
     ground ? ground.left - figure.width : box.left + (box.width - figure.width) / 2,

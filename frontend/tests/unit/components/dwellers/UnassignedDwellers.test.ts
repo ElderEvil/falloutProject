@@ -470,6 +470,14 @@ describe('UnassignedDwellers', () => {
       expect(isOpen(wrapper)).toBe(false)
     })
 
+    it('asks to be put away once the last dweller is placed', async () => {
+      const wrapper = mountPanel([mockDweller])
+      expect(wrapper.emitted('close')).toBeUndefined()
+      setRoster([])
+      await flushPromises()
+      expect(wrapper.emitted('close')).toHaveLength(1)
+    })
+
     it('unfolds on drag-over so the drop zone can catch the dweller', async () => {
       const wrapper = mountPanel()
       expect(isOpen(wrapper)).toBe(false)

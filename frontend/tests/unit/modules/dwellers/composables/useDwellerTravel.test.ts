@@ -487,16 +487,19 @@ it('mirrors the figure wrapper so pets flip and trail with their owner', async (
   expect(frames.every((frame) => typeof frame.scale === 'string')).toBe(true)
 })
 
-it('walks someone waiting outside through the opening door into their room', async () => {
+it.each([
+  ['at the front of', true],
+  ['hidden further back in', false],
+])('walks someone %s the queue through the opening door into their room', async (_where, drawn) => {
   roster.value = [{ id: 'amy', room_id: null }]
   const Grid = defineComponent({
     setup() {
-      useDwellerTravel(roster, enabled, { entrance: true })
-      return { roster }
+      useDwellerTravel(roster, enabled, { waitingIds: ref(new Set(['amy'])) })
+      return { roster, drawn }
     },
     template: `<div data-vault-scene>
       <section data-vault-entrance>
-        <div v-for="d in roster.filter((x) => !x.room_id)" :key="d.id" :data-dweller-id="d.id" />
+        <div v-for="d in roster.filter((x) => drawn && !x.room_id)" :key="d.id" :data-dweller-id="d.id" />
       </section>
       <div data-vault-door />
       <section data-room="diner">

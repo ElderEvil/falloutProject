@@ -20,7 +20,8 @@ async function openVault(
   page: Page,
   incidents: unknown[] = [],
   livingVault = true,
-  exitRequested?: 'assigned' | 'unassigned'
+  exitRequested?: 'assigned' | 'unassigned',
+  waiting = 0
 ) {
   const room = (name: string, coordinate_x: number, coordinate_y: number, size: number) => ({
     id: name.toLowerCase().replaceAll(' ', '-') + coordinate_y,
@@ -61,6 +62,16 @@ async function openVault(
       thumbnail_url: '/static/dweller_thumbnails/figure.webp',
     })
   )
+  for (let i = 0; i < waiting; i++)
+    roster.push(
+      makeDweller({
+        id: `w${i}`,
+        first_name: `Waiter${i}`,
+        room_id: null,
+        status: 'idle',
+        thumbnail_url: '/static/dweller_thumbnails/figure.webp',
+      })
+    )
   const home = vault({ room_count: rooms.length, dweller_count: roster.length })
   await serveStatic(page)
   await mockApi(
@@ -123,6 +134,14 @@ async function openVault(
         },
       },
       {
+        path: '/api/v1/dwellers/w0/move_to/medbay1',
+        reply: () => {
+          const moved = { ...roster.find((d) => d.id === 'w0')!, room_id: 'medbay1' }
+          roster.splice(3, 1, moved)
+          return json(moved)
+        },
+      },
+      {
         path: '/api/v1/dwellers/d1/move_to/medbay1',
         reply: json({ ...roster[1], room_id: 'medbay1' }),
       },
@@ -145,16 +164,19 @@ async function openVault(
 }
 
 for (const placement of ['assigned', 'unassigned'] as const) {
-  test(`granting an exit walks the ${placement} dweller and dog through the door`, async ({
+  test(`granting an exit walks the ${placement} dweller and dog out of the vault`, async ({
     page,
   }) => {
+    // From the entrance it is only a few steps: slow them down enough to watch.
+    if (placement === 'unassigned')
+      await page.addInitScript(() =>
+        localStorage.setItem('visual-effects:living-vault-pace', '0.2')
+      )
     await openVault(page, [], true, placement)
     await expect(page.locator('[data-vault-door]')).toBeAttached()
     const adult = page.locator('[data-dweller-id="d1"]')
-    if (placement === 'assigned') {
-      await expect(adult.locator('canvas[data-body]')).toBeAttached()
-      await expect(adult.locator('canvas[data-pet]')).toBeAttached()
-    }
+    await expect(adult.locator('canvas[data-body]')).toBeAttached()
+    await expect(adult.locator('canvas[data-pet]')).toBeAttached()
     await page.getByRole('button', { name: 'Let Them Go' }).click()
     const ghost = page.locator('[data-vault-scene] > div > [inert].walking')
     await expect(ghost.locator('canvas[data-body]')).toHaveAttribute('data-clip', 'walkEvict')
@@ -168,6 +190,29 @@ for (const placement of ['assigned', 'unassigned'] as const) {
     await expect(adult).toHaveCount(0)
   })
 }
+
+test('someone waiting outside is dragged from the entrance into a room', async ({ page }) => {
+  await openVault(page, [], true, undefined, 7)
+  const entrance = page.getByRole('region', { name: 'Vault entrance' })
+  await expect(entrance.locator('[data-dweller-id]')).toHaveCount(5)
+  const [waiter, worker] = await Promise.all(
+    ['w0', 'd1'].map((id) =>
+      page.locator(`[data-dweller-id="${id}"]`).evaluate((el) => el.offsetHeight)
+    )
+  )
+  // Cells round their share of the row, so allow the odd pixel.
+  expect(Math.abs(waiter! - worker!)).toBeLessThanOrEqual(1)
+
+  await entrance.getByRole('button', { name: '7 waiting' }).click()
+  await expect(page.locator('.dweller-card')).toHaveCount(7)
+  await entrance.getByRole('button', { name: '7 waiting' }).click()
+  await expect(page.locator('.dweller-card')).toHaveCount(0)
+
+  await entrance.locator('[data-dweller-id="w0"]').dragTo(page.locator('.built-room').last())
+  await expect(page.locator('[data-vault-scene] > div > [inert].walking')).toBeVisible()
+  await expect(entrance.getByRole('button', { name: '6 waiting' })).toBeVisible()
+  await expect(page.locator('.built-room').last().locator('[data-dweller-id="w0"]')).toBeAttached()
+})
 
 test('the actual vault starts with scaled figures and routes a move through the lift', async ({
   page,
@@ -323,6 +368,26 @@ const raid = {
   created_at: '2026-12-16T00:00:00Z',
   updated_at: '2026-12-16T00:00:00Z',
 }
+
+test('door attackers cross the entrance before they reach the vault door', async ({ page }) => {
+  await openVault(page, [{ ...raid, room_id: 'vault-door0', rooms_affected: ['vault-door0'] }])
+  const runs = () =>
+    page.evaluate(() =>
+      Object.fromEntries(
+        document.getAnimations().flatMap((animation) => {
+          const target = (animation.effect as KeyframeEffect).target
+          if (!target?.matches('.pack')) return []
+          const { delay, activeDuration } = animation.effect!.getComputedTiming()
+          const where = target.closest('[data-vault-entrance]') ? 'outside' : 'inside'
+          return [[where, { start: delay, end: Number(delay) + Number(activeDuration) }]]
+        })
+      )
+    )
+  await expect.poll(async () => Object.keys(await runs()).sort()).toEqual(['inside', 'outside'])
+  const { inside, outside } = await runs()
+  expect(outside!.start).toBe(0)
+  expect(inside!.start).toBe(outside!.end)
+})
 
 test('raiders stand in the raided room at a dweller-relative size and the residents fight', async ({
   page,
@@ -868,6 +933,8 @@ test('the insect gait follows the lab playback controls', async ({ page }) => {
 test('room details preserve grid workstation directions, heights and worker actions', async ({
   page,
 }) => {
+  // Wide enough for the diner's workers to reach stations on both sides.
+  await page.setViewportSize({ width: 1420, height: 720 })
   await openVault(page)
   const room = page.locator('.room-content').filter({ hasText: 'Diner' }).first()
   const grid = room.locator('[data-dweller-id]')

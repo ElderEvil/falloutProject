@@ -64,6 +64,15 @@ These routines are cosmetic. The Rigby2D renderer layers gestures on the existin
 and draws held props at the hand joint. Unsupported residents keep their portrait fallback.
 Run `tests/e2e/living-vault.spec.ts` to check the room clock and incident transitions.
 
+## Vault entrance
+
+Every floor is drawn with `ENTRANCE_UNITS` extra columns on its left; saved room coordinates do not change.
+The top floor's strip is `VaultEntrance.vue`: residents without a room wait there, five shown and the rest behind
+the "waiting" badge, which opens the unassigned list. Dropping a worker on it unassigns them. Walks between the
+entrance and a room open the vault door; explorers leave and return past the left edge. Door attackers cross the
+strip for `ENTRANCE_RUN_MS` before the vault door room draws them, and the fight's clock starts that much later.
+Art: `scripts/build_vault_entrance.py`.
+
 ## Ground rules (read first)
 
 1. **Art:** original CSS, SVG, AI dweller portraits, room backgrounds and Iconify icons remain the static

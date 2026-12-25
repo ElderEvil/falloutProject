@@ -36,15 +36,20 @@ const doorAttackers = new Set<string>([
   'deathclaw_attack',
 ])
 
+/** Still in the first room it broke into, so it came past the entrance and through the vault door. */
+export const cameThroughDoor = (incident: Pick<RoomIncident, 'type' | 'rooms_affected'>) =>
+  doorAttackers.has(incident.type) && incident.rooms_affected.length === 1
+
+/** How long door attackers take to cross the entrance before the vault door. */
+export const ENTRANCE_RUN_MS = 800
+
 /** The wall a threat comes through: the vault door for its first room, the lift's side after that. */
 export function entrySide(
   x: number,
   shaft = SHAFT_X,
   incident?: Pick<RoomIncident, 'type' | 'rooms_affected'> | null
 ) {
-  const atDoor =
-    !!incident && doorAttackers.has(incident.type) && incident.rooms_affected.length === 1
-  return x < shaft && !atDoor ? 'right' : 'left'
+  return x < shaft && !(incident && cameThroughDoor(incident)) ? 'right' : 'left'
 }
 
 // Progress reports containment. A newly ignited room burns hottest.

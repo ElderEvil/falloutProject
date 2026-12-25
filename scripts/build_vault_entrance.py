@@ -2,7 +2,7 @@
 """Compose the strip outside the vault door from the original wasteland textures.
 
 Writes ``entrance.webp`` (a 612x400 scene, the size and floor line of a three-unit room)
-and ``entrance-rock.webp`` (the cavern under it, tiling sideways). Example::
+plus ``entrance-rock.webp`` (the stony edge under it) and ``entrance-cavern.webp`` (the rock below that). Example::
 
     uv run --no-project --with UnityPy --with pillow python scripts/build_vault_entrance.py
 """
@@ -44,10 +44,12 @@ def main() -> None:
         scene.paste(ground, (x, HEIGHT - GROUND))
     scene.save(OUT / "entrance.webp", quality=84, method=6)
 
-    rock = Image.new("RGB", (256, 512))
-    rock.paste(art["TEX_cavern_border"], (0, 0))
-    rock.paste(art["TEX_cavern"], (0, 256))
-    rock.save(OUT / "entrance-rock.webp", quality=80, method=6)
+    # The stony edge is drawn once under the ground; plain cavern repeats below it.
+    for texture, name in (
+        ("TEX_cavern_border", "entrance-rock"),
+        ("TEX_cavern", "entrance-cavern"),
+    ):
+        art[texture].save(OUT / f"{name}.webp", quality=80, method=6)
 
 
 if __name__ == "__main__":

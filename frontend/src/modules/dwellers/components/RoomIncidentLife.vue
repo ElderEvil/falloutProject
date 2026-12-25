@@ -195,7 +195,8 @@ const actions = computed(() =>
   display: flex;
   align-items: flex-end;
 
-  animation: enter calc(0.8s / var(--tempo)) ease-out both var(--play);
+  animation: enter calc(0.8s / var(--tempo)) ease-out calc(var(--approach, 0s) / var(--tempo)) both
+    var(--play);
 }
 .pack.burrows {
   animation: none;

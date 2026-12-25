@@ -19,8 +19,7 @@ const mountQueue = (count: number) =>
 it('shows the front of the queue and counts everyone else', async () => {
   const entrance = mountQueue(7)
   expect(entrance.findAll('[data-in="true"]')).toHaveLength(5)
-  expect(entrance.get('button').text()).toContain('7 waiting')
-  expect(entrance.get('button').text()).toContain('+2')
+  expect(entrance.get('button').text()).toBe('7 waiting')
   await entrance.get('button').trigger('click')
   expect(entrance.emitted('more')).toHaveLength(1)
 })
@@ -30,4 +29,15 @@ it('takes a dropped dweller and says nothing about an empty queue', async () => 
   expect(entrance.find('button').exists()).toBe(false)
   await entrance.trigger('drop')
   expect(entrance.emitted('drop')).toHaveLength(1)
+})
+
+it('sends door attackers past the queue', () => {
+  const entrance = mountQueue(2)
+  expect(entrance.find('.raid').exists()).toBe(false)
+  const raid = { id: 'r1', type: 'raider_attack', difficulty: 9, rooms_affected: ['door'] }
+  const attacked = mount(VaultEntrance, {
+    props: { waiting: [], raid: raid as never },
+    global: { stubs: { RoomIncidentLife: true, RoomDwellers: true } },
+  })
+  expect(attacked.find('.raid').exists()).toBe(true)
 })

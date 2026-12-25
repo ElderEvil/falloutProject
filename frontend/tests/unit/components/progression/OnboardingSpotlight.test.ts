@@ -378,7 +378,7 @@ describe('OnboardingSpotlight', () => {
     store.objectives = [objective('depart', { templateKey: DEPARTURE_KEY, total: 1 })]
     boundedAnchor('wasteland')
     await startFrom(...THROUGH_HOUSING, 'orientation.departure.crew')
-    expect(document.body.textContent).toContain('Drag the card')
+    expect(document.body.textContent).toContain('Drag them')
     store.objectives[0]!.progress = 1
     await flushPromises()
     expect(document.body.textContent).toContain('First expedition launched')
@@ -854,7 +854,7 @@ describe('field guide milestones', () => {
     expect(useOnboardingState().teaching('v1').lessons['orientation.departure']).toBeUndefined()
     await clickButton('Continue')
     await flushPromises()
-    expect(document.body.textContent).toContain('Drag the card to The Wasteland')
+    expect(document.body.textContent).toContain('Drag them to The Wasteland')
   })
 
   it('shows the milestone roadmap and a useful destination before equipment is earned', async () => {

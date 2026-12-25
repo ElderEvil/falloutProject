@@ -226,3 +226,39 @@ describe('RoomIncidentLife', () => {
     wrapper.unmount()
   })
 })
+
+it('holds the fight until the raid is in, whoever is defending', async () => {
+  installFrames()
+  const lineup = ref<string>()
+  let step!: ReturnType<typeof useRoomExchange>
+  const Host = defineComponent({
+    setup() {
+      step = useRoomExchange(
+        () => lineup.value,
+        undefined,
+        undefined,
+        () => 'raid'
+      )
+      return () => null
+    },
+  })
+  const wrapper = mount(Host)
+  const run = (ms: number) => {
+    for (let passed = 0; passed <= ms; passed += 100) tick(100)
+  }
+  lineup.value = 'raid:amy'
+  await nextTick()
+  expect(step.value).toBe(-2)
+  run(400)
+  // A changed lineup keeps the rest of the wait.
+  lineup.value = 'raid:amy:bob'
+  await nextTick()
+  expect(step.value).toBe(-1)
+  run(1000)
+  // Once the raiders are inside, new defenders fight at once.
+  lineup.value = 'raid:bob'
+  await nextTick()
+  expect(step.value).toBe(0)
+  wrapper.unmount()
+  vi.unstubAllGlobals()
+})

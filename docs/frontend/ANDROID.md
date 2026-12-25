@@ -126,6 +126,8 @@ Verified on the same device after the first playthrough:
 
 ## Unassigned dwellers tray (2026-12-08)
 
+Since 2026-12-25 the tray opens from the "waiting" badge at the vault entrance and closes when folded.
+
 Verified on the same device after the landscape pass:
 
 - Below `max-height: 620px` or with a coarse primary pointer the tray renders compact:

@@ -26,8 +26,9 @@ import {
   getCreatureImagePath,
   getCreatureModelSizeClass,
   getCreatureRigKey,
-  raiderLookFor,
+  invaderLookFor,
   RAIDER_WEAPONS,
+  raiderLookFor,
   raiderWeaponKind,
 } from '@/core/utils/creatureAssets'
 import { getStaticImageUrl } from '@/core/utils/image'
@@ -86,7 +87,7 @@ const structured = computed(() => props.incident.events.some((event) => event.ac
 // Raider events use a shared "shot" even when only a melee raider remains.
 const raiderWeapon = computed(() => {
   const raider = raiders.value[actingRaider.value]
-  return creatureKey.value === 'raider' && raider ? RAIDER_WEAPONS[raider.look.variant] : undefined
+  return armedRaid.value && raider ? RAIDER_WEAPONS[raider.look.variant] : undefined
 })
 const raiderEffects = {
   bat: 'strike',
@@ -95,6 +96,8 @@ const raiderEffects = {
   pipe: 'thrust',
   shotgun: 'burst',
   rifle: 'shot',
+  institutePistol: 'pulse',
+  laserRifle: 'beam',
 } as const
 const activeAction = computed<PlayingCombatAction | null>(() => {
   const event = playback.active.value
@@ -198,6 +201,8 @@ const progressPercent = computed(() =>
     : 0
 )
 const creatureKey = computed(() => invaderKeys[props.incident.type])
+// People with weapons attack as a line-up of rigs; creatures as one threat.
+const armedRaid = computed(() => creatureKey.value === 'raider' || creatureKey.value === 'synth')
 const creatureRigKey = computed(() =>
   creatureKey.value ? getCreatureRigKey(creatureKey.value) : undefined
 )
@@ -212,11 +217,12 @@ const creatureName = computed(() =>
 const raiderSlots = [0, 1, 2].map((offset) => {
   const seed = computed(() => creatureSeed(props.incident.id) + offset)
   const { url, onError } = useFallbackImage(() => [
-    getStaticImageUrl(getCreatureImagePath('raider', seed.value)),
+    getStaticImageUrl(getCreatureImagePath(creatureKey.value ?? 'raider', seed.value)),
   ])
   return computed(() => {
-    const look = raiderLookFor(seed.value)
-    return { look, ranged: raiderWeaponKind(look.variant) === 'rifle', image: url.value, onError }
+    const look = invaderLookFor(creatureKey.value, seed.value) ?? raiderLookFor(seed.value)
+    const ranged = raiderWeaponKind(look.variant) !== 'melee'
+    return { slot: offset, look, ranged, image: url.value, onError }
   })
 })
 const raiders = computed(() => {
@@ -545,7 +551,7 @@ function responderWeapon(responder: SceneResident) {
 <template>
   <section
     class="incident-scene relative isolate aspect-[5/2] min-h-80 w-full min-w-0 overflow-hidden rounded-lg border border-theme-primary/30 bg-surface-sunken"
-    :class="{ 'is-compact': isCompact, 'is-raid': creatureKey === 'raider' }"
+    :class="{ 'is-compact': isCompact, 'is-raid': armedRaid }"
     v-bind="{ 'data-incident-scene-id': incident.id }"
     aria-label="Incident live status"
   >
@@ -642,7 +648,7 @@ function responderWeapon(responder: SceneResident) {
             >
             <div
               class="incident-actor relative flex items-end justify-center"
-              :class="{ 'actor-ground-shadow': creatureKey === 'raider' }"
+              :class="{ 'actor-ground-shadow': armedRaid }"
               v-bind="
                 responder.evacuee
                   ? { 'data-evacuee': responder.id }
@@ -768,10 +774,10 @@ function responderWeapon(responder: SceneResident) {
               />
             </svg>
           </div>
-          <template v-else-if="creatureKey === 'raider'">
+          <template v-else-if="armedRaid">
             <CombatantMotion
-              v-for="({ look, image, onError }, index) in raiders"
-              :key="look.variant"
+              v-for="({ slot, look, image, onError }, index) in raiders"
+              :key="slot"
               class="raider-slot actor-ground-shadow"
               :class="{
                 'z-10': index === actingRaider,
@@ -811,7 +817,7 @@ function responderWeapon(responder: SceneResident) {
                   v-else
                   icon="lucide:user-round"
                   class="size-full text-danger drop-shadow-lg"
-                  v-bind="{ role: 'img', 'aria-label': 'Raider' }"
+                  v-bind="{ role: 'img', 'aria-label': creatureName }"
                 />
               </VaultActor>
             </CombatantMotion>

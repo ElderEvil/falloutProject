@@ -13,6 +13,8 @@ const MODEL_SIZE_CLASSES = {
 } as const
 
 export const RAIDER_VARIANTS = ['sable', 'rook', 'jinx', 'gristle', 'brick', 'cutter'] as const
+// Institute soldiers: one body, told apart only by the gun. They join synth raids, never a raider gang.
+export const SYNTH_VARIANTS = ['synth-pistol', 'synth-rifle'] as const
 const RAIDER_ASSET_VERSION = '5'
 
 export const raiderVariantPath = (seed = 0): string =>
@@ -26,7 +28,7 @@ export const creatureSeed = (value: string): number => {
   return hash
 }
 
-export type RaiderVariant = (typeof RAIDER_VARIANTS)[number]
+export type RaiderVariant = (typeof RAIDER_VARIANTS)[number] | (typeof SYNTH_VARIANTS)[number]
 export type RaiderLook = { kind: 'raider'; variant: RaiderVariant }
 export type RaiderWeaponKind = 'pistol' | 'rifle' | 'melee' | null
 
@@ -37,18 +39,22 @@ export const RAIDER_WEAPONS = {
   gristle: 'bat',
   brick: 'pipe',
   cutter: 'cleaver',
+  'synth-pistol': 'institutePistol',
+  'synth-rifle': 'laserRifle',
 } as const satisfies Record<RaiderVariant, string>
 
 const RAIDER_LOOKS: Record<RaiderVariant, RaiderLook> = Object.fromEntries(
-  RAIDER_VARIANTS.map((variant) => [variant, { kind: 'raider', variant }])
+  [...RAIDER_VARIANTS, ...SYNTH_VARIANTS].map((variant) => [variant, { kind: 'raider', variant }])
 ) as Record<RaiderVariant, RaiderLook>
 
 export const raiderWeaponKind = (variant: RaiderVariant): RaiderWeaponKind =>
   !RAIDER_WEAPONS[variant]
     ? null
-    : ['shotgun', 'rifle'].includes(RAIDER_WEAPONS[variant])
+    : ['shotgun', 'rifle', 'laserRifle'].includes(RAIDER_WEAPONS[variant])
       ? 'rifle'
-      : 'melee'
+      : RAIDER_WEAPONS[variant] === 'institutePistol'
+        ? 'pistol'
+        : 'melee'
 
 export const raiderLookFor = (seedOrVariant: string | number): RaiderLook => {
   if (typeof seedOrVariant === 'string') {
@@ -61,6 +67,14 @@ export const raiderLookFor = (seedOrVariant: string | number): RaiderLook => {
   }
   return RAIDER_LOOKS[RAIDER_VARIANTS[Math.abs(seedOrVariant) % RAIDER_VARIANTS.length]]
 }
+
+/** The armed person in one slot of a raid, or nothing when creatures attack. */
+export const invaderLookFor = (key: string | null, seed: number): RaiderLook | undefined =>
+  key === 'raider'
+    ? raiderLookFor(seed)
+    : key === 'synth'
+      ? RAIDER_LOOKS[SYNTH_VARIANTS[Math.abs(seed) % SYNTH_VARIANTS.length]]
+      : undefined
 
 export const isRaiderLook = (value: unknown): value is RaiderLook =>
   typeof value === 'object' &&
@@ -187,7 +201,11 @@ const getCreatureAsset = (key: string) =>
   CREATURE_ASSETS.find((asset) => asset.arenaKey === key || asset.key === key)
 
 export const getCreatureImagePath = (key: string, seed = 0): string | undefined =>
-  key === 'raider' || key === 'raider-gang' ? raiderVariantPath(seed) : getCreatureAsset(key)?.image
+  key === 'raider' || key === 'raider-gang'
+    ? raiderVariantPath(seed)
+    : key === 'synth'
+      ? '/static/raider_images/variants/synth.webp'
+      : getCreatureAsset(key)?.image
 
 /** Resolves an asset/arena catalog key (e.g. `radroach-swarm`) to its rig key. */
 export const getCreatureRigKey = (key: string): CreatureRigKey | undefined => {

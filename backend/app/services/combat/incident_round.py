@@ -39,8 +39,12 @@ THREAT_ACTOR: dict[IncidentType, str] = {
     IncidentType.RADSCORPION_ATTACK: "Radscorpion",
     IncidentType.FERAL_GHOUL_ATTACK: "Feral ghoul",
     IncidentType.RAIDER_ATTACK: "Raider",
+    IncidentType.SYNTH_RAID: "Synth",
     IncidentType.DEATHCLAW_ATTACK: "Deathclaw",
 }
+
+# Threats that carry weapons shoot; the rest claw and bite.
+ARMED_THREATS = {IncidentType.RAIDER_ATTACK, IncidentType.SYNTH_RAID}
 
 THREAT_GROUP: dict[IncidentType, str] = {
     IncidentType.FIRE: "the fire",
@@ -49,6 +53,7 @@ THREAT_GROUP: dict[IncidentType, str] = {
     IncidentType.RADSCORPION_ATTACK: "the radscorpions",
     IncidentType.FERAL_GHOUL_ATTACK: "the feral ghouls",
     IncidentType.RAIDER_ATTACK: "the raiders",
+    IncidentType.SYNTH_RAID: "the synths",
     IncidentType.DEATHCLAW_ATTACK: "the deathclaw",
 }
 
@@ -346,7 +351,7 @@ async def process_incident(db_session: AsyncSession, incident: Incident, seconds
                     "damage_to_dwellers": impact.damage,
                     "action": CombatAction(
                         actor_id="threat",
-                        effect="shot" if incident.type == IncidentType.RAIDER_ATTACK else "strike",
+                        effect="shot" if incident.type in ARMED_THREATS else "strike",
                         targets=[impact],
                     ).model_dump(),
                 },

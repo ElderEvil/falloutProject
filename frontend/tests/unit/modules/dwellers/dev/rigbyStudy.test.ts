@@ -4,7 +4,7 @@ import { petStrike, vaultPet } from '@/modules/pets/models/pet'
 import { coats, PET_SPECIES, petMotion, petRig, petAttacks, petIdles } from '@fallout/rigby2d/pets'
 import pets from '../../../../../packages/rigby2d/assets/pets/pets.json'
 import { raiderAtlasPages, raiderBody, raiderRig } from '@/modules/dwellers/models/raiderRig'
-import { raiderLookFor } from '@/core/utils/creatureAssets'
+import { invaderLookFor, raiderLookFor } from '@/core/utils/creatureAssets'
 import { firearms, isStudyWeapon, muzzlePoint } from '@fallout/rigby2d/weapons'
 import { cast, legendaryRig, clipSeconds } from '@fallout/rigby2d/cast'
 import { describe, expect, it } from 'vitest'
@@ -1484,16 +1484,15 @@ it.each(Object.entries(firearms))(
     const [x, y, w, h] = gun.rect
     expect(x + w).toBeLessThanOrEqual(1776)
     expect(y + h).toBeLessThanOrEqual(1740)
-    const suffix =
-      id === 'laserPistol' || id === 'alienBlaster'
-        ? 'InstitutePistol'
-        : id === 'laserRifle'
-          ? 'InstituteRifle'
-          : gun.grip === 'pistol'
-            ? 'Gun'
-            : gun.grip === 'rifle'
-              ? 'Rifle'
-              : id[0].toUpperCase() + id.slice(1)
+    const suffix = ['laserPistol', 'institutePistol', 'alienBlaster'].includes(id)
+      ? 'InstitutePistol'
+      : id === 'laserRifle'
+        ? 'InstituteRifle'
+        : gun.grip === 'pistol'
+          ? 'Gun'
+          : gun.grip === 'rifle'
+            ? 'Rifle'
+            : id[0].toUpperCase() + id.slice(1)
     for (const clip of ['idle', 'walk', 'run', 'attack'] as const) {
       expect(equipmentClip(clip, id)).toBe(clip + suffix)
     }
@@ -1649,6 +1648,26 @@ it.each(['sable', 'rook', 'jinx', 'gristle', 'brick', 'cutter'] as const)(
     positionsFinite(pose.world.flatMap((matrix) => [matrix.tx, matrix.ty, matrix.a, matrix.b]))
   }
 )
+
+it.each([
+  [0, 'institutePistol'],
+  [1, 'laserRifle'],
+] as const)('sends in the same bare synth with an Institute gun (slot %i)', (seed, gun) => {
+  const look = invaderLookFor('synth', seed)!
+  const rig = raiderRig(look)
+  const pose = new Pose(rig)
+  pose.reset(rig)
+  const image = (name: string) =>
+    pose.slotAttachment(
+      rig,
+      rig.slots.findIndex((slot) => slot.name === name)
+    )?.image
+  expect(image('weapon')).toBe(gun)
+  expect(image('head')).toBe('synth-raider-faces-normal')
+  expect(REGIONS[image('torso')!]?.page).toBe('race-synth.webp')
+  expect(image('hair')).toBeUndefined()
+  expect(raiderAtlasPages(look)).toEqual(['race-synth.webp', 'weapons.png'])
+})
 
 it('uses distinct assembled bodies for every raider variant', () => {
   expect(

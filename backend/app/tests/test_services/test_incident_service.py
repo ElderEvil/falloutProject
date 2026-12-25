@@ -1112,6 +1112,24 @@ async def test_current_residents_do_not_consume_helper_slots(async_session, room
     assert assigned_event.data == {"skipped": [resident.first_name]}
 
 
+async def test_synth_raid_breaks_in_at_the_vault_door_and_shoots(async_session, vault, dweller_data):
+    door = await _production_room(async_session, vault.id, "Vault Door", 0, 0)
+    inside = await _production_room(async_session, vault.id, "Diner", 9, 1)
+    for room in (door, inside):
+        await _occupant(async_session, vault.id, room.id, dweller_data)
+
+    incident = await _spawn(async_session, vault.id, IncidentType.SYNTH_RAID)
+    assert incident.room_id == door.id
+    await async_session.refresh(vault)
+
+    await incident_service.process_incident(async_session, incident, 10)
+    events = await crud.incident_crud.get_recent_events(async_session, incident.id)
+    hits = [event for event in events if event.data and event.data.get("target") == "dweller"]
+    assert hits
+    assert all(event.message.startswith("Synth hits") for event in hits)
+    assert {event.data["action"]["effect"] for event in hits} == {"shot"}
+
+
 async def test_residents_and_six_helpers_all_fight_without_replacing_each_other(
     async_session, room_with_dwellers, dweller_data
 ):

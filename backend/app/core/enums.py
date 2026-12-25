@@ -474,6 +474,7 @@ class IncidentType(StrEnum):
     """Types of incidents that can occur in the vault."""
 
     RAIDER_ATTACK = "raider_attack"
+    SYNTH_RAID = "synth_raid"
     RADROACH_INFESTATION = "radroach_infestation"
     MOLE_RAT_ATTACK = "mole_rat_attack"
     DEATHCLAW_ATTACK = "deathclaw_attack"

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { nextTick, ref } from 'vue'
 import { createIconifyMock, createToastMock } from '../../helpers/mocks'
+import { IncidentType } from '@/modules/combat/models/incident'
 import { useMediaQuery } from '@vueuse/core'
 import { flushPromises, mount } from '@vue/test-utils'
 import GameControlPanel from '@/modules/vault/components/shell/GameControlPanel.vue'
@@ -176,7 +177,7 @@ describe('GameControlPanel', () => {
     await flushPromises()
 
     const items = wrapper.findAll('.admin-incident-button')
-    expect(items).toHaveLength(7)
+    expect(items).toHaveLength(Object.values(IncidentType).length)
     expect(document.activeElement).toBe(items[0]?.element)
 
     await items[0]?.trigger('keydown', { key: 'ArrowDown' })
@@ -203,7 +204,7 @@ describe('GameControlPanel', () => {
     await wrapper.get('.admin-incident-trigger').trigger('click')
 
     const items = wrapper.findAll('.admin-incident-button')
-    expect(items).toHaveLength(7)
+    expect(items).toHaveLength(Object.values(IncidentType).length)
     expect(items.map((item) => item.text())).toContain('Fire')
 
     await items[0].trigger('click')

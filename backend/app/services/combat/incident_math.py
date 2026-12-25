@@ -21,6 +21,14 @@ class IncidentRewardTier:
     elite_difficulty: int = 7
 
 
+ARMED_RAID_TIER = IncidentRewardTier(
+    caps_multiplier=1.0,
+    item_kind="weapon",
+    item_rarity="common",
+    elite_rarity="rare",
+    elite_difficulty=7,
+)
+
 # Hazards pay in experience; infestations in caps; intrusions in caps and gear,
 # escalating to the vault's best salvage.
 INCIDENT_REWARD_TIERS: dict[IncidentType, IncidentRewardTier] = {
@@ -29,13 +37,8 @@ INCIDENT_REWARD_TIERS: dict[IncidentType, IncidentRewardTier] = {
     IncidentType.MOLE_RAT_ATTACK: IncidentRewardTier(caps_multiplier=0.5),
     IncidentType.RADSCORPION_ATTACK: IncidentRewardTier(caps_multiplier=0.5),
     IncidentType.FERAL_GHOUL_ATTACK: IncidentRewardTier(caps_multiplier=0.6, item_kind="junk", item_rarity="common"),
-    IncidentType.RAIDER_ATTACK: IncidentRewardTier(
-        caps_multiplier=1.0,
-        item_kind="weapon",
-        item_rarity="common",
-        elite_rarity="rare",
-        elite_difficulty=7,
-    ),
+    IncidentType.RAIDER_ATTACK: ARMED_RAID_TIER,
+    IncidentType.SYNTH_RAID: ARMED_RAID_TIER,
     IncidentType.DEATHCLAW_ATTACK: IncidentRewardTier(
         caps_multiplier=1.5,
         item_kind="junk",

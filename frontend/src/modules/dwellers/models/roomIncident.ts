@@ -16,6 +16,7 @@ export type RoomIncident = Pick<
 
 export const invaderKeys: Record<IncidentType, string | null> = {
   raider_attack: 'raider',
+  synth_raid: 'synth',
   feral_ghoul_attack: 'feral-ghoul',
   deathclaw_attack: 'deathclaw',
   radroach_infestation: 'radroach',

@@ -431,7 +431,8 @@ export function equipmentClip(
   if (specialist === 'BigGun') return clip === 'walk' ? 'walkRifle' : `${clip}BigGun`
   if (specialist) return `${clip}${specialist}`
   if (selected === 'none') return clip
-  if (selected === 'laserPistol' || selected === 'alienBlaster') return `${clip}InstitutePistol`
+  if (['laserPistol', 'institutePistol', 'alienBlaster'].includes(selected))
+    return `${clip}InstitutePistol`
   if (selected === 'laserRifle') return `${clip}InstituteRifle`
   if (isMeleeWeapon(selected)) return `${clip}${meleeFamilies[selected]}`
   return firearms[selected].grip === 'pistol' ? `${clip}Gun` : `${clip}Rifle`

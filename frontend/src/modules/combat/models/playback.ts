@@ -99,6 +99,7 @@ const familyWeapons = new Map<string, StudyWeapon>([
   ['.44', 'revolver'],
   ['scoped .44', 'scopedRevolver'],
   ['alien blaster', 'alienBlaster'],
+  ['institute pistol', 'institutePistol'],
   ['assault rifle', 'assaultRifle'],
   ['bos assault rifle', 'assaultRifle'],
   ['sniper rifle', 'sniperRifle'],
@@ -295,9 +296,9 @@ export function raiderCombatClip(
   if (attacking) {
     if (action?.running) return 'run'
     if (family) return meleeAttackClip(family, action?.strike ?? 1)
-    return weapon === 'pistol'
+    return weapon === 'pistol' || weapon === 'institutePistol'
       ? 'attackGun'
-      : weapon === 'rifle' || weapon === 'shotgun'
+      : weapon === 'rifle' || weapon === 'shotgun' || weapon === 'laserRifle'
         ? 'attackRifle'
         : 'attack'
   }

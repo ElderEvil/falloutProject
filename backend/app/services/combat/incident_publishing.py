@@ -19,6 +19,7 @@ INCIDENT_NAMES: dict[IncidentType, str] = {
     IncidentType.FIRE: "🔥 Fire",
     IncidentType.RADROACH_INFESTATION: "🪳 Radroach Infestation",
     IncidentType.RAIDER_ATTACK: "💀 Raider Attack",
+    IncidentType.SYNTH_RAID: "🤖 Synth Raid",
     IncidentType.DEATHCLAW_ATTACK: "👹 Deathclaw Attack",
     IncidentType.MOLE_RAT_ATTACK: "🐀 Mole Rat Attack",
     IncidentType.FERAL_GHOUL_ATTACK: "🧟 Feral Ghoul Attack",

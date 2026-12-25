@@ -55,12 +55,36 @@ def test_deathclaw_gate_uses_population_and_mode_boundaries(population: int, mod
     assert (IncidentType.DEATHCLAW_ATTACK in weights(population, mode)) is present
 
 
-def test_only_deathclaw_is_population_gated() -> None:
+@pytest.mark.parametrize(
+    ("population", "mode", "present"),
+    [
+        (39, VaultModeEnum.STANDARD.value, False),
+        (40, VaultModeEnum.STANDARD.value, True),
+        (24, VaultModeEnum.SURVIVAL.value, False),
+        (25, VaultModeEnum.SURVIVAL.value, True),
+    ],
+)
+def test_synth_raid_gate_uses_population_and_mode_boundaries(population: int, mode: str, present: bool) -> None:
+    weights = IncidentConfig().get_spawn_weights
+    assert (IncidentType.SYNTH_RAID in weights(population, mode)) is present
+
+
+def test_synth_raid_never_rolls_until_its_weight_is_raised(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pods of the previous release cannot read the new type, so shipping the code must not spawn it."""
+    assert IncidentConfig().get_spawn_weights()[IncidentType.SYNTH_RAID] == 0
+
+    monkeypatch.setenv("INCIDENT_WEIGHT_SYNTH_RAID", "3")
+    assert IncidentConfig().get_spawn_weights()[IncidentType.SYNTH_RAID] == 3
+
+
+def test_only_the_strongest_intruders_are_population_gated() -> None:
     weights = IncidentConfig().get_spawn_weights(0, VaultModeEnum.STANDARD.value)
 
     assert IncidentType.FIRE in weights
     assert IncidentType.RADROACH_INFESTATION in weights
+    assert IncidentType.RAIDER_ATTACK in weights
     assert IncidentType.DEATHCLAW_ATTACK not in weights
+    assert IncidentType.SYNTH_RAID not in weights
 
 
 def test_full_balance_table_when_population_omitted() -> None:

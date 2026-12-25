@@ -10489,7 +10489,7 @@ export interface components {
          * @description Types of incidents that can occur in the vault.
          * @enum {string}
          */
-        IncidentType: "raider_attack" | "radroach_infestation" | "mole_rat_attack" | "deathclaw_attack" | "feral_ghoul_attack" | "radscorpion_attack" | "fire";
+        IncidentType: "raider_attack" | "synth_raid" | "radroach_infestation" | "mole_rat_attack" | "deathclaw_attack" | "feral_ghoul_attack" | "radscorpion_attack" | "fire";
         /**
          * InfoResponse
          * @description Application information response schema.

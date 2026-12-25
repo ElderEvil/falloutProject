@@ -3,6 +3,7 @@ import {
   creatureSeed,
   getCreatureImagePath,
   getCreatureRigKey,
+  invaderLookFor,
   isRaiderLook,
   RAIDER_VARIANTS,
   raiderLookFor,
@@ -66,6 +67,12 @@ describe('getCreatureImagePath', () => {
     )
     expect(isRaiderLook(raiderLookFor(0))).toBe(true)
     expect(isRaiderLook('sable')).toBe(false)
+    // Synths join their own raids only: a raider gang never rolls one.
+    const gang = Array.from({ length: 24 }, (_, i) => invaderLookFor('raider', i)!.variant)
+    expect(gang.some((variant) => variant.startsWith('synth'))).toBe(false)
+    expect(invaderLookFor('synth', 0)!.variant).toBe('synth-pistol')
+    expect(invaderLookFor('synth', -3)!.variant).toBe('synth-rifle')
+    expect(invaderLookFor('deathclaw', 0)).toBeUndefined()
     expect(raiderVariantFromImage('/static/raider_images/variants/jinx_alt.webp?v=5')).toBe('jinx')
     expect(raiderVariantFromImage('/static/raider_images/variants/sable.png')).toBe('sable')
     expect(raiderVariantFromImage('/static/foo.png')).toBeUndefined()

@@ -89,6 +89,7 @@ def bodies() -> dict[str, Body]:
         "synth-male-gen2-alt": ("institute_jumpsuit", "hair_07"),
         "synth-female-gen2": ("synth_armor", "hair_17"),
         "synth-female-gen2-alt": ("institute_jumpsuit", "hair_06"),
+        "synth-raider": ("Gen2Synth", None),
     }
     result = {}
     for name, (outfit, hair) in table.items():
@@ -359,6 +360,11 @@ def synth_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.I
     size = apk.HEAD_CANVAS[sex]
     if body.state == "gen1":
         return drawn_head(studio, body, mood, tone)
+    if body.state == "raider":
+        # The Institute's soldiers are identical and never change their expression.
+        head = Image.new("RGBA", size)
+        head.alpha_composite(studio.art("Male/helmets/Gen2Synth_face.png"))
+        return tone(head)
     nick = studio.art("Male/NickValentine_skin.png")
     damage = studio.art("Male/faceMasks/NickValentine_facemask.png")
     head = studio.head(nick, "male")

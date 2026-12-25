@@ -8,8 +8,7 @@ import {
   getCreatureImagePath,
   getCreatureModelSizeClass,
   getCreatureRigKey,
-  raiderLookFor,
-  type RaiderLook,
+  invaderLookFor,
 } from '@/core/utils/creatureAssets'
 import { getStaticImageUrl } from '@/core/utils/image'
 import VaultRoach from './VaultRoach.vue'
@@ -50,16 +49,17 @@ const invaders = computed(() => {
   if (!key) return []
   const seed = creatureSeed(props.incident.id)
   const rig = getCreatureRigKey(key)
-  const pack = Array.from({ length: invaderCount(props.incident.difficulty) }, (_, i) => ({
+  const pack = Array.from({ length: 3 }, (_, i) => ({
     url: getStaticImageUrl(getCreatureImagePath(key, seed + i)),
-    raider: (key === 'raider' ? raiderLookFor(seed + i) : undefined) as RaiderLook | undefined,
+    raider: invaderLookFor(key, seed + i),
     creature: rig,
     aspect: rig ? getCreatureAspect(rig) : undefined,
   }))
   // The first slot faces the defenders. Keep ranged attackers behind it.
   const ranged = (member: (typeof pack)[number]) =>
-    member.raider && raiderWeaponKind(member.raider.variant) === 'rifle' ? 1 : 0
-  return pack.sort((a, b) => ranged(a) - ranged(b))
+    member.raider && raiderWeaponKind(member.raider.variant) !== 'melee' ? 1 : 0
+  // The open room lines up three and keeps the back ones; a smaller squad here shows those.
+  return pack.sort((a, b) => ranged(a) - ranged(b)).slice(-invaderCount(props.incident.difficulty))
 })
 const down = computed(() => invadersDown(props.incident.progress, invaders.value.length))
 function action(i: number) {

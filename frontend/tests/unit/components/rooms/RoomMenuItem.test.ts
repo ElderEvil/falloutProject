@@ -31,14 +31,21 @@ const room = {
 describe('RoomMenuItem', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
-  it('shows the template image and falls back to the preview category icon if it fails', async () => {
+  it('shows the APK room icon and falls back to the preview category icon if it fails', async () => {
     const wrapper = mount(RoomMenuItem, { props: { room } })
     const preview = wrapper.find('.room-icon img')
 
-    expect(preview.attributes('src')).toBe(getRoomImageUrl(room.image_url))
+    expect(preview.attributes('src')).toBe('/assets/room-scenes/apk/icons/power-generator.png')
     await preview.trigger('error')
     expect(wrapper.find('.room-icon img').exists()).toBe(false)
     expect(wrapper.find('.room-icon [data-icon="mdi:lightning-bolt"]').exists()).toBe(true)
+  })
+
+  it('falls back to the template image when the room has no APK icon', () => {
+    const wrapper = mount(RoomMenuItem, {
+      props: { room: { ...room, name: 'Custom facility' } },
+    })
+    expect(wrapper.find('.room-icon img').attributes('src')).toBe(getRoomImageUrl(room.image_url))
   })
 
   it('shows the corridor scene, which has no catalog image', () => {

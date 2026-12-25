@@ -13,6 +13,7 @@ import {
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { SHAFT_X, UNITS_PER_ROOM } from '@/modules/rooms/models/grid'
 import images from '@/modules/rooms/models/roomGridImages.json'
+import { getRoomGridScene } from '@/modules/rooms/models/roomScenes'
 import { readDwellerTemplates } from '../api/management'
 import { IncidentStatus, IncidentType } from '@/modules/combat/models/incident'
 import { invaderCount, type RoomAftermath, type RoomIncident } from '../models/roomIncident'
@@ -40,6 +41,17 @@ function room(
       return tier.value
     },
     get image() {
+      const scene = getRoomGridScene({
+        name,
+        category,
+        ability,
+        tier: tier.value,
+        size: width * UNITS_PER_ROOM,
+        size_min: UNITS_PER_ROOM,
+        room_style: 'default',
+        image_url: null,
+      } as Room)
+      if (scene) return scene
       const upgraded = key.replace(' 1-', ` ${tier.value}-`)
       return images[`/static/room_images/${upgraded}.png` as keyof typeof images]
     },

@@ -5,7 +5,10 @@ Original Fallout Shelter 2.8.0 room art extracted from the Android APK
 
 - **26** room families, **189** static cutaway scenes
 - **29** room icon cells from the `Rooms_HD` atlas at native `200×114`
-- No UI wiring yet: this pack is the raw extracted asset source for later integration.
+- Wired into the room grid, detail/preview, incident scenes, dev living-vault and build menu icons.
+- Standard room art resolves through the generated lookup in
+  `frontend/src/modules/rooms/models/apkRoomScenes.json`; themed/faction/holiday variants and
+  Corridor/Arena/Response Station keep their existing artwork.
 
 ## Layout
 
@@ -28,6 +31,8 @@ Original Fallout Shelter 2.8.0 room art extracted from the Android APK
   - The front floor edge lands at `y ≈ 371/400`, matching row `77/83` of the app room frame.
   - Ceilings and upper wall trim sit within `y ≈ 0–27/400` (`0–6/83`) depending on the room family; walls and foreground props can touch the left/right/bottom canvas edges as they do in the app frame.
 - The raw `GeothermalLightmapFar-*`/`Energy2LightmapFar-*` RGB is strongly magenta and the exact game lightmap shader tint formula was not recovered, so baked lightmaps are applied as neutral luminance shading: `clip(1.5 × luma + 0.4, 0, 1.5)`.
+- `scripts/relight_room_scenes.py` then restores the mood: it copies the broad colour and brightness of the matching wiki sprite onto each scene, leaving detail, alpha and the floor baseline alone.
+- Vault Door, Elevator and Overseer's Office keep their wiki sprites in the game (`KEEP_SPRITE` in `scripts/build_room_scene_index.py`): the pack scenes lose the round door, the lit shaft and the cyan monitors.
 - Animated props parked at the prefab origin (for example bottles on the Nuka-Cola line) are skipped.
 - A `--room` run renders only those scenes and leaves `manifest.json` alone.
 - Static cutaway only: moving room props, particles, characters, and runtime UI components are not rendered.
@@ -44,4 +49,11 @@ Requires UnityPy, Pillow and NumPy:
 uv run --with UnityPy --with pillow --with numpy python scripts/extract_room_art.py \
   --bundle /home/elder/Downloads/fallout-shelter-apk/merged/assets/bin/Data/data.unity3d \
   --out frontend/public/assets/room-scenes/apk
+uv run --no-project --with numpy --with pillow --with scipy python scripts/relight_room_scenes.py
+python scripts/build_room_scene_index.py
+uv run --project backend python scripts/optimize_room_grid_images.py
 ```
+
+Worker alignment uses the extracted `RoomDwellerPosition` path endpoints projected through the same
+scene camera; regenerate `frontend/src/modules/dwellers/models/roomWorkPoints.json` with
+`scripts/extract_room_work_clips.py` when the APK paths or camera change.

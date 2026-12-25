@@ -2,10 +2,13 @@
 r"""Extract Fallout Shelter room work animation mappings from the APK.
 
 Reads the local Android APK data bundle and writes
-``frontend/src/modules/dwellers/models/roomWorkClips.json``. Every
-``RoomDwellerPosition`` component attached to a room section prefab stores one
-dweller work slot: its room visual ``Level`` (tier), its numbered ``Path``
-(capacity slot), and the controller work state that plays there.
+``frontend/src/modules/dwellers/models/roomWorkClips.json`` and
+``roomWorkPoints.json``. Every ``RoomDwellerPosition`` component attached to a
+room section prefab stores one dweller work slot: its room visual ``Level``
+(tier), its numbered ``Path`` (capacity slot), the controller work state that
+plays there, and the path waypoints ending at the work spot. The scene-side
+endpoint is projected through the same cutaway camera as the extracted room
+scenes to produce normalized horizontal work points.
 
 Room prefab names encode the footprint and tier layout:
 
@@ -17,8 +20,8 @@ Room prefab names encode the footprint and tier layout:
 The emitted JSON maps each canonical room name to sections -> tier -> ordered
 clip keys (drawn from ``extract_fallout_dweller_motion.STATES``). ``BuildingGun``
 is kept verbatim in the data; the frontend substitutes a fixed-room clip because
-that source animation walks across the room. Format the output with
-``cd frontend && pnpm exec vp fmt src/modules/dwellers/models/roomWorkClips.json``
+that source animation walks across the room. Format the outputs with
+``cd frontend && pnpm exec vp fmt src/modules/dwellers/models/roomWorkClips.json src/modules/dwellers/models/roomWorkPoints.json``
 after regeneration. Example::
 
     uv run --with UnityPy --with pillow --with numpy python \\
@@ -31,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import struct
 import sys
@@ -46,6 +50,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import extract_fallout_dweller_motion as motion
+import extract_room_art as room_art
 
 # Canonical room name -> (prefab prefix, merged-section counts present in the APK).
 ROOM_PREFABS: dict[str, tuple[str, tuple[int, ...]]] = {
@@ -111,17 +116,60 @@ def load_bundle(path: Path) -> dict[str, Any]:
     return outer.files
 
 
-def extract(files: dict[str, Any], classes: dict[int, str]) -> dict[str, Any]:
-    """Collect the per-room work clip table from RoomDwellerPosition components."""
+def path_endpoint(raw: bytes, path_name: str) -> tuple[float, float, float] | None:
+    """Read the final waypoint from a RoomDwellerPosition path array."""
+    needle = path_name.encode("latin1")
+    start = raw.find(needle)
+    if start < 4:
+        return None
+    length = struct.unpack_from("<I", raw, start - 4)[0]
+    if length != len(needle):
+        return None
+    cursor = (start + length + 3) & ~3
+    if cursor + 4 > len(raw):
+        return None
+    count = struct.unpack_from("<I", raw, cursor)[0]
+    cursor += 4
+    if count <= 0 or count > 1024 or cursor + count * 44 > len(raw):
+        return None
+    x, y, z = struct.unpack_from("<3f", raw, cursor + (count - 1) * 44)
+    return (x, y, z)
+
+
+def project_work_x(sections: int, point: tuple[float, float, float]) -> float:
+    """Project a character-space endpoint to a horizontal canvas fraction."""
+    cam_x, cam_y, cam_z = room_art.CAMERA_POSITION
+    pitch = math.radians(room_art.CAMERA_PITCH_DEG)
+    right_x = -math.cos(pitch)
+    fwd_y = math.sin(pitch)
+    fwd_z = -math.cos(pitch)
+    dx, dy, dz = point[0] - cam_x, point[1] - cam_y, point[2] - cam_z
+    view_x = dx * right_x
+    view_z = dy * fwd_y + dz * fwd_z
+    if view_z <= 0.1:
+        raise ValueError("Room work point is behind the scene camera")
+    height = room_art.SCENE_HEIGHT
+    width = room_art.SCENE_WIDTH_PER_BAY * sections
+    focal = 0.5 * height / math.tan(math.radians(room_art.CAMERA_VFOV_DEG) / 2)
+    return round(0.5 + focal * view_x / (view_z * width), 5)
+
+
+def extract(
+    files: dict[str, Any], classes: dict[int, str]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Collect per-room work clips and projected work-point fractions."""
     root_lookup = {
         f"{prefix}{sections}": (room, sections)
         for room, (prefix, counts) in ROOM_PREFABS.items()
         for sections in counts
     }
-    # room -> sections -> tier -> path -> clip
+    # room -> sections -> tier -> path -> clip / endpoint
     found: dict[str, dict[str, dict[str, dict[int, str]]]] = defaultdict(
         lambda: defaultdict(lambda: defaultdict(dict))
     )
+    endpoints: dict[
+        str, dict[str, dict[str, dict[int, tuple[float, float, float]]]]
+    ] = defaultdict(lambda: defaultdict(lambda: defaultdict(dict)))
     seen_roots: set[str] = set()
     for sf in files.values():
         if not hasattr(sf, "objects"):
@@ -168,19 +216,28 @@ def extract(files: dict[str, Any], classes: dict[int, str]) -> dict[str, Any]:
             slots = found[room][str(sections)][str(tier)]
             if slot in slots:
                 raise ValueError(f"{root_name} tier {tier} has duplicate slot {slot}")
+            endpoint = path_endpoint(raw, path_name)
+            if endpoint is None:
+                raise ValueError(
+                    f"{root_name} {path_name} has no readable path endpoint"
+                )
             slots[slot] = motion.STATES[state]
+            endpoints[room][str(sections)][str(tier)][slot] = endpoint
 
     missing = sorted(set(root_lookup) - seen_roots)
     if missing:
         raise SystemExit(f"Missing APK room prefabs: {', '.join(missing)}")
 
     rooms: dict[str, Any] = {}
+    points_rooms: dict[str, Any] = {}
     for room in ROOM_PREFABS:
         sections_out: dict[str, Any] = {}
+        point_sections: dict[str, Any] = {}
         for sections, tiers in sorted(
             found[room].items(), key=lambda item: int(item[0])
         ):
             tiers_out: dict[str, Any] = {}
+            point_tiers: dict[str, Any] = {}
             for tier, slots in sorted(tiers.items(), key=lambda item: int(item[0])):
                 count = int(sections) * 2
                 # Barbershop tier 1 ships three positions for its four capacity slots;
@@ -189,17 +246,33 @@ def extract(files: dict[str, Any], classes: dict[int, str]) -> dict[str, Any]:
                     raise ValueError(
                         f"{room} sections {sections} tier {tier}: {len(slots)} positions for capacity {count}"
                     )
-                tiers_out[tier] = [slots[slot] for slot in sorted(slots)]
+                ordered = sorted(slots)
+                tiers_out[tier] = [slots[slot] for slot in ordered]
+                point_tiers[tier] = [
+                    project_work_x(int(sections), endpoints[room][sections][tier][slot])
+                    for slot in ordered
+                ]
             sections_out[sections] = tiers_out
+            point_sections[sections] = point_tiers
         rooms[room.lower()] = sections_out
+        points_rooms[room.lower()] = point_sections
 
-    return {
+    clips = {
         "source": (
             "Fallout Shelter 2.8.0 OBB data.unity3d RoomDwellerPosition components; "
             "keyed room -> merged sections -> tier -> ordered worker slots"
         ),
         "rooms": rooms,
     }
+    points = {
+        "source": (
+            "Fallout Shelter 2.8.0 OBB data.unity3d RoomDwellerPosition path endpoints "
+            "projected through the APK room scene camera; normalized horizontal fractions "
+            "of the scene canvas by room -> merged sections -> tier -> ordered worker slots"
+        ),
+        "rooms": points_rooms,
+    }
+    return clips, points
 
 
 def main() -> None:
@@ -217,12 +290,21 @@ def main() -> None:
         type=Path,
         default=Path("frontend/src/modules/dwellers/models/roomWorkClips.json"),
     )
+    parser.add_argument(
+        "--points-out",
+        type=Path,
+        default=Path("frontend/src/modules/dwellers/models/roomWorkPoints.json"),
+    )
     args = parser.parse_args()
     classes = script_classes(args.bundle.parent)
-    data = extract(load_bundle(args.bundle), classes)
+    clips, points = extract(load_bundle(args.bundle), classes)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(
-        json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+        json.dumps(clips, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+    )
+    args.points_out.parent.mkdir(parents=True, exist_ok=True)
+    args.points_out.write_text(
+        json.dumps(points, indent=2, allow_nan=False) + "\n", encoding="utf-8"
     )
 
 

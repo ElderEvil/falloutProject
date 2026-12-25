@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.204.0 (2026-12-25)
+
+### Features
+
+* **rooms:** wire APK scene art into room UI and align residents ([#2097](https://github.com/ElderEvil/falloutProject/issues/2097)) 8cdc37f
+
 ## 3.203.6 (2026-12-25)
 
 ### Bug Fixes

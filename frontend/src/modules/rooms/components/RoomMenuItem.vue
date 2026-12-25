@@ -4,7 +4,7 @@ import { Icon } from '@iconify/vue/offline'
 import { useRoomStore } from '../stores/room'
 import { getRoomSegmentCount } from '../utils/room'
 import { isCorridor, isRadioRoom } from '../models/roomParts'
-import { getRoomDetailScene, gridSceneForSource } from '../models/roomScenes'
+import { getRoomDetailScene, gridSceneForSource, getRoomIconScene } from '../models/roomScenes'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useRoute } from 'vue-router'
 import { getRoomImageUrl } from '@/core/utils/image'
@@ -23,11 +23,13 @@ const route = useRoute()
 const vaultStore = useVaultStore()
 const roomStore = useRoomStore()
 const showRoomImage = ref(true)
-// The corridor has no catalog image; its room scene doubles as the menu picture.
-const previewUrl = computed(() =>
-  isCorridor(props.room)
-    ? gridSceneForSource(getRoomDetailScene(props.room))
-    : getRoomImageUrl(props.room.image_url)
+// The corridor has no original icon or catalog image; its room scene doubles as the menu picture.
+const previewUrl = computed(
+  () =>
+    getRoomIconScene(props.room) ??
+    (isCorridor(props.room)
+      ? gridSceneForSource(getRoomDetailScene(props.room))
+      : getRoomImageUrl(props.room.image_url))
 )
 
 const categoryIcons: Record<string, string> = {

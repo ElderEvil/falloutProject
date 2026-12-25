@@ -204,7 +204,7 @@ for (const width of [390, 980]) {
       })
     )
     for (const frame of boxes) {
-      expect(Math.abs(frame.bottom - (room.y + room.height * 0.93))).toBeLessThan(2)
+      expect(Math.abs(frame.bottom - (room.y + room.height * 0.9275))).toBeLessThan(2)
       expect(Math.abs(frame.height - room.height * 0.446)).toBeLessThan(1)
     }
     const centers = boxes.map((frame) => frame.center)

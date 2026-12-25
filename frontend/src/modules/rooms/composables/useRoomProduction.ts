@@ -3,7 +3,7 @@ import type { Room } from '../models/room'
 import { producesResources } from '../models/roomParts'
 import type { DwellerShort, SpecialKey } from '@/modules/dwellers/models/dweller'
 import { getAbilityConfig } from '@/modules/dwellers/models/dweller'
-import { getRoomDetailScene } from '../models/roomScenes'
+import { getRoomDetailScene, gridSceneForSource } from '../models/roomScenes'
 import { getRoomImageUrl } from '@/core/utils/image'
 import { useGameBalance } from '@/core/composables/useGameBalance'
 import { happinessOutputEfficiency } from '../utils/happinessOutput'
@@ -21,7 +21,10 @@ export function useRoomProduction(
     return getAbilityConfig(room.value?.ability)?.resourceName ?? 'Resources'
   })
 
-  const roomGridImageUrl = computed(() => getRoomImageUrl(room.value?.image_url))
+  const roomGridImageUrl = computed(() => {
+    const current = room.value
+    return gridSceneForSource(current?.image_url) ?? getRoomImageUrl(current?.image_url)
+  })
   const roomImageUrl = computed(() => getRoomDetailScene(room.value) ?? roomGridImageUrl.value)
 
   // Live backend value from /balance; null until loaded, so no production

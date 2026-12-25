@@ -422,9 +422,13 @@ async def push_incident(db_session: AsyncSession, incident: Incident, *, contest
 
     from app.services.dweller_service import dweller_service
 
-    for member in await team_crud.get_incident_team(db_session, incident.id, incident.vault_id):
-        helper = member.dweller
-        if member.status in COMMITTED_MEMBER_STATUSES and helper is not None and helper.room_id == current.id:
+    team = await team_crud.get_incident_team(db_session, incident.id, incident.vault_id)
+    committed = [
+        member.dweller_id for member in team if member.status in COMMITTED_MEMBER_STATUSES and member.dweller_id
+    ]
+    # Locked and fresh: a helper the player has just posted elsewhere stays there.
+    for helper in await crud_dweller.get_many_for_update(db_session, committed):
+        if helper.room_id == current.id:
             await dweller_service.update_dweller(db_session, helper.id, {"room_id": target.id}, commit=False)
 
     incident.room_id = target.id

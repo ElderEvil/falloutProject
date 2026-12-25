@@ -816,6 +816,15 @@ describe('Incident Store', () => {
       expect(store.aftermaths.size).toBe(1)
     })
 
+    it('does not replace a newer report in the room where the fight ended', async () => {
+      const newer = { ...mockIncident, id: 'incident-2', start_time: '2025-01-02T00:00:00Z' }
+      const seeded = storeWithIncident()
+      seeded.aftermaths.set('room-2', { incidentId: newer.id, scene: newer } as never)
+      await fetchResolved({ ...mockIncident, status: IncidentStatus.RESOLVED, room_id: 'room-2' })
+      expect(store.aftermathForRoom('room-2')?.incidentId).toBe('incident-2')
+      expect(store.aftermathForRoom('room-1')?.incidentId).toBe('incident-1')
+    })
+
     it('discards an old final-journal response after clearing the account', async () => {
       storeWithIncident()
       listApi.mockResolvedValueOnce(emptyList)

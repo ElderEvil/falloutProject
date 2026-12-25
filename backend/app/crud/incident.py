@@ -3,6 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
+from sqlalchemy import update
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -133,6 +134,13 @@ class CRUDIncident:
         )
         result = await db_session.execute(query)
         return list(result.scalars().all())
+
+    @staticmethod
+    async def move_to_room(db_session: AsyncSession, from_room_ids: list[UUID], to_room_id: UUID) -> None:
+        """Stage a new room for these rooms' incidents: deleting a room deletes its fights, held loot and teams."""
+        await db_session.execute(
+            update(Incident).where(col(Incident.room_id).in_(from_room_ids)).values(room_id=to_room_id)
+        )
 
     @staticmethod
     async def get_rooms_with_active_incidents(db_session: AsyncSession, vault_id: UUID) -> set[UUID]:

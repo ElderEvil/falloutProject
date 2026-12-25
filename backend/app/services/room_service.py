@@ -13,6 +13,7 @@ from app.core.enums import DwellerStatusEnum, RoomActionEnum, RoomTypeEnum, SPEC
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.core.grid_config import GRID_X_MAX, GRID_X_MIN, GRID_Y_MAX, GRID_Y_MIN
+from app.crud.incident import incident_crud
 from app.crud.training import training as training_crud
 from app.models.room import Room
 from app.models.vault import Vault
@@ -315,6 +316,7 @@ class RoomService:
                 from_room_ids=absorbed_ids,
                 to_room_id=survivor_room.id,
             )
+            await incident_crud.move_to_room(db_session, absorbed_ids, survivor_room.id)
             # Flush the moves before the rooms go away: deleting an absorbed Room makes the ORM null its children's
             # room_id, which would undo the reassignment for dwellers still listed on that Room's collection.
             await db_session.flush()
@@ -646,7 +648,8 @@ class RoomService:
             msg = "Cannot destroy the vault door. It is a critical structure and must remain in place."
             raise ValueError(msg)
 
-        room_rules.validate_row_end_destroy(room, await crud.room.get_all_by_vault(db_session, room.vault_id))
+        rooms = await crud.room.get_all_by_vault(db_session, room.vault_id)
+        room_rules.validate_row_end_destroy(room, rooms)
         await room_rules.validate_elevator_destroy(db_session, room)
         if room.category == RoomTypeEnum.CAPACITY and room.ability == SPECIALEnum.CHARISMA:
             beds_left = (vault.population_max or 0) - (room.capacity or 0)
@@ -673,6 +676,10 @@ class RoomService:
                 commit=False,
             )
         await training_crud.detach_room_history(db_session, room_id)
+        # Finished fights may still hold loot or owe helpers their way home; the vault door always stays.
+        door = next((other for other in rooms if other.name.lower() == "vault door"), None)
+        if door is not None:
+            await incident_crud.move_to_room(db_session, [room_id], door.id)
         db_obj = await crud.room.delete(db_session, id=room_id, commit=False)
 
         refund = room_rules.room_refund(db_obj)

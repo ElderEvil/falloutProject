@@ -312,6 +312,31 @@ async def test_build_does_not_absorb_a_room_under_attack(async_session, rich_vau
     assert await _caps(async_session, rich_vault) == caps
 
 
+@pytest.mark.parametrize("how", ["demolish", "absorb"])
+async def test_a_finished_fight_outlives_its_room(async_session, rich_vault, how):
+    door = await _room(async_session, rich_vault, name="Vault Door", coordinate_x=0, coordinate_y=0)
+    room = await _room(async_session, rich_vault, coordinate_x=3)
+    if how == "absorb":
+        survivor = await _room(async_session, rich_vault, coordinate_x=0)
+    incident = Incident(
+        vault_id=rich_vault.id,
+        room_id=room.id,
+        type=IncidentType.RAIDER_ATTACK,
+        difficulty=1,
+        status=IncidentStatus.RESOLVED,
+        unclaimed_loot=[{"name": "Pistol"}],
+    )
+    async_session.add(incident)
+    await async_session.commit()
+    if how == "absorb":
+        await room_service.merge_adjacent_rooms(async_session, candidate=survivor)
+    else:
+        await room_service.destroy_room(async_session, room.id)
+    await async_session.refresh(incident)
+    assert incident.room_id == (survivor if how == "absorb" else door).id
+    assert incident.unclaimed_loot == [{"name": "Pistol"}]
+
+
 @pytest.mark.parametrize("attacked", [True, False])
 async def test_upgrade_joins_its_neighbour_or_costs_nothing(async_session, rich_vault, attacked):
     room = await _room(async_session, rich_vault, coordinate_x=0)

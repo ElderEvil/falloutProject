@@ -139,7 +139,11 @@ export const useIncidentStore = defineStore('incident', () => {
       const incident = await incidentApi.getIncident(vaultId, incidentId)
       // A closed vault/account can leave this request in flight.
       if (findAftermath(incidentId) !== entry) return
-      if (entry.roomId !== incident.room_id) {
+      const there = aftermaths.value.get(incident.room_id)
+      if (
+        entry.roomId !== incident.room_id &&
+        !(there?.scene && there.scene.start_time > incident.start_time)
+      ) {
         // The fight moved on just before it ended.
         aftermaths.value.delete(entry.roomId)
         entry.roomId = incident.room_id

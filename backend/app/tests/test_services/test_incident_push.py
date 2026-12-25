@@ -4,7 +4,7 @@ from datetime import timedelta
 from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
@@ -157,6 +157,38 @@ async def test_helpers_follow_the_group_and_still_know_their_posting(async_sessi
     assert (helper.room_id, resident.room_id) == (diner.id, door.id)
     [member] = await crud.team_crud.get_incident_team(async_session, raid.id, vault.id)
     assert member.origin_room_id == garden.id
+
+
+@pytest.mark.asyncio
+async def test_a_push_respects_a_posting_the_player_just_changed(
+    async_session: AsyncSession, vault: Vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    door = await _room(async_session, vault, "Vault Door", 0)
+    diner = await _room(async_session, vault, "Diner", 0, y=1)
+    garden = await _room(async_session, vault, "Garden", 0, y=2)
+    await _guards(async_session, diner, 2)
+    await _guards(async_session, door, 1)
+    helper, *_ = await _guards(async_session, garden, 1)
+    raid = await _raid(async_session, door, age=60)
+    await incident_service.assign_responders(async_session, raid, [helper.id])
+    read_team = crud.team_crud.get_incident_team
+
+    async def read_then_player_moves(*args):
+        team = await read_team(*args)
+        await async_session.execute(
+            update(Dweller)
+            .where(Dweller.id == helper.id)
+            .values(room_id=garden.id)
+            .execution_options(synchronize_session=False)
+        )
+        return team
+
+    monkeypatch.setattr(crud.team_crud, "get_incident_team", read_then_player_moves)
+    await incident_spawning.push_incident(async_session, raid, contested=True)
+    await async_session.commit()
+
+    await async_session.refresh(helper)
+    assert (raid.room_id, helper.room_id) == (diner.id, garden.id)
 
 
 @pytest.mark.asyncio

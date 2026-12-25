@@ -23,6 +23,7 @@ from app.utils.dweller_lifecycle import is_dead, is_permanently_dead
 from app.utils.exceptions import (
     ContentNoChangeException,
     InsufficientResourcesException,
+    NoLivingSpaceError,
     VaultOperationException,
     ensure_found,
 )
@@ -155,6 +156,13 @@ class DeathService:
         # the identity map still holds the stale dead row. Refresh so a duplicate request fails before any deduction.
         await db_session.refresh(dweller)
         self._require_revivable(dweller)
+
+        # Their bed is already counted, so only a vault that was over its limit before has no room.
+        occupied = await vault_crud.get_occupied_beds(db_session=db_session, vault_id=vault.id)
+        if vault.population_max is not None and occupied > vault.population_max:
+            raise NoLivingSpaceError(
+                f"Every bed is taken ({occupied}/{vault.population_max}). Build more living space first."
+            )
 
         revival_cost = self.get_revival_cost(dweller.level)
         if vault.bottle_caps < revival_cost:

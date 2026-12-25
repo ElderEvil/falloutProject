@@ -20,6 +20,7 @@ def vault_with_numbers(
     radaway: int,
     is_paused: bool | None = False,
     paused_at: datetime | None = None,
+    awaiting_revival_count: int = 0,
 ) -> VaultReadWithNumbers:
     return VaultReadWithNumbers(
         **vault_obj.model_dump(),
@@ -29,6 +30,7 @@ def vault_with_numbers(
         paused_at=paused_at if is_paused else None,
         room_count=room_count,
         dweller_count=dweller_count,
+        awaiting_revival_count=awaiting_revival_count,
         stimpack=stimpack,
         radaway=radaway,
         resource_warnings=get_resource_warnings(
@@ -53,13 +55,4 @@ async def get_vaults_with_room_and_dweller_count(
 
 async def get_vault_with_room_and_dweller_count(*, db_session: AsyncSession, vault_id: UUID) -> VaultReadWithNumbers:
     """Fetch a single vault with room/dweller counts and resource warnings."""
-    (
-        vault_obj,
-        room_count,
-        dweller_count,
-        stimpack,
-        radaway,
-        is_paused,
-        paused_at,
-    ) = await vault_crud.get_vault_count_row(db_session=db_session, vault_id=vault_id)
-    return vault_with_numbers(vault_obj, room_count, dweller_count, stimpack, radaway, is_paused, paused_at)
+    return vault_with_numbers(*await vault_crud.get_vault_count_row(db_session=db_session, vault_id=vault_id))

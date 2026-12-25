@@ -28,6 +28,7 @@ const fakeVault = {
   updated_at: '2026-01-01T00:00:00Z',
   room_count: 5,
   dweller_count: 15,
+  awaiting_revival_count: 0,
   stimpack: 3,
   radaway: 2,
 } satisfies VaultWithNumbers
@@ -84,6 +85,19 @@ describe('useVaultHeaderContext', () => {
     expect(ctx.isVaultRoute.value).toBe(true)
     expect(ctx.vaultId.value).toBe('vault-1')
     expect(ctx.isReady.value).toBe(false)
+  })
+
+  it('counts beds held for revival, so a full vault reads as full', async () => {
+    vaultStore.loadedVaults['vault-1'] = {
+      ...fakeVault,
+      dweller_count: 19,
+      awaiting_revival_count: 1,
+    }
+    const { ctx } = await mountContext(router, '/vault/vault-1')
+
+    expect(ctx.dwellersCount.value).toBe(20)
+    expect(ctx.populationUtilization.value).toBe(100)
+    expect(ctx.dwellersTooltip.value).toContain('Beds held for revival: 1')
   })
 
   it('re-hydrates with the new id on a route change and never shows a stale vault', async () => {

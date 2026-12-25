@@ -52,6 +52,7 @@ import {
 } from './raceRig'
 import {
   isWardrobeOutfit,
+  mutantKit,
   skinPart,
   WARDROBE,
   wardrobeBindings,
@@ -908,8 +909,10 @@ export function createStudySkeleton(
   const outfit = look && look.outfit !== 'original' ? `-${look.outfit}` : ''
   const donor = race && outfit ? RACE_DONORS[race.sex] : body
   const dressed = assembled && isWardrobeOutfit(look?.outfit) ? look.outfit : undefined
+  const kit = mutantKit(body, dressed)
+  const { foot, backFoot } = kit ? wardrobeBindings(kit, assembled!.sex) : {}
   const worn = dressed
-    ? wardrobeBindings(dressed, assembled!.sex)
+    ? { ...wardrobeBindings(dressed, assembled!.sex), ...(kit ? { foot, backFoot } : {}) }
     : (ASSEMBLED.bindings[ASSEMBLED.wardrobe[donor + outfit]] ?? assembled?.bindings)
   const skinGroup = look?.skin ?? race?.skin ?? `human-${assembled?.sex}`
   // Race skins are painted in their tone; humans share one skin and tint it.
@@ -927,6 +930,7 @@ export function createStudySkeleton(
   const face = look || race ? `${body}-faces-${look?.expression ?? 'normal'}` : ''
   // Races paint only what shows their skin, and share hats and the other clothes.
   const wornRegion = (piece: string) => {
+    if (kit && /foot/i.test(piece)) return wornPart(kit, piece)
     if (dressed)
       return WARDROBE[dressed].parts[piece]
         ? wornPart(dressed, piece)
@@ -1083,7 +1087,9 @@ export function createStudySkeleton(
         ? 'back' + partName[0].toUpperCase() + partName.slice(1)
         : partName
     const clothed = dressed && WARDROBE[dressed].parts[piece]
-    if (clothed && WARDROBE[dressed].skin.includes(piece)) {
+    const kitted = kit && WARDROBE[kit].parts[piece]
+    const boot = kitted && /foot/i.test(piece)
+    if (clothed && !boot && WARDROBE[dressed].skin.includes(piece)) {
       const hem = piece === 'torso' ? WARDROBE[dressed].hem : undefined
       const under = { ...bound(piece, bone, hem), path: skinPart(skinGroup, piece, dressed) }
       slot(name + 'Skin', bone, { skin: under }, 'skin', skinTint)
@@ -1095,6 +1101,8 @@ export function createStudySkeleton(
       const skin = skins[body]
       if (skin) Object.defineProperty(skin, name, { value: { part: mesh }, enumerable: true })
       if (ink && !clothed) inked(piece, mesh, name, bone)
+      if (kitted && !boot)
+        slot(name + 'Kit', bone, { kit: { ...mesh, path: wornPart(kit, piece) } }, 'kit')
       return
     }
     for (const outfit of Object.keys(skins)) {

@@ -338,7 +338,6 @@ it('keeps action and mood faces ahead of the saved resting expression', () => {
   expect(faceFor('attack', 50, false, 'sad')).toBe('normal')
   expect(faceFor('victory', 10, false, 'sad')).toBe('smile')
   expect(faceFor('hit', 95, true, 'smile')).toBe('fear')
-  expect(faceFor('walkHappy', 50, false, 'sad')).toBe('smile')
   expect(faceFor('operate', 95, false, 'stoic')).toBe('normal')
   expect(faceFor('idle', 95, false, 'unknown')).toBe('smile')
   expect(faceForExpression(null)).toBeUndefined()
@@ -349,6 +348,24 @@ it('shows severe radiation on the resting face, but not over actions', () => {
   expect(faceFor('operate', 95, false, null, true)).toBe('sick')
   expect(faceFor('attack', 95, false, null, true)).toBe('normal')
   expect(faceFor('dance', 95, false, null, true)).toBe('smile')
+})
+
+it.each([
+  ['proud but unhappy', { happiness: 46 }, 'proud'],
+  ['neutral and happy', { happiness: 90 }, 'neutral'],
+  ['unhappy', { happiness: 20 }, undefined],
+  ['happy', { happiness: 90 }, undefined],
+  ['limping', { happiness: 90, health: 40, maxHealth: 100 }, 'smiling'],
+  ['staggering', { happiness: 90, health: 10, maxHealth: 100 }, undefined],
+  ['irradiated', { happiness: 90, health: 60, maxHealth: 100, radiation: 60 }, 'smiling'],
+])('keeps one face whether a %s dweller walks or stands', (_, state, saved) => {
+  const face = (clip: string, irradiated: boolean) =>
+    faceFor(clip, state.happiness, false, saved, irradiated)
+  const walk = locomotionClip(state)
+  // Ghouls stagger from radiation too, but it never makes them look ill.
+  for (const irradiated of [walk === 'walkPoisoned', false]) {
+    expect(face(walk, irradiated)).toBe(face('idle', irradiated))
+  }
 })
 
 it('uses mood between tasks and lets incidents and results override it', () => {
@@ -365,12 +382,8 @@ it('uses mood between tasks and lets incidents and results override it', () => {
   expect(faceFor('defeat', 95)).toBe('sad')
   expect(faceFor('deathWasteland', 95)).toBe('dead')
   expect(faceFor('victory', 10)).toBe('smile')
-  expect(faceFor('walkHappy', 50)).toBe('smile')
-  expect(faceFor('walkCrippled', 95)).toBe('sad')
-  expect(faceFor('walkPoisoned', 95)).toBe('sick')
   expect(faceFor('laugh', 95)).toBe('laugh')
   expect(faceFor('kiss', 95)).toBe('kiss')
-  expect(faceFor('walkUnhappy', 95)).toBe('sad')
 })
 
 it('projects tier-specific controls through a centred cover crop and drops hidden controls', () => {

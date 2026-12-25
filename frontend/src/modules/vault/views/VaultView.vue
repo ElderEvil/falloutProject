@@ -67,7 +67,9 @@ const currentVault = computed(() => {
   return vaultId.value ? vaultStore.loadedVaults[vaultId.value] : null
 })
 
-const dwellersCount = computed(() => currentVault.value?.dweller_count ?? 0)
+const dwellersCount = computed(
+  () => (currentVault.value?.dweller_count ?? 0) + (currentVault.value?.awaiting_revival_count ?? 0)
+)
 const populationMax = computed(() => currentVault.value?.population_max ?? 0)
 const populationUtilization = computed(() => {
   const max = populationMax.value

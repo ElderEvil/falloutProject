@@ -49,6 +49,17 @@ export function wardrobeOutfit(name: string | null | undefined, sex: Sex): strin
   return Object.hasOwn(data.names, key) ? data.names[key][sex] : undefined
 }
 
+/** Sealed suits, plate armor and full costumes leave no room for a super mutant's own boots and shoulder plate.
+    Some outfits only borrow that art (a sports fan wears battle armor), so the picture counts as much as the name. */
+const CLOSED_SUIT =
+  /armor|paladin|robot|radiation|hazmat|alien.space|robco.rd|riot|legate|wanderer|raider|halloween|skeleton|santa/i
+export const mutantKit = (body: string, outfit: string | undefined): string | undefined =>
+  body.startsWith('supermutant-') &&
+  isWardrobeOutfit(outfit) &&
+  !CLOSED_SUIT.test(`${outfit} ${data.outfits[outfit].art}`)
+    ? `${outfit.split('-')[0]}-mutant-kit`
+    : undefined
+
 /** A dressed body in the shape the rig binds: shared quads plus the soles of these shoes. */
 export function wardrobeBindings(outfit: string, sex: Sex): Record<string, Quad> {
   const { parts, skin, soles } = data.outfits[outfit]

@@ -173,6 +173,8 @@ class VaultReadWithNumbers(VaultRead):
     paused_at: UTCDateTimeJSON | None = None
     room_count: int
     dweller_count: int
+    # Dead but revivable: they keep their bed, so occupied beds = dweller_count + this.
+    awaiting_revival_count: int
     stimpack: int
     radaway: int
 

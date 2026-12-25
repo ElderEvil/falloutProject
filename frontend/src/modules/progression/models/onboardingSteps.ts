@@ -134,7 +134,7 @@ const housingEligibility = (snapshot: TeachingSnapshot): TeachingEligibility => 
   const caps = snapshot.vault?.bottle_caps ?? 0
   return caps >= price
     ? 'eligible'
-    : { blocked: `Not enough caps for Living Quarters (need ${price})` }
+    : { blocked: `Not enough caps for a Living room (need ${price})` }
 }
 
 const departureEligibility = (snapshot: TeachingSnapshot): TeachingEligibility => {
@@ -195,7 +195,7 @@ export const ORIENTATION_STEPS: readonly OnboardingLesson[] = [
     id: 'orientation.housing',
     chapter: 1,
     kind: 'objective-explanation',
-    title: 'Build more Living Quarters',
+    title: 'Build another Living room',
     body: 'Choose Build → Living room. Place it beside your existing Living room to expand it, or build a separate one. Then claim your new dweller here.',
     templateKeys: OBJECTIVE_KEYS.housing,
     anchors: ['build-living-room', 'build'],

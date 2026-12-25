@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.204.1 (2026-12-25)
+
+### Bug Fixes
+
+* **vault:** keep population within its beds, one face while walking, and a readable first-session guide ([#2105](https://github.com/ElderEvil/falloutProject/issues/2105)) 9acc080
+
 ## 3.204.0 (2026-12-25)
 
 ### Features

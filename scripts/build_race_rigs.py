@@ -4,7 +4,7 @@
 The original game draws every dweller from one bald head tinted by skin, one expression, an optional face mask and
 an outfit. Its ghouls and synths are only different skins and masks. This script does the same for every race and
 state, so equipped outfits, hats and expressions work on all of them. Super mutants do not exist in the original
-game; theirs is the same body in green with a heavier head.
+game; theirs is the same body in green. Their heads and the first synths' are our own, in ``race_heads``.
 
 Writes ``race-*.webp`` (one page per race and skin tone, all tones share a layout) and ``races.json``::
 
@@ -71,18 +71,18 @@ def bodies() -> dict[str, Body]:
         "ghoul-female-wild-alt": ("surgeon", "tufts"),
         "ghoul-female-feral": ("RottedDuster", None),
         "ghoul-female-feral-alt": ("wanderer", "tufts"),
-        "supermutant-male-mild": ("BOSCasual", None),
-        "supermutant-male-mild-alt": ("surgeon", "hair_08"),
-        "supermutant-male-average": ("raider", None),
-        "supermutant-male-average-alt": ("MetalArmor-Male", None),
-        "supermutant-male-behemoth": ("raider", None),
-        "supermutant-male-behemoth-alt": ("robot_armor", None),
-        "supermutant-female-mild": ("BOSCasual", "hair_18"),
-        "supermutant-female-mild-alt": ("surgeon", "hair_18"),
-        "supermutant-female-average": ("raider", "hair_13"),
-        "supermutant-female-average-alt": ("MetalArmor-Female", "hair_13"),
-        "supermutant-female-behemoth": ("raider", "hair_22"),
-        "supermutant-female-behemoth-alt": ("robot_armor", "hair_22"),
+        "supermutant-male-mild": ("mutant", None),
+        "supermutant-male-mild-alt": ("mutant", None),
+        "supermutant-male-average": ("mutant", None),
+        "supermutant-male-average-alt": ("mutant", None),
+        "supermutant-male-behemoth": ("mutant", None),
+        "supermutant-male-behemoth-alt": ("mutant", None),
+        "supermutant-female-mild": ("mutant", None),
+        "supermutant-female-mild-alt": ("mutant", None),
+        "supermutant-female-average": ("mutant", None),
+        "supermutant-female-average-alt": ("mutant", None),
+        "supermutant-female-behemoth": ("mutant", None),
+        "supermutant-female-behemoth-alt": ("mutant", None),
         "synth-gen1": ("Gen1Synth", None),
         "synth-gen1-alt": ("synth_armor", None),
         "synth-male-gen2": ("Gen2Synth", "hair_21-2"),
@@ -95,9 +95,6 @@ def bodies() -> dict[str, Body]:
         words = name.removesuffix("-alt").split("-")
         sex = "female" if "female" in words else "male"
         color = (0.42, 0.36, 0.33) if words[0] == "ghoul" else (0.45, 0.28, 0.2)
-        if name.startswith("supermutant-female"):
-            # Every stock portrait of a female mutant ties back the same dark hair.
-            color = (0.36, 0.3, 0.18)
         # The Institute gives its second generation tidy hair, dark or ash blond.
         if name.startswith("synth"):
             color = (0.82, 0.7, 0.48) if name.endswith("-alt") else (0.34, 0.27, 0.24)
@@ -122,6 +119,8 @@ def glow(image: Image.Image) -> Image.Image:
 
 
 # The base tone comes first; the frontend maps saved skin tones onto the others.
+# The skin the new mutant heads are painted in.
+MUTANT_SKIN = (0.82, 0.82, 0.545)
 TONES: dict[str, dict[str, Callable[[Image.Image], Image.Image]]] = {
     "ghoul": {
         "": recolor((1, 1, 1)),
@@ -129,7 +128,7 @@ TONES: dict[str, dict[str, Callable[[Image.Image], Image.Image]]] = {
         "glowing": glow,
     },
     "supermutant": {
-        "": recolor((0.69, 0.71, 0.42)),
+        "": recolor(MUTANT_SKIN),
         "green": recolor((0.55, 0.78, 0.5)),
         "dark": recolor((0.42, 0.56, 0.46)),
     },
@@ -359,34 +358,7 @@ def synth_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.I
     sex, place = body.sex, LAYOUTS[body.sex]
     size = apk.HEAD_CANVAS[sex]
     if body.state == "gen1":
-        head = Image.new("RGBA", size)
-        head.alpha_composite(studio.art("Male/helmets/Gen1Synth_face.png"))
-        arr = np.array(head).astype(int)
-        # The face is a rigid frame, so its mood shows in the lamps.
-        lamp = (arr[..., 0] > 190) & (arr[..., 1] > 180) & (arr[..., 2] < 90)
-        lamp[: place.eyes[0][1] - 9] = lamp[place.eyes[0][1] + 10 :] = False
-        # A human ear is part of the original helmet art; on a robot it is one more plate.
-        rows, cols = np.mgrid[: arr.shape[0], : arr.shape[1]]
-        ear = (arr[..., :3].min(-1) > 150) & (cols > 78) & (rows > 50)
-        plate = np.array(head)
-        plate[ear, :3] = plate[ear, :3] * np.array([0.42, 0.46, 0.45])
-        head = tone(Image.fromarray(plate))
-        arr = np.array(head)
-        colour = {
-            "normal": (245, 232, 40),
-            "smile": (255, 250, 170),
-            "sad": (120, 104, 30),
-            "angry": (240, 52, 30),
-            "kiss": (255, 140, 170),
-            "fear": (255, 158, 40),
-            "laugh": (255, 250, 170),
-            "smirk": (250, 240, 110),
-            "skeptical": (205, 176, 36),
-            "sick": (150, 168, 48),
-            "dead": (44, 40, 26),
-        }
-        arr[lamp, :3] = colour[mood]
-        return Image.fromarray(arr)
+        return drawn_head(studio, body, mood, tone)
     nick = studio.art("Male/NickValentine_skin.png")
     damage = studio.art("Male/faceMasks/NickValentine_facemask.png")
     head = studio.head(nick, "male")
@@ -420,45 +392,6 @@ def body_is_alt(body: Body) -> bool:
     return body.outfit == "institute_jumpsuit"
 
 
-# Jaw width, brow width and how far the brow hangs, by state.
-MUTANT = {
-    "mild": (1.14, 0.96, 0.4),
-    "average": (1.26, 0.93, 1.0),
-    "behemoth": (1.38, 0.9, 2.0),
-}
-
-
-def mutant_shape(head: Image.Image, state: str, place: Layout) -> Image.Image:
-    """Widen the jaw and narrow the crown, keeping the features where hats and expressions expect them."""
-    jaw, crown, _ = MUTANT[state]
-    _, top, _, bottom = place.box
-    k, centre = 4, place.mouth[0] + 8
-    big = np.array(
-        head.resize(
-            (head.width * k, head.height * k), Image.Resampling.LANCZOS
-        ).convert("RGBa")
-    )
-    out = np.zeros_like(big)
-    cols = np.arange(big.shape[1])
-    for row in range(big.shape[0]):
-        t = np.clip((row / k - top) / (bottom - top), 0, 1)
-        scale = crown + (jaw - crown) * np.clip((t - 0.45) / 0.35, 0, 1) ** 1.3
-        # A square chin: the last rows repeat the wide ones above them.
-        source = (
-            row
-            if t < 0.8 or t >= 1
-            else int((top + (bottom - top) * (0.8 + (t - 0.8) * 0.8)) * k)
-        )
-        xs = np.rint((cols - centre * k) / scale + centre * k).astype(int)
-        keep = (xs >= 0) & (xs < big.shape[1])
-        out[row, keep] = big[source, xs[keep]]
-    return (
-        Image.fromarray(out, "RGBa")
-        .convert("RGBA")
-        .resize(head.size, Image.Resampling.LANCZOS)
-    )
-
-
 def grimace(
     size: tuple[int, int], place: Layout, wide: int, tall: int, bend: int
 ) -> Image.Image:
@@ -480,107 +413,73 @@ def grimace(
     return layer.resize(size, Image.Resampling.LANCZOS)
 
 
-def mutant_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.Image:
-    sex, state, place = body.sex, body.state, LAYOUTS[body.sex]
-    size = apk.HEAD_CANVAS[sex]
-    _, _, hang = MUTANT[state]
-    head = tone(studio.head(studio.art(f"{sex.title()}/base_body.png"), sex))
-    (ax, ay), (bx, by) = place.eyes
-    nx, ny = place.nose
-    mx, my = place.mouth
-    shade, crease = (34, 44, 12, 105), (34, 42, 14, 200)
-    soft = [
-        ((ax, ay - 1), (8, 6), shade),
-        ((bx, by - 1), (9, 6), shade),
-        ((mx + 26, my - 6), (6, 13), (34, 44, 12, 70)),
-    ]
-    if hang:
-        head.alpha_composite(
-            inside(dots(size, soft).filter(ImageFilter.GaussianBlur(2)), head)
-        )
-        lines = [
-            ((mx + 22, my - 14), (mx + 29, my - 5), (mx + 25, my + 6), 1.6, crease),
-            ((ax - 4, ay - 25), (nx + 8, ay - 30), (bx + 6, by - 26), 1.3, crease),
-            ((ax, ay - 19), (nx + 8, ay - 22), (bx + 1, by - 20), 1.2, crease),
-        ]
-        if hang > 1:
-            lines += [
-                ((mx - 8, my + 11), (mx + 2, my + 14), (mx + 12, my + 10), 1.6, crease)
-            ]
-            lumps = [
-                ((bx + 14, by - 26), (5, 4), shade),
-                ((bx + 24, by + 2), (4, 5), shade),
-                ((ax + 6, ay - 36), (5, 3), shade),
-            ]
-            head.alpha_composite(
-                inside(dots(size, lumps).filter(ImageFilter.GaussianBlur(1)), head)
-            )
-        head.alpha_composite(inside(stroke(size, lines), head))
-    teeth = hang >= 1 and mood in ("normal", "angry")
-    human = state == "mild"
-    head.alpha_composite(
-        studio.face(sex, mood, nose=False, mouth=not teeth, lipstick=human)
-    )
-    # A broad, flat nose and one heavy brow replace the human ones.
-    head.alpha_composite(
-        stroke(
-            size,
-            [
-                ((nx - 4, ny + 3), (nx - 1, ny + 7), (nx + 2, ny + 3), 3.0, INK),
-                ((nx + 3, ny + 4), (nx + 7, ny + 7), (nx + 9, ny + 1), 3.0, INK),
-                (
-                    (nx + 8, ny - 2),
-                    (nx + 11, ny - 7),
-                    (nx + 8, ny - 12),
-                    1.6,
-                    crease,
-                ),
-            ],
-        )
-    )
-    tilt = {
-        "normal": 2,
-        "sad": -3,
-        "fear": -3,
-        "sick": -3,
-        "angry": 4,
-        "skeptical": 4,
-    }.get(mood, 0)
-    head.alpha_composite(
-        stroke(
-            size,
-            [
-                (
-                    (ax - 7, ay - 9),
-                    (ax, ay - 12),
-                    (ax + 9, ay - 8 + tilt),
-                    4 + hang,
-                    INK,
-                ),
-                (
-                    (bx - 9, by - 8 + tilt),
-                    (bx, by - 13),
-                    (bx + 10, by - 8),
-                    4 + hang,
-                    INK,
-                ),
-            ],
-        )
-    )
-    head = mutant_shape(head, state, place)
-    if teeth:
-        wide, tall, bend = (17, 7, 2) if mood == "normal" else (20, 11, 3)
-        head.alpha_composite(grimace(size, place, wide, tall, bend))
-    return head
+def shell_tone(tone: Callable) -> Callable:
+    """The robot shells take the skin tone too. Dark ones wear charcoal plastic."""
+    return recolor((0.42, 0.44, 0.5)) if tone is TONES["synth"]["dark"] else tone
 
 
-HEADS = {"ghoul": ghoul_head, "supermutant": mutant_head, "synth": synth_head}
+DRAWN_MOODS = tuple(m for m in MOODS if m not in ("angry", "smirk"))
+# Strip, height, left and top on the head canvas, chosen so the original hats sit on them.
+DRAWN = {
+    ("synth", "male"): ("synth", 94, 19, 13),
+    ("supermutant", "male"): ("mutant-male", 95, 14, 11),
+    ("supermutant", "female"): ("mutant-female", 92, 19, 27),
+}
+
+
+def drawn_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.Image:
+    """Heads the original game has no art for: one strip per body, one equally wide head per mood."""
+    name, height, left, top = DRAWN[body.race, body.sex]
+    strip = Image.open(Path(__file__).with_name("race_heads") / f"{name}.webp")
+    width = strip.width // len(DRAWN_MOODS)
+    # Only raiders look angry or smug, so those moods rest.
+    x = DRAWN_MOODS.index(mood if mood in DRAWN_MOODS else "normal") * width
+    head = strip.convert("RGBA").crop((x, 0, x + width, strip.height))
+    if body.race == "supermutant":
+        # The strips are painted in the base tone, so other skins only need the difference.
+        arr = np.array(head).astype(float)
+        base = np.array(MUTANT_SKIN) * 255
+        low, high = arr[..., :3].min(-1), arr[..., :3].max(-1)
+        green = (arr[..., 1] > arr[..., 0] * 0.85) & (high > 60)
+        skin = np.where(green, np.clip((high - low) / (high + 1) / 0.3, 0, 1), 0)
+        swatch = Image.new("RGBA", (1, 1), (255, 255, 255, 255))
+        change = np.array(tone(swatch))[0, 0, :3] / base
+        arr[..., :3] *= 1 + (change - 1) * skin[..., None]
+        head = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+    else:
+        # The skull is the same shell as the body; its lamps keep their colour.
+        arr = np.array(head)
+        lamps = (np.ptp(arr[..., :3].astype(int), axis=-1) >= 60) & (arr[..., 3] > 0)
+        plates = Image.fromarray(np.where(lamps, 255, 0).astype(np.uint8)).copy()
+        # Flooding from the clear corner leaves the white middle of each lamp out of the shell.
+        ImageDraw.floodfill(plates, (0, 0), 128)
+        plate = np.array(plates) == 128
+        arr[plate] = np.array(shell_tone(tone)(head))[plate]
+        head = Image.fromarray(arr)
+    size = (round(width * height / strip.height), height)
+    canvas = Image.new("RGBA", apk.HEAD_CANVAS[body.sex])
+    canvas.paste(head.resize(size, Image.Resampling.LANCZOS), (left, top))
+    return canvas
+
+
+HEADS = {"ghoul": ghoul_head, "supermutant": drawn_head, "synth": synth_head}
 
 
 def skin_key(body: Body) -> str:
     """Bodies that show the same skin share their rendered clothes."""
     own = f"-{body.state}" if body.state in ("feral", "gen1") else ""
     return f"{body.race}-{body.sex}{own}"
+
+
+def patch_rips(clothes: Image.Image, skin: apk.Piece, studio: Studio) -> Image.Image:
+    """Show skin through the holes in a sheet: covered limbs are not drawn under their clothes."""
+    outside = clothes.getchannel("A").point(lambda a: 255 if a > 127 else 0)
+    ImageDraw.floodfill(outside, (0, 0), 255)
+    holes = outside.point(lambda v: 255 - v).filter(ImageFilter.MaxFilter(5))
+    patched = Image.new("RGBA", clothes.size)
+    patched.paste(apk.piece_image(skin, studio.store), mask=holes)
+    patched.alpha_composite(clothes)
+    return patched
 
 
 def dress(studio: Studio, body: Body, tone: Callable) -> dict[int, apk.Piece]:
@@ -594,9 +493,7 @@ def dress(studio: Studio, body: Body, tone: Callable) -> dict[int, apk.Piece]:
         "supermutant": (1, 1, 1),
         "synth": (1.02, 1.03, 1.28),
     }[body.race]
-    # The robot shells take the skin tone too. Dark ones wear charcoal plastic.
-    dark = tone is TONES["synth"]["dark"]
-    shell = recolor((0.42, 0.44, 0.5)) if dark else tone
+    shell = shell_tone(tone)
     paint = shell if body.state == "gen1" else tone
     swaps = {}
     skirt = ["Female/skirt_body.png"] if sex == "female" else []
@@ -630,6 +527,13 @@ def dress(studio: Studio, body: Body, tone: Callable) -> dict[int, apk.Piece]:
                     piece.path, shell(studio.art(piece.path))
                 )
     pieces = {pid: swaps.get(piece.path, piece) for pid, piece in studio.pieces.items()}
+    if body.outfit == "mutant":
+        path = Path(__file__).with_name("race_clothes") / f"mutant-{sex}.png"
+        clothes = patch_rips(Image.open(path).convert("RGBA"), swaps[skin], studio)
+        piece = studio.add(
+            f"{folder}/outfits/BOSCasual.png", clothes, f"{folder}/outfits/mutant.png"
+        )
+        pieces[piece.pid] = piece
     if body.outfit == "feral":
         # The original feral ghoul is drawn on the dweller sheet, so its rags are an outfit.
         arr, cloth = np.array(tone(flesh)), np.array(feral)

@@ -31,6 +31,7 @@ function summary(overrides: Partial<VaultPopulation> = {}): VaultPopulation {
   return {
     total: 6,
     capacity: 10,
+    awaiting_revival: 0,
     by_age_group: buckets({ child: 1, teen: 0, adult: 4, elder: 1 }),
     by_gender: buckets({ male: 4, female: 2 }),
     by_race: buckets({ human: 4, ghoul: 1, super_mutant: 1, synth: 0 }),
@@ -58,6 +59,15 @@ describe('PopulationWidget', () => {
     await flushPromises()
 
     expect(mockedGetVaultPopulation).toHaveBeenCalledWith('vault-1')
+  })
+
+  it('counts beds held for revival as used', async () => {
+    mockedGetVaultPopulation.mockResolvedValue(summary({ awaiting_revival: 1 }))
+    const wrapper = mountWidget()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('70% of capacity')
+    expect(wrapper.text().replace(/\s+/g, ' ')).toContain('1 bed held for revival')
   })
 
   it('shows the roster against capacity', async () => {

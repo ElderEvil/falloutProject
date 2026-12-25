@@ -12,6 +12,7 @@ vi.mock('@/modules/dwellers/stores/dwellerFilter', () => ({
   useDwellerFilterStore: () => ({
     dwellers: [],
     detailedDwellers: {},
+    refreshDwellerProjections: vi.fn().mockResolvedValue(undefined),
   }),
 }))
 
@@ -83,7 +84,7 @@ describe('DwellerDeath Store', () => {
     })
 
     it('should ignore a stale dead-dweller response after a newer request', async () => {
-      const firstResponse = deferred<unknown>()
+      const firstResponse = deferred()
       const freshDead = [{ id: 'fresh', first_name: 'Fresh', last_name: 'Dweller' }]
       const staleDead = [{ id: 'stale', first_name: 'Stale', last_name: 'Dweller' }]
 
@@ -199,7 +200,7 @@ describe('DwellerDeath Store', () => {
         v1: { id: 'v1', bottle_caps: 1000 } as unknown as VaultWithNumbers,
       }
       const applyCaps = vi.spyOn(vaultStore, 'applyCaps')
-      const pending = deferred<unknown>()
+      const pending = deferred()
       vi.mocked(axios.post).mockReturnValueOnce(pending.promise as never)
 
       const call = useDwellerDeathStore().reviveDweller('d1')
@@ -213,6 +214,25 @@ describe('DwellerDeath Store', () => {
       })
       await call
       expect(applyCaps).not.toHaveBeenCalled()
+    })
+
+    it('still succeeds when only the vault refresh fails afterwards', async () => {
+      const revival = {
+        dweller: { id: 'd1', first_name: 'John' },
+        caps_spent: 5,
+        remaining_caps: 5,
+      }
+      vi.mocked(axios.post).mockResolvedValueOnce({ data: revival })
+      const vaultStore = useVaultStore()
+      vaultStore.activeVaultId = 'v1'
+      vaultStore.loadedVaults = {
+        v1: { id: 'v1', bottle_caps: 10 } as unknown as VaultWithNumbers,
+      }
+      vi.spyOn(vaultStore, 'refreshVault').mockRejectedValueOnce(new Error('Network error'))
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+      expect(await useDwellerDeathStore().reviveDweller('d1')).toEqual(revival)
+      expect(mockToast.error).not.toHaveBeenCalled()
     })
 
     it('applies the remaining caps to the active vault', async () => {
@@ -229,8 +249,11 @@ describe('DwellerDeath Store', () => {
         v1: { id: 'v1', bottle_caps: 1000 } as unknown as VaultWithNumbers,
       }
 
+      const refresh = vi.spyOn(vaultStore, 'refreshVault').mockResolvedValueOnce(undefined)
+
       await useDwellerDeathStore().reviveDweller('d1')
       expect(vaultStore.loadedVaults.v1.bottle_caps).toBe(500)
+      expect(refresh).toHaveBeenCalledWith('v1')
     })
   })
 })

@@ -87,6 +87,9 @@ const RETIRED_BY_DEPARTURE = new Set<string>([
   ...DEPARTURE_STEP_IDS,
 ])
 
+/** Steps whose earned reward is the only thing left to do. */
+const CLAIM_FINISHES_STEP = new Set<string>(['orientation.housing', ...RETIRED_BY_DEPARTURE])
+
 const isHandled = (lesson: OnboardingLesson): boolean => {
   if (ledger.value[lesson.id]) return true
   if (!replayMode.value && RETIRED_BY_DEPARTURE.has(lesson.id)) {
@@ -150,9 +153,9 @@ const ready = computed(
 const departureLaunched = computed(
   () => ready.value && DEPARTURE_STEP_IDS.includes(currentLesson.value?.id ?? '')
 )
-// Once the player equips or dispatches, the next action is the claim inside the guide.
+// Once the player builds, equips or dispatches, the next action is the claim inside the guide.
 const awaitingClaim = computed(
-  () => ready.value && RETIRED_BY_DEPARTURE.has(currentLesson.value?.id ?? '')
+  () => ready.value && CLAIM_FINISHES_STEP.has(currentLesson.value?.id ?? '')
 )
 const showContinue = computed(() => {
   const lesson = currentLesson.value
@@ -247,16 +250,24 @@ function hasSize(element: HTMLElement): boolean {
   return rect.width > 0 && rect.height > 0
 }
 
+/** Main content scrolls behind the fixed navbar. The navbar's own targets stay usable. */
+function headerHeight(element: HTMLElement | null): number {
+  const main = element?.closest('main')
+  return main ? parseFloat(getComputedStyle(main).paddingTop) || 0 : 0
+}
+
 function isUsableAnchor(element: HTMLElement): boolean {
   const rect = element.getBoundingClientRect()
   if (rect.width <= 0 || rect.height <= 0) return false
   const viewportWidth = window.innerWidth || 0
   const viewportHeight = window.innerHeight || 0
-  // Main content scrolls behind the fixed navbar. The navbar's own targets stay usable.
-  const main = element.closest('main')
-  const header = main ? parseFloat(getComputedStyle(main).paddingTop) || 0 : 0
   const center = rect.top + rect.height / 2
-  return center >= header && center < viewportHeight && rect.right > 0 && rect.left < viewportWidth
+  return (
+    center >= headerHeight(element) &&
+    center < viewportHeight &&
+    rect.right > 0 &&
+    rect.left < viewportWidth
+  )
 }
 
 function anchorCandidates(): HTMLElement[] {
@@ -295,12 +306,15 @@ const rectReady = computed(() => width.value > 0 && height.value > 0)
 const showCutout = computed(
   () => showLesson.value && actionable.value && targetEl.value !== null && rectReady.value
 )
-const cutoutStyle = computed(() => ({
-  top: `${top.value - 4}px`,
-  left: `${left.value - 4}px`,
-  width: `${width.value + 8}px`,
-  height: `${height.value + 8}px`,
-}))
+const cutoutStyle = computed(() => {
+  const cutoutTop = Math.max(top.value - 4, headerHeight(targetEl.value))
+  return {
+    top: `${cutoutTop}px`,
+    left: `${left.value - 4}px`,
+    width: `${width.value + 8}px`,
+    height: `${top.value + height.value + 4 - cutoutTop}px`,
+  }
+})
 
 const viewportHeight = ref(typeof window === 'undefined' ? 0 : window.innerHeight || 0)
 

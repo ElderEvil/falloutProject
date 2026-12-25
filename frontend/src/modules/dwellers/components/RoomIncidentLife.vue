@@ -47,11 +47,9 @@ const burrows = computed(
 const invaders = computed(() => {
   const key = creature.value
   if (!key) return []
-  const count = invaderCount(props.incident.difficulty)
-  // The open room lines up three and keeps the back ones; a smaller squad here shows those.
-  const seed = creatureSeed(props.incident.id) + 3 - count
+  const seed = creatureSeed(props.incident.id)
   const rig = getCreatureRigKey(key)
-  const pack = Array.from({ length: count }, (_, i) => ({
+  const pack = Array.from({ length: 3 }, (_, i) => ({
     url: getStaticImageUrl(getCreatureImagePath(key, seed + i)),
     raider: invaderLookFor(key, seed + i),
     creature: rig,
@@ -60,7 +58,8 @@ const invaders = computed(() => {
   // The first slot faces the defenders. Keep ranged attackers behind it.
   const ranged = (member: (typeof pack)[number]) =>
     member.raider && raiderWeaponKind(member.raider.variant) !== 'melee' ? 1 : 0
-  return pack.sort((a, b) => ranged(a) - ranged(b))
+  // The open room lines up three and keeps the back ones; a smaller squad here shows those.
+  return pack.sort((a, b) => ranged(a) - ranged(b)).slice(-invaderCount(props.incident.difficulty))
 })
 const down = computed(() => invadersDown(props.incident.progress, invaders.value.length))
 function action(i: number) {

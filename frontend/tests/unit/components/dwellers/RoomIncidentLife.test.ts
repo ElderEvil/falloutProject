@@ -5,6 +5,7 @@ import RoomIncidentLife from '@/modules/dwellers/components/RoomIncidentLife.vue
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { useRoomExchange } from '@/modules/dwellers/composables/useRoomExchange'
 import { vaultMotion } from '@/modules/dwellers/composables/useDwellerTravel'
+import { creatureSeed, raiderLookFor, raiderWeaponKind } from '@/core/utils/creatureAssets'
 import type { RoomIncident } from '@/modules/dwellers/models/roomIncident'
 
 const incident = (overrides: Partial<RoomIncident> = {}): RoomIncident => ({
@@ -174,6 +175,23 @@ describe('RoomIncidentLife', () => {
     expect(looks).toHaveLength(3)
     expect(new Set(looks)).toEqual(new Set(['synth-pistol', 'synth-rifle']))
     synths.unmount()
+  })
+
+  it('shows the raider the open room keeps when one is left', () => {
+    const map = mount(RoomIncidentLife, {
+      props: {
+        incident: incident({ id: '3099fdf5-ab99-454a-a901-e35cd47d380d', difficulty: 1 }),
+        side: 'left',
+        nearby: false,
+        step: 0,
+      },
+    })
+    const seed = creatureSeed('3099fdf5-ab99-454a-a901-e35cd47d380d')
+    const line = [0, 1, 2].map((i) => raiderLookFor(seed + i))
+    const last = line.filter((look) => raiderWeaponKind(look.variant) !== 'melee').at(-1)!
+
+    expect(map.findAll('canvas').map((el) => el.attributes('data-raider'))).toEqual([last.variant])
+    map.unmount()
   })
 
   it('plays digging, attack-variant and death clips for extracted creatures', async () => {

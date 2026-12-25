@@ -285,7 +285,7 @@ async def _prepare(
     else:
         data = dict(vault_data)
     if "population" not in data:
-        data["population"] = await crud.vault.get_population(db_session=db, vault_id=vault_id)
+        data["population"] = await crud.vault.get_occupied_beds(db_session=db, vault_id=vault_id)
     if recent_notifications is None:
         recent_notifications = await _recent_notifications(db, vault_id)
     if gender_counts is None:

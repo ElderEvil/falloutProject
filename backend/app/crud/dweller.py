@@ -427,6 +427,17 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         """Count dwellers still alive in a vault (soft-deleted and dead excluded)."""
         return await self.count_alive_in_vault(db_session, vault_id)
 
+    async def count_occupying_beds(self, db_session: AsyncSession, vault_id: UUID) -> int:
+        """Count the living plus the revivable dead in one statement, so a death between reads counts once."""
+        result = await db_session.execute(
+            select(func.count(self.model.id)).where(
+                self.model.vault_id == vault_id,
+                ~self.model.is_deleted,
+                or_(~self.model.is_dead, ~self.model.is_permanently_dead),
+            )
+        )
+        return result.scalar_one()
+
     async def count_awaiting_revival(self, db_session: AsyncSession, vault_id: UUID) -> int:
         """Count a vault's dead dwellers who can still be revived."""
         result = await db_session.execute(

@@ -103,8 +103,11 @@ export const useDwellerDeathStore = defineStore('dwellerDeath', () => {
 
       if (vaultId) {
         vaultStore.applyCaps(vaultId, data.remaining_caps)
-        // A revived dweller returns to the roster and their room; refresh both projections.
-        await filterStore.refreshDwellerProjections(vaultId)
+        // A revived dweller returns to the roster and their room, and no longer needs a held bed.
+        await Promise.all([
+          filterStore.refreshDwellerProjections(vaultId),
+          vaultStore.refreshVault(vaultId),
+        ])
       }
 
       toast.success(`${revivedDweller.first_name} has been revived! Caps spent: ${data.caps_spent}`)

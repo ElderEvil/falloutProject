@@ -649,14 +649,14 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
       collected.push(...page)
     }
     if (allDwellersVaultId !== vaultId || session !== authStore.sessionGeneration) return false
+    const activeVaultId = useVaultStore().activeVaultId
+    if (activeVaultId && activeVaultId !== vaultId) return false
     // Superseded: satisfied only when the latest load has already landed, and for this vault.
     if (requestSeq !== allDwellersRequestSeq)
       return (
         allDwellersAppliedSeq === allDwellersRequestSeq &&
         allDwellersLoadedVaultId.value === vaultId
       )
-    const activeVaultId = useVaultStore().activeVaultId
-    if (activeVaultId && activeVaultId !== vaultId) return false
     allDwellers.value = collected
     allDwellersAppliedSeq = requestSeq
     patchDetailedFromRoster(collected)

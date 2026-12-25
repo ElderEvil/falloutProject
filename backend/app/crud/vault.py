@@ -140,8 +140,7 @@ class CRUDVault(CRUDBase[Vault, VaultCreate, VaultUpdate]):
         """
         from app.crud.dweller import dweller as dweller_crud
 
-        living = await dweller_crud.count_living_in_vault(db_session, vault_id)
-        return living + await dweller_crud.count_awaiting_revival(db_session, vault_id)
+        return await dweller_crud.count_occupying_beds(db_session, vault_id)
 
     @staticmethod
     def population_limit_reached(population_max: int | None, population: int) -> bool:

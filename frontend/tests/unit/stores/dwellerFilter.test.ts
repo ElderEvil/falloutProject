@@ -359,6 +359,21 @@ describe('DwellerFilter Store', () => {
       expect(store.allDwellersLoadedVaultId).toBeNull()
     })
 
+    it('fails a strict reader once the player has opened another vault', async () => {
+      const first = deferred<{ data: unknown }>()
+      getApi
+        .mockReturnValueOnce(first.promise as never)
+        .mockResolvedValueOnce({ data: [{ id: 'fresh' }] })
+      useVaultStore().activeVaultId = 'vault-1'
+
+      const settled = Promise.allSettled([store.fetchAllDwellers('vault-1', true)])
+      await store.fetchAllDwellers('vault-1', false, true)
+      useVaultStore().activeVaultId = 'vault-2'
+      first.resolve({ data: [{ id: 'stale' }] })
+
+      expect((await settled)[0].status).toBe('rejected')
+    })
+
     it('does not share a pending roster across sessions', async () => {
       const old = deferred<{ data: unknown }>()
       getApi

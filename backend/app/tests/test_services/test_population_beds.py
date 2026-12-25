@@ -4,14 +4,17 @@ import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.core.enums import DeathCauseEnum
+from app.core.enums import DeathCauseEnum, RoomTypeEnum, SPECIALEnum
 from app.models.dweller import Dweller
 from app.models.vault import Vault
 from app.schemas.dweller import DwellerCreate
+from app.schemas.room import RoomCreate
 from app.services.dweller_service import dweller_service
 from app.services.family.death_service import death_service
+from app.services.room_service import room_service
 from app.services.vault import population, reads
 from app.tests.factory.dwellers import create_fake_adult_dweller
+from app.tests.factory.rooms import create_fake_room
 from app.utils.exceptions import NoLivingSpaceError
 
 
@@ -80,3 +83,53 @@ async def test_vault_reads_report_beds_held_for_revival(async_session: AsyncSess
 
     assert (read.dweller_count, read.awaiting_revival_count) == (limit - 1, 1)
     assert (summary.total, summary.awaiting_revival) == (limit - 1, 1)
+
+
+async def test_reviving_into_an_already_overfull_vault_is_refused_for_free(
+    async_session: AsyncSession, vault: Vault
+) -> None:
+    fallen, _ = await _full_vault(async_session, vault)
+    vault_id, fallen_id = vault.id, fallen.id
+    user = await crud.user.get(async_session, vault.user_id)
+    await death_service.mark_as_dead(async_session, fallen, DeathCauseEnum.INCIDENT)
+    vault.population_max -= 1
+    async_session.add(vault)
+    await async_session.commit()
+
+    with pytest.raises(NoLivingSpaceError):
+        await death_service.revive_dweller(async_session, fallen_id, user)
+    await async_session.rollback()
+
+    assert (await crud.dweller.get(async_session, fallen_id)).is_dead is True
+    assert (await crud.vault.get(async_session, vault_id)).bottle_caps == 100_000
+
+
+@pytest.mark.parametrize(("spare", "allowed"), [(0, False), (8, True)])
+async def test_living_quarters_in_use_cannot_be_demolished(
+    async_session: AsyncSession, vault: Vault, spare: int, allowed: bool
+) -> None:
+    await _full_vault(async_session, vault)
+    data = create_fake_room() | {
+        "name": "Living room",
+        "category": RoomTypeEnum.CAPACITY,
+        "ability": SPECIALEnum.CHARISMA,
+        "capacity": 8,
+        "coordinate_x": 5,
+        "coordinate_y": 5,
+    }
+    room = await crud.room.create(async_session, RoomCreate(**data, vault_id=vault.id))
+    vault.population_max += spare
+    async_session.add(vault)
+    await async_session.commit()
+    vault_id, room_id, limit = vault.id, room.id, vault.population_max
+
+    if allowed:
+        await room_service.destroy_room(async_session, room_id)
+    else:
+        with pytest.raises(NoLivingSpaceError):
+            await room_service.destroy_room(async_session, room_id)
+        await async_session.rollback()
+
+    rooms = {r.id for r in await crud.room.get_all_by_vault(async_session, vault_id)}
+    assert (room_id in rooms) is not allowed
+    assert (await crud.vault.get(async_session, vault_id)).population_max == limit - (8 if allowed else 0)

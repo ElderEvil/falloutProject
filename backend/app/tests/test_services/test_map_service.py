@@ -29,6 +29,7 @@ from app.services.exploration_service import exploration_service
 from app.services.map import bio_registration, discovery, reads
 from app.services.world_snapshot_service import world_snapshot_service
 from app.tests.factory.dwellers import create_fake_adult_dweller
+from app.tests.factory.users import create_fake_user
 from app.utils.places import WORLD_SCALE, normalize_place_name
 from app.utils.time import utcnow
 
@@ -204,7 +205,7 @@ async def test_vault_map_hides_other_vault_dwellers(async_session, vault, dwelle
     fake = Faker()
     user = await crud.user.create(
         db_session=async_session,
-        obj_in=UserCreate(username=fake.user_name(), email=fake.email(), password=fake.password()),
+        obj_in=UserCreate(**create_fake_user()),
     )
     vault2 = await crud.vault.create(
         db_session=async_session,

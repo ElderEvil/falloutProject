@@ -38,7 +38,8 @@ export function useRadioRoom(
   const toast = useToast()
 
   const isRecruiting = ref(false)
-  const manualRecruitCost = ref<number>(100)
+  /** Null until the server quotes a price; recent recruits change it. */
+  const manualRecruitCost = ref<number | null>(null)
   const radioStats = ref<RadioStats | null>(null)
 
   const isRadio = computed(() => isRadioRoom(room.value))
@@ -56,6 +57,8 @@ export function useRadioRoom(
 
   const vaultId = computed(() => route.params.id)
 
+  let statsRequest = 0
+
   const loadRadioStats = async () => {
     const vaultIdValue = vaultId.value
     if (!vaultIdValue || typeof vaultIdValue !== 'string' || !isRadio.value) return
@@ -67,11 +70,17 @@ export function useRadioRoom(
     }
 
     const generation = authStore.sessionGeneration
+    const request = ++statsRequest
 
     try {
       const data = await getRadioStats(vaultIdValue)
-      // A vault switch or session change while the request was in flight owns the state now.
-      if (vaultId.value !== vaultIdValue || authStore.sessionGeneration !== generation) return
+      // A newer request, vault switch or session change while this was in flight owns the state now.
+      if (
+        request !== statsRequest ||
+        vaultId.value !== vaultIdValue ||
+        authStore.sessionGeneration !== generation
+      )
+        return
       if (data.manual_cost_caps != null) {
         manualRecruitCost.value = data.manual_cost_caps
       }
@@ -157,6 +166,8 @@ export function useRadioRoom(
       const response = await recruitDweller(vaultIdValue)
 
       toast.success(response.message || 'Dweller recruited successfully!')
+      manualRecruitCost.value = null
+      statsRequest += 1
 
       // Refresh calls (non-throwing) — inside try so isRecruiting stays true until done
       try {
@@ -169,6 +180,7 @@ export function useRadioRoom(
       } catch {
         toast.warning('Dweller recruited, but the dweller list could not refresh')
       }
+      await loadRadioStats()
     } catch (error: unknown) {
       notifyErrorOnce(error, getErrorMessage(error, 'Failed to recruit dweller'))
     } finally {

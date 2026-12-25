@@ -1,6 +1,7 @@
 import pytest
 
-from app.core.game_config import game_config
+from app.core.game_config import FeatureConfig, game_config
+from app.schemas.system import FeaturesResponse
 from app.services.changelog_service import changelog_service
 from app.utils.version import get_app_version
 
@@ -33,6 +34,18 @@ class TestChangelogEndpoint:
         response = await async_client.get("/system/changelog/latest")
         assert response.status_code == 404
         assert "No changelog entries available" in response.json()["detail"]
+
+
+# Switches the backend enforces on its own: their endpoints simply return nothing while off.
+SERVER_ONLY_SWITCHES = {"collectibles", "emergent_sites", "road_tollbooths", "state_progression"}
+
+
+def test_every_feature_switch_is_public_or_deliberately_server_only() -> None:
+    switches = {name for name, field in FeatureConfig.model_fields.items() if field.annotation is bool}
+    # Combat Zone keeps its switch in its own config section.
+    public = set(FeaturesResponse.model_fields) - {"combat_zone"}
+    assert switches == public | SERVER_ONLY_SWITCHES
+    assert not public & SERVER_ONLY_SWITCHES
 
 
 @pytest.mark.asyncio

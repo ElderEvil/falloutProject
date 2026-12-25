@@ -1,10 +1,10 @@
 # Living departures and reusable identities
 
 Design contract for #831, following the maintainer's selection of a shared recruitment
-pool retaining identity (2026-10-13). The model below is implemented: the canonical
-lifecycle/availability state and its migration, exit settlement as a living departure, and
-`DeparturePoolService.claim` for the shared pool. The pool is not yet player-reachable —
-it has no endpoints or Trading Post UI, and read schemas do not carry departure labels.
+pool retaining identity (2026-10-13). Implemented: the canonical lifecycle/availability state and its
+migration, and exit settlement as a living departure. **The shared pool is design only:** the Trading
+Post it was meant for was replaced by the caravan merchants in #1784, which also removed the unused
+claim service. Trading Post passages below describe that original design, not current behavior.
 
 ## Player stories
 
@@ -171,5 +171,4 @@ for row locks and constraints; mocked CRUD cannot prove uniqueness.
    #838 and roster filters with #829. Ghoulification stays outside this contract.
 
 Each slice needs its listed regression and concurrency checks before its feature is enabled.
-The implemented slices are the canonical state, exit settlement and pool claims; the pool
-becomes player-reachable once its endpoints, Trading Post UI and read-schema labels land.
+The implemented slices are the canonical state and exit settlement; pool claims need a new entry point.

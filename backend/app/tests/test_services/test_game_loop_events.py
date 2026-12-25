@@ -115,3 +115,18 @@ async def test_process_events_raider_scout_spawns_incident(async_session, vault)
     assert result["triggered"] == 1
     assert result["events"] == [{"type": "raider_scout", "incident_id": str(incident_id)}]
     incident_service.spawn_incident.assert_awaited_once_with(async_session, vault.id, IncidentType.RADSCORPION_ATTACK)
+
+
+async def test_status_only_commits_first_read_creation(async_session, vault):
+    from app.tests.test_services._transaction_helpers import counting_commit
+
+    assert await crud.game_state_crud.get_by_vault_id(async_session, vault.id) is None
+    commits = counting_commit(async_session)
+    await game_loop_service.get_vault_status(async_session, vault.id)
+    state = await crud.game_state_crud.get_by_vault_id(async_session, vault.id)
+    assert state is not None
+    activity = state.last_activity_time
+    await game_loop_service.get_vault_status(async_session, vault.id)
+    await async_session.refresh(state)
+    assert state.last_activity_time == activity
+    assert len(commits) == 1

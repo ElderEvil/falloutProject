@@ -431,7 +431,7 @@ async function loadVaultOverview(): Promise<void> {
     )
       return
     await Promise.all([
-      fetchDwellers(),
+      isDeadFilter.value ? dwellerDeathStore.fetchDeadDwellers(id) : fetchDwellers(),
       dwellerStore.fetchAllDwellers(id),
       incidentStore.fetchIncidents(id, authStore.token as string),
       roomStore.fetchRooms(id),

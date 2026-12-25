@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, model_validator
+from pydantic import Field, model_validator
 from sqlmodel import SQLModel
 
 RoadCoordinate = Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
@@ -18,14 +18,11 @@ class WorldRoadRead(SQLModel):
     location_id: UUID | None = None
     kind: Literal["highway", "country", "railroad"]
     points: Annotated[list[tuple[RoadCoordinate, RoadCoordinate]], Field(min_length=2)]
-    tunnel: bool | None = Field(default=None, description="A straight bore through rock; omitted for open road")
-
-    @model_serializer(mode="wrap")
-    def _omit_open_tunnel(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
-        data = handler(self)
-        if isinstance(data, dict) and "tunnel" in data and data["tunnel"] is None:
-            data.pop("tunnel")
-        return data
+    tunnel: bool | None = Field(
+        default=None,
+        description="A straight bore through rock; omitted for open road",
+        exclude_if=lambda value: value is None,
+    )
 
 
 class WorldRoadsRead(SQLModel):

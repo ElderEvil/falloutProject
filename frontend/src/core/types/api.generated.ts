@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Perform Healthcheck
-         * @description Health check endpoint; detailed=True returns per-service information.
+         * @description Public liveness check. Only active superusers can request per-service statuses.
          */
         get: operations["perform_healthcheck_healthcheck_get"];
         put?: never;
@@ -4468,6 +4468,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rooms/{room_id}/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Convert Room
+         * @description Convert a corridor into the room it reserved the slot for.
+         */
+        post: operations["convert_room_api_v1_rooms__room_id__convert_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rooms/merge/{room_id}": {
         parameters: {
             query?: never;
@@ -4813,7 +4833,7 @@ export interface paths {
          *     Raises:
          *         HTTPException: 404 if dweller or room not found.
          *         HTTPException: 400 if training cannot be started.
-         *         HTTPException: 409 if dweller already training.
+         *         HTTPException: 409 if dweller is already training in another room.
          */
         post: operations["start_training_api_v1_training_start_post"];
         delete?: never;
@@ -12963,6 +12983,14 @@ export interface components {
             coordinate_x: number;
             /** Coordinate Y */
             coordinate_y: number;
+        };
+        /**
+         * RoomConvert
+         * @description The room a corridor should become.
+         */
+        RoomConvert: {
+            /** Name */
+            name: string;
         };
         /** RoomCreateWithoutVaultID */
         RoomCreateWithoutVaultID: {
@@ -21855,6 +21883,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoomRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    convert_room_api_v1_rooms__room_id__convert_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomConvert"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomRead"];
                 };
             };
             /** @description Validation Error */

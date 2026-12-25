@@ -2,6 +2,42 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.203.6 (2026-12-25)
+
+### Bug Fixes
+
+* **ui:** correct stale prices, lost refreshes and misleading radio and quest text ([#2104](https://github.com/ElderEvil/falloutProject/issues/2104)) 74daaf1
+
+## 3.203.5 (2026-12-25)
+
+### Bug Fixes
+
+* **tests:** make the changelog browser test open the changelog again ([#2103](https://github.com/ElderEvil/falloutProject/issues/2103)) 822eaa6
+
+## 3.203.4 (2026-12-25)
+
+### Bug Fixes
+
+* **deploy:** warn when image storage or background jobs are down after a release ([#2102](https://github.com/ElderEvil/falloutProject/issues/2102)) a6a50c5
+
+## 3.203.3 (2026-12-25)
+
+### Bug Fixes
+
+* **tests:** keep fake users unique when Faker repeats a name ([#2101](https://github.com/ElderEvil/falloutProject/issues/2101)) 782db1c
+
+## 3.203.2 (2026-12-25)
+
+### Bug Fixes
+
+* serialize item actions and tighten health and avatar endpoints ([#2096](https://github.com/ElderEvil/falloutProject/issues/2096)) 48f213f
+
+## 3.203.1 (2026-12-24)
+
+### Bug Fixes
+
+* recover from broken screens, failed quest loads and stale API types ([#2095](https://github.com/ElderEvil/falloutProject/issues/2095)) f3fc16c, closes #2005
+
 ## 3.203.0 (2026-12-24)
 
 ### Features

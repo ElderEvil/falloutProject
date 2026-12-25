@@ -36,6 +36,8 @@ interface Controls {
   paused?: Ref<boolean>
   speed?: Ref<number>
   debug?: Ref<boolean>
+  /** The scene draws the ground outside the door, so residents without a room stand there. */
+  entrance?: boolean
 }
 
 export interface RoomPose {
@@ -69,6 +71,8 @@ export const travelRenderers = new WeakMap<
 >()
 
 const outside = Symbol('wasteland')
+/** The room id of residents waiting outside the vault door. */
+export const VAULT_ENTRANCE = 'vault-entrance'
 const roomBox = (avatar: HTMLElement | null) =>
   avatar?.closest('.room-content, section')?.getBoundingClientRect()
 const explorerOf = (id: string) => document.querySelector<HTMLElement>(`[data-explorer="${id}"]`)
@@ -164,7 +168,15 @@ export function useDwellerTravel(
 
   // Measure before Vue moves the avatar, then locate the new room after the patch.
   watch(
-    () => new Map(roster.value.map((d) => [d.id, d.status === 'exploring' ? outside : d.room_id])),
+    () =>
+      new Map(
+        roster.value.map((d) => [
+          d.id,
+          d.status === 'exploring'
+            ? outside
+            : (d.room_id ?? (controls.entrance ? VAULT_ENTRANCE : null)),
+        ])
+      ),
     (rooms, before, cleanup) => {
       if (!enabled.value || typeof HTMLElement.prototype.animate !== 'function') return
       let stale = false
@@ -187,8 +199,15 @@ export function useDwellerTravel(
         const leaving = removed || room === outside
         const returning = !removed && was === outside
         if (!leaving && !returning && (!room || !was)) continue
+        const outward = leaving || room === VAULT_ENTRANCE
+        // The door also opens for anyone walking between the entrance and a room.
+        const crossing =
+          (was === VAULT_ENTRANCE) !== (room === VAULT_ENTRANCE) &&
+          !(was === outside || room === outside)
         const door =
-          leaving || returning ? document.querySelector<HTMLElement>('[data-vault-door]') : null
+          leaving || returning || crossing
+            ? document.querySelector<HTMLElement>('[data-vault-door]')
+            : null
         if ((leaving || returning) && !door) continue
         const from = avatarOf(id)
         // Keep a reference to the departing node across Vue's patch. On return,
@@ -211,7 +230,7 @@ export function useDwellerTravel(
           const start = returning ? threshold : removed && !was ? inner : (startBox ?? inner)
           const end = removed ? threshold : (endBox ?? (leaving ? threshold : inner))
           if (!start || !end) return
-          walk(id, traveller, start, end, to, door, leaving, sourceRoom, removed)
+          walk(id, traveller, start, end, to, door, outward, sourceRoom, removed)
         })
       }
     }
@@ -313,7 +332,7 @@ export function useDwellerTravel(
       const x = next.x < box.left ? box.left : box.right
       return [cutout(x - 1 - o.x, box.top - o.y, x + 1 - o.x, box.bottom - o.y)]
     })
-    if (door) {
+    if (door && !entranceBox()) {
       const edge = door.getBoundingClientRect()
       walls.push(
         cutout(
@@ -563,10 +582,15 @@ function footfalls(points: ReturnType<typeof travelRoute>['points'], height: num
   return frames
 }
 
+const entranceBox = () =>
+  document.querySelector<HTMLElement>('[data-vault-entrance]')?.getBoundingClientRect()
+
 function doorThreshold(door: HTMLElement, figure: DOMRect) {
   const box = door.getBoundingClientRect()
+  const ground = entranceBox()
   return new DOMRect(
-    box.left + (box.width - figure.width) / 2,
+    // Past the ground outside, or in the doorway when the scene has none.
+    ground ? ground.left - figure.width : box.left + (box.width - figure.width) / 2,
     box.bottom - figure.height,
     figure.width,
     figure.height

@@ -188,6 +188,25 @@ describe('useRadioRoom', () => {
     expect(api.isRecruiting.value).toBe(false)
   })
 
+  it('ignores an older stats answer that arrives after a newer one', async () => {
+    let resolveOld: (value: typeof STATS_RESPONSE) => void = () => {}
+    get.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveOld = resolve
+      })
+    )
+    const api = setup()
+    await flushPromises()
+
+    get.mockResolvedValue({ data: { ...STATS_RESPONSE.data, manual_cost_caps: 400 } })
+    await api.handleRecruitDweller()
+    expect(api.manualRecruitCost.value).toBe(400)
+
+    resolveOld(STATS_RESPONSE)
+    await flushPromises()
+    expect(api.manualRecruitCost.value).toBe(400)
+  })
+
   it('reverts the optimistic mode when the switch fails', async () => {
     put.mockRejectedValue(new Error('nope'))
 

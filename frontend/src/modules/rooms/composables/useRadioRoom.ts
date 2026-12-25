@@ -57,6 +57,8 @@ export function useRadioRoom(
 
   const vaultId = computed(() => route.params.id)
 
+  let statsRequest = 0
+
   const loadRadioStats = async () => {
     const vaultIdValue = vaultId.value
     if (!vaultIdValue || typeof vaultIdValue !== 'string' || !isRadio.value) return
@@ -68,11 +70,17 @@ export function useRadioRoom(
     }
 
     const generation = authStore.sessionGeneration
+    const request = ++statsRequest
 
     try {
       const data = await getRadioStats(vaultIdValue)
-      // A vault switch or session change while the request was in flight owns the state now.
-      if (vaultId.value !== vaultIdValue || authStore.sessionGeneration !== generation) return
+      // A newer request, vault switch or session change while this was in flight owns the state now.
+      if (
+        request !== statsRequest ||
+        vaultId.value !== vaultIdValue ||
+        authStore.sessionGeneration !== generation
+      )
+        return
       if (data.manual_cost_caps != null) {
         manualRecruitCost.value = data.manual_cost_caps
       }
@@ -159,6 +167,7 @@ export function useRadioRoom(
 
       toast.success(response.message || 'Dweller recruited successfully!')
       manualRecruitCost.value = null
+      statsRequest += 1
 
       // Refresh calls (non-throwing) — inside try so isRecruiting stays true until done
       try {

@@ -260,12 +260,12 @@ const handleSellItem = async (itemId: string | string[], itemType: string) => {
   } catch (error) {
     notifyErrorOnce(error, 'Failed to sell item')
     if (sold > 0) {
-      toast.warning(`Sold ${sold} of ${itemIds.length} items; the rest are still here`)
+      toast.warning(`Sold ${sold} of ${itemIds.length} items. Check your storage for the rest.`)
     }
   }
 
-  // Each item sells on its own, so a failure halfway still changed the storage and the caps.
-  if (sold > 0) await refreshAfterSale()
+  // Each item sells on its own, and a lost reply can hide a finished sale: always reread both.
+  await refreshAfterSale()
 }
 
 const refreshAfterSale = async () => {
@@ -273,7 +273,7 @@ const refreshAfterSale = async () => {
     await fetchStorageData()
     if (vaultId.value && authStore.token) await vaultStore.refreshVault(vaultId.value)
   } catch (error) {
-    notifyErrorOnce(error, 'Items sold, but storage could not refresh')
+    notifyErrorOnce(error, 'Storage could not refresh')
   }
 }
 

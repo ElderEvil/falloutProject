@@ -332,7 +332,22 @@ describe('StorageView', () => {
     await flushPromises()
 
     expect(mockToast.success).not.toHaveBeenCalled()
-    expect(mockToast.warning).toHaveBeenCalledWith('Sold 1 of 2 items; the rest are still here')
+    expect(mockToast.warning).toHaveBeenCalledWith(
+      'Sold 1 of 2 items. Check your storage for the rest.'
+    )
+    expect(vi.mocked(axios.get).mock.calls.some(([url]) => url.includes('/items'))).toBe(true)
+    expect(vaultStore.refreshVault).toHaveBeenCalledWith('vault-1')
+  })
+
+  it('refreshes after a failed sale, since the server may have finished it', async () => {
+    const wrapper = await mountWith(withWeapons([weaponFixture({ id: 'w1' })]))
+    vi.mocked(axios.get).mockClear()
+    vi.mocked(axios.post).mockRejectedValueOnce(new Error('Network Error'))
+
+    cardOf(wrapper).vm.$emit('sell')
+    await flushPromises()
+
+    expect(mockToast.warning).not.toHaveBeenCalled()
     expect(vi.mocked(axios.get).mock.calls.some(([url]) => url.includes('/items'))).toBe(true)
     expect(vaultStore.refreshVault).toHaveBeenCalledWith('vault-1')
   })

@@ -17,7 +17,12 @@ import images from '@/modules/rooms/models/roomGridImages.json'
 import { getRoomGridScene } from '@/modules/rooms/models/roomScenes'
 import { readDwellerTemplates } from '../api/management'
 import { IncidentStatus, IncidentType } from '@/modules/combat/models/incident'
-import { invaderCount, type RoomAftermath, type RoomIncident } from '../models/roomIncident'
+import {
+  cameThroughDoor,
+  invaderCount,
+  type RoomAftermath,
+  type RoomIncident,
+} from '../models/roomIncident'
 import RoomDwellers from '../components/RoomDwellers.vue'
 import VaultEntrance from '../components/VaultEntrance.vue'
 import { useDwellerTravel } from '../composables/useDwellerTravel'
@@ -431,6 +436,9 @@ function randomMoves(count: number) {
             v-if="index === 0"
             class="col-span-3 m-px h-36"
             :waiting="waiting"
+            :raid="
+              incident?.room_id === 'Vault Door' && cameThroughDoor(incident) ? incident : undefined
+            "
             @more="waitingOpen = !waitingOpen"
             @drop="dropInto($event, null)"
           />

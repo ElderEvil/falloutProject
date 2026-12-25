@@ -232,7 +232,7 @@ export const ORIENTATION_STEPS: readonly OnboardingLesson[] = [
     chapter: 3,
     kind: 'tap',
     title: 'Pick your explorer',
-    body: 'Find the adult you equipped outside the vault door, top left. Sending a room worker instead reduces production.',
+    body: 'Find the adult you equipped outside the vault door, top left. Select the waiting badge to see everyone there. Sending a room worker instead reduces production.',
     templateKeys: OBJECTIVE_KEYS.departure,
     anchors: ['dweller-drag-source'],
     route: '',

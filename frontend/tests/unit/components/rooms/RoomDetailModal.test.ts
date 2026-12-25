@@ -1044,6 +1044,7 @@ describe('RoomDetailModal', () => {
       start_time: '2026-01-01T00:00:00Z',
       progress: { current: 30, target: 100, label: 'Threat' },
       risk: { kind: 'casualties', rooms_affected: 1 },
+      rooms_affected: ['room-1'],
       family: 'intrusion',
       objective: 'defeat',
       response: { label: 'Send defenders' },

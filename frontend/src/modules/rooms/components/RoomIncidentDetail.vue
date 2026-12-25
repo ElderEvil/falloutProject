@@ -7,6 +7,8 @@ import { useDoorHold } from '@/modules/combat/composables/useDoorHold'
 import { getIncidentIcon, type Incident } from '@/modules/combat/models/incident'
 import type { Room } from '../models/room'
 import { UNITS_PER_ROOM } from '../models/grid'
+import { useRoomStore } from '../stores/room'
+import { entrySide } from '@/modules/dwellers/models/roomIncident'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import {
   getCombatPower,
@@ -35,6 +37,14 @@ const emit = defineEmits<{ playbackComplete: [incidentId: string] }>()
 
 const authStore = useAuthStore()
 const incidentStore = useIncidentStore()
+const roomStore = useRoomStore()
+// Fire has no wall to come through. Everyone else enters as the vault grid shows it.
+const threatSide = computed(() => {
+  const room = props.rooms?.find(({ id }) => id === props.incident.room_id)
+  return props.incident.type === 'fire'
+    ? 'right'
+    : entrySide(room?.coordinate_x ?? 0, roomStore.shaftX, props.incident)
+})
 const isSendingSquad = ref(false)
 // One assignment at a time: the confirm posts to the same endpoint as any
 // in-flight response, so a second request would race the first.
@@ -294,6 +304,7 @@ const sendSelected = async () => {
     </div>
     <IncidentScene
       v-else
+      :threat-side="threatSide"
       :care-vault-id="finishing ? undefined : vaultId"
       :incident="incident"
       :dwellers="dwellers"

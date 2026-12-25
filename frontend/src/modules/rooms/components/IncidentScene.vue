@@ -65,10 +65,18 @@ const props = defineProps<{
   fallbackImageUrl?: string | null
   team?: IncidentTeamMember[]
   careVaultId?: string
+  /** The wall the attackers came through. Everything below is laid out for the right and mirrored. */
+  threatSide?: 'left' | 'right'
 }>()
 const emit = defineEmits<{ playbackComplete: [incidentId: string] }>()
 const { playSound } = useSound()
 const motion = usePreferredReducedMotion()
+const mirrored = computed(() => props.threatSide === 'left')
+const facing = computed(() =>
+  mirrored.value
+    ? ({ defender: 'left', threat: 'right' } as const)
+    : ({ defender: 'right', threat: 'left' } as const)
+)
 const playback = useCombatPlayback(
   () => {
     return {
@@ -266,13 +274,13 @@ const containmentGain = computed(() => Math.round(roundTotal('amount') * 100))
 const combatPulse = useCombatPulse(computed(() => roundKey.value))
 const responderMotion = computed(() => ({
   'combat-impact': !structured.value && combatPulse.value && dwellerDamage.value > 0,
-  'combat-lunge-right':
+  [`combat-lunge-${facing.value.defender}`]:
     !structured.value && combatPulse.value && dwellerDamage.value <= 0 && threatDamage.value > 0,
 }))
 const threatMotion = computed(() => ({
   'combat-impact':
     !structured.value && combatPulse.value && (threatDamage.value > 0 || containmentGain.value > 0),
-  'combat-lunge-left':
+  [`combat-lunge-${facing.value.threat}`]:
     !structured.value &&
     combatPulse.value &&
     threatDamage.value <= 0 &&
@@ -323,7 +331,7 @@ const creatureThreatClip = computed(() =>
   creatureCombatClip(creatureRigKey.value, activeAction.value, combatPhase.value, 'threat', {
     dead: finished.value && props.incident.status === 'resolved',
     seed: creatureSeed(props.incident.id),
-    facing: 'left',
+    facing: facing.value.threat,
   })
 )
 // A resize must not restart an incoming lunge after its impact timer is set.
@@ -342,6 +350,7 @@ watch(
     () => (incomingMelee.value ? null : laneHeight.value),
     remainingEnemies,
     formation,
+    mirrored,
   ],
   ([, preference, key, done], previous, cleanup) => {
     const event = activeAction.value
@@ -367,7 +376,10 @@ watch(
     for (const id of shifts.keys()) if (!actors.has(id)) shifts.delete(id)
     const held: Animation[] = []
     cleanup(() => held.forEach((animation) => animation.cancel()))
-    const center = (rect: DOMRect) => rect.left + rect.width / 2
+    // Distances grow toward the threat; `sign` turns them back into screen pixels.
+    const sign = mirrored.value ? -1 : 1
+    const center = (rect: DOMRect) => sign * (rect.left + rect.width / 2)
+    const lane = row.getBoundingClientRect()
     const target = front.getBoundingClientRect()
     const enemy = event?.action.actor_id === 'threat'
     const id = (enemy ? event?.action.targets[0]?.target_id : event?.action.actor_id) ?? ''
@@ -395,7 +407,7 @@ watch(
       [...engaged.keys()].map(fighter),
       [...actors.keys()].filter((key) => !engaged.has(key)).map(fighter),
       center(target),
-      row.getBoundingClientRect().left
+      mirrored.value ? -lane.right : lane.left
     )
     const shiftOf = (key: string) => next.get(key) ?? 0
     const petHolds = new Map<string, number>()
@@ -408,7 +420,7 @@ watch(
         actors
           .get(key)!
           .querySelector<HTMLElement>('.combat-pet')!
-          .animate([{ transform: `translateX(${travel}px)` }], { duration: 0, fill: 'both' })
+          .animate([{ transform: `translateX(${sign * travel}px)` }], { duration: 0, fill: 'both' })
       )
     }
     const step = (key: string, duration: number, name = '') => {
@@ -419,11 +431,14 @@ watch(
       held.push(
         actors
           .get(key)!
-          .parentElement!.animate([{ translate: `${from}px 0` }, { translate: `${to}px 0` }], {
-            id: name,
-            duration: from === to || preference === 'reduce' ? 0 : duration,
-            fill: 'both',
-          })
+          .parentElement!.animate(
+            [{ translate: `${sign * from}px 0` }, { translate: `${sign * to}px 0` }],
+            {
+              id: name,
+              duration: from === to || preference === 'reduce' ? 0 : duration,
+              fill: 'both',
+            }
+          )
       )
     }
     for (const key of actors.keys()) if (!joins || key !== id) step(key, 200)
@@ -458,7 +473,7 @@ watch(
       const settle = drone ? 0 : gapToPet - petSpacing(id, home.width)
       // Travel in world coordinates. The pet inherits the owner's advance.
       run = Math.max(run, approachMs(distance + settle, a.height, windup))
-      const ready = `translateX(${settle}px)`
+      const ready = `translateX(${sign * settle}px)`
       if (run && settle)
         held.push(
           pet.animate([{ transform: 'none' }, { transform: ready }], {
@@ -470,7 +485,7 @@ watch(
         )
       // The strike is local once the approach has already moved the pet.
       const origin = run ? settle : 0
-      const hit = `translate(${travel - origin}px,${strike ? 0 : -a.height * 0.072}px)`
+      const hit = `translate(${sign * (travel - origin)}px,${strike ? 0 : -a.height * 0.072}px)`
       held.push(
         pet.animate(
           [
@@ -487,7 +502,7 @@ watch(
     const arrival = run || windup
     if (joins) return step(id, arrival, run ? 'combat-run' : 'combat-step')
     if (!distance) return
-    const translate = `${-distance}px 0`
+    const translate = `${-sign * distance}px 0`
     const total = arrival + (run ? windup : 0) + impactMs(event)
     held.push(
       actor.animate(
@@ -551,7 +566,7 @@ function responderWeapon(responder: SceneResident) {
 <template>
   <section
     class="incident-scene relative isolate aspect-[5/2] min-h-80 w-full min-w-0 overflow-hidden rounded-lg border border-theme-primary/30 bg-surface-sunken"
-    :class="{ 'is-compact': isCompact, 'is-raid': armedRaid }"
+    :class="{ 'is-compact': isCompact, 'is-raid': armedRaid, 'is-mirrored': mirrored }"
     v-bind="{ 'data-incident-scene-id': incident.id }"
     aria-label="Incident live status"
   >
@@ -569,6 +584,7 @@ function responderWeapon(responder: SceneResident) {
     />
     <div
       class="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 bg-black/75 px-3 py-2 text-xs font-semibold text-theme-primary"
+      :class="{ 'flex-row-reverse': mirrored }"
     >
       <span class="shrink-0">RESPONDERS · {{ responders.length }}</span>
       <span v-if="incident.room_name" class="hidden truncate font-normal sm:block">{{
@@ -593,6 +609,7 @@ function responderWeapon(responder: SceneResident) {
         :assist="activeAction.action.targets[0]?.damage > 0"
         :still="activeAction.accelerated || motion === 'reduce'"
         :incoming="activeAction.action.actor_id === 'threat'"
+        :mirrored="mirrored"
       />
       <div class="relative min-w-0" :class="responderMotion">
         <span
@@ -604,6 +621,7 @@ function responderWeapon(responder: SceneResident) {
         >
         <div
           class="responder-row flex w-full min-w-0 items-end justify-evenly gap-1 pt-6 pb-1 sm:gap-2"
+          :class="{ 'flex-row-reverse': mirrored }"
         >
           <div
             v-for="responder in visibleResidents"
@@ -658,7 +676,7 @@ function responderWeapon(responder: SceneResident) {
             >
               <CombatantMotion
                 :fighter-id="responder.id"
-                facing="right"
+                :facing="facing.defender"
                 :action="responder.evacuee ? null : activeAction"
                 :phase="combatPhase"
               >
@@ -670,7 +688,7 @@ function responderWeapon(responder: SceneResident) {
                   :outfit="responder.dweller?.outfit_name"
                   :weapon="responderWeapon(responder)"
                   :clip="responderClip(responder)"
-                  :facing="responder.evacuee ? 'left' : 'right'"
+                  :facing="responder.evacuee ? facing.threat : facing.defender"
                   :label="responder.name"
                   variant="fill"
                 >
@@ -706,7 +724,7 @@ function responderWeapon(responder: SceneResident) {
                   !isFire && motion !== 'reduce' && !activeAction?.accelerated ? activeAction : null
                 "
                 :phase="combatPhase"
-                facing="right"
+                :facing="facing.defender"
               />
             </div>
           </div>
@@ -728,6 +746,7 @@ function responderWeapon(responder: SceneResident) {
       <div
         class="relative flex min-w-0 flex-col items-center justify-end gap-2 self-end"
         :class="[
+          { 'order-first': mirrored },
           !isFire && threatMotion,
           { 'opacity-40 grayscale': incident.objective === 'defeat' && remainingEnemies === 0 },
         ]"
@@ -751,7 +770,10 @@ function responderWeapon(responder: SceneResident) {
           class="threat-remaining rounded bg-black/85 px-2 py-1 text-xs font-semibold text-theme-primary"
           >{{ remainingEnemies }} remaining</span
         >
-        <div class="threat-row relative flex w-full max-w-full items-end justify-center">
+        <div
+          class="threat-row relative flex w-full max-w-full items-end justify-center"
+          :class="{ 'flex-row-reverse': mirrored }"
+        >
           <div
             v-if="isFire"
             class="hazard-fire flex h-[var(--scene-actor-height)] w-full items-end justify-center"
@@ -784,7 +806,7 @@ function responderWeapon(responder: SceneResident) {
                 'in-front': exchange && index !== actingRaider,
               }"
               fighter-id="threat"
-              facing="left"
+              :facing="facing.threat"
               :action="index === actingRaider ? activeAction : null"
               :phase="combatPhase"
             >
@@ -802,7 +824,7 @@ function responderWeapon(responder: SceneResident) {
                     RAIDER_WEAPONS[look.variant]
                   )
                 "
-                facing="left"
+                :facing="facing.threat"
                 :label="creatureName"
                 variant="fill"
               >
@@ -811,6 +833,7 @@ function responderWeapon(responder: SceneResident) {
                   :src="image"
                   :alt="creatureName"
                   class="size-full object-contain object-bottom drop-shadow-lg"
+                  :class="{ '-scale-x-100': mirrored }"
                   @error="onError"
                 />
                 <Icon
@@ -825,7 +848,7 @@ function responderWeapon(responder: SceneResident) {
           <CombatantMotion
             v-else
             fighter-id="threat"
-            facing="left"
+            :facing="facing.threat"
             :action="activeAction"
             :phase="combatPhase"
           >
@@ -844,7 +867,7 @@ function responderWeapon(responder: SceneResident) {
                 v-if="creatureRigKey"
                 :model="creatureRigKey"
                 :clip="creatureThreatClip"
-                facing="left"
+                :facing="facing.threat"
                 :label="creatureName"
                 variant="fill"
               >
@@ -853,6 +876,7 @@ function responderWeapon(responder: SceneResident) {
                   :src="creatureImage"
                   :alt="creatureName"
                   class="size-full object-contain drop-shadow-lg"
+                  :class="{ '-scale-x-100': mirrored }"
                   @error="creatureFailed"
                 />
                 <Icon v-else icon="lucide:paw-print" class="size-full text-danger drop-shadow-lg" />
@@ -862,6 +886,7 @@ function responderWeapon(responder: SceneResident) {
                 :src="creatureImage"
                 :alt="creatureName"
                 class="size-full object-contain drop-shadow-lg"
+                :class="{ '-scale-x-100': mirrored }"
                 @error="creatureFailed"
               />
             </div>
@@ -918,9 +943,16 @@ function responderWeapon(responder: SceneResident) {
 .scene-lanes.lane-wide {
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
 }
+/* Attackers from the left wall: the same scene, reflected. */
+.is-mirrored .scene-lanes.lane-wide {
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+}
 /* Reserve the leading companion's half-frame when the full squad fills the lane. */
 .responder-row:has(.incident-responder:first-child .incident-actor > .combat-pet) {
-  padding-left: calc(var(--scene-actor-height) * 0.33);
+  padding-inline-start: calc(var(--scene-actor-height) * 0.33);
+}
+.is-mirrored .responder-row:has(.incident-responder:first-child .incident-actor > .combat-pet) {
+  padding-inline: 0 calc(var(--scene-actor-height) * 0.33);
 }
 /* The assist path already accounts for owner movement and recoil. */
 .incident-actor :deep(.combat-pet .combat-body) {
@@ -930,6 +962,9 @@ function responderWeapon(responder: SceneResident) {
   left: 0;
   translate: -50% 0;
   aspect-ratio: 1;
+}
+.is-mirrored .incident-actor :deep(.combat-pet) {
+  left: 100%;
 }
 .incident-actor :deep(.combat-pet[data-species='macaw']),
 .incident-actor :deep(.combat-pet[data-species='drone']) {
@@ -985,6 +1020,9 @@ function responderWeapon(responder: SceneResident) {
   }
   .scene-lanes.lane-wide {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .is-mirrored .scene-lanes.lane-wide {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
 }
 @media (min-width: 768px) and (max-height: 620px) {

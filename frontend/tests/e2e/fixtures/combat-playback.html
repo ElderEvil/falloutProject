@@ -202,7 +202,11 @@
                     activeAction: controller.activeAction.value,
                     combatPhase: controller.combatPhase.value,
                   }),
-              h(IncidentScene, { incident: incident.value, dwellers: dwellers.value }),
+              h(IncidentScene, {
+                incident: incident.value,
+                dwellers: dwellers.value,
+                threatSide: params.get('side') ?? 'right',
+              }),
             ])
         },
       })

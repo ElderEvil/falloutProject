@@ -10,6 +10,8 @@ const props = defineProps<{
   target: HTMLElement
   effect: CombatEffect
   incoming: boolean
+  /** The threat stands on the left, so outgoing fire flies left. */
+  mirrored?: boolean
   still?: boolean
   assist?: boolean
   weapon?: string
@@ -25,7 +27,7 @@ const kind =
   props.effect === 'burst' && (weapon === 'shotgun' || weapon === 'combatShotgun')
     ? 'scatter'
     : props.effect
-const direction = props.incoming ? -1 : 1
+const direction = props.incoming === !!props.mirrored ? 1 : -1
 const unit = Math.max(0.5, Math.min(source.height, target.height) / 100)
 const x = target.left - bounds.left + target.width / 2 - direction * unit * 9
 const y = target.top - bounds.top + target.height * 0.51

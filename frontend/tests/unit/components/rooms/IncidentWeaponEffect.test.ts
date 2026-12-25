@@ -37,6 +37,21 @@ describe('IncidentWeaponEffect family shapes', () => {
     expect(wrapper.find(marker).exists()).toBe(true)
   })
 
+  it('fires toward a threat on the left', () => {
+    const wrapper = mount(IncidentWeaponEffect, {
+      props: {
+        lanes: boxed(0, 300, 200),
+        actor: boxed(120),
+        target: boxed(10),
+        effect: 'shot',
+        incoming: false,
+        mirrored: true,
+        still: true,
+      },
+    })
+    expect(wrapper.get('svg > g').attributes('transform')).toContain('scale(-0.5 0.5)')
+  })
+
   it('starts the Fat Man trail and shell at the tracked muzzle', () => {
     const arc = mountEffect('arc')
     const shell = arc.get('circle[r="4"]')

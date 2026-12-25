@@ -67,6 +67,7 @@
           h(IncidentScene, {
             incident,
             dwellers,
+            threatSide: params.get('side') ?? 'right',
             team: dwellers.slice(residentCount).map((d, index) => ({
               dweller_id: d.id,
               slot_number: index + 1,

@@ -12,7 +12,7 @@ import {
 } from 'vue'
 import { isFlyingSpecies } from '@/modules/pets/models/pet'
 import elevatorDoors from '@/modules/rooms/models/elevatorDoors.json'
-import { liftSchedule, travelRoute } from '../utils/travelRoute'
+import { liftSchedule, mergeDoorStops, travelRoute, type DoorStop } from '../utils/travelRoute'
 
 interface Placed {
   id: string
@@ -490,22 +490,6 @@ export function useDwellerTravel(
 
 const DOOR_OPEN_MS = 2000
 const DOOR_CLOSE_MS = 1200
-
-/** One stop of the lift, in ms: the doors start to part, stand open, start to close, are shut. */
-type DoorStop = [from: number, open: number, close: number, shut: number]
-
-/** A stop that begins before the last one has shut keeps the doors open for both. */
-function mergeDoorStops(stops: DoorStop[]): DoorStop[] {
-  const merged: DoorStop[] = []
-  for (const stop of [...stops].sort((a, b) => a[0] - b[0])) {
-    const last = merged.at(-1)
-    if (last && stop[0] < last[3]) {
-      last[2] = Math.max(last[2], stop[2])
-      last[3] = Math.max(last[3], stop[3])
-    } else merged.push([...stop])
-  }
-  return merged
-}
 
 function doorFrames(stops: DoorStop[]): Keyframe[] {
   const steps = elevatorDoors.frames - 1

@@ -1,5 +1,5 @@
 import { expect, it } from 'vite-plus/test'
-import { liftSchedule, travelRoute } from '@/modules/dwellers/utils/travelRoute'
+import { liftSchedule, travelRoute, mergeDoorStops } from '@/modules/dwellers/utils/travelRoute'
 
 const box = (x: number, y = 0) => ({ left: x - 10, top: y - 10, width: 20, height: 20 })
 
@@ -60,4 +60,24 @@ it('times the ride and each floor lamp the car passes, upward or downward', () =
 it('keeps a leftbound dweller facing the door through the lift and arrival', () => {
   const route = travelRoute(box(200, 145), box(0), 100)
   expect(route.points.map((point) => point.face)).toEqual([-1, -1, -1, -1])
+})
+
+it('has shared lift doors fully open for whichever rider boards first', () => {
+  // The second rider starts later but closer: they board at 436 ms, the first at 911 ms.
+  expect(
+    mergeDoorStops([
+      [0, 911, 1000, 1600],
+      [83, 436, 520, 1120],
+    ])
+  ).toEqual([[0, 436, 1000, 1600]])
+  // Stops that do not touch keep their own times.
+  expect(
+    mergeDoorStops([
+      [2000, 2500, 2600, 3200],
+      [0, 900, 1000, 1600],
+    ])
+  ).toEqual([
+    [0, 900, 1000, 1600],
+    [2000, 2500, 2600, 3200],
+  ])
 })

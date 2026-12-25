@@ -53,3 +53,20 @@ export function liftSchedule(points: ReturnType<typeof travelRoute>['points'], l
       .sort((a, b) => a - b),
   }
 }
+
+/** One stop of the lift, in ms: the doors start to part, stand open, start to close, are shut. */
+export type DoorStop = [from: number, open: number, close: number, shut: number]
+
+/** A stop that begins before the last one has shut keeps the doors open for both. */
+export function mergeDoorStops(stops: DoorStop[]): DoorStop[] {
+  const merged: DoorStop[] = []
+  for (const stop of [...stops].sort((a, b) => a[0] - b[0])) {
+    const last = merged.at(-1)
+    if (last && stop[0] < last[3]) {
+      last[1] = Math.min(last[1], stop[1])
+      last[2] = Math.max(last[2], stop[2])
+      last[3] = Math.max(last[3], stop[3])
+    } else merged.push([...stop])
+  }
+  return merged
+}

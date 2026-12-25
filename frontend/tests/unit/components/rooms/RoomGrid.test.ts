@@ -4,6 +4,7 @@ import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { useRoute } from 'vue-router'
 import { setActivePinia, createPinia } from 'pinia'
 import RoomGrid from '@/modules/rooms/components/RoomGrid.vue'
+import { ENTRANCE_UNITS } from '@/modules/rooms/models/grid'
 import RoomGridCell from '@/modules/rooms/components/RoomGridCell.vue'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
@@ -146,14 +147,14 @@ const dropOn = async (wrapper: VueWrapper, dwellerId: string) => {
   await wrapper.vm.$nextTick()
 }
 
-/** The grid cell at a 1-based row/column pair. */
+/** The grid cell at a 1-based row/column pair of the floor plan, past the drawn entrance. */
 const cellAt = (wrapper: VueWrapper, row: number, column: number) =>
   wrapper
     .findAll('.empty')
     .find(
       (cell) =>
         (cell.element as HTMLElement).style.gridRow === String(row) &&
-        parseInt((cell.element as HTMLElement).style.gridColumn, 10) === column
+        parseInt((cell.element as HTMLElement).style.gridColumn, 10) === ENTRANCE_UNITS + column
     )!
 
 // Pretend the viewport is a landscape phone (short) or a coarse-pointer device so the
@@ -330,6 +331,25 @@ describe('RoomGrid', () => {
 
     expect(unassignSpy).toHaveBeenCalledWith('dweller-1')
     expect(wrapper.find('.touch-move-banner').exists()).toBe(false)
+  })
+
+  it.each([
+    ['a worker', 'room-123', 1],
+    ['someone already waiting', undefined, 0],
+  ])('handles %s dropped on the entrance', async (_who, currentRoomId, calls) => {
+    useRoomStore().rooms = [mockRoom]
+    const unassignSpy = vi
+      .spyOn(useDwellerStore().management, 'unassignDwellerFromRoom')
+      .mockResolvedValue(undefined as never)
+    const wrapper = render()
+    const payload = { dwellerId: 'dweller-1', firstName: 'Ada', lastName: 'L', currentRoomId }
+
+    await wrapper.get('[data-vault-entrance]').trigger('drop', {
+      dataTransfer: { getData: () => JSON.stringify(payload) },
+    })
+    await flushPromises()
+
+    expect(unassignSpy).toHaveBeenCalledTimes(calls)
   })
 
   it('defers the room detail modal until a room is opened', async () => {

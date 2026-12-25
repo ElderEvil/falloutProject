@@ -2,7 +2,7 @@
 import { notifyErrorOnce } from '@/core/utils/errorHandler'
 
 import { Icon } from '@iconify/vue/offline'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { craftingItemType, isOverseersOffice } from '@/modules/rooms/models/roomParts'
@@ -100,6 +100,14 @@ const questingCount = computed(
 )
 // The roster, not the filtered page: the tray ignores roster filters, so the
 // briefing must count the same dwellers the panel offers.
+const waitingOpen = ref(false)
+const waitingList = ref<HTMLElement | null>(null)
+async function toggleWaiting() {
+  waitingOpen.value = !waitingOpen.value
+  await nextTick()
+  waitingList.value?.scrollIntoView?.({ block: 'nearest' })
+}
+
 const unassignedCount = computed(
   () => dwellerStore.allDwellers.filter((dweller) => isAvailableUnassignedDweller(dweller)).length
 )
@@ -425,14 +433,14 @@ const retryLoad = () => {
             >
           </Button>
 
-          <!-- Unassigned Dwellers Panel -->
-          <div class="w-full mb-4">
-            <UnassignedDwellers />
-          </div>
-
           <!-- Wasteland Panel -->
           <div class="w-full mb-8">
             <WastelandPanel />
+          </div>
+
+          <!-- Everyone waiting at the entrance, opened from there -->
+          <div v-if="waitingOpen" ref="waitingList" class="w-full scroll-mt-(--chrome-height)">
+            <UnassignedDwellers @close="waitingOpen = false" />
           </div>
 
           <!-- Room Grid -->
@@ -445,6 +453,7 @@ const retryLoad = () => {
               :overseer-attention-count="overseerAttentionCount"
               :petition-case-count="petitionCaseCount"
               @room-opened="onRoomOpened"
+              @show-waiting="toggleWaiting"
               @review-incidents="reviewActiveIncidents"
             />
           </div>

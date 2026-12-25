@@ -256,7 +256,7 @@ test.describe('Spotlight guide — vault page', () => {
   }) => {
     // A short viewport leaves the power room below the fold while it is present
     // in the DOM, which is exactly the off-screen case the scroll path serves.
-    await page.setViewportSize({ width: 1280, height: 360 })
+    await page.setViewportSize({ width: 1280, height: 280 })
     await openVault(page, RESOURCES_ACKNOWLEDGED)
 
     const showControl = page.getByRole('button', { name: 'Show control' })
@@ -442,13 +442,9 @@ for (const width of [1280, 390]) {
     await expect(guide.getByRole('heading', { name: 'Pick your explorer' })).toBeVisible()
     expect([...claimed]).toEqual(['weapon', 'outfit'])
     await guide.getByRole('button', { name: 'Continue', exact: true }).click()
-    await expect(
-      guide.getByRole('heading', { name: 'Drag the card to The Wasteland' })
-    ).toBeVisible()
+    await expect(guide.getByRole('heading', { name: 'Drag them to The Wasteland' })).toBeVisible()
     await page.reload()
-    await expect(
-      guide.getByRole('heading', { name: 'Drag the card to The Wasteland' })
-    ).toBeVisible()
+    await expect(guide.getByRole('heading', { name: 'Drag them to The Wasteland' })).toBeVisible()
   })
 }
 

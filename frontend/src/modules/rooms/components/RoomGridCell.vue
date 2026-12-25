@@ -5,6 +5,7 @@ import RoomDwellers from '@/modules/dwellers/components/RoomDwellers.vue'
 import { getIncidentIcon } from '@/modules/combat/models/incident'
 import type { Incident, IncidentAftermath } from '@/modules/combat/models/incident'
 import type { Room } from '../models/room'
+import { ENTRANCE_UNITS } from '../models/grid'
 import { getAbilityConfig } from '@/modules/dwellers/models/dweller'
 import { getRoomImageUrl } from '@/core/utils/image'
 import { isCorridor, isElevator } from '../models/roomParts'
@@ -54,7 +55,7 @@ const emit = defineEmits<{
 
 // Styles for grid placement
 const gridStyle = computed(() => {
-  const col = (props.room.coordinate_x ?? 0) + 1
+  const col = ENTRANCE_UNITS + (props.room.coordinate_x ?? 0) + 1
   const span = props.room.size || props.room.size_min
   return {
     gridRow: (props.room.coordinate_y ?? 0) + 1,

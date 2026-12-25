@@ -19,6 +19,8 @@ import { workPoints } from '../models/roomWorkPoints'
 import WorkStation from './WorkStation.vue'
 import RoomIncidentLife from './RoomIncidentLife.vue'
 import {
+  cameThroughDoor,
+  ENTRANCE_RUN_MS,
   entrySide,
   exchangeAction,
   invaderCount,
@@ -44,7 +46,7 @@ import { useVaultStore } from '@/modules/vault/stores/vault'
 import { isTapActivation, useDwellerTapMove } from '../composables/useDwellerTapMove'
 import { useDwellerReactions, type RushOutcome } from '../composables/useDwellerReactions'
 
-import { vaultMotion } from '../composables/useDwellerTravel'
+import { VAULT_ENTRANCE, vaultMotion } from '../composables/useDwellerTravel'
 
 interface Props {
   room?: Pick<Room, 'name' | 'category' | 'ability'> &
@@ -79,6 +81,8 @@ const { clipFor: reactionClip } = useDwellerReactions(
 )
 
 const { isSelected, select } = useDwellerTapMove()
+// Waiting outside is not a post anyone can be moved out of.
+const postId = computed(() => (props.roomId === VAULT_ENTRANCE ? undefined : props.roomId))
 
 // A touch tap picks the dweller up; the room card's click handler owns the
 // actual assignment once another room is tapped.
@@ -89,7 +93,7 @@ const handleTapSelect = (
 ) => {
   if (!fromKeyboard && !isTapActivation(event)) return
   event.stopPropagation()
-  select(dweller, props.roomId)
+  select(dweller, postId.value)
 }
 
 // The tile flags tension from the shared store; it loads the vault once, no polling.
@@ -159,6 +163,9 @@ watch(
 const motion = inject(vaultMotion, null)
 const livingVault = motion?.enabled ?? useVisualEffects().livingVault
 const scene = computed(() => (livingVault.value ? props.incident : null))
+const showDoor = computed(
+  () => livingVault.value && props.room?.name.trim().toLowerCase() === 'vault door'
+)
 const side = computed(() => entrySide(props.roomX ?? 0, props.shaftX, scene.value))
 // Residents of the incident room drop their work and hold the line, facing the way the threat came in.
 const fighting = computed(
@@ -176,6 +183,8 @@ const remaining = computed(() => {
   return count - invadersDown(fight.progress, count)
 })
 const effects = ref<HTMLCanvasElement | null>(null)
+// They cross the entrance first, which the grid draws outside this room.
+const throughDoor = computed(() => showDoor.value && !!scene.value && cameThroughDoor(scene.value))
 const { playSound } = useSound()
 const defenders = computed(() => {
   const eligible = roomDwellers.value.filter(canDefendRoom)
@@ -197,7 +206,8 @@ const step = useRoomExchange(
     const { top, bottom, left, right } = canvas.getBoundingClientRect()
     if (bottom <= 0 || right <= 0 || top >= window.innerHeight || left >= window.innerWidth) return
     playSound('incidentHit', 'sfx')
-  }
+  },
+  () => (throughDoor.value ? scene.value?.id : undefined)
 )
 function defenderRank(dweller: DwellerShort) {
   const rank = defenders.value.indexOf(dweller)
@@ -257,9 +267,6 @@ watch(
 )
 onScopeDispose(() => clearTimeout(outcomeTimer))
 const lootWaiting = computed(() => livingVault.value && !!props.aftermath?.unclaimed.length)
-const showDoor = computed(
-  () => livingVault.value && props.room?.name.trim().toLowerCase() === 'vault door'
-)
 const explorers = computed(() =>
   (props.residents ?? roster.value).filter(
     (d) => d.status === 'exploring' || (!d.room_id && d.id === motion?.grantedExitId?.value)
@@ -572,7 +579,7 @@ const handleDragStart = (event: DragEvent, dweller: DwellerShort) => {
         dwellerId: dweller.id,
         firstName: dweller.first_name,
         lastName: dweller.last_name,
-        currentRoomId: props.roomId,
+        currentRoomId: postId.value,
       })
     )
   }
@@ -613,6 +620,7 @@ const handleDragEnd = () => {
       :defenders="defenders.length"
       :side="side"
       :nearby="scene.room_id !== roomId"
+      :style="throughDoor ? { '--approach': `${ENTRANCE_RUN_MS}ms` } : undefined"
     />
     <template v-if="livingVault">
       <template v-for="resident in roomDwellers" :key="resident.id">

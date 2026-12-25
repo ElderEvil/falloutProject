@@ -1,5 +1,5 @@
 import { flightMs, roomStrike } from '../utils/roomEffects'
-import { exchangeStepMs } from '../models/roomIncident'
+import { ENTRANCE_RUN_MS, exchangeStepMs } from '../models/roomIncident'
 import { inject, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { useRafFn } from '@vueuse/core'
 import { vaultMotion } from './useDwellerTravel'
@@ -8,10 +8,13 @@ import { vaultMotion } from './useDwellerTravel'
 export function useRoomExchange(
   exchange: () => string | undefined,
   effects?: Ref<HTMLCanvasElement | null>,
-  onImpact?: () => void
+  onImpact?: () => void,
+  /** The threat still on its way in from the entrance, if it came that way. */
+  approaching: () => string | undefined = () => undefined
 ) {
   const motion = inject(vaultMotion, null)
   const step = ref(-1)
+  const approachLeft = ref(0)
   let elapsed = 0
   let impact = -1
   let draw: ReturnType<typeof roomStrike>
@@ -24,7 +27,10 @@ export function useRoomExchange(
   onScopeDispose(clearStrike)
   const clock = useRafFn(
     ({ delta }) => {
-      elapsed += Math.min(delta, 100) * (motion?.speed.value ?? 1)
+      const passed = Math.min(delta, 100) * (motion?.speed.value ?? 1)
+      approachLeft.value = Math.max(0, approachLeft.value - passed)
+      if (!exchange()) return
+      elapsed += passed
       step.value = Math.floor(elapsed / exchangeStepMs)
       const tick = Math.floor((elapsed + flightMs) / exchangeStepMs)
       if (effects?.value && tick !== impact) {
@@ -43,18 +49,20 @@ export function useRoomExchange(
     },
     { immediate: false }
   )
+  // The threat walks in once, however often the defenders change meanwhile.
+  watch(approaching, (id) => (approachLeft.value = id ? ENTRANCE_RUN_MS : 0), { immediate: true })
   watch(
     exchange,
     (id) => {
       clearStrike()
-      elapsed = 0
+      elapsed = 0 - approachLeft.value
       impact = -1
-      step.value = id ? 0 : -1
+      step.value = id ? Math.floor(elapsed / exchangeStepMs) : -1
     },
     { immediate: true }
   )
   watch(
-    () => !!exchange() && !motion?.paused.value,
+    () => (!!exchange() || approachLeft.value > 0) && !motion?.paused.value,
     (running) => {
       if (running) clock.resume()
       else clock.pause()

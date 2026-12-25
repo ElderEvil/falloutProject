@@ -17,8 +17,14 @@ import images from '@/modules/rooms/models/roomGridImages.json'
 import { getRoomGridScene } from '@/modules/rooms/models/roomScenes'
 import { readDwellerTemplates } from '../api/management'
 import { IncidentStatus, IncidentType } from '@/modules/combat/models/incident'
-import { invaderCount, type RoomAftermath, type RoomIncident } from '../models/roomIncident'
+import {
+  cameThroughDoor,
+  invaderCount,
+  type RoomAftermath,
+  type RoomIncident,
+} from '../models/roomIncident'
 import RoomDwellers from '../components/RoomDwellers.vue'
+import VaultEntrance from '../components/VaultEntrance.vue'
 import { useDwellerTravel } from '../composables/useDwellerTravel'
 import type { DwellerShort } from '../models/dweller'
 
@@ -164,6 +170,13 @@ const residents = [
   ['Moira Brown', 'Garden', 'adult', 'human', null, 27],
   ['Three Dog', 'Radio Studio', 'adult', 'human', null, 35],
   ['Norm', 'Classroom', 'adult', 'human', null, 15],
+  ['Lucy', null, 'adult', 'human', null, 8],
+  ['Harold', null, 'adult', 'human', null, 3],
+  ['Preston Garvey', null, 'adult', 'human', null, 41],
+  ['Sarah Lyons', null, 'adult', 'human', null, 12],
+  ['Colonel Autumn', null, 'adult', 'human', null, 6],
+  ['Cait', null, 'adult', 'human', null, 17],
+  ['Hancock', null, 'adult', 'human', null, 22],
 ] as const
 function companion(name: string): NonNullable<DwellerShort['pet']> {
   return {
@@ -210,7 +223,7 @@ const roster = ref<DwellerShort[]>(
     weapon_type: demoWeapons[first_name],
     last_name: null,
     thumbnail_url: null,
-    status: 'working',
+    status: room_id ? 'working' : 'idle',
     gender: 'female',
     // Non-rig residents retain their explicit portrait fixture in the seventh column.
     rarity: residents[i]?.[6] ? 'common' : 'legendary',
@@ -258,7 +271,21 @@ const debug = ref(false)
 const reduced = ref(false)
 const { prefersReducedMotion } = useVisualEffects()
 const enabled = computed(() => !reduced.value && !prefersReducedMotion.value)
-useDwellerTravel(roster, enabled, { paused, speed, debug })
+const waiting = computed(() => roster.value.filter((d) => !d.room_id && d.status !== 'exploring'))
+const waitingIds = computed(() => new Set(waiting.value.map((d) => d.id)))
+useDwellerTravel(roster, enabled, { paused, speed, debug, waitingIds })
+const waitingOpen = ref(false)
+function dropInto(event: DragEvent, roomName: string | null) {
+  const { dwellerId } = JSON.parse(event.dataTransfer?.getData('application/json') || '{}')
+  const d = roster.value.find((resident) => resident.id === dwellerId)
+  if (d) assign(d, roomName)
+}
+function assign(d: DwellerShort, roomName: string | null) {
+  d.room_id = roomName
+  d.status = roomName ? 'working' : 'idle'
+}
+const place = (d: DwellerShort) =>
+  d.status === 'exploring' ? 'Wasteland' : (d.room_id ?? 'Entrance')
 const chosen = ref(roster.value[0]!.id)
 const selected = computed(() => roster.value.find((d) => d.id === chosen.value)!)
 const destination = ref('Medbay')
@@ -311,13 +338,13 @@ function startIncident(type: IncidentType) {
 const homes = new Map<string, string>()
 function expedition() {
   const d = selected.value
-  if (d.room_id) {
-    homes.set(d.id, d.room_id)
+  if (d.status !== 'exploring') {
+    if (d.room_id) homes.set(d.id, d.room_id)
+    else homes.delete(d.id)
     d.status = 'exploring'
     d.room_id = null
   } else {
-    d.room_id = homes.get(d.id) ?? destination.value
-    d.status = 'working'
+    assign(d, homes.get(d.id) ?? null)
   }
 }
 function randomMoves(count: number) {
@@ -405,11 +432,33 @@ function randomMoves(count: number) {
         v-bind="{ 'data-vault-scene': '' }"
       >
         <div v-for="(floor, index) in floors" :key="index" class="floor grid min-w-[800px]">
+          <VaultEntrance
+            v-if="index === 0"
+            class="col-span-3 m-px h-36"
+            :waiting="waiting"
+            :raid="
+              incident?.room_id === 'Vault Door' && cameThroughDoor(incident) ? incident : undefined
+            "
+            @more="waitingOpen = !waitingOpen"
+            @drop="dropInto($event, null)"
+          />
+          <div
+            v-else
+            class="col-span-3 h-full bg-size-[208px]"
+            :class="
+              index === 1
+                ? 'bg-[url(/assets/room-scenes/entrance-rock.webp)]'
+                : 'bg-[url(/assets/room-scenes/entrance-cavern.webp)]'
+            "
+            aria-hidden="true"
+          />
           <section
             v-for="cell in floor"
             :key="cell.name"
             v-bind="{ 'data-units': cell.units, 'data-shaft': cell === shaft ? '' : undefined }"
             class="@container relative m-px flex h-36 flex-col justify-end overflow-hidden border border-theme-glow"
+            @dragover.prevent
+            @drop.prevent="cell !== shaft && dropInto($event, cell.name)"
           >
             <div
               v-if="cell === shaft"
@@ -448,12 +497,12 @@ function randomMoves(count: number) {
         <Select :model-value="chosen" @update:model-value="chosen = String($event)"
           ><SelectTrigger aria-label="Dweller"
             ><SelectValue
-              >{{ selected.first_name }} · {{ selected.room_id ?? 'Wasteland' }}</SelectValue
+              >{{ selected.first_name }} · {{ place(selected) }}</SelectValue
             ></SelectTrigger
           >
           <SelectContent
             ><SelectItem v-for="d in roster" :key="d.id" :value="d.id"
-              >{{ d.first_name }} · {{ d.room_id ?? 'Wasteland' }}</SelectItem
+              >{{ d.first_name }} · {{ place(d) }}</SelectItem
             ></SelectContent
           >
         </Select>
@@ -467,14 +516,22 @@ function randomMoves(count: number) {
           >
         </Select>
         <Button
-          :disabled="!selected.room_id || selected.room_id === destination"
-          @click="selected.room_id = destination"
+          :disabled="selected.status === 'exploring' || selected.room_id === destination"
+          @click="assign(selected, destination)"
           >Move to room</Button
         >
       </div>
+      <ul v-if="waitingOpen" class="flex flex-wrap gap-2 text-xs" aria-label="Waiting outside">
+        <li v-for="d in waiting" :key="d.id" class="rounded border border-theme-glow px-2 py-1">
+          {{ d.first_name }} · Lv{{ d.level }}
+        </li>
+      </ul>
       <div class="flex flex-wrap gap-3">
+        <Button variant="outline" :disabled="!selected.room_id" @click="assign(selected, null)"
+          >Unassign</Button
+        >
         <Button variant="outline" @click="expedition">{{
-          selected.room_id ? 'Send to the wasteland' : 'Come home'
+          selected.status === 'exploring' ? 'Come home' : 'Send to the wasteland'
         }}</Button>
         <Button variant="outline" @click="randomMoves(1)">Move a random dweller</Button>
         <Button variant="outline" @click="randomMoves(4)">Room-seeking burst</Button>
@@ -485,7 +542,7 @@ function randomMoves(count: number) {
 
 <style scoped>
 .floor {
-  grid-template-columns: repeat(22, minmax(0, 1fr));
+  grid-template-columns: repeat(25, minmax(0, 1fr));
 }
 [data-units='3'] {
   grid-column: span 3;

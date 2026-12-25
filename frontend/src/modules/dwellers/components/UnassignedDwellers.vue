@@ -163,9 +163,15 @@ const toggleCollapsed = () => {
 }
 
 const emit = defineEmits<{
+  close: []
   dragStart: [dweller: DwellerShort]
   dragEnd: []
 }>()
+
+// The entrance opens this list; folding it, or placing the last dweller, puts it away.
+watch(isCollapsed, (collapsed) => {
+  if (collapsed) emit('close')
+})
 
 const handleDragStart = (event: DragEvent, dweller: DwellerShort) => {
   if (event.dataTransfer) {

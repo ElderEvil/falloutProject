@@ -23,7 +23,10 @@ import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import { useDwellerTravel } from '@/modules/dwellers/composables/useDwellerTravel'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
-import { exclusionReason } from '@/modules/dwellers/models/eligibility'
+import { eligibleDwellers, exclusionReason } from '@/modules/dwellers/models/eligibility'
+import { cameThroughDoor } from '@/modules/dwellers/models/roomIncident'
+import VaultEntrance from '@/modules/dwellers/components/VaultEntrance.vue'
+import { ENTRANCE_UNITS } from '../models/grid'
 import { useTrainingStore } from '@/modules/progression/stores/training'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
 import { useRoomInteractions } from '../composables/useRoomInteractions'
@@ -70,6 +73,7 @@ const { incidents, highlightedRoomId, openRoomId, overseerBriefing, overseerAtte
 const emit = defineEmits<{
   roomOpened: []
   reviewIncidents: []
+  showWaiting: []
 }>()
 
 const route = useRoute()
@@ -84,7 +88,18 @@ const { livingVault, livingVaultPace } = useVisualEffects()
 const vaultPaused = computed(() => vaultStore.gameState?.is_paused ?? false)
 const { grantedExitId, requests: exitRequests } = storeToRefs(useExitRequestStore())
 const leavingIds = computed(() => new Set(exitRequests.value.map((request) => request.dweller_id)))
+const waiting = computed(
+  () => eligibleDwellers(roster.value, { feature: 'roster-assignment' }).candidates
+)
+const waitingIds = computed(() => new Set(waiting.value.map((dweller) => dweller.id)))
+// Attackers cross the entrance on their way to the vault door.
+const doorRaid = computed(() =>
+  livingVault.value
+    ? incidents?.find((i) => i.status === 'active' && cameThroughDoor(i))
+    : undefined
+)
 useDwellerTravel(roster, livingVault, {
+  waitingIds,
   speed: livingVaultPace,
   paused: vaultPaused,
   grantedExitId,
@@ -336,16 +351,26 @@ const assignSelectedDweller = async (room: Room) => {
   }
 }
 
-const unassignSelectedDweller = async () => {
-  const dweller = selectedDweller.value
-  if (!dweller?.currentRoomId) return
+const unassign = async ({ dwellerId, firstName, lastName, currentRoomId }: DwellerDropPayload) => {
+  // Someone already at the entrance has no post to leave.
+  if (!currentRoomId) return
   try {
-    await dwellerManagementStore.unassignDwellerFromRoom(dweller.id)
-    toast.success(`${dweller.firstName} ${dweller.lastName} unassigned from room`)
-    if (selectedDweller.value?.id === dweller.id) clearSelection()
+    await dwellerManagementStore.unassignDwellerFromRoom(dwellerId)
+    toast.success(`${firstName} ${lastName} unassigned from room`)
+    if (selectedDweller.value?.id === dwellerId) clearSelection()
   } catch (error) {
     notifyErrorOnce(error, 'Failed to unassign dweller')
   }
+}
+
+const unassignSelectedDweller = async () => {
+  const dweller = selectedDweller.value
+  if (dweller) await unassign({ ...dweller, dwellerId: dweller.id })
+}
+
+const handleEntranceDrop = (event: DragEvent) => {
+  const data = event.dataTransfer?.getData('application/json')
+  if (data) void unassign(JSON.parse(data))
 }
 
 onBeforeUnmount(clearSelection)
@@ -483,10 +508,28 @@ const closeDetailModal = () => {
           'touch-assign-active': !!selectedDweller,
         }"
         :style="{
-          gridTemplateColumns: `repeat(${floorUnits}, minmax(0, 1fr))`,
+          gridTemplateColumns: `repeat(${ENTRANCE_UNITS + floorUnits}, minmax(0, 1fr))`,
           gridTemplateRows: `repeat(${buildRowCount}, 104px) repeat(${lockedRowCount}, 60px)`,
         }"
       >
+        <!-- First in the page, so the guide finds someone waiting before anyone at work. -->
+        <VaultEntrance
+          :waiting="waiting"
+          :raid="doorRaid"
+          :limit="livingVault ? 5 : 3"
+          :style="{ gridRow: 1, gridColumn: `1 / span ${ENTRANCE_UNITS}` }"
+          @more="emit('showWaiting')"
+          @drop="handleEntranceDrop"
+          @place="unassignSelectedDweller"
+        />
+        <div
+          class="bg-[url(/assets/room-scenes/entrance-cavern.webp)] bg-size-[208px]"
+          :style="{ gridRow: `2 / ${buildRowCount + 1}`, gridColumn: `1 / span ${ENTRANCE_UNITS}` }"
+          aria-hidden="true"
+        >
+          <div class="h-52 bg-[url(/assets/room-scenes/entrance-rock.webp)] bg-size-[208px]" />
+        </div>
+
         <RoomGridCell
           v-for="room in rooms"
           :key="room.id"
@@ -527,7 +570,7 @@ const closeDetailModal = () => {
           :key="cell.key"
           :style="{
             gridRow: cell.y + 1,
-            gridColumn: `${cell.x + 1} / span ${cell.span}`,
+            gridColumn: `${ENTRANCE_UNITS + cell.x + 1} / span ${cell.span}`,
           }"
           class="room empty"
           :class="{

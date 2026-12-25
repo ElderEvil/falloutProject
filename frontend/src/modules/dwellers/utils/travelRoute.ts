@@ -70,3 +70,28 @@ export function mergeDoorStops(stops: DoorStop[]): DoorStop[] {
   }
   return merged
 }
+
+/** The door's course from now on: at each time in ms, which frame of the strip shows (0 is shut). */
+export type DoorCourse = [ms: number, frame: number][]
+
+/** Plans the stops from the frame showing now, so doors caught closing reverse instead of jumping. */
+export function doorCourse(stops: DoorStop[], frame: number, last: number): DoorCourse {
+  const closing = stops.find((stop) => stop[2] <= 0)
+  const ahead = mergeDoorStops(stops.filter((stop) => stop[2] > 0))
+  const course: DoorCourse = [[0, frame]]
+  if (closing && ahead[0] && ahead[0][0] < closing[3]) ahead[0][0] = 0
+  else if (closing) course.push([closing[3], 0])
+  for (const [from, open, close, shut] of ahead) {
+    if (open > 0) course.push([Math.max(0, from), course.at(-1)![1]], [open, last])
+    course.push([close, last], [shut, 0])
+  }
+  return course
+}
+
+/** The frame showing at `ms`, stepping one whole frame at a time like the strip does. */
+export function doorFrameAt(course: DoorCourse, ms: number): number {
+  const next = course.findIndex(([at]) => at > ms)
+  if (next < 1) return course.at(-1)![1]
+  const [[start, a], [end, b]] = [course[next - 1], course[next]]
+  return a + Math.trunc((b - a) * ((ms - start) / (end - start)))
+}

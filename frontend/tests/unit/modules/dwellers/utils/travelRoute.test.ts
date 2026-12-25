@@ -1,5 +1,11 @@
 import { expect, it } from 'vite-plus/test'
-import { liftSchedule, travelRoute, mergeDoorStops } from '@/modules/dwellers/utils/travelRoute'
+import {
+  doorCourse,
+  doorFrameAt,
+  liftSchedule,
+  mergeDoorStops,
+  travelRoute,
+} from '@/modules/dwellers/utils/travelRoute'
 
 const box = (x: number, y = 0) => ({ left: x - 10, top: y - 10, width: 20, height: 20 })
 
@@ -80,4 +86,55 @@ it('has shared lift doors fully open for whichever rider boards first', () => {
     [0, 900, 1000, 1600],
     [2000, 2500, 2600, 3200],
   ])
+})
+
+it('reverses closing lift doors from the frame showing instead of snapping them open', () => {
+  const course = doorCourse([[0, 800, 1000, 1600]], 0, 8)
+  const now = 1375 // five of eight frames closed
+  expect(doorFrameAt(course, now)).toBe(3)
+  const joined = doorCourse(
+    [
+      [-1375, -575, -375, 225],
+      [0, 335, 420, 1020],
+    ],
+    3,
+    8
+  )
+  expect(doorFrameAt(joined, 0)).toBe(3)
+  const opening = Array.from({ length: 336 }, (_, ms) => doorFrameAt(joined, ms))
+  opening.slice(1).forEach((frame, i) => expect([0, 1]).toContain(frame - opening[i]!))
+  expect(opening.at(-1)).toBe(8)
+  expect(doorFrameAt(joined, 1020)).toBe(0)
+})
+
+it('lets closing lift doors shut when the next rider is still far off', () => {
+  const course = doorCourse(
+    [
+      [-1375, -575, -375, 225],
+      [500, 1300, 1400, 2000],
+    ],
+    3,
+    8
+  )
+  expect(course).toEqual([
+    [0, 3],
+    [225, 0],
+    [500, 0],
+    [1300, 8],
+    [1400, 8],
+    [2000, 0],
+  ])
+})
+
+it('holds lift doors that already stand open until the last rider is through', () => {
+  const course = doorCourse(
+    [
+      [-900, -50, 100, 700],
+      [0, 300, 400, 1000],
+    ],
+    8,
+    8
+  )
+  expect([0, 200, 399].map((ms) => doorFrameAt(course, ms))).toEqual([8, 8, 8])
+  expect(doorFrameAt(course, 1000)).toBe(0)
 })

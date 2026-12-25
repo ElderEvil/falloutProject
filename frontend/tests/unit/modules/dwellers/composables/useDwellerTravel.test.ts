@@ -419,18 +419,18 @@ it('opens the boarding and arrival shaft doors around the ride and closes them a
   const arrival = doorStops(destinationOpen)
   for (const stops of [origin, arrival])
     expect(stops.map(([, transform]) => transform)).toEqual([
-      'translateX(0)',
-      'translateX(0)',
+      'translateX(0%)',
+      'translateX(0%)',
       parted,
       parted,
-      'translateX(0)',
+      'translateX(0%)',
     ])
   expect(origin[2]![0]).toBe(Math.round(board * duration))
   expect(arrival[2]![0]).toBe(Math.round(alight * duration))
   // The car has to leave before the arrival doors part.
   expect(arrival[1]![0]).toBeGreaterThan(board * duration)
 
-  // A second rider boards while the doors still stand open for the first: they stay open for both.
+  // A second rider comes while the doors close behind the first: they reverse from where they are.
   const rides = animate.mock.contexts.filter((node) => node === originOpen).length
   const first = animate.mock.results[animate.mock.contexts.indexOf(originOpen)]!.value as Animation
   first.currentTime = 300
@@ -440,9 +440,10 @@ it('opens the boarding and arrival shaft doors around the ride and closes them a
   await nextTick()
   expect(animate.mock.contexts.filter((node) => node === originOpen)).toHaveLength(rides + 1)
   const shared = doorStops(originOpen)
-  expect(shared).toHaveLength(5)
-  expect(shared[2]).toEqual(origin[2])
-  expect(Number(shared[3]![0])).toBeGreaterThan(Number(origin[3]![0]))
+  expect(shared[0]![1]).not.toBe('translateX(0%)')
+  expect(shared[0]![1]).not.toBe(parted)
+  expect(shared.at(-3)).toEqual([Math.round(board * duration), parted])
+  expect(shared.at(-1)![1]).toBe('translateX(0%)')
 })
 
 it('mirrors the figure wrapper so pets flip and trail with their owner', async () => {

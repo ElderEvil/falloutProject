@@ -12,7 +12,14 @@ import {
 } from 'vue'
 import { isFlyingSpecies } from '@/modules/pets/models/pet'
 import elevatorDoors from '@/modules/rooms/models/elevatorDoors.json'
-import { liftSchedule, mergeDoorStops, travelRoute, type DoorStop } from '../utils/travelRoute'
+import {
+  doorCourse,
+  doorFrameAt,
+  liftSchedule,
+  travelRoute,
+  type DoorCourse,
+  type DoorStop,
+} from '../utils/travelRoute'
 
 interface Placed {
   id: string
@@ -92,7 +99,10 @@ export function useDwellerTravel(
   const walks = new Map<string, () => void>()
   const animations = new Set<Animation>()
   // Riders share the lift doors, so one animation per door covers every stop still ahead of it.
-  const doorRuns = new Map<Element, { animation: Animation; stops: DoorStop[] }>()
+  const doorRuns = new Map<
+    Element,
+    { animation: Animation; stops: DoorStop[]; course: DoorCourse }
+  >()
   const stopAll = () => {
     for (const stop of [...walks.values()]) stop()
     for (const { animation } of doorRuns.values()) {
@@ -126,15 +136,22 @@ export function useDwellerTravel(
   function swingDoors(strip: Element, stop: DoorStop) {
     const run = doorRuns.get(strip)
     const now = Number(run?.animation.currentTime ?? 0)
-    const stops = mergeDoorStops([...(run?.stops ?? []), stop.map((ms) => ms + now) as DoorStop])
+    const pending = (run?.stops ?? [])
+      .map((planned) => planned.map((ms) => ms - now) as DoorStop)
+      .filter((planned) => planned[3] > 0)
+    const stops = [...pending, stop]
+    const course = doorCourse(
+      stops,
+      run ? doorFrameAt(run.course, now) : 0,
+      elevatorDoors.frames - 1
+    )
     if (run) {
       animations.delete(run.animation)
       run.animation.cancel()
     }
-    const animation = strip.animate(doorFrames(stops), { duration: stops.at(-1)![3] })
-    animation.currentTime = now
+    const animation = strip.animate(doorKeyframes(course), { duration: course.at(-1)![0] })
     animations.add(animation)
-    doorRuns.set(strip, { animation, stops })
+    doorRuns.set(strip, { animation, stops, course })
     sync(animation)
     const settle = () => {
       animations.delete(animation)
@@ -491,21 +508,13 @@ export function useDwellerTravel(
 const DOOR_OPEN_MS = 2000
 const DOOR_CLOSE_MS = 1200
 
-function doorFrames(stops: DoorStop[]): Keyframe[] {
-  const steps = elevatorDoors.frames - 1
-  const easing = `steps(${steps})`
-  const shut = 'translateX(0)'
-  const parted = `translateX(${(-100 * steps) / elevatorDoors.frames}%)`
-  const end = stops.at(-1)![3]
-  return [
-    { offset: 0, transform: shut },
-    ...stops.flatMap(([from, open, close, closed]) => [
-      { offset: from / end, transform: shut, easing },
-      { offset: open / end, transform: parted },
-      { offset: close / end, transform: parted, easing },
-      { offset: closed / end, transform: shut },
-    ]),
-  ]
+function doorKeyframes(course: DoorCourse): Keyframe[] {
+  const end = course.at(-1)![0]
+  return course.map(([ms, frame], i) => ({
+    offset: ms / end,
+    transform: `translateX(${(-100 * frame) / elevatorDoors.frames}%)`,
+    easing: `steps(${Math.max(1, Math.abs((course[i + 1]?.[1] ?? frame) - frame))})`,
+  }))
 }
 
 function drawRoute(points: { x: number; y: number }[], origin: { x: number; y: number }) {

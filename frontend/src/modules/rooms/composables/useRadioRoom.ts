@@ -38,7 +38,8 @@ export function useRadioRoom(
   const toast = useToast()
 
   const isRecruiting = ref(false)
-  const manualRecruitCost = ref<number>(100)
+  /** Null until the server quotes a price; recent recruits change it. */
+  const manualRecruitCost = ref<number | null>(null)
   const radioStats = ref<RadioStats | null>(null)
 
   const isRadio = computed(() => isRadioRoom(room.value))
@@ -157,6 +158,7 @@ export function useRadioRoom(
       const response = await recruitDweller(vaultIdValue)
 
       toast.success(response.message || 'Dweller recruited successfully!')
+      manualRecruitCost.value = null
 
       // Refresh calls (non-throwing) — inside try so isRecruiting stays true until done
       try {
@@ -169,6 +171,7 @@ export function useRadioRoom(
       } catch {
         toast.warning('Dweller recruited, but the dweller list could not refresh')
       }
+      await loadRadioStats()
     } catch (error: unknown) {
       notifyErrorOnce(error, getErrorMessage(error, 'Failed to recruit dweller'))
     } finally {

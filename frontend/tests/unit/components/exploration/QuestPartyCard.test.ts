@@ -61,4 +61,11 @@ describe('QuestPartyCard', () => {
     expect(wrapper.findComponent(Progress).exists()).toBe(true)
     expect(wrapper.findComponent(Progress).props('modelValue')).toBeGreaterThan(0)
   })
+
+  it('does not promise rewards while a finished party still has to travel home', () => {
+    const wrapper = mountCard({ duration_minutes: 20 })
+
+    expect(wrapper.text()).toContain('Mission complete')
+    expect(wrapper.text()).not.toContain('Rewards ready')
+  })
 })

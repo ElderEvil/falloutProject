@@ -67,3 +67,20 @@ describe('RadioControls raid beacon warning', () => {
     )
   })
 })
+
+describe('RadioControls recruit price', () => {
+  it('cannot recruit before the price is known', async () => {
+    const wrapper = mountControls('recruitment')
+    await wrapper.setProps({
+      assignedDwellers: [{ id: 'd1' }] as never,
+      manualRecruitCost: null,
+    })
+    const button = wrapper.get('.recruit-btn')
+    expect(button.attributes('disabled')).toBeDefined()
+    expect(button.text()).not.toMatch(/caps/)
+
+    await wrapper.setProps({ manualRecruitCost: 500 })
+    expect(button.attributes('disabled')).toBeUndefined()
+    expect(button.text()).toContain('500 caps')
+  })
+})

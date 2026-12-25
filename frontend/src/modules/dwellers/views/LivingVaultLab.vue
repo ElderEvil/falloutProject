@@ -11,6 +11,7 @@ import {
   SelectItem,
 } from '@/core/components/ui/select'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
+import ElevatorDoors from '@/modules/rooms/components/ElevatorDoors.vue'
 import { SHAFT_X, UNITS_PER_ROOM } from '@/modules/rooms/models/grid'
 import images from '@/modules/rooms/models/roomGridImages.json'
 import { getRoomGridScene } from '@/modules/rooms/models/roomScenes'
@@ -410,9 +411,10 @@ function randomMoves(count: number) {
           >
             <div
               v-if="cell === shaft"
-              class="grid h-full place-items-center bg-surface-sunken text-xs"
+              class="relative grid h-full place-items-center overflow-hidden bg-surface-sunken text-xs"
             >
-              ↕ {{ index + 1 }}
+              <ElevatorDoors class="absolute inset-0" />
+              <span class="sr-only">↕ {{ index + 1 }}</span>
             </div>
             <template v-else>
               <img

@@ -11,7 +11,15 @@ import {
   type Ref,
 } from 'vue'
 import { isFlyingSpecies } from '@/modules/pets/models/pet'
-import { liftSchedule, travelRoute } from '../utils/travelRoute'
+import elevatorDoors from '@/modules/rooms/models/elevatorDoors.json'
+import {
+  doorCourse,
+  doorFrameAt,
+  liftSchedule,
+  travelRoute,
+  type DoorCourse,
+  type DoorStop,
+} from '../utils/travelRoute'
 
 interface Placed {
   id: string
@@ -90,7 +98,19 @@ export function useDwellerTravel(
   })
   const walks = new Map<string, () => void>()
   const animations = new Set<Animation>()
-  const stopAll = () => [...walks.values()].forEach((stop) => stop())
+  // Riders share the lift doors, so one animation per door covers every stop still ahead of it.
+  const doorRuns = new Map<
+    Element,
+    { animation: Animation; stops: DoorStop[]; course: DoorCourse }
+  >()
+  const stopAll = () => {
+    for (const stop of [...walks.values()]) stop()
+    for (const { animation } of doorRuns.values()) {
+      animations.delete(animation)
+      animation.cancel()
+    }
+    doorRuns.clear()
+  }
   const visibility = () => {
     hidden.value = document.hidden
   }
@@ -112,6 +132,32 @@ export function useDwellerTravel(
     if (animation.playState === 'finished') return
     if (paused.value) animation.pause()
     else if (animation.playState === 'paused') animation.play()
+  }
+  function swingDoors(strip: Element, stop: DoorStop) {
+    const run = doorRuns.get(strip)
+    const now = Number(run?.animation.currentTime ?? 0)
+    const pending = (run?.stops ?? [])
+      .map((planned) => planned.map((ms) => ms - now) as DoorStop)
+      .filter((planned) => planned[3] > 0)
+    const stops = [...pending, stop]
+    const course = doorCourse(
+      stops,
+      run ? doorFrameAt(run.course, now) : 0,
+      elevatorDoors.frames - 1
+    )
+    if (run) {
+      animations.delete(run.animation)
+      run.animation.cancel()
+    }
+    const animation = strip.animate(doorKeyframes(course), { duration: course.at(-1)![0] })
+    animations.add(animation)
+    doorRuns.set(strip, { animation, stops, course })
+    sync(animation)
+    const settle = () => {
+      animations.delete(animation)
+      if (doorRuns.get(strip)?.animation === animation) doorRuns.delete(strip)
+    }
+    void animation.finished.then(settle, settle)
   }
   watch([paused, speed], () => animations.forEach(sync))
   onScopeDispose(stopAll)
@@ -334,20 +380,21 @@ export function useDwellerTravel(
         })
       )
     )
-    // Inside the lift the rider is out of sight; the floor lamps track the car instead.
-    const shafts = [...document.querySelectorAll('[data-shaft]')].map((cell) =>
-      cell.getBoundingClientRect()
-    )
+    // Inside the lift the rider is out of sight; the shaft doors and floor lamps
+    // track the car instead.
+    const shaftCells = [...document.querySelectorAll<HTMLElement>('[data-shaft]')]
     const boarding = points.findIndex((p) => p.ride)
     const [from, onto] = [points[boarding]?.y ?? 0, points[boarding + 1]?.y ?? 0]
-    const floors = shafts
-      .filter((cell) => {
+    const floorCells = shaftCells
+      .map((cell) => ({ cell, box: cell.getBoundingClientRect() }))
+      .filter(({ box: cell }) => {
         const y = cell.top + cell.height / 2
         return (
           y >= Math.min(from, onto) - cell.height / 2 && y <= Math.max(from, onto) + cell.height / 2
         )
       })
-      .sort((a, b) => (from < onto ? a.top - b.top : b.top - a.top))
+      .sort((a, b) => (from < onto ? a.box.top - b.box.top : b.box.top - a.box.top))
+    const floors = floorCells.map(({ box }) => box)
     const lift = liftSchedule(
       points,
       floors.map((cell) => cell.top + cell.height / 2)
@@ -360,6 +407,19 @@ export function useDwellerTravel(
         { offset: lift.alight - fade, opacity: 0 },
         { offset: lift.alight, opacity: 1 },
       ])
+      // The doors part as the rider arrives and close behind them. The arrival doors wait until
+      // the car has left, even when the ride is shorter than the clip.
+      const left = lift.board + fade
+      const swing = (cell: HTMLElement | undefined, open: number, close: number, after = 0) => {
+        const strip = cell?.querySelector('[data-elevator-doors]')
+        if (!strip) return
+        const [opened, closing] = [open * duration, close * duration]
+        const from = Math.max(after * duration, opened - elevatorDoors.openMs)
+        swingDoors(strip, [from, opened, closing, closing + elevatorDoors.closeMs])
+      }
+      swing(floorCells[0]?.cell, lift.board, left)
+      if (floorCells.length > 1)
+        swing(floorCells.at(-1)?.cell, lift.alight, lift.alight + fade, left)
       // Like a floor indicator: each lamp holds until the car reaches the next floor,
       // then the arrival floor blinks as the doors open.
       const pulse = 140 / duration
@@ -447,6 +507,15 @@ export function useDwellerTravel(
 
 const DOOR_OPEN_MS = 2000
 const DOOR_CLOSE_MS = 1200
+
+function doorKeyframes(course: DoorCourse): Keyframe[] {
+  const end = course.at(-1)![0]
+  return course.map(([ms, frame], i) => ({
+    offset: ms / end,
+    transform: `translateX(${(-100 * frame) / elevatorDoors.frames}%)`,
+    easing: `steps(${Math.max(1, Math.abs((course[i + 1]?.[1] ?? frame) - frame))})`,
+  }))
+}
 
 function drawRoute(points: { x: number; y: number }[], origin: { x: number; y: number }) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')

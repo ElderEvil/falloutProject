@@ -77,6 +77,19 @@ describe('room detail scene roles', () => {
     expect(cell.find('.small-cell-icon').exists()).toBe(iconOnly)
   })
 
+  it('shows the lift doors without a label, and the icon when their art is missing', async () => {
+    const lift = { ...arenaRoom(1), name: 'Elevator', category: 'Misc.', size: 1, size_min: 1 }
+    const cell = mountGridCell(lift as Room)
+    const strip = cell.get('[data-elevator-doors]')
+    expect(strip.attributes('src')).toBe('/assets/room-scenes/elevator-doors.webp')
+    expect(cell.find('.small-cell-icon').exists()).toBe(false)
+    expect(cell.find('.room-info-overlay').exists()).toBe(false)
+
+    await strip.trigger('error')
+    expect(cell.find('[data-elevator-doors]').exists()).toBe(false)
+    expect(cell.find('.small-cell-icon').exists()).toBe(true)
+  })
+
   it('ships every grid variant under a filename matching its content hash', () => {
     for (const url of Object.values(gridImages)) {
       const bytes = readFileSync(`public${String(url)}`)

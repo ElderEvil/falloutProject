@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import RoomDwellers from '@/modules/dwellers/components/RoomDwellers.vue'
 import { getIncidentIcon } from '@/modules/combat/models/incident'
@@ -7,10 +7,11 @@ import type { Incident, IncidentAftermath } from '@/modules/combat/models/incide
 import type { Room } from '../models/room'
 import { getAbilityConfig } from '@/modules/dwellers/models/dweller'
 import { getRoomImageUrl } from '@/core/utils/image'
-import { isCorridor } from '../models/roomParts'
+import { isCorridor, isElevator } from '../models/roomParts'
 import { getRoomDetailScene, getRoomGridScene } from '../models/roomScenes'
 import { useFallbackImage } from '../composables/useFallbackImage'
 import { getRoomSegmentCount } from '../utils/room'
+import ElevatorDoors from './ElevatorDoors.vue'
 import TooltipLabel from './TooltipLabel.vue'
 interface Props {
   room: Room
@@ -102,6 +103,10 @@ const petitionCount = computed(() =>
 
 // 1-unit cells (elevator, vault door, etc.) render icon-only — text would not fit.
 const isSmallCell = computed(() => (props.room.size ?? props.room.size_min ?? 3) <= 1)
+const doorsFailed = ref(false)
+const showsDoors = computed(
+  () => props.showRoomImages && !doorsFailed.value && isElevator(props.room)
+)
 
 const cellTitle = computed(() => {
   const tier = props.room.tier ? ` (Tier ${props.room.tier})` : ''
@@ -148,8 +153,14 @@ function handleDragLeave(event: DragEvent): void {
   >
     <div class="room-content">
       <!-- Room Image (toggleable) -->
+      <ElevatorDoors
+        v-if="showsDoors"
+        class="room-background-image"
+        :label="room.name"
+        @error="doorsFailed = true"
+      />
       <img
-        v-if="showRoomImages && roomImageUrl"
+        v-else-if="showRoomImages && roomImageUrl"
         :src="roomImageUrl"
         :alt="room.name"
         class="room-background-image"
@@ -160,14 +171,14 @@ function handleDragLeave(event: DragEvent): void {
         @error="imageFailed"
       />
       <!-- 1-unit cells (elevator, corridors saved before they were 3 units): icon only, no text -->
-      <div v-if="isSmallCell" class="small-cell-icon">
+      <div v-if="isSmallCell && !showsDoors" class="small-cell-icon">
         <Icon
           :icon="room.name.toLowerCase() === 'corridor' ? 'mdi:door-open' : 'mdi:elevator'"
           class="small-cell-icon-svg"
         />
       </div>
       <!-- Regular rooms: compact header -->
-      <TooltipLabel v-else :label="cellTitle">
+      <TooltipLabel v-else-if="!isSmallCell" :label="cellTitle">
         <div class="room-info-overlay">
           <div class="room-header">
             <h3 class="room-name">{{ room.name }}</h3>

@@ -13,6 +13,7 @@ defineEmits<{ error: [] }>()
         :src="doors.strip"
         :alt="label ?? ''"
         class="h-full max-w-none"
+        :style="{ width: `${doors.frames * 100}%` }"
         v-bind="{ 'data-elevator-doors': '' }"
         draggable="false"
         decoding="async"
@@ -31,9 +32,5 @@ defineEmits<{ error: [] }>()
   aspect-ratio: 178 / 344;
   overflow: hidden;
   translate: -50% 0;
-}
-
-.shaft-frame img {
-  width: calc(100% * v-bind('doors.frames'));
 }
 </style>

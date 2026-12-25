@@ -383,22 +383,17 @@ it('opens the boarding and arrival shaft doors around the ride and closes them a
     </div>`,
   })
   const wrapper = mount(LiftGrid, { attachTo: document.body })
-  const rect = vi
-    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-    .mockImplementation(function (this: HTMLElement) {
-      if (this.hasAttribute('data-vault-scene')) return new DOMRect(0, 0, 400, 300)
-      if (this.dataset.liftFloor === 'origin') return new DOMRect(90, 20, 20, 60)
-      if (this.dataset.liftFloor === 'destination') return new DOMRect(90, 100, 20, 60)
-      const diner = this.closest<HTMLElement>('[data-room]')?.dataset.room === 'diner'
-      return new DOMRect(diner ? 200 : 60, diner ? 120 : 40, 20, 20)
-    })
+  function rects(this: HTMLElement) {
+    if (this.hasAttribute('data-vault-scene')) return new DOMRect(0, 0, 400, 300)
+    if (this.dataset.liftFloor === 'origin') return new DOMRect(90, 20, 20, 60)
+    if (this.dataset.liftFloor === 'destination') return new DOMRect(90, 100, 20, 60)
+    const diner = this.closest<HTMLElement>('[data-room]')?.dataset.room === 'diner'
+    return new DOMRect(diner ? 200 : 60, diner ? 120 : 40, 20, 20)
+  }
+  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(rects)
   await move('diner')
   rect.mockRestore()
 
-  const framesFor = (node: Element) =>
-    animate.mock.calls
-      .filter((_, index) => animate.mock.contexts[index] === node)
-      .map(([frames]) => frames as Keyframe[])
   const originOpen = wrapper.get('[data-lift-floor="origin"] [data-elevator-doors]').element
   const destinationOpen = wrapper.get(
     '[data-lift-floor="destination"] [data-elevator-doors]'
@@ -412,22 +407,42 @@ it('opens the boarding and arrival shaft doors around the ride and closes them a
   const alight = trip[2]!.offset!
 
   const parted = `translateX(${(-100 * 8) / 9}%)`
-  for (const [frames] of [framesFor(originOpen), framesFor(destinationOpen)]) {
-    expect(frames!.map((frame) => frame.transform)).toEqual([
+  // Door frames run on their own clock, so read each stop back in milliseconds.
+  const doorStops = (node: Element) => {
+    const calls = animate.mock.calls.filter((_, i) => animate.mock.contexts[i] === node)
+    const [frames, options] = calls.at(-1)! as unknown as [Keyframe[], { duration: number }]
+    return frames.map((frame) => [Math.round(frame.offset! * options.duration), frame.transform])
+  }
+  const index = animate.mock.calls.findIndex(([frames]) => frames === trip)
+  const { duration } = (animate.mock.calls[index] as unknown as [unknown, { duration: number }])[1]
+  const origin = doorStops(originOpen)
+  const arrival = doorStops(destinationOpen)
+  for (const stops of [origin, arrival])
+    expect(stops.map(([, transform]) => transform)).toEqual([
       'translateX(0)',
       'translateX(0)',
       parted,
       parted,
       'translateX(0)',
     ])
-    const offsets = frames!.map((frame) => frame.offset!)
-    expect(offsets).toEqual(offsets.toSorted((a, b) => a - b))
-    expect(offsets.at(-1)).toBeLessThanOrEqual(1)
-  }
-  expect(framesFor(originOpen)[0]![2]!.offset).toBeCloseTo(board)
-  expect(framesFor(destinationOpen)[0]![2]!.offset).toBeCloseTo(alight)
+  expect(origin[2]![0]).toBe(Math.round(board * duration))
+  expect(arrival[2]![0]).toBe(Math.round(alight * duration))
   // The car has to leave before the arrival doors part.
-  expect(framesFor(destinationOpen)[0]![1]!.offset).toBeGreaterThan(board)
+  expect(arrival[1]![0]).toBeGreaterThan(board * duration)
+
+  // A second rider boards while the doors still stand open for the first: they stay open for both.
+  const rides = animate.mock.contexts.filter((node) => node === originOpen).length
+  const first = animate.mock.results[animate.mock.contexts.indexOf(originOpen)]!.value as Animation
+  first.currentTime = 300
+  roster.value = roster.value.map((d) => (d.id === 'bob' ? { ...d, room_id: 'diner' } : d))
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(rects)
+  await nextTick()
+  await nextTick()
+  expect(animate.mock.contexts.filter((node) => node === originOpen)).toHaveLength(rides + 1)
+  const shared = doorStops(originOpen)
+  expect(shared).toHaveLength(5)
+  expect(shared[2]).toEqual(origin[2])
+  expect(Number(shared[3]![0])).toBeGreaterThan(Number(origin[3]![0]))
 })
 
 it('mirrors the figure wrapper so pets flip and trail with their owner', async () => {

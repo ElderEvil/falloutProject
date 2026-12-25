@@ -585,6 +585,23 @@ test('the lift doors part at both floors of a ride and shut again', async ({ pag
   await expect.poll(shift).toEqual([0, 0])
 })
 
+test('a second rider does not shut the lift doors on the first', async ({ page }) => {
+  await page.goto('/dev/living-vault')
+  const strips = page.locator('[data-elevator-doors]')
+  await expect(strips).toHaveCount(4)
+  const move = page.getByRole('button', { name: 'Room-seeking burst' })
+  await move.click()
+  // Every door follows one clock, however many riders share it.
+  await expect
+    .poll(() => strips.evaluateAll((all) => all.map((el) => el.getAnimations().length)), {
+      intervals: [50],
+    })
+    .toContain(1)
+  await move.click()
+  const counts = await strips.evaluateAll((all) => all.map((el) => el.getAnimations().length))
+  expect(Math.max(...counts)).toBe(1)
+})
+
 test('the debug route stays aligned with the vault when the page scrolls', async ({ page }) => {
   await page.setViewportSize({ width: 940, height: 800 })
   await page.goto('/dev/living-vault')

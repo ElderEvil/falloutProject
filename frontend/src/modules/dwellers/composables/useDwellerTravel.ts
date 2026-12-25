@@ -91,7 +91,16 @@ export function useDwellerTravel(
   })
   const walks = new Map<string, () => void>()
   const animations = new Set<Animation>()
-  const stopAll = () => [...walks.values()].forEach((stop) => stop())
+  // Riders share the lift doors, so one animation per door covers every stop still ahead of it.
+  const doorRuns = new Map<Element, { animation: Animation; stops: DoorStop[] }>()
+  const stopAll = () => {
+    for (const stop of [...walks.values()]) stop()
+    for (const { animation } of doorRuns.values()) {
+      animations.delete(animation)
+      animation.cancel()
+    }
+    doorRuns.clear()
+  }
   const visibility = () => {
     hidden.value = document.hidden
   }
@@ -113,6 +122,25 @@ export function useDwellerTravel(
     if (animation.playState === 'finished') return
     if (paused.value) animation.pause()
     else if (animation.playState === 'paused') animation.play()
+  }
+  function swingDoors(strip: Element, stop: DoorStop) {
+    const run = doorRuns.get(strip)
+    const now = Number(run?.animation.currentTime ?? 0)
+    const stops = mergeDoorStops([...(run?.stops ?? []), stop.map((ms) => ms + now) as DoorStop])
+    if (run) {
+      animations.delete(run.animation)
+      run.animation.cancel()
+    }
+    const animation = strip.animate(doorFrames(stops), { duration: stops.at(-1)![3] })
+    animation.currentTime = now
+    animations.add(animation)
+    doorRuns.set(strip, { animation, stops })
+    sync(animation)
+    const settle = () => {
+      animations.delete(animation)
+      if (doorRuns.get(strip)?.animation === animation) doorRuns.delete(strip)
+    }
+    void animation.finished.then(settle, settle)
   }
   watch([paused, speed], () => animations.forEach(sync))
   onScopeDispose(stopAll)
@@ -364,20 +392,17 @@ export function useDwellerTravel(
       ])
       // The doors part as the rider arrives and close behind them. The arrival doors wait until
       // the car has left, even when the ride is shorter than the clip.
-      const openShare = elevatorDoors.openMs / duration
       const left = lift.board + fade
-      const swing = (cell: HTMLElement | undefined, from: number, open: number, close: number) => {
+      const swing = (cell: HTMLElement | undefined, open: number, close: number, after = 0) => {
         const strip = cell?.querySelector('[data-elevator-doors]')
-        if (strip) play(strip, elevatorDoorFrames(from, open, close, duration))
+        if (!strip) return
+        const [opened, closing] = [open * duration, close * duration]
+        const from = Math.max(after * duration, opened - elevatorDoors.openMs)
+        swingDoors(strip, [from, opened, closing, closing + elevatorDoors.closeMs])
       }
-      swing(floorCells[0]?.cell, lift.board - openShare, lift.board, left)
+      swing(floorCells[0]?.cell, lift.board, left)
       if (floorCells.length > 1)
-        swing(
-          floorCells.at(-1)?.cell,
-          Math.max(left, lift.alight - openShare),
-          lift.alight,
-          lift.alight + fade
-        )
+        swing(floorCells.at(-1)?.cell, lift.alight, lift.alight + fade, left)
       // Like a floor indicator: each lamp holds until the car reaches the next floor,
       // then the arrival floor blinks as the doors open.
       const pulse = 140 / duration
@@ -466,17 +491,36 @@ export function useDwellerTravel(
 const DOOR_OPEN_MS = 2000
 const DOOR_CLOSE_MS = 1200
 
-/** Steps the door strip open and shut again around one stop of the lift. */
-function elevatorDoorFrames(from: number, open: number, close: number, duration: number) {
+/** One stop of the lift, in ms: the doors start to part, stand open, start to close, are shut. */
+type DoorStop = [from: number, open: number, close: number, shut: number]
+
+/** A stop that begins before the last one has shut keeps the doors open for both. */
+function mergeDoorStops(stops: DoorStop[]): DoorStop[] {
+  const merged: DoorStop[] = []
+  for (const stop of [...stops].sort((a, b) => a[0] - b[0])) {
+    const last = merged.at(-1)
+    if (last && stop[0] < last[3]) {
+      last[2] = Math.max(last[2], stop[2])
+      last[3] = Math.max(last[3], stop[3])
+    } else merged.push([...stop])
+  }
+  return merged
+}
+
+function doorFrames(stops: DoorStop[]): Keyframe[] {
   const steps = elevatorDoors.frames - 1
+  const easing = `steps(${steps})`
   const shut = 'translateX(0)'
   const parted = `translateX(${(-100 * steps) / elevatorDoors.frames}%)`
+  const end = stops.at(-1)![3]
   return [
     { offset: 0, transform: shut },
-    { offset: Math.max(0, from), transform: shut, easing: `steps(${steps})` },
-    { offset: open, transform: parted },
-    { offset: Math.min(1, close), transform: parted, easing: `steps(${steps})` },
-    { offset: Math.min(1, close + elevatorDoors.closeMs / duration), transform: shut },
+    ...stops.flatMap(([from, open, close, closed]) => [
+      { offset: from / end, transform: shut, easing },
+      { offset: open / end, transform: parted },
+      { offset: close / end, transform: parted, easing },
+      { offset: closed / end, transform: shut },
+    ]),
   ]
 }
 

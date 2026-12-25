@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.205.0 (2026-12-25)
+
+### Features
+
+* **dwellers:** redraw super mutants and first-generation synths ([#2098](https://github.com/ElderEvil/falloutProject/issues/2098)) fdf7e8e
+
 ## 3.204.1 (2026-12-25)
 
 ### Bug Fixes

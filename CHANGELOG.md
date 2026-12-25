@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.208.0 (2026-12-25)
+
+### Features
+
+* **incidents:** let door attackers push through the vault as one group ([#2109](https://github.com/ElderEvil/falloutProject/issues/2109)) 10182cb
+
 ## 3.207.0 (2026-12-25)
 
 ### Features

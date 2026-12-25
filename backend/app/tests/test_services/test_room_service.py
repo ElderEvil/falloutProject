@@ -289,6 +289,85 @@ async def test_build_merges_adjacent_room_on_right(async_session, rich_vault):
     assert (result.capacity, result.output) == (60, 30)
 
 
+async def test_build_does_not_absorb_a_room_under_attack(async_session, rich_vault):
+    await _elevator(async_session, rich_vault, 1)
+    existing = await _room(async_session, rich_vault, coordinate_x=3, tier=2)
+    incident = Incident(
+        vault_id=rich_vault.id,
+        room_id=existing.id,
+        type=IncidentType.RAIDER_ATTACK,
+        difficulty=1,
+        rooms_affected=[str(existing.id)],
+    )
+    async_session.add(incident)
+    await async_session.commit()
+    incident_id, vault_id = incident.id, rich_vault.id
+    caps = await _caps(async_session, rich_vault)
+    with pytest.raises(VaultOperationException, match="Resolve the incident"):
+        await _build(async_session, _pc(rich_vault, coordinate_x=0, tier=2))
+    await async_session.rollback()
+    await async_session.refresh(rich_vault)
+    assert await crud.incident_crud.get(async_session, incident_id) is not None
+    assert len(await crud.room.get_all_by_vault(async_session, vault_id)) == 2
+    assert await _caps(async_session, rich_vault) == caps
+
+
+@pytest.mark.parametrize("how", ["demolish", "absorb"])
+async def test_a_finished_fight_outlives_its_room(async_session, rich_vault, how):
+    door = await _room(async_session, rich_vault, name="Vault Door", coordinate_x=0, coordinate_y=0)
+    room = await _room(async_session, rich_vault, coordinate_x=3)
+    if how == "absorb":
+        survivor = await _room(async_session, rich_vault, coordinate_x=0)
+    incident = Incident(
+        vault_id=rich_vault.id,
+        room_id=room.id,
+        type=IncidentType.RAIDER_ATTACK,
+        difficulty=1,
+        status=IncidentStatus.RESOLVED,
+        unclaimed_loot=[{"name": "Pistol"}],
+    )
+    async_session.add(incident)
+    await async_session.commit()
+    if how == "absorb":
+        await room_service.merge_adjacent_rooms(async_session, candidate=survivor)
+    else:
+        await room_service.destroy_room(async_session, room.id)
+    await async_session.refresh(incident)
+    assert incident.room_id == (survivor if how == "absorb" else door).id
+    assert incident.unclaimed_loot == [{"name": "Pistol"}]
+
+
+@pytest.mark.parametrize("attacked", [True, False])
+async def test_upgrade_joins_its_neighbour_or_costs_nothing(async_session, rich_vault, attacked):
+    room = await _room(async_session, rich_vault, coordinate_x=0)
+    neighbour = await _room(async_session, rich_vault, coordinate_x=3, tier=2)
+    if attacked:
+        async_session.add(
+            Incident(
+                vault_id=rich_vault.id,
+                room_id=neighbour.id,
+                type=IncidentType.RAIDER_ATTACK,
+                difficulty=1,
+                rooms_affected=[str(neighbour.id)],
+            )
+        )
+        await async_session.commit()
+    room_id, vault_id = room.id, rich_vault.id
+    caps, cost = await _caps(async_session, rich_vault), room.t2_upgrade_cost * room.segment_count
+    if attacked:
+        with pytest.raises(VaultOperationException, match="Resolve the incident"):
+            await _upgrade(async_session, room_id)
+        await async_session.rollback()
+    else:
+        await _upgrade(async_session, room_id)
+    await async_session.refresh(rich_vault)
+    stored = await crud.room.get(async_session, room_id)
+    await async_session.refresh(stored)
+    assert (stored.tier, stored.size) == ((1, 3) if attacked else (2, 6))
+    assert await _caps(async_session, rich_vault) == caps - (0 if attacked else cost)
+    assert len(await crud.room.get_all_by_vault(async_session, vault_id)) == (2 if attacked else 1)
+
+
 async def test_build_merges_adjacent_room_on_left(async_session, rich_vault):
     await _elevator(async_session, rich_vault, 1)
     existing = await _room(async_session, rich_vault, coordinate_x=3, tier=2)

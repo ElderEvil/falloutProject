@@ -303,7 +303,9 @@ function startIncident(type: IncidentType) {
             .filter((r) => r.name !== room_id)
             .slice(0, 2)
             .map((r) => r.name)
-        : [],
+        : room_id === 'Vault Door'
+          ? [room_id]
+          : [],
   }
 }
 const homes = new Map<string, string>()

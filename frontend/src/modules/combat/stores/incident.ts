@@ -14,6 +14,7 @@ import type {
 import { notifyErrorOnce, handleStoreError } from '@/core/utils/errorHandler'
 import { getErrorStatus } from '@/core/types/utils'
 import { useToast } from '@/core/composables/useToast'
+import { humanize } from '@/core/utils/format'
 import { audioManager } from '@/core/audio/audioManager'
 import { useSse } from '@/core/composables/useEventStream'
 import { getDwellerDisplayName } from '@/modules/dwellers/models/dweller'
@@ -138,6 +139,17 @@ export const useIncidentStore = defineStore('incident', () => {
       const incident = await incidentApi.getIncident(vaultId, incidentId)
       // A closed vault/account can leave this request in flight.
       if (findAftermath(incidentId) !== entry) return
+      const there = aftermaths.value.get(incident.room_id)
+      if (
+        entry.roomId !== incident.room_id &&
+        !(there?.scene && there.scene.start_time > incident.start_time)
+      ) {
+        // The fight moved on just before it ended.
+        aftermaths.value.delete(entry.roomId)
+        entry.roomId = incident.room_id
+        entry.roomName = incident.room_name
+        aftermaths.value.set(incident.room_id, entry)
+      }
       entry.scene = incident
       entry.unclaimed = incident.unclaimed_loot ?? []
       entry.loot = incident.loot
@@ -251,7 +263,7 @@ export const useIncidentStore = defineStore('incident', () => {
       if (request !== contextGeneration) return
 
       // Update store
-      activeIncidentIds.value = newIds
+      activeIncidentIds.value = newIds.filter((id) => !announcedResolutions.has(id))
 
       // Fetch full details for each incident; one failed detail must not discard the confirmed list.
       await Promise.all(
@@ -259,7 +271,8 @@ export const useIncidentStore = defineStore('incident', () => {
           try {
             const requestOrder = ++detailRequestOrder
             const incident = await incidentApi.getIncident(vaultId, id)
-            if (request !== contextGeneration) return
+            // The stream may have closed it while this was in flight.
+            if (request !== contextGeneration || announcedResolutions.has(id)) return
             // Overlapping polls can resolve out of order; the newer request wins so
             // an older full window cannot replay the hit or lower the marker.
             if (requestOrder < (appliedDetailOrders.get(id) ?? 0)) return
@@ -283,7 +296,13 @@ export const useIncidentStore = defineStore('incident', () => {
                 audioManager.play('incidentHit', 'sfx')
               seenEventMarkers.set(id, { count, lastId })
             }
+            const roomBefore = incidents.value.get(id)?.room_id
             incidents.value.set(id, incident)
+            if (roomBefore && roomBefore !== incident.room_id) {
+              // The group moved rooms and took its helpers along.
+              showWarning(`${humanize(incident.type)} moved on to ${incident.room_name}.`)
+              refreshDwellers(vaultId)
+            }
           } catch (error) {
             handleStoreError(error, 'Failed to refresh incident details')
           }
@@ -398,6 +417,18 @@ export const useIncidentStore = defineStore('incident', () => {
     schedule()
   }
 
+  function refreshDwellers(vaultId: string): void {
+    void import('@/modules/dwellers/stores/dwellerFilter')
+      .then(({ useDwellerFilterStore }) => {
+        const currentVaultId = useVaultStore().activeVaultId
+        if (currentVaultId && currentVaultId !== vaultId) return
+        return useDwellerFilterStore().refreshDwellerProjections(vaultId)
+      })
+      .catch((error: unknown) => {
+        handleStoreError(error, 'Failed to refresh dwellers after an incident moved them', false)
+      })
+  }
+
   function startSseSubscription(vaultId: string, token: string): void {
     stopSseSubscription()
 
@@ -424,15 +455,7 @@ export const useIncidentStore = defineStore('incident', () => {
                 })
             }
             sseConnected.value = true
-            void import('@/modules/dwellers/stores/dwellerFilter')
-              .then(({ useDwellerFilterStore }) => {
-                const currentVaultId = useVaultStore().activeVaultId
-                if (currentVaultId && currentVaultId !== vaultId) return
-                return useDwellerFilterStore().fetchDwellersByVault(vaultId)
-              })
-              .catch((error: unknown) => {
-                handleStoreError(error, 'Failed to refresh dwellers after incident spawn', false)
-              })
+            refreshDwellers(vaultId)
             void fetchIncidents(vaultId, token)
             break
 
@@ -484,20 +507,9 @@ export const useIncidentStore = defineStore('incident', () => {
             break
           }
 
-          case 'incident_spreading': {
-            const spreadId = data.incident_id as string | undefined
-            if (spreadId) {
-              incidentApi
-                .getIncident(vaultId, spreadId)
-                .then((incident) => {
-                  incidents.value.set(spreadId, incident)
-                })
-                .catch((err) => {
-                  handleStoreError(err, 'Failed to fetch spread incident details')
-                })
-            }
+          case 'incident_spreading':
+            void fetchIncidents(vaultId, token)
             break
-          }
         }
       }
     )

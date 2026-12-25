@@ -2,6 +2,7 @@
 
 import logging
 import random
+from collections import Counter
 from collections.abc import Mapping
 from datetime import timedelta
 from uuid import UUID
@@ -9,18 +10,21 @@ from uuid import UUID
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import db_locks
-from app.core.enums import IncidentType
+from app.core.enums import IncidentType, RoomTypeEnum
 from app.core.game_config import game_config
+from app.core.grid_config import SHAFT_X
 from app.crud import game_state_crud
 from app.crud.dweller import dweller as crud_dweller
 from app.crud.incident import incident_crud
 from app.crud.room import room as room_crud
+from app.crud.team import team_crud
 from app.crud.user_profile import profile_crud
 from app.crud.vault import vault as vault_crud
 from app.models.game_state import GameState
 from app.models.incident import Incident, hazard_team_for
 from app.models.incident_event import IncidentEvent
 from app.models.room import Room
+from app.models.team import COMMITTED_MEMBER_STATUSES
 from app.models.vault import Vault
 from app.services.combat import incident_publishing
 from app.services.combat.incident_publishing import INCIDENT_NAMES
@@ -352,3 +356,83 @@ async def spread_incident(db_session: AsyncSession, incident: Incident) -> bool:
         return True
 
     return False
+
+
+def rooms_ahead(rooms: list[Room], current: Room) -> list[Room]:
+    """Rooms a group can walk into next, nearest first: farther along its floor, or past the elevator.
+
+    Attackers only go deeper. From the room beside the shaft they may cross to the other side or go one floor down.
+    """
+
+    def depth(room: Room) -> int:
+        """Units from the elevator shaft."""
+        return abs((room.coordinate_x or 0) - SHAFT_X)
+
+    def wing(y: int, *, right: bool) -> list[Room]:
+        side = [
+            room
+            for room in rooms
+            if room.coordinate_y == y
+            and room.coordinate_x is not None
+            and (room.coordinate_x > SHAFT_X) == right
+            and room.name.lower() not in ("elevator", "corridor")
+            and room.category not in (RoomTypeEnum.ARENA, RoomTypeEnum.RESPONSE)
+        ]
+        return sorted(side, key=depth)
+
+    x, y = current.coordinate_x, current.coordinate_y
+    if x is None or y is None:
+        return []
+    on_right = x > SHAFT_X
+    own_wing = wing(y, right=on_right)
+    ahead = [room for room in own_wing if depth(room) > depth(current)][:1]
+    if own_wing and own_wing[0].id == current.id:
+        for floor_wing in (wing(y, right=not on_right), wing(y + 1, right=False), wing(y + 1, right=True)):
+            ahead += floor_wing[:1]
+    return ahead
+
+
+async def push_incident(db_session: AsyncSession, incident: Incident, *, contested: bool) -> Room | None:
+    """Move the whole group into the next room, keeping its losses; the caller holds the locks and commits.
+
+    A group still fighting only breaks through into a defended room, so a push never turns a guarded vault into an
+    unopposed loss. Helpers sent to this fight follow it.
+    """
+    rooms = await room_crud.get_all_by_vault(db_session, incident.vault_id)
+    current = next((room for room in rooms if room.id == incident.room_id), None)
+    if current is None:
+        return None
+    taken = await incident_crud.get_rooms_with_active_incidents(db_session, incident.vault_id)
+    candidates = [
+        room
+        for room in rooms_ahead(rooms, current)
+        if room.id not in taken and str(room.id) not in incident.rooms_affected
+    ]
+    if not candidates:
+        return None
+    defenders = Counter(
+        dweller.room_id for dweller in await crud_dweller.get_healthy_adults_by_vault(db_session, incident.vault_id)
+    )
+    if contested:
+        needed = game_config.incident.door_push_min_defenders
+        candidates = [room for room in candidates if defenders[room.id] >= needed]
+        if not candidates:
+            return None
+    target = max(candidates, key=lambda room: defenders[room.id])
+
+    from app.services.dweller_service import dweller_service
+
+    team = await team_crud.get_incident_team(db_session, incident.id, incident.vault_id)
+    committed = [
+        member.dweller_id for member in team if member.status in COMMITTED_MEMBER_STATUSES and member.dweller_id
+    ]
+    # Locked and fresh: a helper the player has just posted elsewhere stays there.
+    for helper in await crud_dweller.get_many_for_update(db_session, committed):
+        if helper.room_id == current.id:
+            await dweller_service.update_dweller(db_session, helper.id, {"room_id": target.id}, commit=False)
+
+    incident.room_id = target.id
+    incident.spread_to_room(str(target.id))
+    db_session.add(incident)
+    incident_publishing.record_event(db_session, incident, "spread", f"The attackers pushed on to {target.name}.")
+    return target

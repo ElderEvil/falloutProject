@@ -29,8 +29,22 @@ export function invaderCount(difficulty: number) {
   return Math.min(3, Math.max(1, Math.ceil((difficulty * 3) / 10)))
 }
 
-export function entrySide(x: number, shaft = SHAFT_X) {
-  return x < shaft ? 'right' : 'left'
+const doorAttackers = new Set<string>([
+  'raider_attack',
+  'synth_raid',
+  'feral_ghoul_attack',
+  'deathclaw_attack',
+])
+
+/** The wall a threat comes through: the vault door for its first room, the lift's side after that. */
+export function entrySide(
+  x: number,
+  shaft = SHAFT_X,
+  incident?: Pick<RoomIncident, 'type' | 'rooms_affected'> | null
+) {
+  const atDoor =
+    !!incident && doorAttackers.has(incident.type) && incident.rooms_affected.length === 1
+  return x < shaft && !atDoor ? 'right' : 'left'
 }
 
 // Progress reports containment. A newly ignited room burns hottest.

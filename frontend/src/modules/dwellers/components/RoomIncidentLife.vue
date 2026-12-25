@@ -49,12 +49,15 @@ const invaders = computed(() => {
   if (!key) return []
   const seed = creatureSeed(props.incident.id)
   const rig = getCreatureRigKey(key)
-  const pack = Array.from({ length: 3 }, (_, i) => ({
-    url: getStaticImageUrl(getCreatureImagePath(key, seed + i)),
-    raider: invaderLookFor(key, seed + i),
-    creature: rig,
-    aspect: rig ? getCreatureAspect(rig) : undefined,
-  }))
+  const pack = Array.from(
+    { length: Math.min(3, props.incident.progress?.target || 3) },
+    (_, i) => ({
+      url: getStaticImageUrl(getCreatureImagePath(key, seed + i)),
+      raider: invaderLookFor(key, seed + i),
+      creature: rig,
+      aspect: rig ? getCreatureAspect(rig) : undefined,
+    })
+  )
   // The first slot faces the defenders. Keep ranged attackers behind it.
   const ranged = (member: (typeof pack)[number]) =>
     member.raider && raiderWeaponKind(member.raider.variant) !== 'melee' ? 1 : 0

@@ -13,11 +13,14 @@ from app.core.enums import DwellerStatusEnum, RoomActionEnum, RoomTypeEnum, SPEC
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.core.grid_config import GRID_X_MAX, GRID_X_MIN, GRID_Y_MAX, GRID_Y_MIN
+from app.crud.incident import incident_crud
 from app.crud.training import training as training_crud
 from app.models.room import Room
+from app.models.vault import Vault
 from app.schemas.dweller import DwellerUpdate
 from app.schemas.room import RoomBuild, RoomCreate, RoomUpdate
 from app.services.room_assignment_policy import vault_placement_guard
+from app.services.room_remodel_service import refuse_rooms_under_attack
 from app.services.training_service import training_service
 from app.services.user_service import user_service
 from app.services.vault.economy import production_capacity_fields
@@ -260,6 +263,9 @@ class RoomService:
                 previous_capacity=counted_capacity,
             )
 
+        if absorbed_ids:
+            await refuse_rooms_under_attack(db_session, vault_id, set(absorbed_ids))
+
         # Preserve allocated rounding when remodeled segments enter an automatic merge.
         allocated_refund = (
             sum(room_rules.room_refund(room) for room in [candidate, *group])
@@ -276,7 +282,7 @@ class RoomService:
                     capacity_formula=capacity_formula,
                     output_formula=output_formula,
                 ),
-                commit=commit,
+                commit=False,
             )
             created = True
         else:
@@ -292,7 +298,7 @@ class RoomService:
                 capacity=new_capacity,
                 output=new_output,
                 image_url=new_image_url,
-                commit=commit,
+                commit=False,
             )
 
         survivor_room.refund_caps = allocated_refund
@@ -310,11 +316,12 @@ class RoomService:
                 from_room_ids=absorbed_ids,
                 to_room_id=survivor_room.id,
             )
+            await incident_crud.move_to_room(db_session, absorbed_ids, survivor_room.id)
             # Flush the moves before the rooms go away: deleting an absorbed Room makes the ORM null its children's
             # room_id, which would undo the reassignment for dwellers still listed on that Room's collection.
             await db_session.flush()
             for room in absorbed:
-                await crud.room.delete(db_session=db_session, id=room.id, soft=False, commit=commit)
+                await crud.room.delete(db_session=db_session, id=room.id, soft=False, commit=False)
 
         if commit:
             await db_session.commit()
@@ -627,6 +634,8 @@ class RoomService:
                 room.vault_id,
                 conflict_detail=f"Vault {room.vault_id} is already being built in — try again",
             ):
+                # The fight, its journal and its team would be deleted along with the room.
+                await refuse_rooms_under_attack(db_session, room.vault_id, {room_id})
                 return await self._destroy_transaction(db_session, room_id)
         except ValueError as e:
             raise VaultOperationException(detail=str(e)) from e
@@ -639,7 +648,8 @@ class RoomService:
             msg = "Cannot destroy the vault door. It is a critical structure and must remain in place."
             raise ValueError(msg)
 
-        room_rules.validate_row_end_destroy(room, await crud.room.get_all_by_vault(db_session, room.vault_id))
+        rooms = await crud.room.get_all_by_vault(db_session, room.vault_id)
+        room_rules.validate_row_end_destroy(room, rooms)
         await room_rules.validate_elevator_destroy(db_session, room)
         if room.category == RoomTypeEnum.CAPACITY and room.ability == SPECIALEnum.CHARISMA:
             beds_left = (vault.population_max or 0) - (room.capacity or 0)
@@ -666,6 +676,10 @@ class RoomService:
                 commit=False,
             )
         await training_crud.detach_room_history(db_session, room_id)
+        # Finished fights may still hold loot or owe helpers their way home; the vault door always stays.
+        door = next((other for other in rooms if other.name.lower() == "vault door"), None)
+        if door is not None:
+            await incident_crud.move_to_room(db_session, [room_id], door.id)
         db_obj = await crud.room.delete(db_session, id=room_id, commit=False)
 
         refund = room_rules.room_refund(db_obj)
@@ -882,27 +896,15 @@ class RoomService:
                 commit=False,
             )
 
+        result = await self._join_neighbours(db_session, vault, converted)
         await db_session.commit()
-        await db_session.refresh(converted)
+        await db_session.refresh(result)
         if credited > 0:
             await event_bus.emit(
                 GameEvent.RESOURCE_COLLECTED,
                 vault.id,
                 {"resource_type": "caps", "amount": credited},
             )
-
-        result = converted
-        merge_result = await self.merge_adjacent_rooms(db_session, candidate=converted)
-        if merge_result.merged and merge_result.room is not None:
-            if crud.room.requires_recalculation(merge_result.room):
-                await vault_service.recalculate_vault_attributes(
-                    db_session=db_session,
-                    vault_obj=vault,
-                    room_obj=merge_result.room,
-                    action=RoomActionEnum.BUILD,
-                    previous_capacity=merge_result.previous_capacity,
-                )
-            result = merge_result.room
 
         await event_bus.emit(
             GameEvent.ROOM_BUILT,
@@ -976,29 +978,31 @@ class RoomService:
                 commit=False,
             )
 
-        await db_session.commit()
-        await db_session.refresh(room)
-
-        await event_bus.emit(
-            GameEvent.ROOM_UPGRADED,
-            vault.id,
-            {"room_type": room.name, "from_tier": old_tier, "to_tier": room.tier, "room_id": str(room.id)},
-        )
-
+        upgraded = {"room_type": room.name, "from_tier": old_tier, "to_tier": room.tier, "room_id": str(room.id)}
         # An upgrade can make this room identical to an adjacent one (same name and tier), so fuse them exactly like a
         # build does — otherwise same-tier neighbours built at different times never merge.
-        merge_result = await self.merge_adjacent_rooms(db_session, candidate=room)
-        if merge_result.merged and merge_result.room is not None:
-            if crud.room.requires_recalculation(merge_result.room):
-                await vault_service.recalculate_vault_attributes(
-                    db_session=db_session,
-                    vault_obj=vault,
-                    room_obj=merge_result.room,
-                    action=RoomActionEnum.BUILD,
-                    previous_capacity=merge_result.previous_capacity,
-                )
-            return merge_result.room
-        return room
+        result = await self._join_neighbours(db_session, vault, room)
+        await db_session.commit()
+        await db_session.refresh(result)
+
+        await event_bus.emit(GameEvent.ROOM_UPGRADED, vault.id, upgraded)
+        return result
+
+    async def _join_neighbours(self, db_session: AsyncSession, vault: Vault, room: Room) -> Room:
+        """Stage the merge with identical neighbours, so a refused merge undoes the caller's charge as well."""
+        merge_result = await self.merge_adjacent_rooms(db_session, candidate=room, commit=False)
+        if not merge_result.merged or merge_result.room is None:
+            return room
+        if crud.room.requires_recalculation(merge_result.room):
+            await vault_service.recalculate_vault_attributes(
+                db_session=db_session,
+                vault_obj=vault,
+                room_obj=merge_result.room,
+                action=RoomActionEnum.BUILD,
+                previous_capacity=merge_result.previous_capacity,
+                commit=False,
+            )
+        return merge_result.room
 
     async def get_buildable_rooms(
         self,

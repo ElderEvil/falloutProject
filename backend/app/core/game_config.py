@@ -96,6 +96,18 @@ class IncidentConfig(BaseSettings):
     max_spread_count: int = Field(
         default=0, description="Maximum incident spreads; temporarily disabled for balance", ge=0, le=10
     )
+    door_push_count: int = Field(
+        default=2,
+        description="How many rooms past the vault door an attack may push into; 0 keeps it there",
+        ge=0,
+        le=10,
+    )
+    door_push_seconds: int = Field(
+        default=20, description="Seconds defenders have in each room before the attackers push on", ge=2
+    )
+    door_push_min_defenders: int = Field(
+        default=2, description="Healthy adults a room needs before attackers break through into it mid-fight", ge=1
+    )
     response_grace_seconds: int = Field(
         default=120,
         description="Seconds after spawn during which an undefended incident waits for responders instead of spreading or failing",
@@ -210,6 +222,10 @@ class IncidentConfig(BaseSettings):
                 raise ValueError("room_rate_tiers rates must be non-negative")
             previous_cap = cap
         return tiers
+
+    def pushes_inward(self, incident_type: IncidentType) -> bool:
+        """Attackers that move through the vault as one group; a Deathclaw stays at the door."""
+        return incident_type.value in self.vault_door_incidents and incident_type != IncidentType.DEATHCLAW_ATTACK
 
     @property
     def vault_door_incidents(self) -> set[str]:

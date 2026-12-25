@@ -388,6 +388,14 @@ are not rotated; seasonal scheduling is future work.
   the cap is reached or no adjacent room is left). The first window starts when the grace period expires,
   so the total is `response_grace_seconds + spread_duration * max_spread_count` — 300s at shipped
   defaults, the same contract `incident_sim.effective_duration` uses.
+- Raiders, synths and feral ghouls enter at the vault door and push deeper as **one group**: the same
+  incident changes rooms, so its losses, difficulty and reports carry over and nothing new spawns.
+  Defenders get `door_push_seconds` (20) per room, then the survivors break through into the next room
+  with at least `door_push_min_defenders` (2) healthy adults; with no such room the fight ends where it
+  is. Unopposed, the group moves when the response window closes and gets one `spread_duration` per room.
+  It takes at most `door_push_count` (2) rooms past the door. Helpers sent to the fight follow it and
+  still return to their original room. Deathclaws stay at the door. `max_spread_count` only governs the
+  other threats, and the balance simulators do not model pushes.
 - Completed incident reports remain reachable from the vault overview until dismissed in the room
   aftermath. Room splitting remains a separate feature; these fixes do not alter automatic merging.
 

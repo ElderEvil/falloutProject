@@ -71,7 +71,7 @@ describe('GameControlPanel', () => {
     roomStore.rooms = []
   })
 
-  it('refreshes running incidents after a resume, since the pause moved their clocks', async () => {
+  it('reloads running incidents as part of a resume, since the pause moved their clocks', async () => {
     vaultStore.gameState = { is_paused: true }
     incidentStore.hasActiveIncidents = true
     const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
@@ -79,7 +79,8 @@ describe('GameControlPanel', () => {
     await wrapper.get('.game-control-actions button').trigger('click')
     await flushPromises()
 
-    expect(vaultStore.resumeVault).toHaveBeenCalledWith('vault-1')
+    expect(vaultStore.resumeVault).toHaveBeenCalledWith('vault-1', expect.any(Function))
+    await vaultStore.resumeVault.mock.calls[0]![1]()
     expect(incidentStore.fetchIncidents).toHaveBeenCalledWith('vault-1', 'test-token')
     vaultStore.gameState = null
     incidentStore.hasActiveIncidents = false

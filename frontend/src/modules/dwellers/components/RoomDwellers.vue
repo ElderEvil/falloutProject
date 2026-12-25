@@ -646,6 +646,8 @@ const handleDragEnd = () => {
             'order-last':
               intrusion && side === 'left' && incidentPanicClip(dweller) === 'incidentChildRun',
             'dweller-avatar--still': livingVault && wanderBounds[dweller.id]?.stride === 0,
+            arriving: motion?.arrivingIds?.has(dweller.id),
+            landed: motion?.landedIds?.has(dweller.id),
             'dweller-avatar--apprentice': isApprentice(dweller),
             'dweller-avatar--selected': isSelected(dweller.id),
           }"
@@ -842,7 +844,10 @@ const handleDragEnd = () => {
   /* Reserve the trailing pet's mirrored canvas overhang at both walls. */
   --wander-limit: max(0px, calc(50cqw - 4px - 0.56 * var(--fitted-height) * var(--figure-scale)));
   height: calc(var(--fitted-height) * var(--figure-scale));
-  margin-bottom: 5px;
+  /* Rest the feet on the APK scene floor baseline (row 371/400 = 7.25% above
+     the bottom); the level badge still has room below the feet. */
+  bottom: 7.25%;
+  margin-bottom: 0;
   pointer-events: auto;
   width: auto;
   min-width: 0;

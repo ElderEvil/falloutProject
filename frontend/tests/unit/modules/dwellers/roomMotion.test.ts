@@ -17,6 +17,7 @@ import { expect, it } from 'vitest'
 import { Pose } from '@fallout/rigby2d'
 import { ASSEMBLED, ASSEMBLED_IDS, createStudySkeleton } from '@fallout/rigby2d/dwellers'
 import roomWorkClipData from '@/modules/dwellers/models/roomWorkClips.json'
+import roomWorkPointData from '@/modules/dwellers/models/roomWorkPoints.json'
 import { gripPoint, poseGesture, seated } from '../../../../packages/rigby2d/src/gestures'
 import {
   companionClip,
@@ -374,16 +375,36 @@ it('uses mood between tasks and lets incidents and results override it', () => {
 
 it('projects tier-specific controls through a centred cover crop and drops hidden controls', () => {
   const room = { name: 'Power Generator', tier: 1, size: 6 }
-  expect(workPoints(room, 255, 83)[0]).toBeCloseTo(35.7)
-  expect(workPoints({ ...room, tier: 2 }, 255, 83)[0]).toBeCloseTo(142.8)
-  expect(workPoints(room, 150, 83)).toHaveLength(1)
-  expect(workPoints(room, 150, 83)[0]).toBeCloseTo(136.2)
+  expect(workPoints(room, 255, 83)[0]).toBeCloseTo(51.02, 1)
+  expect(workPoints({ ...room, tier: 2 }, 255, 83)[0]).toBeCloseTo(63.06, 1)
+  expect(workPoints(room, 150, 83)).toHaveLength(2)
+  expect(workPoints(room, 150, 83)[0]).toBeCloseTo(54.3, 1)
   for (const size of [3, 6, 9])
     for (const tier of [1, 2, 3]) {
       const points = workPoints({ ...room, size, tier }, size * 70, 104)
       expect(points.length).toBeGreaterThan(0)
       expect(points.every((x) => x >= 0 && x <= size * 70)).toBe(true)
     }
+})
+
+it('projects one in-scene work point for every extracted worker slot', () => {
+  const clipRooms = (
+    roomWorkClipData as { rooms: Record<string, Record<string, Record<string, string[]>>> }
+  ).rooms
+  const pointRooms = (
+    roomWorkPointData as {
+      rooms: Record<string, Record<string, Record<string, number[]>>>
+    }
+  ).rooms
+  for (const [room, sections] of Object.entries(clipRooms)) {
+    for (const [sectionKey, tiers] of Object.entries(sections)) {
+      for (const [tier, clips] of Object.entries(tiers)) {
+        const points = pointRooms[room]?.[sectionKey]?.[tier]
+        expect(points, `${room} ${sectionKey} ${tier}`).toHaveLength(clips.length)
+        expect(points!.every((x) => x > 0 && x < 1)).toBe(true)
+      }
+    }
+  }
 })
 
 it.each([

@@ -11,6 +11,7 @@ import {
   type Ref,
 } from 'vue'
 import { isFlyingSpecies } from '@/modules/pets/models/pet'
+import elevatorDoors from '@/modules/rooms/models/elevatorDoors.json'
 import { liftSchedule, travelRoute } from '../utils/travelRoute'
 
 interface Placed {
@@ -334,20 +335,21 @@ export function useDwellerTravel(
         })
       )
     )
-    // Inside the lift the rider is out of sight; the floor lamps track the car instead.
-    const shafts = [...document.querySelectorAll('[data-shaft]')].map((cell) =>
-      cell.getBoundingClientRect()
-    )
+    // Inside the lift the rider is out of sight; the shaft doors and floor lamps
+    // track the car instead.
+    const shaftCells = [...document.querySelectorAll<HTMLElement>('[data-shaft]')]
     const boarding = points.findIndex((p) => p.ride)
     const [from, onto] = [points[boarding]?.y ?? 0, points[boarding + 1]?.y ?? 0]
-    const floors = shafts
-      .filter((cell) => {
+    const floorCells = shaftCells
+      .map((cell) => ({ cell, box: cell.getBoundingClientRect() }))
+      .filter(({ box: cell }) => {
         const y = cell.top + cell.height / 2
         return (
           y >= Math.min(from, onto) - cell.height / 2 && y <= Math.max(from, onto) + cell.height / 2
         )
       })
-      .sort((a, b) => (from < onto ? a.top - b.top : b.top - a.top))
+      .sort((a, b) => (from < onto ? a.box.top - b.box.top : b.box.top - a.box.top))
+    const floors = floorCells.map(({ box }) => box)
     const lift = liftSchedule(
       points,
       floors.map((cell) => cell.top + cell.height / 2)
@@ -360,6 +362,22 @@ export function useDwellerTravel(
         { offset: lift.alight - fade, opacity: 0 },
         { offset: lift.alight, opacity: 1 },
       ])
+      // The doors part as the rider arrives and close behind them. The arrival doors wait until
+      // the car has left, even when the ride is shorter than the clip.
+      const openShare = elevatorDoors.openMs / duration
+      const left = lift.board + fade
+      const swing = (cell: HTMLElement | undefined, from: number, open: number, close: number) => {
+        const strip = cell?.querySelector('[data-elevator-doors]')
+        if (strip) play(strip, elevatorDoorFrames(from, open, close, duration))
+      }
+      swing(floorCells[0]?.cell, lift.board - openShare, lift.board, left)
+      if (floorCells.length > 1)
+        swing(
+          floorCells.at(-1)?.cell,
+          Math.max(left, lift.alight - openShare),
+          lift.alight,
+          lift.alight + fade
+        )
       // Like a floor indicator: each lamp holds until the car reaches the next floor,
       // then the arrival floor blinks as the doors open.
       const pulse = 140 / duration
@@ -447,6 +465,20 @@ export function useDwellerTravel(
 
 const DOOR_OPEN_MS = 2000
 const DOOR_CLOSE_MS = 1200
+
+/** Steps the door strip open and shut again around one stop of the lift. */
+function elevatorDoorFrames(from: number, open: number, close: number, duration: number) {
+  const steps = elevatorDoors.frames - 1
+  const shut = 'translateX(0)'
+  const parted = `translateX(${(-100 * steps) / elevatorDoors.frames}%)`
+  return [
+    { offset: 0, transform: shut },
+    { offset: Math.max(0, from), transform: shut, easing: `steps(${steps})` },
+    { offset: open, transform: parted },
+    { offset: Math.min(1, close), transform: parted, easing: `steps(${steps})` },
+    { offset: Math.min(1, close + elevatorDoors.closeMs / duration), transform: shut },
+  ]
+}
 
 function drawRoute(points: { x: number; y: number }[], origin: { x: number; y: number }) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')

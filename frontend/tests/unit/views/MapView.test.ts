@@ -1044,14 +1044,14 @@ describe('MapView', () => {
       const wrapper = mountView(true)
       await flushPromises()
 
-      await wrapper.get('[aria-label="Open expeditions: 0"]').trigger('click')
+      await wrapper.get('[aria-label^="Open expeditions: 0"]').trigger('click')
       expect(mockPush).toHaveBeenCalledWith({ name: 'exploration', params: { id: 'vault-1' } })
 
-      await wrapper.get('[aria-label="Filter ready places: 1"]').trigger('click')
+      await wrapper.get('[aria-label^="Filter ready places: 1"]').trigger('click')
       await flushPromises()
       expect(map(wrapper).props('matchingLocationIds')).toEqual(['ready'])
 
-      await wrapper.get('[aria-label="Clear ready filter: 1"]').trigger('click')
+      await wrapper.get('[aria-label^="Clear ready filter: 1"]').trigger('click')
       await flushPromises()
       expect(map(wrapper).props('matchingLocationIds')).toBeNull()
       wrapper.unmount()

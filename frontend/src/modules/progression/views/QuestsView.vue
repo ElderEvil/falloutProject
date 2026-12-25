@@ -16,6 +16,9 @@ import { useToast } from '@/core/composables/useToast'
 import { getErrorMessage } from '@/core/utils/errorHandler'
 import { usePolling } from '@/core/composables/usePolling'
 import PageHeader from '@/core/components/common/PageHeader.vue'
+import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
+import TerminalLoadingState from '@/core/components/common/TerminalLoadingState.vue'
+import { Button } from '@/core/components/ui/button'
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
 import { Icon } from '@iconify/vue/offline'
 import { Tabs, TabsList, TabsTrigger } from '@/core/components/ui/tabs'
@@ -157,7 +160,13 @@ const activeQuestsList = computed(() => [
   })),
 ])
 
+const isLoadingBoard = ref(false)
+const loadFailed = ref(false)
+let latestLoad = 0
+
 const selectAvailableIfEmpty = () => {
+  // Switching vaults empties the list until the new board arrives; that says nothing about its tabs.
+  if (isLoadingBoard.value) return
   if (activeTab.value === 'active' && activeQuestsList.value.length === 0) {
     activeTab.value = 'available'
   }
@@ -167,7 +176,11 @@ watch(activeQuestsList, selectAvailableIfEmpty)
 
 const refreshActiveQuests = async () => {
   if (!vaultId.value || travellingOrActiveQuests.value.length === 0) return
+  const load = latestLoad
   await questStore.fetchVaultQuests(vaultId.value, { silent: true })
+  // The store drops a stale answer without failing, so it says nothing about a newer board.
+  if (load !== latestLoad) return
+  loadFailed.value = false
   await loadPartyMembers()
 }
 
@@ -378,7 +391,26 @@ function openOverseersOffice(): void {
   router.push({ path: `/vault/${vaultId.value}`, query: office ? { roomId: office.id } : {} })
 }
 
+/** Load the board; only the newest load may report its outcome. */
 async function loadVault(id: string): Promise<void> {
+  const load = ++latestLoad
+  isLoadingBoard.value = true
+  questStore.adoptVault(id)
+  loadFailed.value = false
+  try {
+    await fetchBoard(id)
+    if (load !== latestLoad) return
+    isLoadingBoard.value = false
+    selectAvailableIfEmpty()
+  } catch {
+    // The stores already announced the cause.
+    if (load === latestLoad) loadFailed.value = true
+  } finally {
+    if (load === latestLoad) isLoadingBoard.value = false
+  }
+}
+
+async function fetchBoard(id: string): Promise<void> {
   const token = getStoredToken()
   if (!token) return
   const session = authStore.sessionGeneration
@@ -403,7 +435,7 @@ async function loadVault(id: string): Promise<void> {
 onMounted(async () => {
   const token = getStoredToken()
   if (vaultId.value && token) await loadVault(vaultId.value)
-  selectAvailableIfEmpty()
+  else selectAvailableIfEmpty()
 })
 
 watch(vaultId, async (id) => {
@@ -412,7 +444,6 @@ watch(vaultId, async (id) => {
   rushTarget.value = null
   if (!id) return
   await loadVault(id)
-  selectAvailableIfEmpty()
 })
 </script>
 
@@ -426,7 +457,7 @@ watch(vaultId, async (id) => {
       <div class="main-content flicker" :class="{ collapsed: isCollapsed }">
         <PageContentRail>
           <!-- Locked State -->
-          <div v-if="officeLocked" class="locked-container">
+          <div v-if="officeLocked && !loadFailed" class="locked-container">
             <div class="locked-icon">
               <Icon icon="mdi:lock" class="text-9xl opacity-50" />
             </div>
@@ -497,7 +528,28 @@ watch(vaultId, async (id) => {
               </template>
             </PageHeader>
 
-            <Tabs :model-value="activeTab" @update:model-value="activeTab = String($event)">
+            <div v-if="loadFailed" role="alert">
+              <TerminalEmptyState
+                icon="mdi:alert-circle"
+                title="Quests could not be loaded"
+                description="Check your connection and try again."
+              >
+                <template #actions>
+                  <Button variant="outline" @click="vaultId && loadVault(vaultId)">
+                    <Icon icon="mdi:refresh" class="mr-2" />
+                    Retry
+                  </Button>
+                </template>
+              </TerminalEmptyState>
+            </div>
+
+            <!-- A revisit keeps the quests already on screen while they refresh. -->
+            <TerminalLoadingState
+              v-else-if="isLoadingBoard && questStore.vaultQuests.length === 0"
+              message="Loading quests…"
+            />
+
+            <Tabs v-else :model-value="activeTab" @update:model-value="activeTab = String($event)">
               <div class="tabs-row">
                 <TabsList>
                   <template v-for="tab in questTabs" :key="tab.key">

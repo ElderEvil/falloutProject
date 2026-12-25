@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { TEST_USER } from './fixtures/auth'
-import { mockApi } from './support/api'
-import { standardApi } from './support/data'
+import { json, mockApi, sse } from './support/api'
+import { standardApi, vault } from './support/data'
 import { open, openAs } from './support/session'
 
 const TOKEN = 'deterministic-e2e-token'
@@ -78,4 +78,42 @@ test.describe('accessibility — entry routes', () => {
     await next.click()
     await expectNoViolations(page, 'Survival review')
   })
+})
+
+test.describe('accessibility — signed-in vault', () => {
+  const home = vault()
+  const screens = [
+    { path: '', ready: (page: Page) => page.getByRole('button', { name: /build/i }).first() },
+    { path: '/quests', ready: (page: Page) => page.getByRole('tab', { name: 'Available' }) },
+    { path: '/dwellers', ready: (page: Page) => page.getByRole('heading', { level: 1 }) },
+  ]
+
+  for (const { path, ready } of screens) {
+    test(`vault${path || ' overview'}`, async ({ page }) => {
+      await mockApi(page, [
+        ...standardApi({ user: TEST_USER, vaults: [home] }),
+        { path: `/api/v1/vaults/${home.id}`, reply: json(home) },
+        { path: `/api/v1/rooms/vault/${home.id}/`, reply: json([]) },
+        { path: `/api/v1/dwellers/vault/${home.id}/`, reply: json([]) },
+        { path: `/api/v1/quests/${home.id}/`, reply: json([]) },
+        { path: '/api/v1/quests/', reply: json([]) },
+        { prefix: '/api/v1/explorations/', reply: json([]) },
+        { path: `/api/v1/petition/vault/${home.id}`, reply: json({ cases: [] }) },
+        { path: `/api/v1/dwellers/vault/${home.id}/exit-requests`, reply: json([]) },
+        {
+          path: `/api/v1/game/vaults/${home.id}/incidents`,
+          reply: json({ vault_id: home.id, incident_count: 0, incidents: [] }),
+        },
+        { prefix: '/api/v1/stream/', reply: sse() },
+      ])
+      await openAs(page, `/vault/${home.id}${path}`, {
+        token: TOKEN,
+        user: TEST_USER,
+        dismissWhatsNew: true,
+      })
+      await expect(ready(page)).toBeVisible()
+
+      await expectNoViolations(page, `vault${path}`)
+    })
+  }
 })

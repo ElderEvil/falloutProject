@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.203.1 (2026-12-24)
+
+### Bug Fixes
+
+* recover from broken screens, failed quest loads and stale API types ([#2095](https://github.com/ElderEvil/falloutProject/issues/2095)) f3fc16c, closes #2005
+
 ## 3.203.0 (2026-12-24)
 
 ### Features

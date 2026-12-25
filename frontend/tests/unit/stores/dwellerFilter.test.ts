@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
+import { flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { ref } from 'vue'
 import axios from '@/core/plugins/axios'
@@ -299,6 +300,78 @@ describe('DwellerFilter Store', () => {
       await Promise.all([oldRequest, fresh])
       expect(getApi).toHaveBeenCalledTimes(2)
       expect(ids(store.allDwellers)).toEqual(['fresh'])
+    })
+
+    it.each(['newer first', 'older first'])(
+      'gives a strict reader the newer roster when a claim refreshes it meanwhile (%s)',
+      async (order) => {
+        const old = deferred<{ data: unknown }>()
+        const newer = deferred<{ data: unknown }>()
+        getApi.mockReturnValueOnce(old.promise as never).mockReturnValueOnce(newer.promise as never)
+
+        const reader = store.fetchAllDwellers('vault-1', true)
+        const refresh = store.fetchAllDwellers('vault-1', false, true)
+        const settled = Promise.allSettled([reader, refresh])
+        const answers = [
+          () => old.resolve({ data: [{ id: 'stale' }] }),
+          () => newer.resolve({ data: [{ id: 'fresh' }] }),
+        ]
+        if (order === 'newer first') answers.reverse()
+        for (const answer of answers) {
+          answer()
+          await flushPromises()
+        }
+
+        expect((await settled).map((result) => result.status)).toEqual(['fulfilled', 'fulfilled'])
+        expect(ids(store.allDwellers)).toEqual(['fresh'])
+        expect(getApi).toHaveBeenCalledTimes(2)
+      }
+    )
+
+    it('still fails a strict reader when the newer roster load fails', async () => {
+      const old = deferred<{ data: unknown }>()
+      getApi
+        .mockReturnValueOnce(old.promise as never)
+        .mockRejectedValueOnce(new Error('Network error'))
+
+      const reader = store.fetchAllDwellers('vault-1', true)
+      const refresh = store.fetchAllDwellers('vault-1', false, true)
+      const settled = Promise.allSettled([reader, refresh])
+      await flushPromises()
+      old.resolve({ data: [{ id: 'stale' }] })
+
+      expect((await settled)[0].status).toBe('rejected')
+    })
+
+    it('fails a strict reader whose vault was left and whose return load failed', async () => {
+      const first = deferred<{ data: unknown }>()
+      getApi
+        .mockReturnValueOnce(first.promise as never)
+        .mockResolvedValueOnce({ data: [{ id: 'other-vault' }] })
+        .mockRejectedValueOnce(new Error('Network error'))
+
+      const settled = Promise.allSettled([store.fetchAllDwellers('vault-1', true)])
+      await store.fetchAllDwellers('vault-2')
+      await store.fetchAllDwellers('vault-1', false, true)
+      first.resolve({ data: [{ id: 'stale' }] })
+
+      expect((await settled)[0].status).toBe('rejected')
+      expect(store.allDwellersLoadedVaultId).toBeNull()
+    })
+
+    it('fails a strict reader once the player has opened another vault', async () => {
+      const first = deferred<{ data: unknown }>()
+      getApi
+        .mockReturnValueOnce(first.promise as never)
+        .mockResolvedValueOnce({ data: [{ id: 'fresh' }] })
+      useVaultStore().activeVaultId = 'vault-1'
+
+      const settled = Promise.allSettled([store.fetchAllDwellers('vault-1', true)])
+      await store.fetchAllDwellers('vault-1', false, true)
+      useVaultStore().activeVaultId = 'vault-2'
+      first.resolve({ data: [{ id: 'stale' }] })
+
+      expect((await settled)[0].status).toBe('rejected')
     })
 
     it('does not share a pending roster across sessions', async () => {

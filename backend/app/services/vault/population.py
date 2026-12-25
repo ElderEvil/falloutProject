@@ -54,6 +54,7 @@ async def summarize(db_session: AsyncSession, vault: Vault) -> PopulationSummary
     return PopulationSummary(
         total=sum(by_age_group.values()),
         capacity=vault.population_max or 0,
+        awaiting_revival=await crud.dweller.count_awaiting_revival(db_session, vault.id),
         by_age_group=_buckets(by_age_group, AgeGroupEnum),
         by_gender=_buckets(slice_of("gender"), GenderEnum),
         by_race=_buckets(slice_of("race"), RaceEnum),

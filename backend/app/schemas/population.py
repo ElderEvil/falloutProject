@@ -15,6 +15,7 @@ class PopulationSummary(BaseModel):
 
     total: int = Field(ge=0)
     capacity: int = Field(ge=0)
+    awaiting_revival: int = Field(ge=0, description="Dead but revivable dwellers, who keep their bed.")
     by_age_group: list[PopulationBucket]
     by_gender: list[PopulationBucket]
     by_race: list[PopulationBucket]

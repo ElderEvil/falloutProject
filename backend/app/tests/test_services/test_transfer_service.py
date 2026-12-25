@@ -2,6 +2,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import crud
+from app.core.enums import LifecycleEnum
 from app.schemas.dweller import DwellerCreate
 from app.schemas.user import UserCreate
 from app.schemas.vault import VaultCreateWithUserID
@@ -21,6 +22,11 @@ async def _vault(async_session: AsyncSession, *, population_max: int):
     return vault
 
 
+def _dead(*, permanent: bool) -> dict:
+    lifecycle = LifecycleEnum.DEAD_PERMANENT if permanent else LifecycleEnum.DEAD_REVIVABLE
+    return {"is_dead": True, "is_permanently_dead": permanent, "lifecycle": lifecycle}
+
+
 async def _dweller(async_session: AsyncSession, vault_id, **overrides):
     dweller = await crud.dweller.create(
         async_session, obj_in=DwellerCreate(**create_fake_adult_dweller(), vault_id=vault_id)
@@ -33,15 +39,28 @@ async def _dweller(async_session: AsyncSession, vault_id, **overrides):
 
 
 @pytest.mark.asyncio
-async def test_transfer_of_dead_dweller_is_not_blocked_by_a_full_destination(async_session: AsyncSession) -> None:
+async def test_transfer_of_permanently_dead_dweller_is_not_blocked_by_a_full_destination(
+    async_session: AsyncSession,
+) -> None:
     source = await _vault(async_session, population_max=8)
     dest = await _vault(async_session, population_max=1)
     await _dweller(async_session, dest.id)
-    dead = await _dweller(async_session, source.id, is_dead=True)
+    dead = await _dweller(async_session, source.id, **_dead(permanent=True))
 
     moved = await TransferService.transfer_dwellers(async_session, [dead.id], dest.id)
 
     assert [dweller.id for dweller in moved] == [dead.id]
+
+
+@pytest.mark.asyncio
+async def test_transfer_of_revivable_dweller_needs_a_bed(async_session: AsyncSession) -> None:
+    source = await _vault(async_session, population_max=8)
+    dest = await _vault(async_session, population_max=1)
+    await _dweller(async_session, dest.id)
+    fallen = await _dweller(async_session, source.id, **_dead(permanent=False))
+
+    with pytest.raises(ValidationException, match="Destination vault full"):
+        await TransferService.transfer_dwellers(async_session, [fallen.id], dest.id)
 
 
 @pytest.mark.asyncio

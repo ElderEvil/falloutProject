@@ -69,9 +69,9 @@ A first-session guide that shows one useful action at a time, then hands off to 
   confirmation or the About help owns attention, and the same pending lesson resumes on
   dismissal without acknowledging, skipping or completing it. Nested dialogs keep it suspended
   until the whole stack closes, and an overlay torn down by navigation releases immediately.
-  Tooltips and ordinary popovers deliberately do not suspend it. `TerminalModal` registers once
-  for every Reka dialog shell; `RoomMenu`, `NotificationBell`, `DwellerBulkActions`,
-  `ChangelogModal` and `PageHelp` register their own non-`TerminalModal` dialogs.
+  Tooltips and ordinary popovers deliberately do not suspend it. The shared `DialogContent`
+  registers every Reka dialog; overlays built without it (`RoomMenu`, `NotificationBell`,
+  `DwellerBulkActions`) register themselves.
 - **Responsive placement.** The card sits on the opposite side of the highlighted control so it
   never covers what it explains. When the control is below the fold the card moves above it and
   keeps its actions expanded. Explanatory text scrolls inside a bounded card, leaving the target and action buttons accessible. Only the manual collapse/expand toggle changes

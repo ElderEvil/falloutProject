@@ -11984,6 +11984,11 @@ export interface components {
             total: number;
             /** Capacity */
             capacity: number;
+            /**
+             * Awaiting Revival
+             * @description Dead but revivable dwellers, who keep their bed.
+             */
+            awaiting_revival: number;
             /** By Age Group */
             by_age_group: components["schemas"]["PopulationBucket"][];
             /** By Gender */
@@ -14387,6 +14392,8 @@ export interface components {
             room_count: number;
             /** Dweller Count */
             dweller_count: number;
+            /** Awaiting Revival Count */
+            awaiting_revival_count: number;
             /** Stimpack */
             stimpack: number;
             /** Radaway */

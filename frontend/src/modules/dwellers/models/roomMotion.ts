@@ -53,18 +53,12 @@ export function faceFor(
     return 'normal'
   if (defending || clip.startsWith('incident')) return 'normal'
   if (clip === 'laugh' || clip === 'kiss') return clip
-  if (['dance', 'glance', 'levelUp', 'walkHappy'].includes(clip) || clip.startsWith('nuka'))
-    return 'smile'
-  if (clip === 'walkPoisoned') return 'sick'
-  if (
-    ['walkCrippled', 'walkConcussed', 'walkUnhappy', 'walkEvict', 'runEvict', 'idleEvict'].includes(
-      clip
-    )
-  )
-    return 'sad'
+  if (['dance', 'glance', 'levelUp'].includes(clip) || clip.startsWith('nuka')) return 'smile'
+  if (['walkEvict', 'runEvict', 'idleEvict'].includes(clip)) return 'sad'
   if (irradiated) return 'sick'
   if (saved) return saved
-  if (clip !== 'idle' && clip !== 'walk' && clip !== 'talk') return 'normal'
+  // The gait shows mood and injury; the face stays the one they have standing still.
+  if (clip !== 'idle' && clip !== 'talk' && !clip.startsWith('walk')) return 'normal'
   const mood = getHappinessLevel(happiness)
   return mood === 'high' ? 'smile' : mood === 'medium' ? 'normal' : 'sad'
 }

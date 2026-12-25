@@ -210,6 +210,11 @@ it('leaves the shoulder plate off sealed suits and other races', () => {
     ['supermutant-male-average', 'male-powerarmor-51'],
     ['supermutant-female-average', 'female-combatarmor'],
     ['supermutant-male-behemoth', wardrobeOutfit('Legate armor', 'male')!],
+    ['supermutant-female-mild', wardrobeOutfit('Engineer outfit', 'female')!],
+    ['supermutant-male-mild', wardrobeOutfit('Sports fan outfit', 'male')!],
+    ['supermutant-male-mild', wardrobeOutfit('Survivor armor', 'male')!],
+    ['supermutant-male-mild', wardrobeOutfit('Santa suit', 'male')!],
+    ['supermutant-female-mild', wardrobeOutfit('Santa suit', 'female')!],
     ['ghoul-male-sane', 'male-jumpsuit'],
   ] as const) {
     const worn = images(live(id, outfit))

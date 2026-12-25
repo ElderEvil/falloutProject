@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.210.1 (2026-12-25)
+
+### Bug Fixes
+
+* **rooms:** draw attackers on the side they came from in the opened room ([#2114](https://github.com/ElderEvil/falloutProject/issues/2114)) 2798e3c
+
 ## 3.210.0 (2026-12-25)
 
 ### Features

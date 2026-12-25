@@ -35,6 +35,7 @@ const normalizeName = (name: string) => {
 type SceneRoom = Pick<Room, 'name' | 'category' | 'tier'> &
   Partial<Pick<Room, 'size' | 'size_min' | 'room_style'>>
 
+/** The Elevator (1 unit) finds nothing here on purpose: its pack scene is an unlit grey layer. */
 function getApkRoomScene(room: SceneRoom | null): string | null {
   if (!room || ![1, 2, 3].includes(room.tier)) return null
   // The APK pack only carries the standard room art; themed variants keep the

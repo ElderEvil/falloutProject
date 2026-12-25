@@ -147,6 +147,11 @@ describe('room detail scene roles', () => {
     }
   )
 
+  it('keeps the lit sprite for the one-unit elevator instead of the unlit pack scene', () => {
+    const elevator = { ...arenaRoom(1), name: 'Elevator', category: 'Misc.', size: 1, size_min: 1 }
+    expect(getRoomDetailScene(elevator as Room)).toBeNull()
+  })
+
   it('uses the extracted APK scenes and icons for every canonical room footprint', () => {
     const manifest = JSON.parse(
       readFileSync('public/assets/room-scenes/apk/manifest.json', 'utf8')

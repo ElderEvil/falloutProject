@@ -388,6 +388,11 @@ are not rotated; seasonal scheduling is future work.
   the cap is reached or no adjacent room is left). The first window starts when the grace period expires,
   so the total is `response_grace_seconds + spread_duration * max_spread_count` — 300s at shipped
   defaults, the same contract `incident_sim.effective_duration` uses.
+- **Vault door upgrades resist attacks** (raiders, synths, feral ghouls, deathclaws; nothing else uses the door).
+  Each tier above 1 takes `door_difficulty_per_tier` (1) off the rolled difficulty, never below 1 — loot follows
+  difficulty — and keeps the attackers outside for `door_hold_seconds_per_tier` (15) seconds. The incident is
+  announced at once with its `start_time` in the future: no round runs and no grace elapses before then, but
+  responders can already be sent. Pausing defers the hold like every other incident clock.
 - Raiders, synths and feral ghouls enter at the vault door and push deeper as **one group**: the same
   incident changes rooms, so its losses, difficulty and reports carry over and nothing new spawns.
   Defenders get `door_push_seconds` (20) per room, then the survivors break through into the next room

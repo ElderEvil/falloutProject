@@ -16,6 +16,7 @@ import { useRoute } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
 import { useRoomStore } from '../stores/room'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
+import { useDoorHold } from '@/modules/combat/composables/useDoorHold'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useExitRequestStore } from '@/modules/dwellers/stores/exitRequests'
@@ -93,11 +94,8 @@ const waiting = computed(
 )
 const waitingIds = computed(() => new Set(waiting.value.map((dweller) => dweller.id)))
 // Attackers cross the entrance on their way to the vault door.
-const doorRaid = computed(() =>
-  livingVault.value
-    ? incidents?.find((i) => i.status === 'active' && cameThroughDoor(i))
-    : undefined
-)
+const doorRaid = computed(() => incidents?.find((i) => i.status === 'active' && cameThroughDoor(i)))
+const doorHold = useDoorHold(() => doorRaid.value)
 useDwellerTravel(roster, livingVault, {
   waitingIds,
   speed: livingVaultPace,
@@ -515,7 +513,8 @@ const closeDetailModal = () => {
         <!-- First in the page, so the guide finds someone waiting before anyone at work. -->
         <VaultEntrance
           :waiting="waiting"
-          :raid="doorRaid"
+          :raid="livingVault ? doorRaid : undefined"
+          :hold-seconds="doorHold"
           :limit="livingVault ? 5 : 3"
           :style="{ gridRow: 1, gridColumn: `1 / span ${ENTRANCE_UNITS}` }"
           @more="emit('showWaiting')"
@@ -539,6 +538,7 @@ const closeDetailModal = () => {
           :show-room-images="showRoomImages"
           :is-power-outage="isPowerOutage"
           :incident="getRoomIncident(room.id)"
+          :hold-seconds="doorRaid?.room_id === room.id ? doorHold : 0"
           :shaft-x="shaftX"
           :aftermath="livingVault ? incidentStore.aftermathForRoom(room.id) : undefined"
           :nearby-fire="

@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
+import { useDoorHold } from '@/modules/combat/composables/useDoorHold'
 import { getIncidentIcon, type Incident } from '@/modules/combat/models/incident'
 import type { Room } from '../models/room'
 import { UNITS_PER_ROOM } from '../models/grid'
@@ -39,6 +40,7 @@ const isSendingSquad = ref(false)
 // in-flight response, so a second request would race the first.
 const isAssigning = computed(() => props.finishing || isSendingSquad.value)
 
+const doorHold = useDoorHold(() => props.incident)
 const threatLabel = computed(() => threatName(props.incident.type))
 const icon = computed(() => getIncidentIcon(props.incident.type))
 
@@ -278,7 +280,20 @@ const sendSelected = async () => {
       <h3 class="text-base font-semibold text-terminal-green">{{ threatLabel }}</h3>
     </header>
 
+    <div v-if="doorHold" class="relative overflow-hidden rounded border border-danger">
+      <img
+        v-if="roomImageUrl ?? fallbackImageUrl"
+        :src="roomImageUrl ?? fallbackImageUrl ?? undefined"
+        alt=""
+        class="w-full opacity-40"
+      />
+      <p role="status" class="bg-surface-sunken/85 p-3 text-sm text-danger">
+        The vault door is holding. The fight starts in <strong>{{ doorHold }} s</strong>: send
+        defenders now.
+      </p>
+    </div>
     <IncidentScene
+      v-else
       :care-vault-id="finishing ? undefined : vaultId"
       :incident="incident"
       :dwellers="dwellers"
@@ -289,7 +304,9 @@ const sendSelected = async () => {
     />
 
     <IncidentBattleLog :events="incident.events" />
-    <p v-if="awaitingLabel" class="text-xs text-terminal-green-dim">{{ awaitingLabel }}</p>
+    <p v-if="awaitingLabel && !doorHold" class="text-xs text-terminal-green-dim">
+      {{ awaitingLabel }}
+    </p>
 
     <div v-if="availableResponders.length" class="flex flex-wrap items-center gap-2">
       <Button

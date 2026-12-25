@@ -2,6 +2,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from app.utils.serialize_types import OptionalUTCDateTimeJSON
+
 
 class GameBalanceResponse(BaseModel):
     """Game balance configuration settings response."""
@@ -46,6 +48,7 @@ class GameStateResponse(BaseModel):
     vault_id: str
     is_active: bool
     is_paused: bool
+    paused_at: OptionalUTCDateTimeJSON = None
     total_game_time: int
     last_tick_time: str
     offline_time: int

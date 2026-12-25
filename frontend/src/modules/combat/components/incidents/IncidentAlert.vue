@@ -46,6 +46,7 @@ import { parseUtcMs } from '@/core/utils/time'
 import type { Incident } from '../../models/incident'
 import { getIncidentIcon } from '../../models/incident'
 import { useIncidentStore } from '../../stores/incident'
+import { useDoorHold } from '../../composables/useDoorHold'
 import { formatClock, threatName } from '@/core/utils/format'
 
 interface Props {
@@ -68,6 +69,8 @@ const hasActiveIncidents = computed(() => props.incidents.length > 0)
 
 const primaryIncident = computed(() => props.incidents[0])
 
+const doorHold = useDoorHold(() => primaryIncident.value)
+
 const incidentIcon = computed(() =>
   primaryIncident.value ? getIncidentIcon(primaryIncident.value.type) : 'mdi:alert-octagon'
 )
@@ -89,6 +92,8 @@ const incidentSubtitle = computed(() => {
 
 const elapsedTime = computed(() => {
   if (!primaryIncident.value) return '00:00'
+
+  if (doorHold.value) return `DOOR HOLDS ${formatClock(doorHold.value, { showHours: false })}`
 
   const startMs = parseUtcMs(primaryIncident.value.start_time)
   const elapsed = Math.floor((currentTime.value - startMs) / 1000)

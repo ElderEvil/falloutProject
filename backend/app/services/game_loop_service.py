@@ -416,7 +416,9 @@ class GameLoopService:
             await crud.crafting_order.shift_completion_clocks(db_session, vault_id, paused_for, resumed_at)
             await training_crud.shift_completion_clocks(db_session, vault_id, paused_for, resumed_at)
             for incident in await incident_crud.get_active_by_vault(db_session, vault_id):
-                paused_since = max(game_state.paused_at, incident.start_time)
+                # A held vault door counts down from the announcement, so its future start defers by the whole pause.
+                announced_at = min(incident.start_time, incident.created_at or incident.start_time)
+                paused_since = max(game_state.paused_at, announced_at)
                 if resumed_at > paused_since:
                     incident.start_time += resumed_at - paused_since
                 # The spread clock is clipped to its own start so a pre-pause spread keeps its remaining window.
@@ -439,6 +441,7 @@ class GameLoopService:
             "vault_id": str(vault_id),
             "is_active": game_state.is_active,
             "is_paused": game_state.is_paused,
+            "paused_at": game_state.paused_at if game_state.is_paused else None,
             "total_game_time": game_state.total_game_time,
             "last_tick_time": as_naive_utc(game_state.last_tick_time).isoformat(),
             "offline_time": game_state.calculate_offline_time(),

@@ -56,6 +56,18 @@ const isInnerRoom = computed(
     !isRoomAtRowEnd(roomStore.rooms, props.room)
 )
 
+// What the door does against attacks now, and what the next upgrade buys.
+const doorBenefit = computed(() => {
+  const config = roomStore.gridConfig
+  if (!props.isVaultDoor || !config?.door_hold_seconds_per_tier) return null
+  const at = (tier: number) =>
+    `holds attackers outside for ${(tier - 1) * config.door_hold_seconds_per_tier} s and lowers their strength by ${(tier - 1) * config.door_difficulty_per_tier}`
+  const { tier } = props.room
+  const now = tier > 1 ? `This door ${at(tier)}.` : 'Attackers break straight through this door.'
+  const next = props.upgradeInfo?.canUpgrade ? props.upgradeInfo.nextTier : null
+  return next ? `${now} Tier ${next} ${at(next)}.` : now
+})
+
 const convertTarget = ref('')
 const updateConvertTarget = (value: AcceptableValue) => {
   convertTarget.value = typeof value === 'string' ? value : ''
@@ -99,6 +111,7 @@ const emit = defineEmits<{
       <Icon icon="mdi:cog" class="h-5 w-5" />
       Management
     </h3>
+    <p v-if="doorBenefit" class="mb-2 text-xs text-theme-primary">{{ doorBenefit }}</p>
     <div class="actions-grid">
       <slot />
       <Button

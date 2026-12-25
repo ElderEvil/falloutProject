@@ -1,5 +1,6 @@
 """Incident models for combat events and vault disasters."""
 
+import math
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -152,6 +153,10 @@ class Incident(BaseUUIDModel, IncidentBase, TimeStampMixin, table=True):
     def is_active(self) -> bool:
         """Check if incident is still active."""
         return self.status == IncidentStatus.ACTIVE
+
+    def hold_seconds(self) -> int:
+        """Seconds the attackers are still kept outside before the fight starts; 0 once it has."""
+        return max(0, math.ceil((self.start_time - utcnow()).total_seconds()))
 
     def elapsed_time(self) -> int:
         """Calculate elapsed time since incident started."""

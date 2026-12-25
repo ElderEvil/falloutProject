@@ -92,6 +92,9 @@ const togglePause = async () => {
   try {
     if (isPaused.value) {
       await vaultStore.resumeVault(props.vaultId)
+      // Every incident clock moved by the length of the pause.
+      if (incidentStore.hasActiveIncidents)
+        void incidentStore.fetchIncidents(props.vaultId, authStore.token)
     } else {
       await vaultStore.pauseVault(props.vaultId)
     }

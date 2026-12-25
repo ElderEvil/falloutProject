@@ -177,6 +177,13 @@ async def spawn_incident(
 
     difficulty = random.randint(*game_config.incident.get_difficulty_range(incident_type))
     difficulty = min(10, difficulty + max(0, difficulty_bonus))
+    # Each vault door upgrade weakens the attack and buys time before it breaks through.
+    door_upgrades = (
+        max(0, target_room.tier - 1)
+        if incident_type.value in game_config.incident.vault_door_incidents and target_room.name.lower() == "vault door"
+        else 0
+    )
+    difficulty = max(1, difficulty - door_upgrades * game_config.incident.door_difficulty_per_tier)
 
     incident = await incident_crud.create(
         db_session,
@@ -192,6 +199,7 @@ async def spawn_incident(
         incident_publishing.record_event(db_session, incident, "pending", "Rush failure animation in progress.")
         await persist_reward_change(db_session, incident)
     else:
+        incident.start_time += timedelta(seconds=door_upgrades * game_config.incident.door_hold_seconds_per_tier)
         await activate_incident(db_session, incident, vault, target_room)
     return incident
 
@@ -213,6 +221,8 @@ async def activate_incident(
 
     incident_name = INCIDENT_NAMES.get(incident.type, str(incident.type))
     message = f"{incident_name} detected in {target_room.name}."
+    if hold_seconds := incident.hold_seconds():
+        message = f"{incident_name} outside. The vault door holds for {hold_seconds} seconds."
     if pending_event is None:
         incident_publishing.record_event(db_session, incident, "spawned", message)
     else:

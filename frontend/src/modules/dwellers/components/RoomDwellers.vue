@@ -836,7 +836,7 @@ const handleDragEnd = () => {
 .dweller-avatar.dweller-avatar--figure {
   flex: none;
   /* Fit even a row of tall behemoths (1.3 × 1.04) at a 1:2 aspect ratio.
-     Share one baseline height across all occupants to preserve proportions. */
+     Only phone-width cells are tight enough to go below the shared adult height. */
   --fitted-height: min(var(--adult-height), calc((100cqw - 8px) * 1.45 / var(--occupants)));
   /* Reserve the trailing pet's mirrored canvas overhang at both walls. */
   --wander-limit: max(0px, calc(50cqw - 4px - 0.56 * var(--fitted-height) * var(--figure-scale)));
@@ -1010,9 +1010,6 @@ const handleDragEnd = () => {
 }
 .room-dwellers[data-intrusion='right']:has(.dweller-avatar ~ .dweller-avatar) {
   padding-right: 42%;
-}
-.room-dwellers[data-intrusion]:has(.dweller-avatar ~ .dweller-avatar) .dweller-avatar--figure {
-  --fitted-height: min(var(--adult-height), calc((58cqw - 8px) * 1.45 / var(--occupants)));
 }
 .room-dwellers[data-intrusion] .dweller-figure:has(canvas[data-body]:not(.invisible)) {
   animation: none;

@@ -9,6 +9,7 @@ from app.models.dweller import Dweller
 from app.models.vault import Vault
 from app.models.world_location import VaultLocationState
 from app.services.bio_place_backfill_service import bio_place_backfill_service, extract_places_from_bio
+from app.tests.factory.users import create_fake_user
 
 # extract_places_from_bio unit tests
 
@@ -51,7 +52,7 @@ async def test_backfill_bio_places_for_active_vaults_skips_deleted(async_session
     fake = Faker()
 
     async def _make_vault(number: int, deleted: bool) -> Vault:
-        user_in = UserCreate(username=fake.user_name(), email=fake.email(), password=fake.password())
+        user_in = UserCreate(**create_fake_user())
         user = await crud.user.create(db_session=async_session, obj_in=user_in)
         vault_data = {
             "number": number,

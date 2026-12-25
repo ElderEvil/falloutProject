@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.203.2 (2026-12-25)
+
+### Bug Fixes
+
+* serialize item actions and tighten health and avatar endpoints ([#2096](https://github.com/ElderEvil/falloutProject/issues/2096)) 48f213f
+
 ## 3.203.1 (2026-12-24)
 
 ### Bug Fixes

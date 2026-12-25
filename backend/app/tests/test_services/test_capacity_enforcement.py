@@ -13,6 +13,7 @@ from app.schemas.dweller import DwellerCreate
 from app.schemas.room import RoomCreate
 from app.services.dweller_service import dweller_service
 from app.services.vault_service import vault_service
+from app.tests.factory.users import create_fake_user
 from app.utils.exceptions import NoLivingSpaceError
 
 
@@ -110,7 +111,7 @@ async def test_concurrent_creation_serializes_on_vault_row_lock(pg_session_maker
         fake = Faker()
         user = await root_crud.user.create(
             db_session=session_a,
-            obj_in=UserCreate(username=fake.user_name(), email=fake.email(), password=fake.password()),
+            obj_in=UserCreate(**create_fake_user()),
         )
         vault = await root_crud.vault.create(
             db_session=session_a,

@@ -48,8 +48,8 @@ async function openVault(page: Page, path: string, lastSeen: string) {
     { fallback: 'array' }
   )
   await page.addInitScript((version) => {
-    if (!localStorage.getItem('fallout_changelog_last_seen'))
-      localStorage.setItem('fallout_changelog_last_seen', version)
+    // Signing in marks the changelog as read, so every load sets the version this test needs.
+    localStorage.setItem('fallout_changelog_last_seen', version)
     // Hold the changelog's one-second timer until the test has the room open.
     const setTimer = window.setTimeout
     window.setTimeout = ((run: () => void, delay?: number) =>

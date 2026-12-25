@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.203.3 (2026-12-25)
+
+### Bug Fixes
+
+* **tests:** keep fake users unique when Faker repeats a name ([#2101](https://github.com/ElderEvil/falloutProject/issues/2101)) 782db1c
+
 ## 3.203.2 (2026-12-25)
 
 ### Bug Fixes

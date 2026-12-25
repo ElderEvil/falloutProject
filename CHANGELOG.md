@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.203.5 (2026-12-25)
+
+### Bug Fixes
+
+* **tests:** make the changelog browser test open the changelog again ([#2103](https://github.com/ElderEvil/falloutProject/issues/2103)) 822eaa6
+
 ## 3.203.4 (2026-12-25)
 
 ### Bug Fixes

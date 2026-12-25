@@ -20,6 +20,7 @@ from app.models.weapon import Weapon
 from app.schemas.user import UserCreate
 from app.schemas.vault import VaultCreateWithUserID
 from app.tests.factory.items import create_fake_weapon
+from app.tests.factory.users import create_fake_user
 from app.tests.factory.vaults import random_vault_number
 from app.utils.exceptions import (
     ContentNoChangeException,
@@ -68,7 +69,7 @@ async def _create_other_vault_storage(async_session: AsyncSession) -> Storage:
     """A second vault's own storage, to prove vault-scoped queries exclude it."""
     user = await crud.user.create(
         db_session=async_session,
-        obj_in=UserCreate(username=fake.user_name(), email=fake.email(), password="password123"),
+        obj_in=UserCreate(**create_fake_user()),
     )
     other_vault = await crud.vault.create(
         db_session=async_session,

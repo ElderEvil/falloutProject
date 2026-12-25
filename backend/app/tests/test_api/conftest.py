@@ -25,6 +25,7 @@ from app.schemas.dweller import DwellerCreate
 from app.schemas.room import RoomCreate
 from app.schemas.user import UserCreate
 from app.schemas.vault import VaultCreateWithUserID
+from app.tests.factory.users import create_fake_user
 from app.tests.factory.vaults import random_vault_number
 from app.tests.utils.utils import get_gender_based_name, get_name_two_words, get_stats_by_rarity
 
@@ -129,7 +130,7 @@ def weapon_fixture():
 
 @pytest_asyncio.fixture(name="user")
 async def user_fixture(async_session: AsyncSession) -> User:
-    user_in = UserCreate(username=fake.user_name(), email=fake.email(), password=fake.password())
+    user_in = UserCreate(**create_fake_user())
     return await crud.user.create(db_session=async_session, obj_in=user_in)
 
 
@@ -176,7 +177,7 @@ async def staffed_barbershop_fixture(async_session: AsyncSession, vault: Vault, 
 
 @pytest_asyncio.fixture(name="vault_with_caps")
 async def vault_with_caps_fixture(async_session: AsyncSession) -> Vault:
-    user_in = UserCreate(username=fake.user_name(), email=fake.email(), password=fake.password())
+    user_in = UserCreate(**create_fake_user())
     user = await crud.user.create(db_session=async_session, obj_in=user_in)
     vault_in = VaultCreateWithUserID(
         number=random_vault_number(),

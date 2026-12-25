@@ -4,6 +4,7 @@ from datetime import timedelta
 from unittest.mock import AsyncMock
 
 import pytest
+from sqlalchemy import event
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
@@ -173,12 +174,22 @@ async def test_a_failed_push_leaves_the_fight_where_it_was(
     publish = AsyncMock()
     monkeypatch.setattr(incident_publishing, "publish_sse", publish)
 
-    def fail(*_args, **_kwargs):
-        raise RuntimeError("journal down")
+    helper_moved = False
 
-    monkeypatch.setattr(incident_publishing, "record_event", fail)
-    with pytest.raises(RuntimeError):
-        await incident_service.process_incident(async_session, raid, 2)
+    def fail_incident_write(_conn, _cursor, statement, *_args):
+        nonlocal helper_moved
+        helper_moved = helper_moved or statement.startswith("UPDATE dweller ")
+        if statement.startswith("UPDATE incident "):
+            raise RuntimeError("database down")
+
+    connection = (await async_session.connection()).sync_connection
+    event.listen(connection, "before_cursor_execute", fail_incident_write)
+    try:
+        with pytest.raises(RuntimeError, match="database down"):
+            await incident_service.process_incident(async_session, raid, 2)
+    finally:
+        event.remove(connection, "before_cursor_execute", fail_incident_write)
+    assert helper_moved
     await async_session.rollback()
 
     stored = await crud.incident_crud.get(async_session, raid_id)

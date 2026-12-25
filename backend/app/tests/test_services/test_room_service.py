@@ -289,6 +289,29 @@ async def test_build_merges_adjacent_room_on_right(async_session, rich_vault):
     assert (result.capacity, result.output) == (60, 30)
 
 
+async def test_build_does_not_absorb_a_room_under_attack(async_session, rich_vault):
+    await _elevator(async_session, rich_vault, 1)
+    existing = await _room(async_session, rich_vault, coordinate_x=3, tier=2)
+    incident = Incident(
+        vault_id=rich_vault.id,
+        room_id=existing.id,
+        type=IncidentType.RAIDER_ATTACK,
+        difficulty=1,
+        rooms_affected=[str(existing.id)],
+    )
+    async_session.add(incident)
+    await async_session.commit()
+    incident_id, vault_id = incident.id, rich_vault.id
+    caps = await _caps(async_session, rich_vault)
+    with pytest.raises(VaultOperationException, match="Resolve the incident"):
+        await _build(async_session, _pc(rich_vault, coordinate_x=0, tier=2))
+    await async_session.rollback()
+    await async_session.refresh(rich_vault)
+    assert await crud.incident_crud.get(async_session, incident_id) is not None
+    assert len(await crud.room.get_all_by_vault(async_session, vault_id)) == 2
+    assert await _caps(async_session, rich_vault) == caps
+
+
 async def test_build_merges_adjacent_room_on_left(async_session, rich_vault):
     await _elevator(async_session, rich_vault, 1)
     existing = await _room(async_session, rich_vault, coordinate_x=3, tier=2)

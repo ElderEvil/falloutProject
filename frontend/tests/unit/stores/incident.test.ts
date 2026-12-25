@@ -351,31 +351,39 @@ describe('Incident Store', () => {
       expect(filter.dwellers).toEqual([{ id: 'responder-1', first_name: 'Ada' }])
     })
 
-    it('follows attackers into the next room and refreshes who is where', async () => {
-      const filter = useDwellerFilterStore()
-      await fetchActive()
-      store.startPolling('vault-1', 'token', 10_000)
-      await vi.advanceTimersByTimeAsync(0)
-      vi.mocked(axios.get).mockResolvedValue({ data: [{ id: 'helper-1', first_name: 'Ada' }] })
-      await deliver({
-        type: 'incident_spreading',
-        incident_id: 'incident-1',
-        incident_type: 'raider_attack',
-        room_name: 'Diner',
-      })
-      await vi.advanceTimersByTimeAsync(0)
-      expect(filter.dwellers).toEqual([{ id: 'helper-1', first_name: 'Ada' }])
-      expect(filter.allDwellers).toEqual([{ id: 'helper-1', first_name: 'Ada' }])
-      expect(sseMock.toast.warning).toHaveBeenCalledWith('Raider Attack moved on to Diner.')
-    })
+    it.each(['the stream', 'a poll'])(
+      'follows attackers into the next room from %s',
+      async (source) => {
+        const filter = useDwellerFilterStore()
+        await fetchActive()
+        pollActive()
+        store.startPolling('vault-1', 'token', 10_000)
+        await vi.advanceTimersByTimeAsync(0)
+        vi.mocked(axios.get).mockResolvedValue({ data: [{ id: 'helper-1', first_name: 'Ada' }] })
+        detailApi.mockResolvedValue({ ...mockIncident, room_id: 'room-2', room_name: 'Diner' })
+        if (source === 'the stream')
+          await deliver({ type: 'incident_spreading', incident_id: 'incident-1' })
+        else await poll()
+        await vi.advanceTimersByTimeAsync(0)
+        expect(filter.dwellers).toEqual([{ id: 'helper-1', first_name: 'Ada' }])
+        expect(filter.allDwellers).toEqual([{ id: 'helper-1', first_name: 'Ada' }])
+        expect(sseMock.toast.warning).toHaveBeenCalledExactlyOnceWith(
+          'Raider Attack moved on to Diner.'
+        )
+      }
+    )
 
     it('does not bring back an attack that ended while its refresh was in flight', async () => {
       await fetchActive()
+      pollActive()
       store.startPolling('vault-1', 'token', 10_000)
       await vi.advanceTimersByTimeAsync(0)
       let finish!: (value: typeof mockIncident) => void
+      detailApi.mockClear()
       detailApi.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
       await deliver({ type: 'incident_spreading', incident_id: 'incident-1' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(detailApi).toHaveBeenCalledOnce()
       await deliver({ type: 'incident_resolved', incident_id: 'incident-1', success: true })
       finish(mockIncident)
       await vi.advanceTimersByTimeAsync(0)
@@ -791,6 +799,21 @@ describe('Incident Store', () => {
       expect(store.aftermathForRoom('room-1')?.scene).toEqual(final)
       expect(store.aftermathForRoom('room-1')?.sceneLoading).toBe(false)
       expect(store.activeIncidents).toEqual([])
+    })
+
+    it('files the report under the room where the fight really ended', async () => {
+      await fetchResolved({
+        ...mockIncident,
+        status: IncidentStatus.RESOLVED,
+        room_id: 'room-2',
+        room_name: 'Diner',
+      })
+      expect(store.aftermathForRoom('room-1')).toBeUndefined()
+      expect(store.aftermathForRoom('room-2')).toMatchObject({
+        roomId: 'room-2',
+        roomName: 'Diner',
+      })
+      expect(store.aftermaths.size).toBe(1)
     })
 
     it('discards an old final-journal response after clearing the account', async () => {

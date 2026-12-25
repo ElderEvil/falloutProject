@@ -139,6 +139,13 @@ export const useIncidentStore = defineStore('incident', () => {
       const incident = await incidentApi.getIncident(vaultId, incidentId)
       // A closed vault/account can leave this request in flight.
       if (findAftermath(incidentId) !== entry) return
+      if (entry.roomId !== incident.room_id) {
+        // The fight moved on just before it ended.
+        aftermaths.value.delete(entry.roomId)
+        entry.roomId = incident.room_id
+        entry.roomName = incident.room_name
+        aftermaths.value.set(incident.room_id, entry)
+      }
       entry.scene = incident
       entry.unclaimed = incident.unclaimed_loot ?? []
       entry.loot = incident.loot
@@ -285,7 +292,13 @@ export const useIncidentStore = defineStore('incident', () => {
                 audioManager.play('incidentHit', 'sfx')
               seenEventMarkers.set(id, { count, lastId })
             }
+            const roomBefore = incidents.value.get(id)?.room_id
             incidents.value.set(id, incident)
+            if (roomBefore && roomBefore !== incident.room_id) {
+              // The group moved rooms and took its helpers along.
+              showWarning(`${humanize(incident.type)} moved on to ${incident.room_name}.`)
+              refreshDwellers(vaultId)
+            }
           } catch (error) {
             handleStoreError(error, 'Failed to refresh incident details')
           }
@@ -490,15 +503,9 @@ export const useIncidentStore = defineStore('incident', () => {
             break
           }
 
-          case 'incident_spreading': {
-            // Only a group that moved rooms names one; its helpers moved along.
-            if (typeof data.room_name === 'string') {
-              showWarning(`${humanize(String(data.incident_type))} moved on to ${data.room_name}.`)
-              refreshDwellers(vaultId)
-            }
+          case 'incident_spreading':
             void fetchIncidents(vaultId, token)
             break
-          }
         }
       }
     )

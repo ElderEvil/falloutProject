@@ -261,6 +261,9 @@ class RoomService:
                 previous_capacity=counted_capacity,
             )
 
+        if absorbed_ids:
+            await refuse_rooms_under_attack(db_session, vault_id, set(absorbed_ids))
+
         # Preserve allocated rounding when remodeled segments enter an automatic merge.
         allocated_refund = (
             sum(room_rules.room_refund(room) for room in [candidate, *group])

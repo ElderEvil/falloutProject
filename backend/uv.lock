@@ -780,7 +780,7 @@ lua = [
 
 [[package]]
 name = "fallout-shelter-fast-api"
-version = "3.203.5"
+version = "3.203.6"
 source = { editable = "." }
 default-groups = ["lint", "test"]
 dependencies = [

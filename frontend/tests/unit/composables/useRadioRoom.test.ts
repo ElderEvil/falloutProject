@@ -156,14 +156,55 @@ describe('useRadioRoom', () => {
 
     const api = setup()
     await flushPromises()
-    expect(api.manualRecruitCost.value).toBe(100)
+    expect(api.manualRecruitCost.value).toBeNull()
 
     routeParams.params.id = 'vault-2'
     resolveStats(STATS_RESPONSE)
     await flushPromises()
 
-    expect(api.manualRecruitCost.value).toBe(100)
+    expect(api.manualRecruitCost.value).toBeNull()
     expect(api.radioStats.value).toBeNull()
+  })
+
+  it('drops the old price after a recruit and quotes the new one before finishing', async () => {
+    const api = setup()
+    await flushPromises()
+    expect(api.manualRecruitCost.value).toBe(250)
+
+    let resolveStats: (value: typeof STATS_RESPONSE) => void = () => {}
+    get.mockReturnValue(
+      new Promise((resolve) => {
+        resolveStats = resolve
+      })
+    )
+    const recruiting = api.handleRecruitDweller()
+    await flushPromises()
+    expect(api.manualRecruitCost.value).toBeNull()
+    expect(api.isRecruiting.value).toBe(true)
+
+    resolveStats({ data: { ...STATS_RESPONSE.data, manual_cost_caps: 400 } })
+    await recruiting
+    expect(api.manualRecruitCost.value).toBe(400)
+    expect(api.isRecruiting.value).toBe(false)
+  })
+
+  it('ignores an older stats answer that arrives after a newer one', async () => {
+    let resolveOld: (value: typeof STATS_RESPONSE) => void = () => {}
+    get.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveOld = resolve
+      })
+    )
+    const api = setup()
+    await flushPromises()
+
+    get.mockResolvedValue({ data: { ...STATS_RESPONSE.data, manual_cost_caps: 400 } })
+    await api.handleRecruitDweller()
+    expect(api.manualRecruitCost.value).toBe(400)
+
+    resolveOld(STATS_RESPONSE)
+    await flushPromises()
+    expect(api.manualRecruitCost.value).toBe(400)
   })
 
   it('reverts the optimistic mode when the switch fails', async () => {

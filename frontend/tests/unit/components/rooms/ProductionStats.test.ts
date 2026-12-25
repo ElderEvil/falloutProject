@@ -29,4 +29,20 @@ describe('ProductionStats', () => {
     expect(meter.attributes('aria-valuenow')).toBe('100')
     expect(wrapper.text()).toMatch(/Total Stat Points 18$/)
   })
+
+  it('shows a slow recruit rate per hour instead of a zero per minute', () => {
+    const wrapper = mount(ProductionStats, {
+      props: {
+        radioMode: 'recruitment',
+        radioStats: {
+          recruitmentRate: 0.004375,
+          ratePerHour: 0.2625,
+          estimatedHoursPerRecruit: 3.8,
+          radioHappinessRate: 0,
+        },
+      } as never,
+    })
+    expect(wrapper.text()).toContain('0.26 /hour')
+    expect(wrapper.text()).not.toContain('0.00')
+  })
 })

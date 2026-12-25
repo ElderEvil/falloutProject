@@ -350,9 +350,6 @@ export function useDwellerDetail(
     runAction(() => dwellerDeathStore.reviveDweller(dwellerId.value), {
       flag: revivalLoading,
       errorMessage: 'Failed to revive dweller',
-      onSuccess: () => {
-        revivalCost.value = null
-      },
     })
 
   const handleHealSupply = async (supply: 'stimpack' | 'radaway') => {

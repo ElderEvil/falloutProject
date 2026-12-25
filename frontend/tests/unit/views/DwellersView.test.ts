@@ -490,6 +490,15 @@ describe('DwellersView', () => {
       }
     )
 
+    it('loads the dead when the page opens on a dead-filter link', async () => {
+      mockEmptyRoster()
+      const wrapper = await mountAt('?filter=dead')
+
+      const urls = vi.mocked(axios.get).mock.calls.map(([url]) => url)
+      expect(urls).toContain('/api/v1/dwellers/vault/vault-1/dead')
+      wrapper.unmount()
+    })
+
     it('ignores facet query params while the dead panel is active', async () => {
       mockEmptyRoster()
       const wrapper = await mountAt('?filter=dead&rarity=legendary&race=ghoul')

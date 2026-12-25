@@ -231,12 +231,13 @@ const visibleItems = computed(() =>
 
 // Sell item handler
 const handleSellItem = async (itemId: string | string[], itemType: string) => {
+  const itemIds = Array.isArray(itemId) ? itemId : [itemId]
+  let sold = 0
   try {
     // Normalize type
     const normalizedType =
       itemType === 'weapons' ? 'weapon' : itemType === 'outfits' ? 'outfit' : itemType
 
-    const itemIds = Array.isArray(itemId) ? itemId : [itemId]
     // Sell all items
     for (const id of itemIds) {
       switch (normalizedType) {
@@ -250,18 +251,29 @@ const handleSellItem = async (itemId: string | string[], itemType: string) => {
           await storageStore.sellJunk(id)
           break
       }
+      sold += 1
     }
 
     toast.success(
       itemIds.length > 1 ? `Sold ${itemIds.length} items successfully` : 'Item sold successfully'
     )
-
-    await fetchStorageData()
-    if (vaultId.value && authStore.token) {
-      await vaultStore.refreshVault(vaultId.value)
-    }
   } catch (error) {
     notifyErrorOnce(error, 'Failed to sell item')
+    if (sold > 0) {
+      toast.warning(`Sold ${sold} of ${itemIds.length} items. Check your storage for the rest.`)
+    }
+  }
+
+  // Each item sells on its own, and a lost reply can hide a finished sale: always reread both.
+  await refreshAfterSale()
+}
+
+const refreshAfterSale = async () => {
+  try {
+    await fetchStorageData()
+    if (vaultId.value && authStore.token) await vaultStore.refreshVault(vaultId.value)
+  } catch (error) {
+    notifyErrorOnce(error, 'Storage could not refresh')
   }
 }
 

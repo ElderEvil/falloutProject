@@ -159,7 +159,7 @@ watch(
 const motion = inject(vaultMotion, null)
 const livingVault = motion?.enabled ?? useVisualEffects().livingVault
 const scene = computed(() => (livingVault.value ? props.incident : null))
-const side = computed(() => entrySide(props.roomX ?? 0, props.shaftX))
+const side = computed(() => entrySide(props.roomX ?? 0, props.shaftX, scene.value))
 // Residents of the incident room drop their work and hold the line, facing the way the threat came in.
 const fighting = computed(
   () =>

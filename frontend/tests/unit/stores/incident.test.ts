@@ -351,6 +351,23 @@ describe('Incident Store', () => {
       expect(filter.dwellers).toEqual([{ id: 'responder-1', first_name: 'Ada' }])
     })
 
+    it('follows attackers into the next room and refreshes who is where', async () => {
+      const filter = useDwellerFilterStore()
+      await fetchActive()
+      store.startPolling('vault-1', 'token', 10_000)
+      await vi.advanceTimersByTimeAsync(0)
+      vi.mocked(axios.get).mockResolvedValue({ data: [{ id: 'helper-1', first_name: 'Ada' }] })
+      await deliver({
+        type: 'incident_spreading',
+        incident_id: 'incident-1',
+        incident_type: 'raider_attack',
+        room_name: 'Diner',
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(filter.dwellers).toEqual([{ id: 'helper-1', first_name: 'Ada' }])
+      expect(sseMock.toast.warning).toHaveBeenCalledWith('Raider Attack moved on to Diner.')
+    })
+
     it.each([
       ['an empty list', () => listApi.mockResolvedValueOnce(emptyList)],
       ['an invalid response', () => listApi.mockResolvedValueOnce(null as never)],

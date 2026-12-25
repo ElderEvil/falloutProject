@@ -14,6 +14,13 @@ it('enters from the edge facing the shaft', () => {
   expect(entrySide(3)).toBe('right')
   expect(entrySide(7)).toBe('left')
   expect(entrySide(8, 10)).toBe('right')
+  // Outside attackers walk in through the vault door on the left, then come up from the lift.
+  const raid = { type: 'raider_attack' } as const
+  expect(entrySide(0, undefined, { ...raid, rooms_affected: ['door'] })).toBe('left')
+  expect(entrySide(0, undefined, { ...raid, rooms_affected: ['door', 'diner'] })).toBe('right')
+  expect(entrySide(0, undefined, { type: 'mole_rat_attack', rooms_affected: ['diner'] })).toBe(
+    'right'
+  )
 })
 it('reduces the flames as containment advances', () => {
   expect(

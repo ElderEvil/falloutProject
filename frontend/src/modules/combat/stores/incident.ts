@@ -14,6 +14,7 @@ import type {
 import { notifyErrorOnce, handleStoreError } from '@/core/utils/errorHandler'
 import { getErrorStatus } from '@/core/types/utils'
 import { useToast } from '@/core/composables/useToast'
+import { humanize } from '@/core/utils/format'
 import { audioManager } from '@/core/audio/audioManager'
 import { useSse } from '@/core/composables/useEventStream'
 import { getDwellerDisplayName } from '@/modules/dwellers/models/dweller'
@@ -398,6 +399,18 @@ export const useIncidentStore = defineStore('incident', () => {
     schedule()
   }
 
+  function refreshDwellers(vaultId: string): void {
+    void import('@/modules/dwellers/stores/dwellerFilter')
+      .then(({ useDwellerFilterStore }) => {
+        const currentVaultId = useVaultStore().activeVaultId
+        if (currentVaultId && currentVaultId !== vaultId) return
+        return useDwellerFilterStore().fetchDwellersByVault(vaultId)
+      })
+      .catch((error: unknown) => {
+        handleStoreError(error, 'Failed to refresh dwellers after an incident moved them', false)
+      })
+  }
+
   function startSseSubscription(vaultId: string, token: string): void {
     stopSseSubscription()
 
@@ -424,15 +437,7 @@ export const useIncidentStore = defineStore('incident', () => {
                 })
             }
             sseConnected.value = true
-            void import('@/modules/dwellers/stores/dwellerFilter')
-              .then(({ useDwellerFilterStore }) => {
-                const currentVaultId = useVaultStore().activeVaultId
-                if (currentVaultId && currentVaultId !== vaultId) return
-                return useDwellerFilterStore().fetchDwellersByVault(vaultId)
-              })
-              .catch((error: unknown) => {
-                handleStoreError(error, 'Failed to refresh dwellers after incident spawn', false)
-              })
+            refreshDwellers(vaultId)
             void fetchIncidents(vaultId, token)
             break
 
@@ -486,6 +491,11 @@ export const useIncidentStore = defineStore('incident', () => {
 
           case 'incident_spreading': {
             const spreadId = data.incident_id as string | undefined
+            // Only a group that moved rooms names one; its helpers moved along.
+            if (typeof data.room_name === 'string') {
+              showWarning(`${humanize(String(data.incident_type))} moved on to ${data.room_name}.`)
+              refreshDwellers(vaultId)
+            }
             if (spreadId) {
               incidentApi
                 .getIncident(vaultId, spreadId)

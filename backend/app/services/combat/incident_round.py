@@ -10,6 +10,7 @@ from app.core.enums import HazardTeam, IncidentObjective, IncidentStatus, Incide
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.crud.dweller import dweller as crud_dweller
+from app.crud.incident_participant import incident_participant_crud
 from app.crud.user_profile import profile_crud
 from app.crud.vault import vault as vault_crud
 from app.models.dweller import Dweller
@@ -18,7 +19,7 @@ from app.options.races import RaceEnum, race_of
 from app.schemas.combat import CombatAction, CombatImpact
 from app.schemas.incident import IncidentRoundResult
 from app.services.combat import incident_math, incident_publishing
-from app.services.combat.incident_spawning import spread_incident
+from app.services.combat.incident_spawning import push_incident, spread_incident
 from app.services.combat.weapon_skill import attack_effect, combat_body
 from app.services.hazard_team_service import TEAM_HAZARD_RESIST, TEAM_RESPONSE_BONUS
 from app.services.notification_service import notification_service
@@ -58,6 +59,23 @@ THREAT_GROUP: dict[IncidentType, str] = {
 }
 
 
+async def push_on(db_session: AsyncSession, incident: Incident, *, contested: bool) -> bool:
+    """Commit and announce a push into the next room when the attackers have one left and somewhere to go."""
+    if not game_config.incident.pushes_inward(incident.type):
+        return False
+    if incident.spread_count >= game_config.incident.door_push_count:
+        return False
+    if contested and incident.time_since_spread() < game_config.incident.door_push_seconds:
+        return False
+    room = await push_incident(db_session, incident, contested=contested)
+    if room is None:
+        return False
+    room_name = room.name
+    await db_session.commit()
+    await incident_publishing.publish_sse(incident, "incident_spreading", room_name=room_name)
+    return True
+
+
 async def no_defender_outcome(db_session: AsyncSession, incident: Incident) -> IncidentRoundResult:
     """An active incident nobody responds to: grace, then spread it, keep waiting, or lose it."""
     grace = game_config.incident.response_grace_seconds
@@ -68,6 +86,8 @@ async def no_defender_outcome(db_session: AsyncSession, incident: Incident) -> I
     # The escalation clock restarts at each spread, so an incident escalates once per duration rather than once per
     # round; a round inside the window changes nothing.
     if incident.time_since_spread() < incident.duration:
+        return IncidentRoundResult(no_defenders=True)
+    if await push_on(db_session, incident, contested=False):
         return IncidentRoundResult(no_defenders=True)
     if incident.spread_count < game_config.incident.max_spread_count and await spread_incident(db_session, incident):
         await db_session.commit()
@@ -235,6 +255,12 @@ async def resolve_victory(db_session: AsyncSession, incident: Incident, dwellers
             f"Storage full — {len(held)} item(s) held for your decision.",
         )
 
+    if incident.spread_count:
+        # Everyone who fought the group on its way here shares the win, not just the last room.
+        present = {dweller.id for dweller in dwellers}
+        earlier = await incident_participant_crud.get_credited_dweller_ids(db_session, incident.id) - present
+        fought = await crud_dweller.get_by_ids_in_vault(db_session, list(earlier), incident.vault_id)
+        dwellers = [*dwellers, *(dweller for dweller in fought if dweller.health > 0 and not dweller.is_dead)]
     experience_earned = await award_combat_xp(db_session, incident, dwellers, win_xp)
     incident.loot = {**incident.loot, "experience": experience_earned}
 
@@ -257,6 +283,8 @@ async def process_incident(db_session: AsyncSession, incident: Incident, seconds
     dwellers = list(await crud_dweller.get_healthy_adults_in_room(db_session, incident.room_id))
     if not dwellers:
         return await no_defender_outcome(db_session, incident)
+    if await push_on(db_session, incident, contested=True):
+        return IncidentRoundResult()
 
     # Credit the round's defenders before any damage lands; the ledger and any team place it earns ride this round's
     # single commit, so a failed round leaves no participation behind.

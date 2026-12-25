@@ -16,6 +16,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "frontend/public/assets/room-scenes/apk/manifest.json"
 OUT = ROOT / "frontend/src/modules/rooms/models/apkRoomScenes.json"
+# Their pack scenes lose what makes them readable at a glance: the round door, the lit shaft
+# and the cyan monitors. These rooms keep the current sprites; only their icons are used.
+KEEP_SPRITE = {"vault door", "elevator", "overseer's office"}
 
 
 def main() -> None:
@@ -24,6 +27,8 @@ def main() -> None:
     rooms: dict[str, dict[str, dict[str, str]]] = {}
     aspects: dict[str, float] = {}
     for room in manifest["rooms"]:
+        if room["room"].strip().lower() in KEEP_SPRITE:
+            continue
         tiers: dict[str, dict[str, str]] = {}
         for asset in room["assets"]:
             tiers.setdefault(str(asset["tier"]), {})[str(asset["size"])] = asset["file"]
@@ -32,7 +37,7 @@ def main() -> None:
             tier: dict(sorted(sizes.items(), key=lambda item: int(item[0])))
             for tier, sizes in sorted(tiers.items(), key=lambda item: int(item[0]))
         }
-    room_names = set(rooms)
+    room_names = set(rooms) | KEEP_SPRITE
     icons: dict[str, str] = {}
     for icon in manifest["icons"]:
         room_name = (icon.get("room") or "").strip().lower()

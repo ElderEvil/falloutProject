@@ -147,9 +147,14 @@ describe('room detail scene roles', () => {
     }
   )
 
-  it('keeps the lit sprite for the one-unit elevator instead of the unlit pack scene', () => {
-    const elevator = { ...arenaRoom(1), name: 'Elevator', category: 'Misc.', size: 1, size_min: 1 }
-    expect(getRoomDetailScene(elevator as Room)).toBeNull()
+  it.each([
+    ['Vault Door', 6],
+    ['Elevator', 1],
+    ['Elevator', 3],
+    ["Overseer's Office", 6],
+  ])('keeps the current sprite for %s (size %i), whose pack scene reads worse', (name, size) => {
+    const room = { ...arenaRoom(1), name, category: 'Misc.', size, size_min: size }
+    expect(getRoomDetailScene(room as Room)).toBeNull()
   })
 
   it('uses the extracted APK scenes and icons for every canonical room footprint', () => {
@@ -162,7 +167,9 @@ describe('room detail scene roles', () => {
       }[]
       icons: { room: string | null; file: string }[]
     }
+    const keepsSprite = ['Vault Door', 'Elevator', "Overseer's Office"]
     for (const entry of manifest.rooms) {
+      if (keepsSprite.includes(entry.room)) continue
       for (const asset of entry.assets) {
         const room = {
           ...arenaRoom(asset.tier),

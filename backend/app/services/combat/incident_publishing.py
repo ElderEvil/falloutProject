@@ -95,6 +95,9 @@ async def publish_sse(
 
 async def notify_spawn(db_session, incident: Incident, room_name: str, incident_name: str, difficulty: int) -> None:
     """Best-effort: tell the owner a new incident needs a response."""
+    message = f"{incident_name} in {room_name}! Send dwellers to defend."
+    if hold_seconds := incident.hold_seconds():
+        message = f"{incident_name} at the vault door! It holds for {hold_seconds} seconds: send dwellers to defend."
     await notification_service.notify_owner(
         db_session,
         incident.vault_id,
@@ -106,7 +109,7 @@ async def notify_spawn(db_session, incident: Incident, room_name: str, incident_
             notification_type=NotificationType.COMBAT_STARTED,
             priority=NotificationPriority.HIGH,
             title=f"Incident: {incident_name}",
-            message=f"{incident_name} in {room_name}! Send dwellers to defend.",
+            message=message,
             meta_data={
                 "incident_id": str(incident.id),
                 "room_id": str(incident.room_id),

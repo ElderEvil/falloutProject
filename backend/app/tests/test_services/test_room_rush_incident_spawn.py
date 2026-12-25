@@ -87,8 +87,9 @@ async def test_delayed_incident_activates_after_a_newer_event(
     assert all(event.kind != "pending" for event in events)
 
 
-async def test_assign_responders_rejects_incident_before_its_start(
-    async_session: AsyncSession, rooms: dict[str, Any]
+@pytest.mark.parametrize("deadline_passed", [False, True])
+async def test_assign_responders_rejects_an_unannounced_incident(
+    async_session: AsyncSession, rooms: dict[str, Any], deadline_passed: bool
 ) -> None:
     vault = rooms["vault"]
     incident = await _spawn(async_session, rooms, start_delay_seconds=5)
@@ -97,5 +98,9 @@ async def test_assign_responders_rejects_incident_before_its_start(
         async_session,
         DwellerCreate(vault_id=vault.id, **create_rush_dweller_payload()),
     )
-    with pytest.raises(ValidationException):
+    if deadline_passed:
+        incident.start_time = utcnow() - timedelta(seconds=1)
+        async_session.add(incident)
+        await async_session.commit()
+    with pytest.raises(ValidationException, match="has not started yet"):
         await incident_service.assign_responders(async_session, incident, [dweller.id])

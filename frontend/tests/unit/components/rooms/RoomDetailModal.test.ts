@@ -986,6 +986,24 @@ describe('RoomDetailModal', () => {
   })
 
   describe('Vault Door Edge Cases', () => {
+    it('says what the door does now and what its next upgrade buys', () => {
+      useRoomStore().gridConfig = {
+        door_hold_seconds_per_tier: 15,
+        door_difficulty_per_tier: 1,
+      } as never
+      const costs = { t2_upgrade_cost: 500, t3_upgrade_cost: 2000 }
+
+      const basic = mountRoom({ ...vaultDoor, ...costs, tier: 1 }).text()
+      expect(basic).toContain('Attackers break straight through this door.')
+      expect(basic).toContain(
+        'Tier 2 holds attackers outside for 15 s and lowers their strength by 1.'
+      )
+
+      const best = mountRoom({ ...vaultDoor, ...costs, tier: 3 }).text()
+      expect(best).toContain('This door holds attackers outside for 30 s')
+      expect(best).not.toContain('Tier 4')
+    })
+
     it('keeps the vault door destroy action disabled inside its tooltip', async () => {
       const wrapper = mountRoom(vaultDoor)
       const tooltip = wrapper.find('.mock-tooltip')
@@ -1023,6 +1041,7 @@ describe('RoomDetailModal', () => {
       type: 'raider_attack',
       status: 'active',
       difficulty: 4,
+      start_time: '2026-01-01T00:00:00Z',
       progress: { current: 30, target: 100, label: 'Threat' },
       risk: { kind: 'casualties', rooms_affected: 1 },
       family: 'intrusion',

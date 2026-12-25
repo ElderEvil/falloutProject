@@ -9951,6 +9951,8 @@ export interface components {
             is_active: boolean;
             /** Is Paused */
             is_paused: boolean;
+            /** Paused At */
+            paused_at?: string | null;
             /** Total Game Time */
             total_game_time: number;
             /** Last Tick Time */
@@ -10026,6 +10028,10 @@ export interface components {
             y_max: number;
             /** Build Y Max */
             build_y_max: number;
+            /** Door Hold Seconds Per Tier */
+            door_hold_seconds_per_tier: number;
+            /** Door Difficulty Per Tier */
+            door_difficulty_per_tier: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {

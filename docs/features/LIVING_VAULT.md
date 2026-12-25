@@ -71,6 +71,7 @@ The top floor's strip is `VaultEntrance.vue`: residents without a room wait ther
 the "waiting" badge, which opens the unassigned list. Dropping a worker on it unassigns them. Walks between the
 entrance and a room open the vault door; explorers leave and return past the left edge. Door attackers cross the
 strip for `ENTRANCE_RUN_MS` before the vault door room draws them, and the fight's clock starts that much later.
+While an upgraded door holds (`useDoorHold`), attackers bang on it from the strip and the door room stays calm.
 Art: `scripts/build_vault_entrance.py`.
 
 ## Ground rules (read first)

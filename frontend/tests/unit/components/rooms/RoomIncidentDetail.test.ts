@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vite-plus/test'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import RoomIncidentDetail from '@/modules/rooms/components/RoomIncidentDetail.vue'
 import DwellerListRow from '@/modules/dwellers/components/DwellerListRow.vue'
@@ -34,6 +35,7 @@ const incident = (overrides: Partial<Incident> = {}): Incident =>
     family: 'intrusion',
     objective: 'defeat',
     difficulty: 4,
+    start_time: '2026-01-01T00:00:00Z',
     progress: { current: 30, target: 100, label: 'Threat' },
     risk: { kind: 'casualties', rooms_affected: 1 },
     response: { label: 'Send defenders' },
@@ -101,6 +103,7 @@ const suggestedNames = (wrapper: VueWrapper) =>
 
 describe('RoomIncidentDetail', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     assignResponders.mockReset()
     assignResponders.mockResolvedValue(undefined)
     fetchIncidentTeam.mockReset()
@@ -146,6 +149,13 @@ describe('RoomIncidentDetail', () => {
       )
     expect(icons).toEqual([['Stimpak'], [], ['RadAway'], ['Stimpak', 'RadAway'], []])
     expect(wrapper.find('header button').exists()).toBe(false)
+  })
+
+  it('lets defenders be sent while the vault door still holds', async () => {
+    const start_time = new Date(Date.now() + 20_000).toISOString()
+    const wrapper = await mountDetail({ incident: incident({ start_time }), dwellers: [dweller()] })
+    expect(wrapper.get('[role="status"]').text()).toContain('The vault door is holding')
+    expect(wrapper.text()).toContain('Suggest squad')
   })
 
   it('names the threat above the scene progress', async () => {

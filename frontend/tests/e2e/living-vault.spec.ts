@@ -389,6 +389,24 @@ test('door attackers cross the entrance before they reach the vault door', async
   expect(inside!.start).toBe(outside!.end)
 })
 
+test('an upgraded vault door holds the attack outside, then lets the fight begin', async ({
+  page,
+}) => {
+  const start_time = new Date(Date.now() + 20_000).toISOString()
+  await openVault(page, [
+    { ...raid, start_time, room_id: 'vault-door0', rooms_affected: ['vault-door0'] },
+  ])
+  const badge = page.locator('.incident-badge-label')
+  await expect(badge).toHaveText(/^HOLDS \d+s$/)
+  await expect(page.locator('[data-vault-entrance] .raid.holding')).toBeAttached()
+  await expect(page.locator('.built-room .invader')).toHaveCount(0)
+  await page.locator('.incident-badge').click()
+  await expect(page.getByText('The vault door is holding.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(badge).toHaveText('FIGHT', { timeout: 20_000 })
+  await expect(page.locator('.built-room .invader')).toHaveCount(2)
+})
+
 test('raiders stand in the raided room at a dweller-relative size and the residents fight', async ({
   page,
 }) => {

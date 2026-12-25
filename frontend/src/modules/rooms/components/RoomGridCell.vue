@@ -29,6 +29,8 @@ interface Props {
   aftermath?: IncidentAftermath
   shaftX?: number
   incident?: Incident | null
+  /** Seconds the vault door still keeps the incident outside this room. */
+  holdSeconds?: number
   overseerAttentionCount?: number
   petitionCaseCount?: number
   onboardingAnchor?: string
@@ -252,7 +254,7 @@ function handleDragLeave(event: DragEvent): void {
           :room="room"
           :room-x="room.coordinate_x ?? 0"
           :shaft-x="shaftX"
-          :incident="incident ?? nearbyFire"
+          :incident="holdSeconds ? undefined : (incident ?? nearbyFire)"
           :aftermath="aftermath"
           :rushed="rushed"
           :rush-outcome="rushOutcome"
@@ -264,13 +266,19 @@ function handleDragLeave(event: DragEvent): void {
         <button
           type="button"
           class="incident-badge"
-          :aria-label="`Fight ${incident.type.replace(/_/g, ' ')} in ${room.name}`"
+          :aria-label="
+            holdSeconds
+              ? `Prepare for ${incident.type.replace(/_/g, ' ')}: the vault door still holds`
+              : `Fight ${incident.type.replace(/_/g, ' ')} in ${room.name}`
+          "
           @click="handleIncidentClick"
           @keydown.enter.stop.prevent="handleIncidentClick"
           @keydown.space.stop.prevent="handleIncidentClick"
         >
           <Icon :icon="getIncidentIcon(incident.type)" class="incident-badge-icon" />
-          <span class="incident-badge-label">FIGHT</span>
+          <span class="incident-badge-label">{{
+            holdSeconds ? `HOLDS ${holdSeconds}s` : 'FIGHT'
+          }}</span>
         </button>
       </TooltipLabel>
     </div>

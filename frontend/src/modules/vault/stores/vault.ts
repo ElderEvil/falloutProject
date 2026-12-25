@@ -384,9 +384,11 @@ export const useVaultStore = defineStore('vault', () => {
     }
   }
 
-  async function resumeVault(vaultId: string) {
+  /** `refreshClocks` loads what the resume deferred, before the screen starts running again. */
+  async function resumeVault(vaultId: string, refreshClocks?: () => Promise<void>) {
     try {
       const data = await vaultApi.resumeVault(vaultId)
+      await refreshClocks?.()
       patchVaultRuntimeState(vaultId, { runtime_state: 'online', paused_at: null })
       if (activeVaultId.value === vaultId) {
         gameState.value = {

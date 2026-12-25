@@ -108,6 +108,12 @@ class IncidentConfig(BaseSettings):
     door_push_min_defenders: int = Field(
         default=2, description="Healthy adults a room needs before attackers break through into it mid-fight", ge=1
     )
+    door_hold_seconds_per_tier: int = Field(
+        default=15, description="Seconds each vault door upgrade keeps attackers outside before the fight starts", ge=0
+    )
+    door_difficulty_per_tier: int = Field(
+        default=1, description="Difficulty each vault door upgrade takes off an attack that comes through it", ge=0
+    )
     response_grace_seconds: int = Field(
         default=120,
         description="Seconds after spawn during which an undefended incident waits for responders instead of spreading or failing",

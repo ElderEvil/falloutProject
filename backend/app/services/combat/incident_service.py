@@ -32,7 +32,6 @@ from app.services.loot_overflow_service import loot_overflow_service
 from app.utils.dweller_availability import is_incident_responder_available
 from app.utils.exceptions import AccessDeniedException, ResourceNotFoundException, ValidationException, ensure_found
 from app.utils.serialize import serialize_optional_utc_datetime, serialize_utc_datetime
-from app.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -307,7 +306,8 @@ class IncidentService:
         incident = locked_incident
         if incident.status not in [IncidentStatus.ACTIVE, IncidentStatus.SPREADING]:
             raise ValidationException("Incident is no longer active")
-        if incident.start_time > utcnow():
+        # Defenders may take their places while the vault door holds, but not before a reserved incident is announced.
+        if await incident_crud.get_pending_event(db_session, incident.id):
             raise ValidationException("Incident has not started yet")
 
         unique_ids = list(dict.fromkeys(dweller_ids))

@@ -41,3 +41,14 @@ it('sends door attackers past the queue', () => {
   })
   expect(attacked.find('.raid').exists()).toBe(true)
 })
+
+it('keeps attackers at the threshold until the door gives way', async () => {
+  const raid = { id: 'r1', type: 'raider_attack', difficulty: 4, rooms_affected: ['door'] }
+  const attacked = mount(VaultEntrance, {
+    props: { waiting: [], raid: raid as never, holdSeconds: 2 },
+    global: { stubs: { RoomIncidentLife: true, RoomDwellers: true } },
+  })
+  expect(attacked.find('.raid.held.holding').exists()).toBe(true)
+  await attacked.setProps({ holdSeconds: 0 })
+  expect(attacked.find('.raid.held:not(.holding)').exists()).toBe(true)
+})

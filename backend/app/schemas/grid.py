@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel
 
+from app.core.game_config import game_config
 from app.core.grid_config import (
     ELEVATOR_UNITS,
     FLOOR_UNITS,
@@ -22,6 +23,9 @@ class GridConfig(BaseModel):
     right_slot_starts: list[int]
     y_max: int
     build_y_max: int
+    # What each vault door upgrade adds, for the room panel.
+    door_hold_seconds_per_tier: int
+    door_difficulty_per_tier: int
 
 
 def grid_config() -> GridConfig:
@@ -35,4 +39,6 @@ def grid_config() -> GridConfig:
         right_slot_starts=right,
         y_max=GRID_Y_MAX,
         build_y_max=GRID_BUILD_Y_MAX,
+        door_hold_seconds_per_tier=game_config.incident.door_hold_seconds_per_tier,
+        door_difficulty_per_tier=game_config.incident.door_difficulty_per_tier,
     )

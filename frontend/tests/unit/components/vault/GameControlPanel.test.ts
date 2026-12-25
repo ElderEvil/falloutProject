@@ -7,7 +7,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import GameControlPanel from '@/modules/vault/components/shell/GameControlPanel.vue'
 
 const vaultStore = {
-  gameState: null,
+  gameState: null as { is_paused: boolean } | null,
   isLoading: false,
   loadedVaults: {} as Record<string, { vault_mode: string }>,
   fetchGameState: vi.fn(),
@@ -28,6 +28,8 @@ const authStore = {
 
 const incidentStore = {
   spawnDebugIncident: vi.fn(),
+  fetchIncidents: vi.fn(),
+  hasActiveIncidents: false,
 }
 
 const fetchRadioNews = vi.fn()
@@ -67,6 +69,21 @@ describe('GameControlPanel', () => {
     vi.mocked(useMediaQuery).mockReturnValue(ref(false))
     vaultStore.loadedVaults = {}
     roomStore.rooms = []
+  })
+
+  it('reloads running incidents as part of a resume, since the pause moved their clocks', async () => {
+    vaultStore.gameState = { is_paused: true }
+    incidentStore.hasActiveIncidents = true
+    const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
+
+    await wrapper.get('.game-control-actions button').trigger('click')
+    await flushPromises()
+
+    expect(vaultStore.resumeVault).toHaveBeenCalledWith('vault-1', expect.any(Function))
+    await vaultStore.resumeVault.mock.calls[0]![1]()
+    expect(incidentStore.fetchIncidents).toHaveBeenCalledWith('vault-1', 'test-token')
+    vaultStore.gameState = null
+    incidentStore.hasActiveIncidents = false
   })
 
   it('closes an open incident menu when the dock collapses it', async () => {

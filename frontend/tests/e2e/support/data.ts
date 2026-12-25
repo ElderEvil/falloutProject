@@ -92,6 +92,8 @@ export const GRID_CONFIG = {
   right_slot_starts: [9, 10, 11, 13, 14, 15],
   y_max: 25,
   build_y_max: 24,
+  door_hold_seconds_per_tier: 15,
+  door_difficulty_per_tier: 1,
 }
 
 /** The signed-in player the interaction/navbar specs render. */

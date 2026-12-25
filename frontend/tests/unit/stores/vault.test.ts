@@ -198,6 +198,19 @@ describe('Vault Store', () => {
       expect(store.vaults[0]?.runtime_state).toBe('online')
       expect(store.vaults[0]?.paused_at).toBeNull()
     })
+
+    it('stays paused on screen until the deferred clocks have loaded', async () => {
+      store.activeVaultId = 'vault-1'
+      store.gameState = { is_paused: true, paused_at: '2026-12-01T10:00:00Z' }
+      http.post.mockResolvedValueOnce({ data: { resumed_at: '2026-12-01T12:00:00Z' } })
+      const refreshClocks = vi.fn(async () => {
+        expect(store.gameState?.is_paused).toBe(true)
+      })
+      await store.resumeVault('vault-1', refreshClocks)
+      expect(refreshClocks).toHaveBeenCalledOnce()
+      expect(store.gameState?.is_paused).toBe(false)
+      store.stopResourcePolling()
+    })
   })
 
   it('should fetch vaults successfully', async () => {

@@ -352,6 +352,20 @@ describe('RoomGrid', () => {
     expect(unassignSpy).toHaveBeenCalledTimes(calls)
   })
 
+  it('shows the countdown instead of a fight while the vault door holds', () => {
+    const raid = {
+      id: 'r1',
+      room_id: 'room-123',
+      type: 'raider_attack',
+      difficulty: 4,
+      rooms_affected: ['room-123'],
+    }
+    const label = (holdSeconds: number) =>
+      renderCell(mockRoom, { incident: raid, holdSeconds }).get('.incident-badge-label').text()
+    expect(label(12)).toBe('HOLDS 12s')
+    expect(label(0)).toBe('FIGHT')
+  })
+
   it('defers the room detail modal until a room is opened', async () => {
     useRoomStore().rooms = [mockRoom]
     const wrapper = render()

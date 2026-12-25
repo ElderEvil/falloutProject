@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.207.0 (2026-12-25)
+
+### Features
+
+* **rooms:** open the lift doors when a dweller rides ([#2110](https://github.com/ElderEvil/falloutProject/issues/2110)) 3e756a0
+
 ## 3.206.0 (2026-12-25)
 
 ### Features

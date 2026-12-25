@@ -569,6 +569,39 @@ test('the vault grid renders APK scenes with residents on the floor baseline', a
   expect(Math.abs(geometry.gap)).toBeLessThan(1)
 })
 
+test('the lift doors part at both floors of a ride and shut again', async ({ page }) => {
+  await openVault(page)
+  const doors = page.locator('[data-shaft] [data-elevator-doors]')
+  await expect(doors).toHaveCount(2)
+  const shift = () =>
+    doors.evaluateAll((strips) =>
+      strips.map((strip) => new DOMMatrix(getComputedStyle(strip).transform).e)
+    )
+  expect(await shift()).toEqual([0, 0])
+  await page.locator('[data-dweller-id="d1"]').press('Enter')
+  await page.getByRole('heading', { name: 'Medbay' }).click()
+  for (const floor of [0, 1])
+    await expect.poll(async () => (await shift())[floor], { intervals: [40] }).toBeLessThan(-100)
+  await expect.poll(shift).toEqual([0, 0])
+})
+
+test('a second rider does not shut the lift doors on the first', async ({ page }) => {
+  await page.goto('/dev/living-vault')
+  const strips = page.locator('[data-elevator-doors]')
+  await expect(strips).toHaveCount(4)
+  const move = page.getByRole('button', { name: 'Room-seeking burst' })
+  await move.click()
+  // Every door follows one clock, however many riders share it.
+  await expect
+    .poll(() => strips.evaluateAll((all) => all.map((el) => el.getAnimations().length)), {
+      intervals: [50],
+    })
+    .toContain(1)
+  await move.click()
+  const counts = await strips.evaluateAll((all) => all.map((el) => el.getAnimations().length))
+  expect(Math.max(...counts)).toBe(1)
+})
+
 test('the debug route stays aligned with the vault when the page scrolls', async ({ page }) => {
   await page.setViewportSize({ width: 940, height: 800 })
   await page.goto('/dev/living-vault')

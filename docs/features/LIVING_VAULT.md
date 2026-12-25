@@ -126,7 +126,8 @@ Each step is a separate commit, so it can be judged and kept or dropped on its o
    The same feel applies to the in-room wander from the prototype.
 3. **Doors and the wasteland.** Avatars enter and leave a room through its edge, clipped by the room box,
    not by fading in mid-room. Sending a dweller to the wasteland walks them to the vault door, which
-   opens (an SVG cog door rotating). Coming home plays the reverse.
+   opens (an SVG cog door rotating). Coming home plays the reverse. The lift doors play the
+   original APK clip and part at the boarding and arrival floors (`scripts/build_elevator_doors.py`).
 4. **Working idles by room type.** Small, original, CSS/SVG overlays near the avatar, at most one per
    dweller, staggered by the id seed:
    - production rooms: a tool glint or progress tick;

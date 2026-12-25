@@ -358,6 +358,94 @@ it('keeps the walk on its route when the rooms shift inside the scene', async ()
   expect(ghosts()[0]!.parentElement!.style.translate).toBe('0px -100px')
 })
 
+it('opens the boarding and arrival shaft doors around the ride and closes them again', async () => {
+  const LiftGrid = defineComponent({
+    setup() {
+      useDwellerTravel(roster, enabled, { revertedMoves })
+      return { roster }
+    },
+    template: `<div data-vault-scene>
+      <section v-for="room in ['kitchen', 'diner']" :key="room" :data-room="room">
+        <div
+          v-for="d in roster.filter((x) => x.room_id === room)"
+          :key="d.id"
+          :data-dweller-id="d.id"
+        >
+          <span class="portrait-clip-all"><img class="avatar-image" /></span>
+        </div>
+      </section>
+      <div data-shaft data-lift-floor="origin">
+        <img data-elevator-doors />
+      </div>
+      <div data-shaft data-lift-floor="destination">
+        <img data-elevator-doors />
+      </div>
+    </div>`,
+  })
+  const wrapper = mount(LiftGrid, { attachTo: document.body })
+  function rects(this: HTMLElement) {
+    if (this.hasAttribute('data-vault-scene')) return new DOMRect(0, 0, 400, 300)
+    if (this.dataset.liftFloor === 'origin') return new DOMRect(90, 20, 20, 60)
+    if (this.dataset.liftFloor === 'destination') return new DOMRect(90, 100, 20, 60)
+    const diner = this.closest<HTMLElement>('[data-room]')?.dataset.room === 'diner'
+    return new DOMRect(diner ? 200 : 60, diner ? 120 : 40, 20, 20)
+  }
+  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(rects)
+  await move('diner')
+  rect.mockRestore()
+
+  const originOpen = wrapper.get('[data-lift-floor="origin"] [data-elevator-doors]').element
+  const destinationOpen = wrapper.get(
+    '[data-lift-floor="destination"] [data-elevator-doors]'
+  ).element
+  const trip = animate.mock.calls.find(([frames]) =>
+    frames.some(
+      (frame) => typeof frame.transform === 'string' && frame.transform.startsWith('translate(')
+    )
+  )![0] as Keyframe[]
+  const board = trip[1]!.offset!
+  const alight = trip[2]!.offset!
+
+  const parted = `translateX(${(-100 * 8) / 9}%)`
+  // Door frames run on their own clock, so read each stop back in milliseconds.
+  const doorStops = (node: Element) => {
+    const calls = animate.mock.calls.filter((_, i) => animate.mock.contexts[i] === node)
+    const [frames, options] = calls.at(-1)! as unknown as [Keyframe[], { duration: number }]
+    return frames.map((frame) => [Math.round(frame.offset! * options.duration), frame.transform])
+  }
+  const index = animate.mock.calls.findIndex(([frames]) => frames === trip)
+  const { duration } = (animate.mock.calls[index] as unknown as [unknown, { duration: number }])[1]
+  const origin = doorStops(originOpen)
+  const arrival = doorStops(destinationOpen)
+  for (const stops of [origin, arrival])
+    expect(stops.map(([, transform]) => transform)).toEqual([
+      'translateX(0%)',
+      'translateX(0%)',
+      parted,
+      parted,
+      'translateX(0%)',
+    ])
+  expect(origin[2]![0]).toBe(Math.round(board * duration))
+  expect(arrival[2]![0]).toBe(Math.round(alight * duration))
+  // The car has to leave before the arrival doors part.
+  expect(arrival[1]![0]).toBeGreaterThan(board * duration)
+
+  // A second rider comes while the doors close behind the first: they reverse from where they are.
+  const rides = animate.mock.contexts.filter((node) => node === originOpen).length
+  const first = animate.mock.results[animate.mock.contexts.indexOf(originOpen)]!.value as Animation
+  first.currentTime = 300
+  roster.value = roster.value.map((d) => (d.id === 'bob' ? { ...d, room_id: 'diner' } : d))
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(rects)
+  await nextTick()
+  await nextTick()
+  expect(animate.mock.contexts.filter((node) => node === originOpen)).toHaveLength(rides + 1)
+  const shared = doorStops(originOpen)
+  expect(shared[0]![1]).not.toBe('translateX(0%)')
+  expect(shared[0]![1]).not.toBe(parted)
+  expect(shared.at(-3)).toEqual([Math.round(board * duration), parted])
+  expect(shared.at(-1)![1]).toBe('translateX(0%)')
+})
+
 it('mirrors the figure wrapper so pets flip and trail with their owner', async () => {
   const PetGrid = defineComponent({
     setup() {

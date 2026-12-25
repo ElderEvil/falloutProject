@@ -9,7 +9,7 @@ import { Button } from '@/core/components/ui/button'
 interface Props {
   localRadioMode: string
   isRecruiting: boolean
-  manualRecruitCost: number
+  manualRecruitCost: number | null
   assignedDwellers: DwellerShort[]
   raidRiskPerHour: number
   /** What this studio can attract, from the server's tier odds; null without a radio. */
@@ -108,13 +108,22 @@ const emit = defineEmits<{
     <!-- Recruit Dweller Button -->
     <Button
       @click="emit('recruit')"
-      :disabled="isRecruiting || assignedDwellers.length === 0 || localRadioMode !== 'recruitment'"
+      :disabled="
+        isRecruiting ||
+        manualRecruitCost === null ||
+        assignedDwellers.length === 0 ||
+        localRadioMode !== 'recruitment'
+      "
       variant="secondary"
       size="sm"
       class="recruit-btn"
     >
       <Icon icon="mdi:account-plus" class="h-4 w-4" />
-      <span>Recruit Dweller ({{ manualRecruitCost }} caps)</span>
+      <span>
+        Recruit Dweller<template v-if="manualRecruitCost !== null">
+          ({{ manualRecruitCost }} caps)</template
+        >
+      </span>
     </Button>
   </div>
 </template>

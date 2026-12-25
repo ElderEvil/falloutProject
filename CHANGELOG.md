@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.209.0 (2026-12-25)
+
+### Features
+
+* **vault:** let unassigned dwellers wait outside the vault door ([#2112](https://github.com/ElderEvil/falloutProject/issues/2112)) 4f1edfb
+
 ## 3.208.0 (2026-12-25)
 
 ### Features

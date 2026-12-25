@@ -15,6 +15,7 @@ from app.core.game_config import game_config
 from app.core.grid_config import GRID_X_MAX, GRID_X_MIN, GRID_Y_MAX, GRID_Y_MIN
 from app.crud.training import training as training_crud
 from app.models.room import Room
+from app.models.vault import Vault
 from app.schemas.dweller import DwellerUpdate
 from app.schemas.room import RoomBuild, RoomCreate, RoomUpdate
 from app.services.room_assignment_policy import vault_placement_guard
@@ -280,7 +281,7 @@ class RoomService:
                     capacity_formula=capacity_formula,
                     output_formula=output_formula,
                 ),
-                commit=commit,
+                commit=False,
             )
             created = True
         else:
@@ -296,7 +297,7 @@ class RoomService:
                 capacity=new_capacity,
                 output=new_output,
                 image_url=new_image_url,
-                commit=commit,
+                commit=False,
             )
 
         survivor_room.refund_caps = allocated_refund
@@ -318,7 +319,7 @@ class RoomService:
             # room_id, which would undo the reassignment for dwellers still listed on that Room's collection.
             await db_session.flush()
             for room in absorbed:
-                await crud.room.delete(db_session=db_session, id=room.id, soft=False, commit=commit)
+                await crud.room.delete(db_session=db_session, id=room.id, soft=False, commit=False)
 
         if commit:
             await db_session.commit()
@@ -888,27 +889,15 @@ class RoomService:
                 commit=False,
             )
 
+        result = await self._join_neighbours(db_session, vault, converted)
         await db_session.commit()
-        await db_session.refresh(converted)
+        await db_session.refresh(result)
         if credited > 0:
             await event_bus.emit(
                 GameEvent.RESOURCE_COLLECTED,
                 vault.id,
                 {"resource_type": "caps", "amount": credited},
             )
-
-        result = converted
-        merge_result = await self.merge_adjacent_rooms(db_session, candidate=converted)
-        if merge_result.merged and merge_result.room is not None:
-            if crud.room.requires_recalculation(merge_result.room):
-                await vault_service.recalculate_vault_attributes(
-                    db_session=db_session,
-                    vault_obj=vault,
-                    room_obj=merge_result.room,
-                    action=RoomActionEnum.BUILD,
-                    previous_capacity=merge_result.previous_capacity,
-                )
-            result = merge_result.room
 
         await event_bus.emit(
             GameEvent.ROOM_BUILT,
@@ -982,29 +971,31 @@ class RoomService:
                 commit=False,
             )
 
-        await db_session.commit()
-        await db_session.refresh(room)
-
-        await event_bus.emit(
-            GameEvent.ROOM_UPGRADED,
-            vault.id,
-            {"room_type": room.name, "from_tier": old_tier, "to_tier": room.tier, "room_id": str(room.id)},
-        )
-
+        upgraded = {"room_type": room.name, "from_tier": old_tier, "to_tier": room.tier, "room_id": str(room.id)}
         # An upgrade can make this room identical to an adjacent one (same name and tier), so fuse them exactly like a
         # build does — otherwise same-tier neighbours built at different times never merge.
-        merge_result = await self.merge_adjacent_rooms(db_session, candidate=room)
-        if merge_result.merged and merge_result.room is not None:
-            if crud.room.requires_recalculation(merge_result.room):
-                await vault_service.recalculate_vault_attributes(
-                    db_session=db_session,
-                    vault_obj=vault,
-                    room_obj=merge_result.room,
-                    action=RoomActionEnum.BUILD,
-                    previous_capacity=merge_result.previous_capacity,
-                )
-            return merge_result.room
-        return room
+        result = await self._join_neighbours(db_session, vault, room)
+        await db_session.commit()
+        await db_session.refresh(result)
+
+        await event_bus.emit(GameEvent.ROOM_UPGRADED, vault.id, upgraded)
+        return result
+
+    async def _join_neighbours(self, db_session: AsyncSession, vault: Vault, room: Room) -> Room:
+        """Stage the merge with identical neighbours, so a refused merge undoes the caller's charge as well."""
+        merge_result = await self.merge_adjacent_rooms(db_session, candidate=room, commit=False)
+        if not merge_result.merged or merge_result.room is None:
+            return room
+        if crud.room.requires_recalculation(merge_result.room):
+            await vault_service.recalculate_vault_attributes(
+                db_session=db_session,
+                vault_obj=vault,
+                room_obj=merge_result.room,
+                action=RoomActionEnum.BUILD,
+                previous_capacity=merge_result.previous_capacity,
+                commit=False,
+            )
+        return merge_result.room
 
     async def get_buildable_rooms(
         self,

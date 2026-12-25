@@ -16,7 +16,11 @@ import {
   type RushOutcome,
 } from '@/modules/dwellers/composables/useDwellerReactions'
 import { useFallbackImage } from '../composables/useFallbackImage'
-import { gridSceneForSource, RESPONSE_DETAIL_SCENES } from '../models/roomScenes'
+import {
+  getKnownRoomSceneAspect,
+  gridSceneForSource,
+  RESPONSE_DETAIL_SCENES,
+} from '../models/roomScenes'
 import type { RoomStyleValue } from '../models/room'
 import RoomThemeSelector from './RoomThemeSelector.vue'
 import RoomDwellerSlot from './RoomDwellerSlot.vue'
@@ -142,8 +146,9 @@ const sceneImage = ref<HTMLImageElement | null>(null)
 
 function primeImage(url = sceneImageUrl.value) {
   const cachedAspect = url ? imageAspects.get(url) : undefined
-  imageAspect.value = cachedAspect ?? 1.53
-  imageReady.value = !url || cachedAspect !== undefined
+  const knownAspect = getKnownRoomSceneAspect(url)
+  imageAspect.value = cachedAspect ?? knownAspect ?? 1.53
+  imageReady.value = !url || cachedAspect !== undefined || knownAspect !== null
 }
 
 primeImage()
@@ -431,13 +436,14 @@ onMounted(() => {
 .dweller-sprites-overlay {
   position: absolute;
   right: 0.5rem;
-  bottom: 6%;
   left: 0.5rem;
   z-index: 10;
   display: flex;
   /* Reserved occupant band: 44.6% of the frame height, above the floor. Slots
      take 100% of this band, so actor size follows the room image rather than
-     the viewport. */
+     the viewport. The APK scene baseline sits at row 371/400 = 7.25% above
+     the frame bottom (77/83 in the app frame), so feet rest on that floor. */
+  bottom: 7.25%;
   height: 44.6%;
   align-items: flex-end;
   justify-content: space-evenly;

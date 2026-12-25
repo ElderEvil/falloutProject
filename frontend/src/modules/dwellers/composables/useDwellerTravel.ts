@@ -3,6 +3,7 @@ import {
   nextTick,
   onScopeDispose,
   provide,
+  reactive,
   ref,
   shallowReactive,
   watch,
@@ -43,6 +44,8 @@ export const vaultMotion: InjectionKey<{
   roomPoses?: Map<string, (id: string) => RoomPose | undefined>
   grantedExitId?: Ref<string | null>
   leavingIds?: Ref<ReadonlySet<string>>
+  arrivingIds?: Set<string>
+  landedIds?: Set<string>
   enabled: Ref<boolean>
   paused: Ref<boolean>
   speed: Ref<number>
@@ -72,12 +75,18 @@ export function useDwellerTravel(
   const hidden = ref(false)
   const paused = computed(() => hidden.value || !!controls.paused?.value)
   const speed = controls.speed ?? ref(1)
+  // Vue's class binding owns `:class` on the resident; travel state lives here so a
+  // re-render while someone is walking cannot scrub `.arriving`/`.landed`.
+  const arrivingIds = reactive(new Set<string>())
+  const landedIds = reactive(new Set<string>())
   provide(vaultMotion, {
     enabled,
     paused,
     speed,
     grantedExitId: controls.grantedExitId,
     leavingIds: controls.leavingIds,
+    arrivingIds,
+    landedIds,
     roomPoses: shallowReactive(new Map()),
   })
   const walks = new Map<string, () => void>()
@@ -228,6 +237,7 @@ export function useDwellerTravel(
     const anchor = to?.getAttribute('data-onboarding')
     if (to) {
       to.classList.add('arriving')
+      arrivingIds.add(id)
       to.removeAttribute('data-onboarding')
       to.style.visibility = 'hidden'
     }
@@ -396,6 +406,7 @@ export function useDwellerTravel(
       for (const dispose of stopActors.splice(0)) dispose()
       cancelAnimationFrame(follow)
       corridor.remove()
+      arrivingIds.delete(id)
       if (!to) return
       to.classList.remove('arriving')
       to.style.visibility = ''
@@ -410,6 +421,7 @@ export function useDwellerTravel(
         animation.cancel()
       }
       reveal()
+      landedIds.delete(id)
       to?.classList.remove('landed')
     }
     walks.set(id, stop)
@@ -418,6 +430,7 @@ export function useDwellerTravel(
       if (!to?.isConnected || !enabled.value) return stop()
       reveal()
       to.classList.add('landed')
+      landedIds.add(id)
       const settle = play(
         to,
         [

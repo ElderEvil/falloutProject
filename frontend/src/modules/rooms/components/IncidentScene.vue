@@ -1005,7 +1005,7 @@ function responderWeapon(responder: SceneResident) {
   object-position: center 92.75%;
 }
 .is-raid .scene-lanes {
-  --scene-actor-height: calc(var(--room-height) * 0.446);
+  --scene-actor-height: calc(var(--room-height) * var(--resident-share));
   display: flex;
   justify-content: center;
   bottom: calc(2.5rem + var(--room-height) * 0.0725);

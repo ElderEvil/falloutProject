@@ -354,7 +354,7 @@ Frame ratios in use:
 | Room preview (default) | `.room-image-frame` | measured image aspect, 1.53 fallback | width capped at `260px × aspect` |
 | Room preview (5–6 units) | `.room-image-frame` | 3:1 | `.room-scene--wide` |
 | Room preview (size-6 Response Station) | `.room-image-frame` | 2:1 | `.room-scene--wide-native`, contained |
-| Preview occupant band | `.dweller-sprites-overlay` | 44.6% of frame height | slots take 100% of the band |
+| Preview occupant band | `.dweller-sprites-overlay` | `--resident-share` (44.6%) of frame height | same share as the vault grid and incidents; slots take 100% of the band |
 | Preview portrait | `RoomDwellerSlot` | `--portrait-frame-aspect` (2:3) | inherited from the frame |
 | Portrait image | `DwellerPortrait` | caller frame | `object-fit: contain`; never sizes the frame |
 | Arena ring | `ArenaRing` | 2:1 | `min-height: 250px` |

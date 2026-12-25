@@ -353,7 +353,6 @@ function wanderStride(spanPx: number, duration: number) {
 
 type WanderBounds = {
   routeShare: number
-  adultHeight: number
   facing: number
   span: number
   stride: number
@@ -458,7 +457,6 @@ function measureWander() {
         : undefined
     next[dweller.id] = {
       routeShare: span / width,
-      adultHeight: el.offsetHeight / (host.clientHeight || 1) / getDwellerFigureScale(dweller),
       facing: out,
       span,
       stride: wanderStride(span, duration),
@@ -490,7 +488,6 @@ watch(
         activity: activity(resident),
         ambient: ambientOf(id),
         slot: roomSlot(resident),
-        adultHeight: bounds.adultHeight,
         station: fighting.value
           ? undefined
           : bounds.station && (activity(resident) === 'water' ? 'planter' : 'panel'),
@@ -823,7 +820,7 @@ const handleDragEnd = () => {
   position: absolute;
   inset: auto 0 0;
   z-index: 3;
-  --adult-height: 65%;
+  --adult-height: calc(var(--resident-share) * 100%);
   height: 100%;
   margin: 0;
   align-items: flex-end;

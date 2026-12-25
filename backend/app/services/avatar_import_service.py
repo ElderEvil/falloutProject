@@ -4,6 +4,8 @@ import asyncio
 import ipaddress
 import logging
 import socket
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from typing import Protocol
 from urllib.parse import urljoin, urlparse
 from uuid import UUID, uuid4
@@ -69,17 +71,20 @@ def _is_blocked_address(address: str) -> bool:
     )
 
 
-async def _assert_importable_url(url: str) -> None:
+async def _resolve_import_url(url: str) -> tuple[httpx.URL, list[str]]:
     """Reject anything but https to a publicly routable host. Runs on every redirect hop."""
     try:
-        parsed = urlparse(url)
-        hostname = parsed.hostname
-        port = parsed.port or 443
-    except ValueError as error:
+        parsed = httpx.URL(url)
+        hostname = parsed.raw_host.decode("ascii")
+        # urllib also rejects unmatched IPv6 brackets and out-of-range ports.
+        port = urlparse(url).port or 443
+    except (ValueError, httpx.InvalidURL) as error:
         # ``https://[bad`` and a non-numeric port both raise here, outside any handler.
         raise AvatarImportRejectedException(detail="Avatar URL is malformed.") from error
     if parsed.scheme != "https":
         raise AvatarImportRejectedException(detail="Avatar URL must use https.")
+    if parsed.userinfo:
+        raise AvatarImportRejectedException(detail="Avatar URL must not contain credentials.")
     if not hostname:
         raise AvatarImportRejectedException(detail="Avatar URL has no host.")
     try:
@@ -91,6 +96,7 @@ async def _assert_importable_url(url: str) -> None:
     if any(_is_blocked_address(address) for address in addresses):
         logger.warning("Blocked avatar import for %s: resolves to a private or reserved address", hostname)
         raise AvatarImportRejectedException(detail="Avatar URL resolves to a private or reserved address.")
+    return parsed, addresses
 
 
 def _normalise_content_type(value: str) -> str:
@@ -108,13 +114,42 @@ async def _read_capped(response: httpx.Response) -> bytes:
     return bytes(buffer)
 
 
+@asynccontextmanager
+async def _open_stream(
+    client: httpx.AsyncClient, url: httpx.URL, addresses: list[str]
+) -> AsyncGenerator[httpx.Response]:
+    """Dial the checked addresses directly, moving to the next only when one cannot connect.
+
+    Keeps the original identity for virtual hosting and certificate verification, including across
+    relative redirects.
+    """
+    for index, address in enumerate(addresses):
+        request = client.build_request(
+            "GET",
+            url.copy_with(host=address),
+            headers={"Accept": "image/*", "Host": url.netloc.decode("ascii")},
+            extensions={"sni_hostname": url.raw_host.decode("ascii")},
+        )
+        try:
+            response = await client.send(request, stream=True, follow_redirects=False)
+        except httpx.ConnectError, httpx.ConnectTimeout:
+            if index == len(addresses) - 1:
+                raise
+            continue
+        try:
+            yield response
+        finally:
+            await response.aclose()
+        return
+
+
 async def _fetch_avatar(url: str, client: httpx.AsyncClient) -> tuple[bytes, str, str]:
     """Stream the image, following at most MAX_REDIRECTS hops with a fresh host check each time."""
     current = url
     for _ in range(MAX_REDIRECTS + 1):
-        await _assert_importable_url(current)
+        original, addresses = await _resolve_import_url(current)
         try:
-            async with client.stream("GET", current, headers={"Accept": "image/*"}) as response:
+            async with _open_stream(client, original, addresses) as response:
                 if 300 <= response.status_code < 400:
                     location = response.headers.get("location")
                     if not location:
@@ -164,7 +199,10 @@ async def fetch_avatar_payload(
     deadline, because a per-read timeout never ends a slow-dribbling response.
     """
     owns_client = client is None
-    http_client = client or httpx.AsyncClient(follow_redirects=False, timeout=httpx.Timeout(REQUEST_TIMEOUT))
+    # Hosts sharing an IP must never reuse each other's TLS connection.
+    http_client = client or httpx.AsyncClient(
+        trust_env=False, limits=httpx.Limits(max_keepalive_connections=0), timeout=httpx.Timeout(REQUEST_TIMEOUT)
+    )
     try:
         async with asyncio.timeout(FETCH_DEADLINE):
             return await _fetch_avatar(url, http_client)

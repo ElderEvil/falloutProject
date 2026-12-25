@@ -55,8 +55,18 @@ async def test_liveness_stays_lightweight_and_does_not_probe_dependencies(async_
     assert response.json() == {"status": "ok"}
 
 
-async def test_detailed_healthcheck_names_services_without_their_addresses(async_client, monkeypatch, caplog) -> None:
-    """The probe is public, so hosts and raw errors stay in the server log (#2005)."""
+async def test_detailed_healthcheck_requires_superuser(async_client, normal_user_token_headers, monkeypatch) -> None:
+    probe = AsyncMock(return_value={})
+    monkeypatch.setattr(HealthCheckService, "check_all_services", probe)
+    url = "https://testserver/healthcheck?detailed=true"
+    assert (await async_client.get(url)).status_code == 401
+    assert (await async_client.get(url, headers=normal_user_token_headers)).status_code == 403
+    probe.assert_not_awaited()
+
+
+async def test_detailed_healthcheck_names_services_without_their_addresses(
+    async_client, monkeypatch, caplog, superuser_token_headers
+) -> None:
     results = {
         "redis": HealthCheckResult(
             "redis", ServiceStatus.UNHEALTHY, "Redis connection failed: 10.0.0.7:6379", {"host": "10.0.0.7"}
@@ -64,7 +74,7 @@ async def test_detailed_healthcheck_names_services_without_their_addresses(async
     }
     monkeypatch.setattr(HealthCheckService, "check_all_services", AsyncMock(return_value=results))
 
-    response = await async_client.get("https://testserver/healthcheck?detailed=true")
+    response = await async_client.get("https://testserver/healthcheck?detailed=true", headers=superuser_token_headers)
 
     assert response.json() == {"status": "degraded", "services": {"redis": {"status": "unhealthy"}}}
     assert "redis is unhealthy: Redis connection failed: 10.0.0.7:6379" in caplog.text

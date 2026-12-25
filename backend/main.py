@@ -52,6 +52,7 @@ from app.admin.views import (
     VaultQuestAdmin,
     WeaponAdmin,
 )
+from app.api import deps
 from app.api.v1.api import api_router as api_router_v1
 from app.core.config import settings
 from app.core.health_check import HealthCheckResult, HealthCheckService, ServiceStatus
@@ -249,15 +250,21 @@ app.mount("/static", CachedStaticFiles(directory="app/static"), name="static")
 
 
 def _public_statuses(results: dict[str, HealthCheckResult]) -> dict[str, dict[str, str]]:
-    """Per-service status only: both probes are public, so hosts and raw errors stay in the server log."""
+    """Keep hosts and raw errors in the server log."""
     return {name: {"status": result.status.value} for name, result in results.items()}
 
 
 @app.get("/healthcheck", status_code=status.HTTP_200_OK)
-async def perform_healthcheck(*, detailed: bool = False):
-    """Health check endpoint; detailed=True returns per-service statuses."""
+async def perform_healthcheck(request: Request, db_session: deps.StreamDBSession, *, detailed: bool = False):
+    """Public liveness check. Only active superusers can request per-service statuses."""
     if not detailed:
         return {"status": "ok"}
+
+    token = await deps.reusable_oauth2(request)
+    if token is None:
+        raise deps.reusable_oauth2.make_not_authenticated_error()
+    user = await deps.get_current_user(db_session, token)
+    await deps.get_current_active_superuser(await deps.get_current_active_user(user))
 
     health_check_service = HealthCheckService()
     results = await health_check_service.check_all_services(async_engine)

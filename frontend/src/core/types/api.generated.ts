@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Perform Healthcheck
-         * @description Health check endpoint; detailed=True returns per-service statuses.
+         * @description Public liveness check. Only active superusers can request per-service statuses.
          */
         get: operations["perform_healthcheck_healthcheck_get"];
         put?: never;

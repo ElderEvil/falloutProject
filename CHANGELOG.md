@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.205.1 (2026-12-25)
+
+### Bug Fixes
+
+* **rooms:** draw residents at one realistic size in the grid and room details ([#2108](https://github.com/ElderEvil/falloutProject/issues/2108)) 480fd7a
+
 ## 3.205.0 (2026-12-25)
 
 ### Features

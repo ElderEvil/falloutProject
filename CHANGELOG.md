@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.206.0 (2026-12-25)
+
+### Features
+
+* **incidents:** add synth raids at the vault door ([#2099](https://github.com/ElderEvil/falloutProject/issues/2099)) eb4a308
+
 ## 3.205.1 (2026-12-25)
 
 ### Bug Fixes

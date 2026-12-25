@@ -50,7 +50,7 @@ const travellers = computed(() =>
         '--figure-scale': getDwellerFigureScale(d),
         '--pet-width': pet ? `${vaultPetHeight(pet.species) * 200}%` : undefined,
       }"
-      class="invisible absolute bottom-[5px] left-0 h-[calc(var(--adult-height)*var(--figure-scale))] aspect-[1/2]"
+      class="invisible absolute bottom-[7.25%] left-0 h-[calc(var(--adult-height)*var(--figure-scale))] aspect-[1/2]"
       aria-hidden="true"
     >
       <div class="dweller-figure relative size-full">

@@ -35,7 +35,6 @@ export interface RoomPose {
   activity: string
   ambient?: string
   slot: number
-  adultHeight: number
   station?: 'panel' | 'planter'
   style: Record<string, string>
 }

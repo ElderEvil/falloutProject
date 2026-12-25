@@ -353,7 +353,6 @@ function wanderStride(spanPx: number, duration: number) {
 
 type WanderBounds = {
   routeShare: number
-  adultHeight: number
   facing: number
   span: number
   stride: number
@@ -458,7 +457,6 @@ function measureWander() {
         : undefined
     next[dweller.id] = {
       routeShare: span / width,
-      adultHeight: el.offsetHeight / (host.clientHeight || 1) / getDwellerFigureScale(dweller),
       facing: out,
       span,
       stride: wanderStride(span, duration),
@@ -490,7 +488,6 @@ watch(
         activity: activity(resident),
         ambient: ambientOf(id),
         slot: roomSlot(resident),
-        adultHeight: bounds.adultHeight,
         station: fighting.value
           ? undefined
           : bounds.station && (activity(resident) === 'water' ? 'planter' : 'panel'),
@@ -823,7 +820,7 @@ const handleDragEnd = () => {
   position: absolute;
   inset: auto 0 0;
   z-index: 3;
-  --adult-height: 65%;
+  --adult-height: calc(var(--resident-share) * 100%);
   height: 100%;
   margin: 0;
   align-items: flex-end;
@@ -839,7 +836,7 @@ const handleDragEnd = () => {
 .dweller-avatar.dweller-avatar--figure {
   flex: none;
   /* Fit even a row of tall behemoths (1.3 × 1.04) at a 1:2 aspect ratio.
-     Share one baseline height across all occupants to preserve proportions. */
+     Only phone-width cells are tight enough to go below the shared adult height. */
   --fitted-height: min(var(--adult-height), calc((100cqw - 8px) * 1.45 / var(--occupants)));
   /* Reserve the trailing pet's mirrored canvas overhang at both walls. */
   --wander-limit: max(0px, calc(50cqw - 4px - 0.56 * var(--fitted-height) * var(--figure-scale)));
@@ -1013,9 +1010,6 @@ const handleDragEnd = () => {
 }
 .room-dwellers[data-intrusion='right']:has(.dweller-avatar ~ .dweller-avatar) {
   padding-right: 42%;
-}
-.room-dwellers[data-intrusion]:has(.dweller-avatar ~ .dweller-avatar) .dweller-avatar--figure {
-  --fitted-height: min(var(--adult-height), calc((58cqw - 8px) * 1.45 / var(--occupants)));
 }
 .room-dwellers[data-intrusion] .dweller-figure:has(canvas[data-body]:not(.invisible)) {
   animation: none;

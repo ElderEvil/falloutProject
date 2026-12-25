@@ -264,6 +264,9 @@
 }
 
 :root {
+    /* An adult's height as a share of the room's, everywhere a room is drawn: grid, room
+       details and incidents. Just under the painted doors (44% of the scene). */
+    --resident-share: 0.446;
     --map-pane-size: max(0px, min(960px, calc(100dvh - 16rem)));
 }
 

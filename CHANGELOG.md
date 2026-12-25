@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.210.0 (2026-12-25)
+
+### Features
+
+* **incidents:** let an upgraded vault door hold attackers outside ([#2113](https://github.com/ElderEvil/falloutProject/issues/2113)) 0209e12
+
 ## 3.209.0 (2026-12-25)
 
 ### Features

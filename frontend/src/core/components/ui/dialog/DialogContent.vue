@@ -4,9 +4,16 @@ import type { DialogContentEmits, DialogContentProps } from 'reka-ui'
 import type { HTMLAttributes } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { reactiveOmit } from '@vueuse/core'
-import { DialogClose, DialogContent, DialogPortal, useForwardPropsEmits } from 'reka-ui'
+import {
+  DialogClose,
+  DialogContent,
+  DialogPortal,
+  injectDialogRootContext,
+  useForwardPropsEmits,
+} from 'reka-ui'
 import { cn } from '@/core/utils/cn'
 import { Button } from '@/core/components/ui/button'
+import { useBlockingOverlay } from '@/core/composables/useBlockingOverlay'
 import DialogOverlay from './DialogOverlay.vue'
 
 defineOptions({
@@ -22,6 +29,10 @@ const props = withDefaults(
   }
 )
 const emits = defineEmits<DialogContentEmits>()
+
+// Every dialog announces itself here, so no owner has to remember to: the onboarding guide
+// dims the page above dialogs and must step aside.
+useBlockingOverlay(injectDialogRootContext().open)
 
 const delegatedProps = reactiveOmit(props, 'class')
 

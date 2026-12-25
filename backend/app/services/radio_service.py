@@ -340,7 +340,7 @@ class RadioService:
         if not radio_rooms:
             return None
 
-        population = await crud.dweller.count_living_in_vault(db_session, vault_id)
+        population = await crud.vault.get_occupied_beds(db_session=db_session, vault_id=vault_id)
         if crud.vault.population_limit_reached(vault.population_max, population):
             await RadioService._switch_full_vault_to_happiness(db_session, vault, population)
             return None
@@ -494,7 +494,7 @@ class RadioService:
         """Manually recruit a dweller for caps.
 
         ``caps_cost`` is an internal/test override. When omitted, the price is recomputed after
-        ``lock_population_for_update`` returns, from the locked population, so a recruit that committed first
+        ``lock_population_for_update`` returns, so a recruit that committed first
         cannot leave the caller charged a quote that predates the lock.
 
         Returns:
@@ -522,7 +522,7 @@ class RadioService:
             raise ValidationException(detail=RadioService._population_limit_message(vault, population))
 
         if caps_cost is None:
-            caps_cost = await RadioService.calculate_manual_recruit_price(db_session, vault_id, population=population)
+            caps_cost = await RadioService.calculate_manual_recruit_price(db_session, vault_id)
 
         if vault.bottle_caps < caps_cost:
             msg = f"Insufficient caps ({vault.bottle_caps}/{caps_cost})"

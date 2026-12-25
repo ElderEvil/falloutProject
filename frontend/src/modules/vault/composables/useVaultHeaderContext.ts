@@ -85,7 +85,9 @@ export function useVaultHeaderContext(): VaultHeaderContext {
   // while on a vault route before the vault has actually loaded.
   const isReady = computed(() => isVaultRoute.value && vault.value !== null)
 
-  const dwellersCount = computed(() => vault.value?.dweller_count ?? 0)
+  const awaitingRevival = computed(() => vault.value?.awaiting_revival_count ?? 0)
+  // Beds in use: a dweller who can still be revived keeps theirs.
+  const dwellersCount = computed(() => (vault.value?.dweller_count ?? 0) + awaitingRevival.value)
   const populationMax = computed(() => vault.value?.population_max ?? 0)
   const populationUtilization = computed(() => {
     const max = populationMax.value
@@ -124,7 +126,7 @@ export function useVaultHeaderContext(): VaultHeaderContext {
   const bottleCaps = computed(() => vault.value?.bottle_caps ?? 0)
   const dwellersTooltip = computed(
     () =>
-      `Total dwellers in vault: ${dwellersCount.value}/${populationMax.value}\nCapacity: ${populationMax.value} dwellers`
+      `Beds in use: ${dwellersCount.value}/${populationMax.value}\nCapacity: ${populationMax.value} dwellers${awaitingRevival.value ? `\nBeds held for revival: ${awaitingRevival.value}` : ''}`
   )
   const happinessTooltip = computed(
     () =>

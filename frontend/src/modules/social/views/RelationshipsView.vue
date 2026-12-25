@@ -65,11 +65,12 @@ const pregnanciesCount = computed(() => pregnancyStore.activePregnancies.length)
 const housing = computed(() => {
   const vault = vaultStore.activeVault
   if (vault?.id !== vaultId.value || vault.population_max == null) return null
-  const spare = vault.population_max - vault.dweller_count - pregnanciesCount.value
+  const residents = vault.dweller_count + (vault.awaiting_revival_count ?? 0)
+  const spare = vault.population_max - residents - pregnanciesCount.value
   const slots = Math.abs(spare)
   return {
     short: spare < 0,
-    label: `${vault.dweller_count}/${vault.population_max} residents · ${pregnanciesCount.value} expected · ${slots} ${spare < 0 ? 'more ' : ''}slot${slots === 1 ? '' : 's'} ${spare < 0 ? 'needed' : 'unreserved'}`,
+    label: `${residents}/${vault.population_max} residents · ${pregnanciesCount.value} expected · ${slots} ${spare < 0 ? 'more ' : ''}slot${slots === 1 ? '' : 's'} ${spare < 0 ? 'needed' : 'unreserved'}`,
   }
 })
 async function recheckSpace() {

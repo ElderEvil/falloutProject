@@ -74,6 +74,7 @@ from app.services.training_service import training_service
 from app.services.user_service import user_service
 from app.utils.appearance_roll import complete_appearance
 from app.utils.dweller_availability import DwellerAction, purposeful_action_error
+from app.utils.dweller_lifecycle import is_permanently_dead
 from app.utils.dwellers import elder_birth_threshold
 from app.utils.exceptions import (
     ContentNoChangeException,
@@ -224,6 +225,10 @@ class DwellerService:
         return dweller
 
     async def restore_dweller(self, db_session: AsyncSession, dweller_id: UUID) -> Dweller:
+        """Bring a soft-deleted dweller back, if the vault still has a bed for them."""
+        removed = await crud.dweller.get(db_session, dweller_id, include_deleted=True)
+        if removed.is_deleted and removed.vault_id is not None and not is_permanently_dead(removed):
+            await self._require_population_slot(db_session, removed.vault_id)
         dweller = await crud.dweller.restore(db_session, dweller_id, commit=False)
         await db_session.commit()
         await db_session.refresh(dweller)

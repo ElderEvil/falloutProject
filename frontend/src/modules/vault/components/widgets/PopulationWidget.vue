@@ -68,7 +68,7 @@ const {
 
 const fill = computed(() => {
   const capacity = summary.value?.capacity ?? 0
-  const total = summary.value?.total ?? 0
+  const total = (summary.value?.total ?? 0) + (summary.value?.awaiting_revival ?? 0)
   return capacity > 0 ? Math.min(100, Math.round((total / capacity) * 100)) : null
 })
 
@@ -127,6 +127,10 @@ const statuses = computed(() =>
             <span class="text-sm text-theme-primary/70">
               / {{ summary.capacity }} dwellers
               <template v-if="fill !== null">· {{ fill }}% of capacity</template>
+              <template v-if="summary.awaiting_revival">
+                · {{ summary.awaiting_revival }}
+                {{ summary.awaiting_revival === 1 ? 'bed' : 'beds' }} held for revival
+              </template>
             </span>
           </div>
 

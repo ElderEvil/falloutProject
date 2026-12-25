@@ -16,7 +16,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/core/components/ui/dialog'
-import { useBlockingOverlay } from '@/core/composables/useBlockingOverlay'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 
 /** Width variants observed across the migrated modal shells. */
@@ -79,10 +78,6 @@ const glowClass =
 const preferredGlow = (classes: string) =>
   classes.replace(/\bterminal-glow(?:-subtle|-strong)?\b/g, glowClass.value)
 const iconClasses = computed(() => preferredGlow(props.iconClass))
-
-// Every Reka dialog shell registers here, so overlay owners do not each have to
-// remember to announce themselves to cross-cutting consumers.
-useBlockingOverlay(() => props.open)
 
 // Literal class strings keep every variant statically visible to Tailwind.
 const MAX_HEIGHT_CLASSES: Record<TerminalModalMaxHeight, string> = {

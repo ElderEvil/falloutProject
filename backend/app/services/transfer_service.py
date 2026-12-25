@@ -11,6 +11,7 @@ from app.crud.pregnancy import pregnancy as pregnancy_crud
 from app.crud.relationship import relationship_crud
 from app.models.dweller import Dweller
 from app.models.relationship import Relationship
+from app.utils.dweller_lifecycle import is_permanently_dead
 from app.utils.exceptions import ResourceNotFoundException, ValidationException
 
 logger = logging.getLogger(__name__)
@@ -83,11 +84,12 @@ class TransferService:
                 raise ValidationException(msg)
             dwellers.append(d)
 
-        incoming_living = sum(1 for dweller in dwellers if not dweller.is_dead)
+        # Revivable dwellers bring their claim on a bed with them; only the permanently dead need none.
+        incoming_beds = sum(1 for dweller in dwellers if not is_permanently_dead(dweller))
         dest_vault, dest_pop = await vault_crud.lock_population_for_update(db_session, dest_vault_id)
         available_slots = vault_crud.available_population_slots(dest_vault.population_max, dest_pop)
-        if available_slots is not None and available_slots < incoming_living:
-            msg = f"Destination vault full: {dest_pop}/{dest_vault.population_max} with {incoming_living} incoming"
+        if available_slots is not None and available_slots < incoming_beds:
+            msg = f"Destination vault full: {dest_pop}/{dest_vault.population_max} with {incoming_beds} incoming"
             raise ValidationException(msg)
 
         for dweller in dwellers:

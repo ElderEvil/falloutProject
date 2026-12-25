@@ -9,7 +9,7 @@ from uuid import UUID, uuid7
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.core.enums import DwellerStatusEnum, RoomActionEnum, RoomTypeEnum
+from app.core.enums import DwellerStatusEnum, RoomActionEnum, RoomTypeEnum, SPECIALEnum
 from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.core.grid_config import GRID_X_MAX, GRID_X_MIN, GRID_Y_MAX, GRID_Y_MIN
@@ -25,6 +25,7 @@ from app.services.vault_service import vault_service
 from app.utils import room_rules
 from app.utils.exceptions import (
     InsufficientResourcesException,
+    NoLivingSpaceError,
     NoSpaceAvailableException,
     UniqueRoomViolationException,
     VaultOperationException,
@@ -640,6 +641,14 @@ class RoomService:
 
         room_rules.validate_row_end_destroy(room, await crud.room.get_all_by_vault(db_session, room.vault_id))
         await room_rules.validate_elevator_destroy(db_session, room)
+        if room.category == RoomTypeEnum.CAPACITY and room.ability == SPECIALEnum.CHARISMA:
+            beds_left = (vault.population_max or 0) - (room.capacity or 0)
+            occupied = await crud.vault.get_occupied_beds(db_session=db_session, vault_id=vault.id)
+            if occupied > beds_left:
+                raise NoLivingSpaceError(
+                    f"Residents need these beds: {occupied} in use, {beds_left} left without this room. "
+                    "Build more living space first."
+                )
 
         # A demolished room must leave no dangling dispatch origin behind: clear the provenance pointing here before
         # the row goes, so the incident return pass reads "no posting to restore" instead of a room that no longer

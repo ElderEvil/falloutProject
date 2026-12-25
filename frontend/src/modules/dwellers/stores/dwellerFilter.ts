@@ -199,6 +199,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
   // only when they still match the active vault and the latest request.
   let allDwellersVaultId: string | null = null
   let allDwellersRequestSeq = 0
+  let allDwellersAppliedSeq = 0
   const allDwellersLoadedVaultId = ref<string | null>(null)
   let allDwellersInFlight: { vaultId: string; session: number; promise: Promise<boolean> } | null =
     null
@@ -600,6 +601,16 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
     }
     try {
       const applied = await request.promise
+      // A mutation started a newer load meanwhile: its roster answers this read too.
+      const newer = allDwellersInFlight
+      if (
+        !applied &&
+        newer &&
+        newer !== request &&
+        newer.vaultId === vaultId &&
+        newer.session === session
+      )
+        return await fetchAllDwellers(vaultId, throwOnError)
       if (!applied && throwOnError) throw new Error(DWELLER_LIST_CHANGED_MESSAGE)
     } catch (error) {
       if (throwOnError) throw error
@@ -637,15 +648,17 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
       })
       collected.push(...page)
     }
-    if (
-      requestSeq !== allDwellersRequestSeq ||
-      allDwellersVaultId !== vaultId ||
-      session !== authStore.sessionGeneration
-    )
-      return false
+    if (allDwellersVaultId !== vaultId || session !== authStore.sessionGeneration) return false
+    // Superseded: satisfied only when the latest load has already landed, and for this vault.
+    if (requestSeq !== allDwellersRequestSeq)
+      return (
+        allDwellersAppliedSeq === allDwellersRequestSeq &&
+        allDwellersLoadedVaultId.value === vaultId
+      )
     const activeVaultId = useVaultStore().activeVaultId
     if (activeVaultId && activeVaultId !== vaultId) return false
     allDwellers.value = collected
+    allDwellersAppliedSeq = requestSeq
     patchDetailedFromRoster(collected)
     allDwellersLoadedVaultId.value = vaultId
     if (tickEpoch !== tickEpochAtStart) reapplyLatestTick(vaultId, 'allDwellers', knownIds)

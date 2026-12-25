@@ -172,7 +172,7 @@ describe('onboardingSteps', () => {
 
   it.each([
     // 100 base + 25 per built capacity room: two rooms put the price at 150.
-    [125, {}, { blocked: 'Not enough caps for Living Quarters (need 150)' }],
+    [125, {}, { blocked: 'Not enough caps for a Living room (need 150)' }],
     [200, {}, 'eligible'],
     [9999, { roomsLoaded: false, builtRooms: [] }, 'unknown'],
     [9999, { builtRooms: [] }, 'eligible'], // A loaded, empty vault is a valid zero-room state.

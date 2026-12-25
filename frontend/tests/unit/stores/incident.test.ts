@@ -369,6 +369,20 @@ describe('Incident Store', () => {
       expect(sseMock.toast.warning).toHaveBeenCalledWith('Raider Attack moved on to Diner.')
     })
 
+    it('does not bring back an attack that ended while its refresh was in flight', async () => {
+      await fetchActive()
+      store.startPolling('vault-1', 'token', 10_000)
+      await vi.advanceTimersByTimeAsync(0)
+      let finish!: (value: typeof mockIncident) => void
+      detailApi.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+      await deliver({ type: 'incident_spreading', incident_id: 'incident-1' })
+      await deliver({ type: 'incident_resolved', incident_id: 'incident-1', success: true })
+      finish(mockIncident)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(store.activeIncidentIds).toEqual([])
+      expect(store.incidents.has('incident-1')).toBe(false)
+    })
+
     it.each([
       ['an empty list', () => listApi.mockResolvedValueOnce(emptyList)],
       ['an invalid response', () => listApi.mockResolvedValueOnce(null as never)],

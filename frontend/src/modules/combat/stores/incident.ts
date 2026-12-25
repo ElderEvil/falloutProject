@@ -252,7 +252,7 @@ export const useIncidentStore = defineStore('incident', () => {
       if (request !== contextGeneration) return
 
       // Update store
-      activeIncidentIds.value = newIds
+      activeIncidentIds.value = newIds.filter((id) => !announcedResolutions.has(id))
 
       // Fetch full details for each incident; one failed detail must not discard the confirmed list.
       await Promise.all(
@@ -260,7 +260,8 @@ export const useIncidentStore = defineStore('incident', () => {
           try {
             const requestOrder = ++detailRequestOrder
             const incident = await incidentApi.getIncident(vaultId, id)
-            if (request !== contextGeneration) return
+            // The stream may have closed it while this was in flight.
+            if (request !== contextGeneration || announcedResolutions.has(id)) return
             // Overlapping polls can resolve out of order; the newer request wins so
             // an older full window cannot replay the hit or lower the marker.
             if (requestOrder < (appliedDetailOrders.get(id) ?? 0)) return

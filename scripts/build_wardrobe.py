@@ -264,6 +264,12 @@ def main() -> None:
             slug = re.sub(r"[^a-z0-9]+", "-", f"{sex} {piece.name}".lower()).strip("-")
             names[name][sex] = slug
             worn[slug] = (sex, piece)
+    # Super mutants wear their own boots and shoulder plate over ordinary clothes.
+    for sex in SEXES:
+        path = Path(__file__).with_name("race_clothes") / f"mutant-kit-{sex}.png"
+        like = f"{sex.title()}/outfits/BOSCasual.png"
+        kit = studio.add(like, Image.open(path).convert("RGBA"), path.stem)
+        worn[f"{sex}-mutant-kit"] = (sex, kit)
     sheets = [outfit_sheet(p, studio.pieces, store) for _, p in worn.values()]
     with ProcessPoolExecutor(6) as pool:
         components = list(pool.map(apk.connected_components, sheets))

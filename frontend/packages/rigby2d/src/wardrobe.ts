@@ -49,7 +49,7 @@ export function wardrobeOutfit(name: string | null | undefined, sex: Sex): strin
   return Object.hasOwn(data.names, key) ? data.names[key][sex] : undefined
 }
 
-/** Sealed suits, plate armor and full costumes leave no room for a super mutant's own boots and shoulder plate.
+/** Sealed suits, plate armor and full costumes leave no room for a super mutant's own boots.
     Some outfits only borrow that art (a sports fan wears battle armor), so the picture counts as much as the name. */
 const CLOSED_SUIT =
   /armor|paladin|robot|radiation|hazmat|alien.space|robco.rd|riot|legate|wanderer|raider|halloween|skeleton|santa/i

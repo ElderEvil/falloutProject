@@ -121,7 +121,7 @@ def glow(image: Image.Image) -> Image.Image:
 
 # The base tone comes first; the frontend maps saved skin tones onto the others.
 # The skin the new mutant heads are painted in.
-MUTANT_SKIN = (0.82, 0.82, 0.545)
+MUTANT_SKIN = (0.71, 0.795, 0.568)
 TONES: dict[str, dict[str, Callable[[Image.Image], Image.Image]]] = {
     "ghoul": {
         "": recolor((1, 1, 1)),
@@ -359,7 +359,7 @@ def synth_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.I
     sex, place = body.sex, LAYOUTS[body.sex]
     size = apk.HEAD_CANVAS[sex]
     if body.state == "gen1":
-        return drawn_head(studio, body, mood, tone)
+        return gen1_head(body, mood, tone)
     if body.state == "raider":
         # The Institute's soldiers are identical and never change their expression.
         head = Image.new("RGBA", size)
@@ -426,49 +426,147 @@ def shell_tone(tone: Callable) -> Callable:
 
 DRAWN_MOODS = tuple(m for m in MOODS if m not in ("angry", "smirk"))
 # Strip, height, left and top on the head canvas, chosen so the original hats sit on them.
-DRAWN = {
-    ("synth", "male"): ("synth", 94, 19, 13),
-    ("supermutant", "male"): ("mutant-male", 95, 14, 11),
-    ("supermutant", "female"): ("mutant-female", 92, 19, 27),
+SYNTH_HEAD = ("synth", 94, 19, 13)
+MUTANT_STATES = ("mild", "average", "behemoth")
+# Scale, left and top on the head canvas, then where the eyes and the mouth go on each blank head.
+MUTANT_HEADS = {
+    ("male", "mild"): (0.443, -1, -3, (92, 137), (89, 203)),
+    ("male", "average"): (0.443, 5, -4, (80, 137), (78, 204)),
+    ("male", "behemoth"): (0.4, 0, 2, (112, 137), (92, 211)),
+    ("female", "mild"): (0.417, 15, 0, (73, 152), (69, 212)),
+    ("female", "average"): (0.417, 18, -1, (84, 152), (81, 214)),
+    ("female", "behemoth"): (0.37, 16, 11, (109, 144), (90, 220)),
 }
 
 
-def drawn_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.Image:
-    """Heads the original game has no art for: one strip per body, one equally wide head per mood."""
-    name, height, left, top = DRAWN[body.race, body.sex]
-    strip = Image.open(Path(__file__).with_name("race_heads") / f"{name}.webp")
+def drawn_strip(name: str) -> Image.Image:
+    path = Path(__file__).with_name("race_heads") / f"{name}.webp"
+    return Image.open(path).convert("RGBA")
+
+
+def gen1_head(body: Body, mood: str, tone: Callable) -> Image.Image:
+    """The first synths' heads: one equally wide head per mood."""
+    name, height, left, top = SYNTH_HEAD
+    strip = drawn_strip(name)
     width = strip.width // len(DRAWN_MOODS)
     # Only raiders look angry or smug, so those moods rest.
     x = DRAWN_MOODS.index(mood if mood in DRAWN_MOODS else "normal") * width
-    head = strip.convert("RGBA").crop((x, 0, x + width, strip.height))
-    if body.race == "supermutant":
-        # The strips are painted in the base tone, so other skins only need the difference.
-        arr = np.array(head).astype(float)
-        base = np.array(MUTANT_SKIN) * 255
-        low, high = arr[..., :3].min(-1), arr[..., :3].max(-1)
-        green = (arr[..., 1] > arr[..., 0] * 0.85) & (high > 60)
-        skin = np.where(green, np.clip((high - low) / (high + 1) / 0.3, 0, 1), 0)
-        swatch = Image.new("RGBA", (1, 1), (255, 255, 255, 255))
-        change = np.array(tone(swatch))[0, 0, :3] / base
-        arr[..., :3] *= 1 + (change - 1) * skin[..., None]
-        head = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
-    else:
-        # The skull is the same shell as the body; its lamps keep their colour.
-        arr = np.array(head)
-        lamps = (np.ptp(arr[..., :3].astype(int), axis=-1) >= 60) & (arr[..., 3] > 0)
-        plates = Image.fromarray(np.where(lamps, 255, 0).astype(np.uint8)).copy()
-        # Flooding from the clear corner leaves the white middle of each lamp out of the shell.
-        ImageDraw.floodfill(plates, (0, 0), 128)
-        plate = np.array(plates) == 128
-        arr[plate] = np.array(shell_tone(tone)(head))[plate]
-        head = Image.fromarray(arr)
+    head = strip.crop((x, 0, x + width, strip.height))
+    # The skull is the same shell as the body; its lamps keep their colour.
+    arr = np.array(head)
+    lamps = (np.ptp(arr[..., :3].astype(int), axis=-1) >= 60) & (arr[..., 3] > 0)
+    plates = Image.fromarray(np.where(lamps, 255, 0).astype(np.uint8)).copy()
+    # Flooding from the clear corner leaves the white middle of each lamp out of the shell.
+    ImageDraw.floodfill(plates, (0, 0), 128)
+    plate = np.array(plates) == 128
+    arr[plate] = np.array(shell_tone(tone)(head))[plate]
+    head = Image.fromarray(arr)
     size = (round(width * height / strip.height), height)
     canvas = Image.new("RGBA", apk.HEAD_CANVAS[body.sex])
     canvas.paste(head.resize(size, Image.Resampling.LANCZOS), (left, top))
     return canvas
 
 
-HEADS = {"ghoul": ghoul_head, "supermutant": drawn_head, "synth": synth_head}
+def mutant_head(studio: Studio, body: Body, mood: str, tone: Callable) -> Image.Image:
+    """A blank head per state, wearing the original game's expressions."""
+    scale, left, top, *spots = MUTANT_HEADS[body.sex, body.state]
+    strip = drawn_strip(f"mutant-{body.sex}")
+    width = strip.width // len(MUTANT_STATES)
+    x = MUTANT_STATES.index(body.state) * width
+    head = strip.crop((x, 0, x + width, strip.height))
+    # The heads are painted in the base tone, so other skins only need the difference.
+    arr = np.array(head).astype(float)
+    low, high = arr[..., :3].min(-1), arr[..., :3].max(-1)
+    green = (arr[..., 1] > arr[..., 0] * 0.85) & (high > 60)
+    skin = np.where(green, np.clip((high - low) / (high + 1) / 0.3, 0, 1), 0)
+    swatch = Image.new("RGBA", (1, 1), (255, 255, 255, 255))
+    change = np.array(tone(swatch))[0, 0, :3] / (np.array(MUTANT_SKIN) * 255)
+    arr[..., :3] *= 1 + (change - 1) * skin[..., None]
+    head = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+    size = (round(head.width * scale), round(head.height * scale))
+    canvas = Image.new("RGBA", apk.HEAD_CANVAS[body.sex])
+    canvas.paste(head.resize(size, Image.Resampling.LANCZOS), (left, top))
+    # Only raiders look angry or smug, so those moods rest.
+    face = studio.face(
+        body.sex,
+        mood if mood in DRAWN_MOODS else "normal",
+        nose=False,
+        lipstick=False,
+    )
+    place = LAYOUTS[body.sex]
+    middle = (np.mean(place.eyes, axis=0), place.mouth)
+    split = place.mouth[1] - 11
+    for (fx, fy), (hx, hy), rows in zip(
+        middle, spots, ((0, split), (split, face.height)), strict=True
+    ):
+        layer = Image.new("RGBA", canvas.size)
+        spot = (round(left + hx * scale - fx), round(top + hy * scale - fy) + rows[0])
+        layer.paste(face.crop((0, rows[0], face.width, rows[1])), spot)
+        canvas.alpha_composite(layer)
+    return canvas
+
+
+# Hair that would stick out of a hat: everything above this row of the head canvas and outside the human skull.
+LOOSE_HAIR = {("female", "average"): 58, ("female", "behemoth"): 43}
+
+
+def loose_hair(studio: Studio, body: Body, head: Image.Image) -> Image.Image | None:
+    """The hair a super mutant's hat replaces. Adding it back gives the whole head."""
+    row = LOOSE_HAIR.get((body.sex, body.state))
+    if body.race != "supermutant" or row is None:
+        return None
+    skull = studio.head(studio.art(f"{body.sex.title()}/base_body.png"), body.sex)
+    under = np.array(skull.getchannel("A").filter(ImageFilter.MinFilter(7))) > 127
+    arr = np.array(head)
+    arr[row:] = 0
+    arr[under] = 0
+    return Image.fromarray(arr)
+
+
+# Shade lines on a bare limb: (start, bend, end) as (along, across) shares of it, width in pixels.
+MUSCLES = {
+    "upperarm": [((0.3, 0.12), (0.5, 0.5), (0.74, 0.2), 3.4)],
+    "forearm": [((0.3, 0.6), (0.5, 0.36), (0.78, 0.5), 3)],
+    "thigh": [],
+    "shin": [],
+}
+
+
+def brawn(studio: Studio, sheet: Image.Image, sex: str) -> Image.Image:
+    """Muscle on bare limbs in the original's one shadow tone: a rounded back edge and a line across each arm."""
+    arr = np.array(sheet).astype(float)
+    arr[..., :3] *= (0.74, 0.77, 0.66)
+    dark = Image.fromarray(arr.astype(np.uint8))
+    mask = Image.new("L", sheet.size)
+    pen = ImageDraw.Draw(mask)
+    for name, patch in studio.store.profiles[sex].items():
+        muscles = MUSCLES.get(name.lower().removeprefix("back"))
+        if muscles is None:
+            continue
+        # Corners in joint space run down the limb and towards its front.
+        rank = np.argsort(patch.local[:, 1])
+        (top_back, top_front), (low_back, _) = (
+            sorted(ends, key=lambda i: patch.local[i, 0])
+            for ends in (rank[:2], rank[2:])
+        )
+        corner = patch.uv[top_front]
+        frame = np.stack(
+            [patch.uv[low_back] - patch.uv[top_back], patch.uv[top_back] - corner]
+        )
+
+        def at(*share: float, corner=corner, frame=frame) -> tuple[float, float]:
+            return tuple(corner + share @ frame)
+
+        edge = [
+            at(t, 0.7 - 0.13 * np.sin(2.5 * np.pi * t)) for t in np.linspace(0, 1, 50)
+        ]
+        pen.polygon([*edge, at(1, 1), at(0, 1)], fill=255)
+        lines = [(at(*a), at(*b), at(*c), width, INK) for a, b, c, width in muscles]
+        mask.paste(255, mask=stroke(sheet.size, lines).getchannel("A"))
+    return Image.composite(dark, sheet, mask)
+
+
+HEADS = {"ghoul": ghoul_head, "supermutant": mutant_head, "synth": synth_head}
 
 
 def skin_key(body: Body) -> str:
@@ -520,6 +618,8 @@ def dress(studio: Studio, body: Body, tone: Callable) -> dict[int, apk.Piece]:
                 image = studio.art(f"Male/hands/NickValentine_skin_Hands-{pose}.png")
         else:
             image = apk.tint(image, list(base))
+        if body.race == "supermutant" and original == skin:
+            image = brawn(studio, image, sex)
         swaps[original] = studio.add(original, paint(image))
     if body.race == "synth":
         for piece in studio.pieces.values():
@@ -612,16 +712,16 @@ def wear(
 
 # How much thicker than a human each part of a super mutant is.
 BULK = {
-    "mild": {"torso": 1.18, "arm": 1.26, "hand": 1.14, "leg": 1.1},
-    "average": {"torso": 1.36, "arm": 1.5, "hand": 1.28, "leg": 1.2},
+    "mild": {"torso": 1.14, "arm": 1.22, "hand": 1.12, "leg": 1.08},
+    "average": {"torso": 1.42, "arm": 1.56, "hand": 1.28, "leg": 1.2},
     "behemoth": {"torso": 1.58, "arm": 1.78, "hand": 1.45, "leg": 1.26},
     "feral": {"torso": 0.9, "arm": 0.84, "leg": 0.88},
 }
 # Head size, how far each shoulder moves out and overall height, against a human's.
 BUILD = {
-    "mild": {"head": 0.95, "shoulder": 4, "height": 1.0},
-    "average": {"head": 0.88, "shoulder": 9, "height": 1.04},
-    "behemoth": {"head": 0.8, "shoulder": 16, "height": 1.1},
+    "mild": {"head": 0.96, "shoulder": 3, "height": 1.0},
+    "average": {"head": 0.95, "shoulder": 11, "height": 1.05},
+    "behemoth": {"head": 0.99, "shoulder": 17, "height": 1.12},
 }
 # The female rig is far slimmer, so the same factors would leave her looking human.
 FEMALE_BULK = {"torso": 1.16, "arm": 1.36, "hand": 1.2, "leg": 1.08}
@@ -686,10 +786,16 @@ def draw_race(config: dict, race: str, tone: str) -> tuple[dict, dict]:
         pieces = dress(studio, body, recolour)
         parts, meta = wear(studio, body, body.outfit, pieces)
         groups[name] = parts
-        heads = {
-            m: crop_head(studio, HEADS[race](studio, body, m, recolour), body.sex)
-            for m in MOODS
-        }
+        drawn = {m: HEADS[race](studio, body, m, recolour) for m in MOODS}
+        hair = loose_hair(studio, body, drawn["normal"])
+        if hair:
+            for head in drawn.values():
+                head.paste(
+                    (0, 0, 0, 0),
+                    mask=hair.getchannel("A").point(lambda a: 255 * (a > 0)),
+                )
+            drawn["none"] = hair
+        heads = {m: crop_head(studio, head, body.sex) for m, head in drawn.items()}
         if path := hair_path(body):
             hair = studio.art(path)
             heads["none"] = crop_head(

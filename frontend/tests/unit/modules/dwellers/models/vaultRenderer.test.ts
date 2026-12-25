@@ -982,7 +982,7 @@ it('draws a super mutant in equipped clothes, a hat and its saved skin tone', ()
     'wardrobe/male-mutant-kit.webp',
     'weapons.png',
   ])
-  expect(rig).toMatchObject({ humanoid: true, sex: 'm', displayScale: 1.04 })
+  expect(rig).toMatchObject({ humanoid: true, sex: 'm', displayScale: 1.05 })
   expect(rig.skeleton.skin).toBe(model)
 })
 

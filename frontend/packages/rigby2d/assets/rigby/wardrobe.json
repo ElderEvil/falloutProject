@@ -13935,11 +13935,10 @@
     },
     "male-mutant-kit": {
       "parts": {
-        "upperArm": [0, 0, 103, 56],
-        "backShin": [105, 0, 89, 56],
-        "shin": [196, 0, 91, 53],
-        "foot": [289, 0, 72, 49],
-        "backFoot": [363, 0, 68, 47]
+        "backShin": [0, 0, 89, 56],
+        "shin": [91, 0, 91, 53],
+        "foot": [184, 0, 72, 49],
+        "backFoot": [258, 0, 68, 47]
       },
       "art": "mutant-kit-male",
       "skin": [
@@ -14004,11 +14003,10 @@
     },
     "female-mutant-kit": {
       "parts": {
-        "upperArm": [0, 0, 103, 54],
-        "backShin": [105, 0, 94, 52],
-        "shin": [201, 0, 89, 48],
-        "backFoot": [292, 0, 67, 37],
-        "foot": [361, 0, 65, 37]
+        "backShin": [0, 0, 94, 52],
+        "shin": [96, 0, 89, 48],
+        "backFoot": [187, 0, 67, 37],
+        "foot": [256, 0, 65, 37]
       },
       "art": "mutant-kit-female",
       "skin": [

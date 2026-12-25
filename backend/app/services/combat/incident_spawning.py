@@ -393,16 +393,11 @@ def rooms_ahead(rooms: list[Room], current: Room) -> list[Room]:
 
 
 async def push_incident(db_session: AsyncSession, incident: Incident, *, contested: bool) -> Room | None:
-    """Move the whole group into the next room, keeping its losses; the caller commits.
+    """Move the whole group into the next room, keeping its losses; the caller holds the locks and commits.
 
     A group still fighting only breaks through into a defended room, so a push never turns a guarded vault into an
     unopposed loss. Helpers sent to this fight follow it.
     """
-    if not await db_locks.try_advisory_xact_lock(db_session, f"incident-spawn:{incident.vault_id}"):
-        return None
-    # The row lock settles a helper being sent right now before the group (and that helper) moves.
-    await incident_crud.get_for_update(db_session, incident.id)
-
     rooms = await room_crud.get_all_by_vault(db_session, incident.vault_id)
     current = next((room for room in rooms if room.id == incident.room_id), None)
     if current is None:

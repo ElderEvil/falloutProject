@@ -13,7 +13,7 @@ from app.models.dweller import Dweller
 from app.models.incident import Incident
 from app.models.room import Room
 from app.models.vault import Vault
-from app.services.combat import incident_publishing, incident_spawning
+from app.services.combat import incident_publishing, incident_round, incident_spawning
 from app.services.combat.incident_service import incident_service
 from app.tests.factory.dwellers import create_fake_dweller
 from app.tests.test_services._hazard_team_helpers import empty_room
@@ -234,3 +234,50 @@ async def test_the_rooms_the_group_left_behind_share_the_experience(async_sessio
         gained[dweller.id] = dweller.experience - before[dweller.id]
     assert all(gained[dweller.id] for dweller in (*guards, *cooks))
     assert fallen.experience == before[fallen.id]
+
+
+@pytest.mark.asyncio
+async def test_a_busy_vault_delays_an_unopposed_group_instead_of_losing(
+    async_session: AsyncSession, vault: Vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    door = await _room(async_session, vault, "Vault Door", 0)
+    await _room(async_session, vault, "Diner", 0, y=1)
+    raid = await _raid(async_session, door, age=game_config.incident.response_grace_seconds + 1)
+    monkeypatch.setattr("app.core.db_locks.try_advisory_xact_lock", AsyncMock(return_value=False))
+
+    await incident_service.process_incident(async_session, raid, 2)
+
+    assert (raid.status, raid.room_id) == (IncidentStatus.ACTIVE, door.id)
+
+
+@pytest.mark.asyncio
+async def test_a_helper_who_just_arrived_stops_the_unopposed_push(async_session: AsyncSession, vault: Vault) -> None:
+    door = await _room(async_session, vault, "Vault Door", 0)
+    await _room(async_session, vault, "Diner", 0, y=1)
+    raid = await _raid(async_session, door, age=game_config.incident.response_grace_seconds + 1)
+    await _guards(async_session, door, 1)
+
+    result = await incident_round.no_defender_outcome(async_session, raid)
+
+    assert result.no_defenders
+    assert (raid.status, raid.room_id) == (IncidentStatus.ACTIVE, door.id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("since_move", "rooms_taken"), [(30, 2), (61, 3)])
+async def test_an_emptied_room_gets_its_own_window(
+    async_session: AsyncSession, vault: Vault, since_move: int, rooms_taken: int
+) -> None:
+    door = await _room(async_session, vault, "Vault Door", 0)
+    diner = await _room(async_session, vault, "Diner", 0, y=1)
+    await _room(async_session, vault, "Garden", 0, y=2)
+    raid = await _raid(async_session, diner, age=since_move + 20)
+    raid.rooms_affected = [str(door.id), str(diner.id)]
+    raid.spread_count = 1
+    raid.last_spread_time = utcnow() - timedelta(seconds=since_move)
+    async_session.add(raid)
+    await async_session.commit()
+
+    await incident_service.process_incident(async_session, raid, 2)
+
+    assert len(raid.rooms_affected) == rooms_taken

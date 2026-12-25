@@ -404,7 +404,7 @@ export const useIncidentStore = defineStore('incident', () => {
       .then(({ useDwellerFilterStore }) => {
         const currentVaultId = useVaultStore().activeVaultId
         if (currentVaultId && currentVaultId !== vaultId) return
-        return useDwellerFilterStore().fetchDwellersByVault(vaultId)
+        return useDwellerFilterStore().refreshDwellerProjections(vaultId)
       })
       .catch((error: unknown) => {
         handleStoreError(error, 'Failed to refresh dwellers after an incident moved them', false)
@@ -490,22 +490,12 @@ export const useIncidentStore = defineStore('incident', () => {
           }
 
           case 'incident_spreading': {
-            const spreadId = data.incident_id as string | undefined
             // Only a group that moved rooms names one; its helpers moved along.
             if (typeof data.room_name === 'string') {
               showWarning(`${humanize(String(data.incident_type))} moved on to ${data.room_name}.`)
               refreshDwellers(vaultId)
             }
-            if (spreadId) {
-              incidentApi
-                .getIncident(vaultId, spreadId)
-                .then((incident) => {
-                  incidents.value.set(spreadId, incident)
-                })
-                .catch((err) => {
-                  handleStoreError(err, 'Failed to fetch spread incident details')
-                })
-            }
+            void fetchIncidents(vaultId, token)
             break
           }
         }

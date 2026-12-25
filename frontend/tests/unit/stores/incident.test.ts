@@ -365,6 +365,7 @@ describe('Incident Store', () => {
       })
       await vi.advanceTimersByTimeAsync(0)
       expect(filter.dwellers).toEqual([{ id: 'helper-1', first_name: 'Ada' }])
+      expect(filter.allDwellers).toEqual([{ id: 'helper-1', first_name: 'Ada' }])
       expect(sseMock.toast.warning).toHaveBeenCalledWith('Raider Attack moved on to Diner.')
     })
 

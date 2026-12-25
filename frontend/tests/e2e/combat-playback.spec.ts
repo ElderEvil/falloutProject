@@ -129,6 +129,42 @@ test('incident melee reaches the front raider and damage clears the counter', as
   await expect.poll(async () => (await actor.boundingBox())!.x).toBeLessThan(a.x - 10)
 })
 
+test('attackers from the left fight as an exact mirror image', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  const scene = page.locator('.incident-scene')
+  // Distances from the threat's wall: defenders, their companion, then the raiders.
+  const play = async (side: 'left' | 'right') => {
+    await page.goto(
+      `/tests/e2e/fixtures/combat-playback.html?side=${side}&pet=CX404&weapon=gun-pistol`
+    )
+    const measure = () =>
+      scene.evaluate((el, left) => {
+        const wall = el.getBoundingClientRect()
+        const parts = '.incident-actor, .combat-pet, .raider-slot'
+        return Array.from(el.querySelectorAll(parts), (part) => {
+          const box = part.getBoundingClientRect()
+          return Math.round(left ? box.left - wall.left : wall.right - box.right)
+        })
+      }, side === 'left')
+    await expect(scene.locator('.raider-slot canvas').first()).toBeAttached()
+    const frames = [await measure()]
+    await page.getByRole('button', { name: 'Play incident round' }).click()
+    for (let shot = 0; shot < 4; shot += 1) {
+      await page.clock.runFor(2_000)
+      frames.push(await measure())
+    }
+    return frames
+  }
+  const right = await play('right')
+  const left = await play('left')
+  expect(right.at(-1)).not.toEqual(right[0])
+  for (const [frame, parts] of right.entries())
+    for (const [part, distance] of parts.entries())
+      expect(Math.abs(left[frame]![part]! - distance), `frame ${frame} part ${part}`).toBeLessThan(
+        3
+      )
+})
+
 test('reduced motion keeps incident feedback without a melee advance', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/tests/e2e/fixtures/combat-playback.html?pet=CX404')

@@ -70,6 +70,8 @@
         id: 'incident',
         room_id: 'vault-door',
         room_name: 'Vault Door',
+        start_time: '2026-01-01T00:00:00Z',
+        rooms_affected: ['diner', 'vault-door'],
         type: fire ? 'fire' : (params.get('type') ?? 'raider_attack'),
         family: fire ? 'hazard' : 'intrusion',
         objective: fire ? 'contain' : 'defeat',

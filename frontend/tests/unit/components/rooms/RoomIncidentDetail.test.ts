@@ -3,6 +3,7 @@ import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import RoomIncidentDetail from '@/modules/rooms/components/RoomIncidentDetail.vue'
+import IncidentScene from '@/modules/rooms/components/IncidentScene.vue'
 import DwellerListRow from '@/modules/dwellers/components/DwellerListRow.vue'
 import type { Incident, IncidentTeamMember } from '@/modules/combat/models/incident'
 
@@ -38,6 +39,7 @@ const incident = (overrides: Partial<Incident> = {}): Incident =>
     start_time: '2026-01-01T00:00:00Z',
     progress: { current: 30, target: 100, label: 'Threat' },
     risk: { kind: 'casualties', rooms_affected: 1 },
+    rooms_affected: ['room-1'],
     response: { label: 'Send defenders' },
     events: [],
     ...overrides,
@@ -156,6 +158,20 @@ describe('RoomIncidentDetail', () => {
     const wrapper = await mountDetail({ incident: incident({ start_time }), dwellers: [dweller()] })
     expect(wrapper.get('[role="status"]').text()).toContain('The vault door is holding')
     expect(wrapper.text()).toContain('Suggest squad')
+  })
+
+  it.each([
+    ['a raid still at the vault door', 0, 'raider_attack', ['room-1'], 'left'],
+    ['a raid that moved on, left of the lift', 0, 'raider_attack', ['door', 'room-1'], 'right'],
+    ['a raid right of the lift', 9, 'raider_attack', ['door', 'room-1'], 'left'],
+    ['vermin left of the lift', 0, 'mole_rat_attack', ['room-1'], 'right'],
+    ['a fire', 9, 'fire', ['room-1'], 'right'],
+  ])('puts %s on the side the grid shows', async (_, x, type, rooms_affected, side) => {
+    const wrapper = await mountDetail({
+      incident: incident({ type, rooms_affected } as never),
+      rooms: [{ id: 'room-1', coordinate_x: x, coordinate_y: 0 }],
+    })
+    expect(wrapper.getComponent(IncidentScene).props('threatSide')).toBe(side)
   })
 
   it('names the threat above the scene progress', async () => {

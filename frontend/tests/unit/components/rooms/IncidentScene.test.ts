@@ -69,6 +69,18 @@ const finalHit = {
 const hazard = (overrides: Record<string, unknown> = {}) =>
   incident({ type: 'fire', family: 'hazard', objective: 'contain', ...overrides })
 
+it.each(['raider_attack', 'deathclaw_attack', 'radroach_infestation'])(
+  'turns the still %s artwork toward defenders on the right',
+  (type) => {
+    const art = (threatSide: 'left' | 'right') =>
+      mountScene({ incident: incident({ type } as never), threatSide }).findAll(
+        '.threat-row img.-scale-x-100'
+      ).length
+    expect(art('left')).toBeGreaterThan(0)
+    expect(art('right')).toBe(0)
+  }
+)
+
 describe('Incident action playback', () => {
   afterEach(() => {
     vi.useRealTimers()

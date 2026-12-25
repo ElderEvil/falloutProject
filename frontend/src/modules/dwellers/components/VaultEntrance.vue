@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, ref } from 'vue'
+import { Button } from '@/core/components/ui/button'
 import type { DwellerShort } from '../models/dweller'
 import type { RoomIncident } from '../models/roomIncident'
 import { VAULT_ENTRANCE, vaultMotion } from '../composables/useDwellerTravel'
@@ -54,14 +55,15 @@ function drop(event: DragEvent) {
       :step="0"
     />
     <RoomDwellers :room-id="VAULT_ENTRANCE" :residents="shown" />
-    <button
+    <Button
       v-if="waiting.length"
-      type="button"
-      class="absolute top-1 left-1 z-4 rounded border border-theme-glow bg-surface-sunken/85 px-1 py-0.5 text-[10px] whitespace-nowrap text-theme-primary hover:bg-surface-raised focus-visible:ring-2 focus-visible:ring-theme-primary"
+      variant="outline"
+      size="xs"
+      class="absolute top-1 left-1 z-4 h-auto bg-surface-sunken/85 px-1 py-0.5 text-[10px]"
       @click.stop="emit('more')"
     >
       {{ waiting.length }} waiting
-    </button>
+    </Button>
   </section>
 </template>
 

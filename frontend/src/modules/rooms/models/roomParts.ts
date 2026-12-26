@@ -140,7 +140,15 @@ export interface RoomMainAction {
   label: string
   icon: string
   disabled: boolean
+  destructive?: boolean
   run: () => void
+}
+
+/** What a panel that fills the whole window tells the bottom bar. */
+export interface RoomPanel {
+  mainAction: RoomMainAction | null
+  /** Nothing about the room can change now. */
+  locked?: boolean
 }
 
 /** What the room calls the people posted to it. */
@@ -158,8 +166,8 @@ export function getRoomDetailParts(
   if (!room) return []
 
   // The arena detail renders its own preview + fight state instead of the
-  // generic sections, and always wins: an incident never overrides it.
-  if (room.category.toLowerCase() === 'arena') return ['arena']
+  // generic sections. Incidents never strike an Arena.
+  if (room.category.toLowerCase() === 'arena') return ['arena', 'actions']
 
   // A corridor has no crew or upgrades — only the convert action.
   if (isCorridor(room)) return ['preview', 'info', 'actions']

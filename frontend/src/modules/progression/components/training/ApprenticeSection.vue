@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import LearningProgressCard from './LearningProgressCard.vue'
+import { useGameBalance } from '@/core/composables/useGameBalance'
 import { useNow } from '@/core/composables/useNow'
 import { apprenticeProgress } from '@/modules/dwellers/models/apprentice'
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
@@ -12,6 +13,7 @@ const dwellerStore = useDwellerFilterStore()
 const roomStore = useRoomStore()
 
 const now = useNow(1000)
+const { training } = useGameBalance()
 
 const apprentices = computed(() =>
   dwellerStore.dwellers.filter((dweller) => !!dweller.apprentice_stat)
@@ -33,7 +35,7 @@ const apprenticeCards = computed(() =>
       name: `${dweller.first_name} ${dweller.last_name ?? ''}`.trim(),
       thumbnailUrl: dweller.thumbnail_url ?? null,
       roomName: room?.name ?? 'Production Room',
-      ...apprenticeProgress(dweller, room?.tier ?? 1, now.value),
+      ...apprenticeProgress(dweller, room?.tier ?? 1, now.value, training.value),
     }
   })
 )

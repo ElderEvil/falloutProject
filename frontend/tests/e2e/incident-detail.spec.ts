@@ -51,11 +51,10 @@ for (const [width, height] of [
     }
 
     const sceneBox = (await scene.boundingBox())!
-    const logSummary = page.getByText(/Battle log · \d+ entries/)
-    await expect(logSummary).toBeVisible()
-    await expect(page.getByLabel('Battle journal')).not.toHaveAttribute('open', '')
-    const summaryBox = (await logSummary.boundingBox())!
-    expect(summaryBox.y).toBeGreaterThanOrEqual(sceneBox.y + sceneBox.height - 1)
+    const logTab = page.getByRole('tab', { name: /Battle log \d+/ })
+    expect((await logTab.boundingBox())!.y).toBeGreaterThanOrEqual(sceneBox.y + sceneBox.height - 1)
+    await logTab.click()
+    await expect(page.getByLabel('Battle log', { exact: true })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 }

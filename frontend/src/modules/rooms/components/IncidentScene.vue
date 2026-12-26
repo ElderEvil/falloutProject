@@ -1044,6 +1044,13 @@ function responderWeapon(responder: SceneResident) {
     max-width: 4.85rem;
   }
 }
+/* A short window needs room for the helpers under the fight. */
+@media (min-width: 768px) and (max-height: 760px) {
+  .incident-scene {
+    min-height: 15rem;
+    max-height: 15rem;
+  }
+}
 /* Keep the painted floor visible above the progress strip. Match the
    occupant band and foot line in RoomPreviewSection, even on a wide crop. */
 .is-raid {

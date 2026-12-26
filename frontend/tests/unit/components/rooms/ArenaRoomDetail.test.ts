@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent } from 'vue'
+import type { RoomPanel } from '@/modules/rooms/models/roomParts'
 import { useArenaStore } from '@/modules/rooms/stores/arena'
 import { mount, flushPromises } from '@vue/test-utils'
+import { withBottomBar } from '../../helpers/roomPanel'
 import ArenaRoomDetail from '@/modules/rooms/components/ArenaRoomDetail.vue'
 
 const loadingState = vi.hoisted(() => ({
@@ -37,16 +39,7 @@ vi.mock('@/modules/rooms/composables/useArenaRoom', async () => {
 })
 
 const PreviewStub = defineComponent({
-  props: { match: { type: Object, required: true } },
-  template: `
-    <div class="preview-panel">
-      <button v-if="match.isFighting">Stop Fight</button>
-    </div>
-  `,
-})
-
-const SupportStub = defineComponent({
-  template: '<div class="battle-panel">Battle UI</div>',
+  template: '<div class="preview-panel"><slot /><slot name="journal" /></div>',
 })
 
 const room = {
@@ -65,19 +58,16 @@ const baseProps = {
   assignedDwellers: [{ id: 'dweller-1' }] as never,
   dwellerCapacity: 6,
   roomImageUrl: null,
-  upgradeInfo: null,
-  isUpgrading: false,
-  isDestroying: false,
-  isVaultDoor: false,
 }
 
 const mountDetail = (props: Record<string, unknown> = {}) =>
-  mount(ArenaRoomDetail, {
+  mount(withBottomBar(ArenaRoomDetail), {
     props: { ...baseProps, ...props },
     global: {
       stubs: {
         ArenaPreview: PreviewStub,
-        ArenaSupportPanel: SupportStub,
+        ArenaSupportPanel: true,
+        ArenaJournal: true,
       },
     },
   })
@@ -107,106 +97,41 @@ describe('ArenaRoomDetail', () => {
     expect(loadingState.retry).toHaveBeenCalledOnce()
   })
 
-  it.each([
-    [0, false],
-    [6, false],
-    [2, true],
-  ])(
-    'keeps fighter selection as the only add flow with %i dwellers and fighting=%s',
-    (count, fighting) => {
-      useArenaStore().rooms.set('arena-1', {
-        fight_started: fighting,
-        match_done: false,
-        team_a: [],
-        team_b: [],
-      } as never)
-      const wrapper = mountDetail({
-        assignedDwellers: Array.from({ length: count }, (_, i) => ({
-          id: `dweller-${i}`,
-        })) as never,
-      })
-      const assign = wrapper
-        .findAll('button')
-        .find((button) => button.text().includes('Assign Dwellers'))
-      expect(Boolean(assign)).toBe(false)
-      expect(wrapper.findAll('button').some((button) => button.text().includes('Stop Fight'))).toBe(
-        fighting
-      )
-      expect(wrapper.text()).not.toMatch(/\d+ \/ \d+ assigned/)
-    }
-  )
-
-  it('locks management until match state is known and while a match is running', async () => {
-    const arenaStore = useArenaStore()
-    const wrapper = mountDetail({
-      upgradeInfo: { canUpgrade: true, upgradeCost: 500, nextTier: 2, maxTier: 3 },
-    })
-    // The menu button itself always works; what it lists does not.
-    const buttons = () => wrapper.findAll('.room-management button:not([aria-haspopup])')
-    expect(buttons()).toHaveLength(3)
-    expect(buttons().every((button) => button.attributes('disabled') !== undefined)).toBe(true)
-    expect(
-      wrapper.findAll('button').some((button) => button.text().includes('Assign Dwellers'))
-    ).toBe(false)
-    expect(wrapper.text()).toContain('Room management is unavailable until match state loads.')
-
-    arenaStore.rooms.set('arena-1', {
+  const setMatch = async (match: Record<string, unknown>) => {
+    useArenaStore().rooms.set('arena-1', {
       fight_started: false,
       match_done: false,
       team_a: [],
       team_b: [],
+      events: [],
+      ...match,
     } as never)
     await flushPromises()
-    expect(buttons().every((button) => button.attributes('disabled') === undefined)).toBe(true)
-    expect(
-      wrapper.findAll('button').some((button) => button.text().includes('Assign Dwellers'))
-    ).toBe(false)
+  }
 
-    arenaStore.rooms.set('arena-1', {
-      fight_started: true,
-      match_done: false,
-      team_a: [],
-      team_b: [],
-    } as never)
-    await flushPromises()
-    expect(
-      wrapper.findAll('button').some((button) => button.text().includes('Assign Dwellers'))
-    ).toBe(false)
-    for (const button of buttons()) {
-      expect(button.attributes('disabled')).toBeDefined()
-      await button.trigger('click')
-    }
-    expect(wrapper.emitted('changed')).toHaveLength(1)
-    expect(wrapper.emitted('upgrade')).toBeUndefined()
-    expect(wrapper.emitted('unassignAll')).toBeUndefined()
-    expect(wrapper.emitted('destroy')).toBeUndefined()
+  it('locks the room and swaps the main action as the match goes on', async () => {
+    const wrapper = mountDetail()
+    const panel = wrapper.getComponent(ArenaRoomDetail)
+    const locked = () => (panel.vm as unknown as RoomPanel).locked
+    const main = () => wrapper.findAll('button').map((button) => button.text())
 
-    arenaStore.rooms.set('arena-1', {
-      fight_started: true,
-      match_done: true,
-      team_a: [],
-      team_b: [],
-    } as never)
-    await flushPromises()
-    expect(buttons().every((button) => button.attributes('disabled') === undefined)).toBe(true)
-    for (const button of buttons()) await button.trigger('click')
-    expect(wrapper.emitted('upgrade')).toHaveLength(1)
-    expect(wrapper.emitted('unassignAll')).toHaveLength(1)
-    expect(wrapper.emitted('destroy')).toHaveLength(1)
-  })
+    // Unknown state: nothing about the room may change yet.
+    expect(locked()).toBe(true)
+    expect(main()).toEqual([])
 
-  it('uses the shared room-management section below the battle panel', () => {
-    const wrapper = mountDetail({
-      upgradeInfo: { canUpgrade: true, upgradeCost: 500, nextTier: 2, maxTier: 3 },
-    })
+    await setMatch({})
+    expect(locked()).toBe(false)
+    expect(main()).toEqual(['Start fight'])
+    expect(wrapper.get('button').attributes('disabled')).toBeDefined()
 
-    expect(wrapper.get('.arena-room-detail').element.firstElementChild).toBe(
-      wrapper.get('.preview-panel').element
-    )
-    expect(wrapper.text()).not.toMatch(/[12] ·/)
-    expect(wrapper.text()).toContain('Battle UI')
-    expect(wrapper.text()).toContain('Upgrade to Tier 2')
-    expect(wrapper.text()).toContain('Unassign All')
-    expect(wrapper.text()).toContain('Destroy Room')
+    await setMatch({ fight_started: true })
+    expect(locked()).toBe(true)
+    expect(main()).toEqual(['Stop fight'])
+    // The window reloads its people once the fight has taken them.
+    expect(panel.emitted('changed')).toHaveLength(1)
+
+    await setMatch({ fight_started: true, match_done: true })
+    expect(locked()).toBe(false)
+    expect(main()).toEqual(['Fight again'])
   })
 })

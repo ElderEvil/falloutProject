@@ -53,7 +53,7 @@ for (const width of [390, 1280]) {
     await page.goto('/tests/e2e/fixtures/barbershop-room.html')
     const dialog = page.getByRole('dialog')
     const scene = dialog.getByRole('region', { name: 'Barbershop room preview' })
-    const bar = dialog.locator('.room-management')
+    const bar = dialog.locator('.room-bar')
     await expect(scene.getByRole('group')).toHaveCount(1)
     const chair = scene.locator('[id$="-client"]')
     await expect(chair).toContainText('Add client')

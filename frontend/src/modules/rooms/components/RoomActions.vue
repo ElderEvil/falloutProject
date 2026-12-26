@@ -88,8 +88,6 @@ const emit = defineEmits<{
 
 <template>
   <div class="room-management">
-    <!-- The one thing this room is for comes first. -->
-    <slot />
     <template v-if="!isCorridorRoom && upgradeInfo">
       <Button
         v-if="upgradeInfo.canUpgrade"

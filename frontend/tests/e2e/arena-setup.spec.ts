@@ -39,6 +39,8 @@ for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 1000 })
       let selection: Record<string, unknown> | null = null
       const posts: Array<{ url: string; body: Record<string, unknown> }> = []
+      // The whole room window asks for more than the match.
+      await page.route('**/api/v1/**', (route) => route.fulfill({ json: {} }))
       await page.route('**/api/v1/arena/**', async (route) => {
         const request = route.request()
         if (request.url().endsWith('/creatures')) return route.fulfill({ json: opponents })
@@ -94,7 +96,7 @@ for (const width of [390, 1280]) {
           },
         })
       })
-      await page.goto('/tests/e2e/fixtures/arena-teams.html', { waitUntil: 'domcontentloaded' })
+      await page.goto('/tests/e2e/fixtures/arena-room.html', { waitUntil: 'domcontentloaded' })
       const modes = page.getByRole('navigation', { name: 'Match mode' })
       await expect(modes.getByRole('button')).toHaveCount(4)
       await modes.getByRole('button', { name: new RegExp(`^${label}`) }).click()
@@ -173,7 +175,7 @@ for (const width of [390, 1280]) {
         path: testInfo.outputPath(`arena-${mode}-${width}.png`),
         fullPage: true,
       })
-      await page.getByRole('button', { name: 'START FIGHT', exact: true }).click()
+      await page.getByRole('button', { name: 'Start fight', exact: true }).click()
       await expect(page.getByRole('region', { name: 'Arena ring' })).toBeVisible()
       await expect(modes).toBeHidden()
       expect(posts).toHaveLength(1)

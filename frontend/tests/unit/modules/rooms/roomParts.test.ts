@@ -102,8 +102,8 @@ describe('getRoomDetailParts', () => {
     expect(names(getRoomDetailParts(target))).toBe(expected)
   })
 
-  it('renders only the arena part for arena rooms', () => {
-    expect(getRoomDetailParts(arena())).toEqual(['arena'])
+  it('gives arena rooms their match and the shared actions', () => {
+    expect(getRoomDetailParts(arena())).toEqual(['arena', 'actions'])
   })
 
   it.each([
@@ -123,7 +123,7 @@ describe('getRoomDetailParts', () => {
   })
 
   it('keeps arena precedence over a live incident', () => {
-    expect(getRoomDetailParts(arena(), incident())).toEqual(['arena'])
+    expect(getRoomDetailParts(arena(), incident())).toEqual(['arena', 'actions'])
   })
 
   it('renders the generic sections when no incident is live', () => {
@@ -141,7 +141,7 @@ describe('getRoomDetailParts', () => {
   })
 
   it('keeps arena precedence over an aftermath', () => {
-    expect(getRoomDetailParts(arena(), null, aftermath())).toEqual(['arena'])
+    expect(getRoomDetailParts(arena(), null, aftermath())).toEqual(['arena', 'actions'])
   })
 
   it('adds maintenance only to Endurance storage rooms', () => {

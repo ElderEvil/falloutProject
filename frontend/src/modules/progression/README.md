@@ -31,7 +31,7 @@ Dweller progression module covering training queues, quest management, and vault
 `scripts/extract_quest_places.py` extracts the six original 283×160 RGBA `Quest_*` textures
 from the APK into `frontend/public/assets/quest-places/` as lossless WebP and regenerates
 `models/questPlacePlates.json`. `models/questPlaces.ts` owns the explicit place mapping:
-chain themes, `chain_id:chain_order` steps, and exact single-stage titles. Map a quest only
+`chain_id:chain_order` steps and exact single-stage titles. Map a quest only
 when its text names one of the six places. Unmapped
 quests keep the existing category icon and card layout; matching never infers a place from a
 quest title or description.

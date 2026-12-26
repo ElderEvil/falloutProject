@@ -76,13 +76,10 @@ describe('quest place plates', () => {
     }
   })
 
-  it('resolves chain themes, explicit steps and authored single-stage titles', () => {
+  it('resolves explicit steps and authored single-stage titles', () => {
     const quest = (patch: Partial<VaultQuest>) =>
       ({ title: 'Unmapped', chain_id: null, chain_order: 0, ...patch }) as VaultQuest
 
-    expect(getQuestPlace(quest({ chain_id: 'vault_tec_training', chain_order: 1 }))?.id).toBe(
-      'vault'
-    )
     expect(getQuestPlace(quest({ chain_id: 'betrayal_of_steel', chain_order: 2 }))?.id).toBe('bos')
     expect(getQuestPlace(quest({ chain_id: 'climbing_the_ranks', chain_order: 3 }))?.id).toBe(
       'robco'
@@ -102,6 +99,9 @@ describe('quest place plates', () => {
   })
 
   it.each([
+    ['vault_tec_training', 1, undefined], // no place named
+    ['vault_tec_training', 2, 'vault'],
+    ['betrayal_of_steel', 4, undefined], // faction only
     ['climbing_the_ranks', 1, undefined], // machine-parts factory
     ['climbing_the_ranks', 4, undefined], // Nuka-Cola plant
     ['betrayal_of_steel', 1, undefined], // raider auction

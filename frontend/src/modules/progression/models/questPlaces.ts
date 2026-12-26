@@ -24,14 +24,12 @@ type PlaceIndex = { source: string; places: Record<QuestPlaceId, QuestPlacePlate
 
 export const QUEST_PLACE_PLATES = (placeIndex as PlaceIndex).places
 
-// Chains whose every step happens in one place. A step entry below always wins over this table.
-const CHAIN_PLACE: Record<string, QuestPlaceId> = {
-  vault_tec_training: 'vault',
-}
-
 // Where each quest step happens, keyed by "chain_id:chain_order". Map a step only when its
 // text names one of the six places; a faction being involved does not count.
 const STEP_PLACE: Record<string, QuestPlaceId> = {
+  'vault_tec_training:2': 'vault',
+  'vault_tec_training:3': 'vault',
+  'vault_tec_training:4': 'vault',
   'journey_to_vaultopolis:1': 'vault',
   'journey_to_vaultopolis:3': 'abandoned-house',
   'journey_to_vaultopolis:4': 'vault',
@@ -45,7 +43,6 @@ const STEP_PLACE: Record<string, QuestPlaceId> = {
   'climbing_the_ranks:2': 'vault',
   'climbing_the_ranks:3': 'robco',
   'betrayal_of_steel:2': 'bos',
-  'betrayal_of_steel:4': 'bos',
   'echoes_of_steel:1': 'vault',
   'echoes_of_steel:5': 'vault',
   'food_glowrious_food:1': 'marketplace',
@@ -117,8 +114,7 @@ type QuestKey = Pick<VaultQuest, 'title' | 'chain_id' | 'chain_order'>
 /** Resolve a quest's place plate from the explicit authored mapping only. */
 export function getQuestPlace(quest: QuestKey): QuestPlacePlate | null {
   if (quest.chain_id) {
-    const step = STEP_PLACE[`${quest.chain_id}:${quest.chain_order}`]
-    const place = step ?? CHAIN_PLACE[quest.chain_id]
+    const place = STEP_PLACE[`${quest.chain_id}:${quest.chain_order}`]
     return place ? QUEST_PLACE_PLATES[place] : null
   }
   const place = SINGLE_STAGE_PLACE[quest.title]

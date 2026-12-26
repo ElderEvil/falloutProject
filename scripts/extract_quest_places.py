@@ -124,11 +124,6 @@ def main() -> None:
             "height": PLATE_HEIGHT,
         }
 
-    live = {f"{slug}.webp" for slug in QUEST_PLACES}
-    for stale in args.out.glob("*.webp"):
-        if stale.name not in live:
-            stale.unlink()
-
     manifest = {
         "version": 1,
         "source": SOURCE,

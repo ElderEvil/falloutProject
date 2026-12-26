@@ -1,6 +1,7 @@
 export interface OverseerResourceWarning {
   type: string
   message: string
+  to?: string
 }
 
 export interface OverseerBriefingData {
@@ -21,3 +22,5 @@ export interface OverseerBriefingData {
   trainingPath: string
   questsPath: string
 }
+
+export const ATTENTION_LIMIT = 3

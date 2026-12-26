@@ -5,7 +5,12 @@ import { Icon } from '@iconify/vue/offline'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/modules/auth/stores/auth'
-import { craftingItemType, isOverseersOffice } from '@/modules/rooms/models/roomParts'
+import {
+  craftingItemType,
+  isOverseersOffice,
+  resourceFromWarning,
+  findProductionRoom,
+} from '@/modules/rooms/models/roomParts'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useVaultStore } from '../stores/vault'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
@@ -82,7 +87,14 @@ const populationUtilization = computed(() => {
 
 const happiness = computed(() => currentVault.value?.happiness ?? 0)
 
-const resourceWarnings = computed(() => currentVault.value?.resource_warnings ?? [])
+const resourceWarnings = computed(() => {
+  const rooms = roomStore.roomsLoadedVaultId === vaultId.value ? roomStore.rooms : []
+  return (currentVault.value?.resource_warnings ?? []).map((warning) => {
+    const resource = resourceFromWarning(warning.type)
+    const room = resource && findProductionRoom(rooms, resource)
+    return room ? { ...warning, to: `/vault/${vaultId.value}?roomId=${room.id}` } : warning
+  })
+})
 const activeExplorationCount = computed(
   () =>
     Object.values(explorationStore.activeExplorations).filter(

@@ -8,7 +8,11 @@ const CRITICAL_WATER = { type: 'critical_water', message: 'Water reserves are cr
 const vault = vaultFixture({
   created_at: '2026-08-22T00:00:00Z',
   updated_at: '2026-08-22T00:00:00Z',
-  resource_warnings: [CRITICAL_WATER],
+  resource_warnings: [
+    { type: 'critical_power', message: 'Power critically low!' },
+    { type: 'low_food', message: 'Food running low' },
+    CRITICAL_WATER,
+  ],
 })
 
 const dwellers = [
@@ -85,7 +89,7 @@ const explorations = ['dweller-1', 'dweller-2'].map((dwellerId, index) => ({
   vault_id: 'vault-1',
   dweller_id: dwellerId,
   status: 'active',
-  start_time: '2026-08-22T00:00:00Z',
+  start_time: new Date().toISOString(),
   end_time: null,
   duration: 8,
   events: [],
@@ -114,7 +118,7 @@ const incidents = ['incident-1', 'incident-2'].map((id, index) => ({
   type: index ? 'radroach_infestation' : 'raider_attack',
   status: 'active',
   difficulty: 3,
-  start_time: '2026-08-22T00:00:00Z',
+  start_time: new Date().toISOString(),
   end_time: null,
   duration: 600,
   elapsed_time: 90,
@@ -184,7 +188,7 @@ const mockVaultApi = (page: Page) =>
       },
       {
         path: '/api/v1/storage/vault/vault-1/items',
-        reply: json({ weapons: [], outfits: [], junk: [] }),
+        reply: json({ weapons: [], outfits: [], junk: [], items: [] }),
       },
       {
         path: '/api/v1/vaults/vault-1/caravan',
@@ -275,3 +279,25 @@ test('authenticated vault route keeps the briefing in the Overseer’s Office', 
   await briefing.getByRole('button', { name: 'Respond to active incidents' }).click()
   await expect(page.getByRole('heading', { name: 'RAIDER ATTACK', exact: true })).toBeVisible()
 })
+
+for (const width of [1280, 390]) {
+  test('reviews every warning and opens the generator at width ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await mockVaultApi(page)
+    await openAs(page, '/vault/vault-1', { token: 'deterministic-e2e-token' })
+    await page.getByRole('button', { name: /Overseer's Office/i }).click()
+    await page.getByRole('tab', { name: 'Vault briefing' }).click()
+    const briefing = page.locator('.overseer-briefing')
+    await expect(briefing).toContainText('Water reserves are critical')
+    await expect(briefing).not.toContainText('Food running low')
+    await briefing.getByRole('button', { name: /view all/i }).click()
+    await expect(briefing).toContainText('Food running low')
+    await expect(briefing.getByRole('link', { name: /review food/i })).toHaveAttribute(
+      'href',
+      '/vault/vault-1/dwellers'
+    )
+    await briefing.getByRole('link', { name: /review power/i }).click()
+    await expect(briefing).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: /Power Generator/i })).toBeVisible()
+  })
+}

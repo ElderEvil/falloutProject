@@ -642,22 +642,29 @@ describe('DwellersView', () => {
       expect(axios.post).not.toHaveBeenCalled()
     })
 
-    it('deep-links a critical resource to its production room', async () => {
+    it.each([
+      ['critical_food', 'Food', productionRoom],
+      [
+        'critical_dehydration',
+        'Water',
+        { ...productionRoom, id: 'water-1', name: 'Water Treatment', ability: 'perception' },
+      ],
+    ] as const)('deep-links %s to its production room', async (type, resource, room) => {
       vaultStore.loadedVaults['vault-1'].resource_warnings = [
-        { type: 'critical_food', message: 'Food critically low!' },
+        { type, message: `${resource} critically low!` },
       ] as never
-      mockEndpoints([], [productionRoom])
+      mockEndpoints([], [room])
       const wrapper = await mountAt()
 
       const chip = wrapper.find(
-        'a[aria-label="Food critically low! — open the Food production room"]'
+        `a[aria-label="${resource} critically low! — open the ${resource} production room"]`
       )
       expect(chip.exists()).toBe(true)
       await chip.trigger('click')
       await flushPromises()
 
       expect(router.currentRoute.value.path).toBe('/vault/vault-1')
-      expect(router.currentRoute.value.query.roomId).toBe('garden-1')
+      expect(router.currentRoute.value.query.roomId).toBe(room.id)
     })
 
     it('shows a re-armed vault error with a retry that reloads the overview', async () => {

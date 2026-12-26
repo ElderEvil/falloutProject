@@ -1,18 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import TerminalMetric from '@/core/components/common/TerminalMetric.vue'
-import type { OverseerBriefingData } from '@/modules/vault/models/overseerBriefing'
-
-type BriefingAction = 'incidents' | 'dwellers' | 'happiness' | null
+import { ATTENTION_LIMIT, type OverseerBriefingData } from '@/modules/vault/models/overseerBriefing'
 
 interface BriefingItem {
   id: string
   icon: string
   label: string
   tone: 'critical' | 'warning'
-  action: BriefingAction
   /** Review destination; absent when the warning has no page to open. */
   to?: string
 }
@@ -73,18 +70,20 @@ const attentionItems = computed<BriefingItem[]>(() => {
           ? '1 INCIDENT REQUIRES RESPONSE'
           : `${props.activeIncidentCount} INCIDENTS REQUIRE RESPONSE`,
       tone: 'critical',
-      action: 'incidents',
     })
   }
 
-  for (const warning of props.resourceWarnings.slice(0, 2)) {
+  const critical = (warning: { type: string }) => warning.type.startsWith('critical_')
+  const warnings = [...props.resourceWarnings].sort(
+    (a, b) => Number(critical(b)) - Number(critical(a))
+  )
+  for (const warning of warnings) {
     items.push({
       id: `resource-${warning.type}`,
       icon: 'mdi:water-alert',
       label: warning.message,
-      tone: 'warning',
-      action: 'dwellers',
-      to: props.dwellersPath,
+      tone: critical(warning) ? 'critical' : 'warning',
+      to: warning.to ?? props.dwellersPath,
     })
   }
 
@@ -97,7 +96,6 @@ const attentionItems = computed<BriefingItem[]>(() => {
           ? '1 DWELLER AWAITS ASSIGNMENT'
           : `${props.unassignedCount} DWELLERS AWAIT ASSIGNMENT`,
       tone: 'warning',
-      action: 'dwellers',
       to: props.dwellersPath,
     })
   }
@@ -108,7 +106,6 @@ const attentionItems = computed<BriefingItem[]>(() => {
       icon: 'mdi:account-multiple-check',
       label: `POPULATION CAPACITY IS NEAR LIMIT (${Math.round(props.populationUtilization)}%)`,
       tone: 'warning',
-      action: null,
     })
   }
 
@@ -118,13 +115,17 @@ const attentionItems = computed<BriefingItem[]>(() => {
       icon: 'mdi:emoticon-sad-outline',
       label: `DWELLER MORALE NEEDS ATTENTION (${Math.round(props.happiness)}%)`,
       tone: 'warning',
-      action: 'happiness',
       to: props.happinessPath,
     })
   }
 
-  return items.slice(0, 3)
+  return items
 })
+
+const expanded = ref(false)
+const visibleItems = computed(() =>
+  expanded.value ? attentionItems.value : attentionItems.value.slice(0, ATTENTION_LIMIT)
+)
 
 const statusLabel = computed(() => {
   if (props.activeIncidentCount > 0) return 'RESPONSE REQUIRED'
@@ -184,7 +185,7 @@ const attentionIconClass = (tone: BriefingItem['tone']) =>
 
     <div v-if="attentionItems.length" class="mt-4 space-y-2">
       <div
-        v-for="item in attentionItems"
+        v-for="item in visibleItems"
         :key="item.id"
         class="flex items-center gap-3 rounded border px-3 py-2"
         :class="attentionClass(item.tone)"
@@ -193,7 +194,7 @@ const attentionIconClass = (tone: BriefingItem['tone']) =>
         <div class="min-w-0 flex-1">
           <p class="text-xs font-bold tracking-wide">{{ item.label }}</p>
         </div>
-        <span v-if="item.action === 'incidents'" class="briefing-respond shrink-0">
+        <span v-if="item.id === 'incidents'" class="briefing-respond shrink-0">
           <Button
             variant="outline"
             size="xs"
@@ -205,13 +206,24 @@ const attentionIconClass = (tone: BriefingItem['tone']) =>
           </Button>
         </span>
         <router-link
-          v-else-if="item.action && item.to"
+          v-else-if="item.to"
+          :aria-label="`Review ${item.label}`"
           :to="item.to"
           class="shrink-0 rounded border border-warning/50 px-2 py-1 text-[0.65rem] font-bold hover:bg-warning/10"
         >
           REVIEW
         </router-link>
       </div>
+      <Button
+        v-if="attentionItems.length > ATTENTION_LIMIT"
+        variant="outline"
+        size="sm"
+        class="w-full"
+        :aria-expanded="expanded"
+        @click="expanded = !expanded"
+      >
+        {{ expanded ? 'Show fewer' : `View all ${attentionItems.length} alerts` }}
+      </Button>
     </div>
     <p v-else class="mt-4 text-center text-xs tracking-wider text-terminal-green/80">All clear.</p>
   </section>

@@ -1,111 +1,99 @@
-<template>
-  <section class="overseer-oversight section space-y-3">
-    <OversightHeader
-      v-if="board"
-      :board="board"
-      :recalling="boardStore.acting"
-      @recall="recallOverseer"
-    />
-
-    <PetitionPanel
-      v-for="openCase in cases"
-      :key="openCase.relationship_id"
-      :vault-id="vaultId"
-      :petition-case="openCase"
-      :grace-ticks="board?.grace_ticks ?? 0"
-      :souring-decays-affinity="board?.souring_decays_affinity ?? false"
-      :requester-name="dwellerName(openCase.requester_id)"
-      :subject-name="dwellerName(openCase.subject_id)"
-      @refresh="refreshAfterRuling"
-    />
-
-    <p
-      v-if="board && cases.length === 0"
-      class="petition-empty text-sm leading-6 text-theme-primary/60"
-    >
-      No petition on the desk. A tension pair files one here once it shares a room and its affinity
-      drops far enough.
-    </p>
-
-    <p
-      v-if="readFailed"
-      class="petition-failed flex flex-wrap items-center gap-3 text-sm text-theme-primary/70"
-    >
-      The desk did not load — the petitions are still on it.
-      <Button
-        variant="outline"
-        size="sm"
-        aria-label="Retry loading the petition desk"
-        @click="loadBoard()"
-      >
-        Retry
-      </Button>
-    </p>
-  </section>
-</template>
-
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, useTemplateRef, watch } from 'vue'
 import { Button } from '@/core/components/ui/button'
-import { useToast } from '@/core/composables/useToast'
-import { getErrorMessage } from '@/core/utils/errorHandler'
-import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
+import { useNow } from '@/core/composables/useNow'
+import ComplaintDesk from '@/modules/social/components/relationships/ComplaintDesk.vue'
+import OrderDesk from '@/modules/social/components/relationships/OrderDesk.vue'
+import { governanceLines, officeHint } from '@/modules/social/models/petition'
 import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
-import OversightHeader from '@/modules/social/components/relationships/OversightHeader.vue'
-import PetitionPanel from '@/modules/social/components/relationships/PetitionPanel.vue'
+import { useVaultStore } from '@/modules/vault/stores/vault'
+import type { RoomPanel } from '../models/roomParts'
+import RoomTabs from './RoomTabs.vue'
 
-const props = defineProps<{ vaultId: string }>()
+/** The Office's tabs: its two desks, then whatever tabs any room has. */
+const props = defineProps<{ vaultId: string; tabs: Array<{ value: string; label: string }> }>()
+const tab = defineModel<string | number>({ required: true })
 
 const boardStore = usePetitionBoardStore()
-const { filter: dwellerStore } = useDwellerStore()
-const toast = useToast()
+const vaultStore = useVaultStore()
+const now = useNow(30_000)
+const order = useTemplateRef<RoomPanel>('order')
+const complaints = useTemplateRef<RoomPanel>('complaints')
 
-// The Office is where a conflict is ruled on, so the board lives here rather than in the
-// Tensions tab: the room that holds the chair is the room that resolves the case.
 const board = computed(() => boardStore.boardFor(props.vaultId))
-const cases = computed(() => board.value?.cases ?? [])
 // A failed read is recoverable in place; reopening the room must not be the only way back.
 const readFailed = computed(() => !board.value && boardStore.boardFailedFor(props.vaultId))
+const governance = computed(() => (board.value ? governanceLines(board.value, now.value) : null))
 
-const dwellerName = (dwellerId: string): string =>
-  dwellerStore.allDwellers.find((entry) => entry.id === dwellerId)?.first_name ?? 'Dweller'
-
-const loadBoard = (): Promise<boolean> =>
-  props.vaultId ? boardStore.fetchBoard(props.vaultId) : Promise.resolve(false)
-
-onMounted(() => {
-  void loadBoard()
+const allTabs = computed(() => {
+  const desks = []
+  // Vault 66 has no Overseer, so nobody gives orders there.
+  if (!board.value || board.value.orders) desks.push({ value: 'order', label: 'Daily order' })
+  if (board.value) {
+    const open = board.value.cases.length
+    desks.push({ value: 'complaints', label: open ? `Complaints (${open})` : 'Complaints' })
+  }
+  return [...desks, ...props.tabs]
 })
 
+/** Open on the decision the map pointed at, unless the player already picked a tab. */
+function openDecision(): void {
+  if (tab.value !== 'order' || !board.value) return
+  if (!board.value.orders || officeHint(board.value, now.value)?.tab === 'complaints')
+    tab.value = 'complaints'
+}
+async function load(): Promise<void> {
+  // The map usually read the board already; a refresh must not move a player who is deciding.
+  const known = board.value !== null
+  if (known) openDecision()
+  if (props.vaultId && (await boardStore.fetchBoard(props.vaultId)) && !known) openDecision()
+}
+onMounted(load)
+watch(() => props.vaultId, load)
+// Pausing freezes the order's clock and resuming moves its deadline.
 watch(
-  () => props.vaultId,
-  () => {
-    // Always re-read: a cached board can belong to the vault we just came back from, and the
-    // pending read for the other vault would replace it anyway.
-    if (props.vaultId) void loadBoard()
+  () => vaultStore.gameState?.is_paused,
+  (paused, before) => {
+    if (before !== undefined && paused !== before) void boardStore.fetchBoard(props.vaultId)
   }
 )
 
-/** A ruling changes the pair behind the case, so re-read the board the panels came from. */
-async function refreshAfterRuling(): Promise<void> {
-  // `fetchBoard` reports failure by return value, not by throwing.
-  if (!(await loadBoard())) {
-    toast.warning('Ruled, but the desk did not refresh. Retry to see the new state.')
-  }
-}
-
-/** Clear the chair; the store re-reads the board so capacity drops back at once. */
-async function recallOverseer(): Promise<void> {
-  if (!props.vaultId || boardStore.acting) return
-  try {
-    await boardStore.recall(props.vaultId)
-    toast.success('The chair is vacant. Petitions run at one case until someone is appointed.')
-    // The Recall itself landed; only the follow-up read can fail, and the retry covers it.
-    if (!boardStore.boardFor(props.vaultId)) {
-      toast.warning('Seat cleared, but the desk did not refresh. Retry to see the new state.')
-    }
-  } catch (error) {
-    toast.error(getErrorMessage(error))
-  }
-}
+const desk = computed(() => ({ order: order.value, complaints: complaints.value })[tab.value])
+defineExpose({
+  /** Undefined on the tabs every room has, where the room decides. */
+  mainAction: computed(() =>
+    tab.value === 'order' || tab.value === 'complaints'
+      ? (desk.value?.mainAction ?? null)
+      : undefined
+  ),
+  back: computed(() => desk.value?.back ?? null),
+})
 </script>
+
+<template>
+  <RoomTabs v-model="tab" class="overseer-oversight" :tabs="allTabs">
+    <template #order>
+      <p v-if="readFailed" role="alert" class="office-failed flex items-center gap-3 text-base">
+        Couldn’t load the Office.
+        <Button variant="outline" size="sm" @click="load()">Try again</Button>
+      </p>
+      <p v-else-if="!board" role="status" class="text-base text-muted-foreground">
+        Checking the Office…
+      </p>
+      <template v-else>
+        <p v-if="board.election" class="governance text-sm text-muted-foreground">
+          {{ governance?.clock }}<br />{{ governance?.record }}
+        </p>
+        <OrderDesk ref="order" :vault-id="vaultId" :board="board" />
+      </template>
+    </template>
+    <template #complaints>
+      <p v-if="board?.assembly" class="governance text-sm text-muted-foreground">
+        {{ governance?.clock }}<br />{{ governance?.record }}
+      </p>
+      <ComplaintDesk v-if="board" ref="complaints" :vault-id="vaultId" :board="board" />
+    </template>
+    <template #work><slot name="work" /></template>
+    <template #crew><slot name="crew" /></template>
+  </RoomTabs>
+</template>

@@ -35,6 +35,11 @@ export interface Overseer {
 export type OverseerElection = components['schemas']['OverseerElectionRead']
 export type AssemblySession = components['schemas']['AssemblySessionRead']
 
+/** The Office's order desk: what runs, when the next may be given, and what is on offer. */
+export type OrderDesk = components['schemas']['OverseerOrdersRead']
+export type OrderOption = components['schemas']['OverseerOrderOptionRead']
+export type OverseerCandidate = components['schemas']['OverseerCandidateRead']
+
 /** The board envelope: capacity, the seat, and the cases that fit on it. */
 export interface PetitionBoard {
   capacity: number
@@ -46,11 +51,51 @@ export interface PetitionBoard {
   cases: PetitionCase[]
   election?: OverseerElection | null
   assembly?: AssemblySession | null
+  /** Absent in Vault 66, which has no Overseer. */
+  orders?: OrderDesk | null
 }
 
 /** Vaults 66 and 99 govern themselves, so the player never seats or recalls anyone. */
 export function selfGoverned(board: PetitionBoard | null | undefined): boolean {
   return Boolean(board?.election || board?.assembly)
+}
+
+/** Where the daily order stands: whether one may be given now, how long until then, and why not. */
+export function orderStatus(
+  desk: OrderDesk,
+  nowMs: number
+): { open: boolean; wait: string | null; text: string } {
+  if (desk.paused)
+    return { open: false, wait: null, text: 'Vault paused. Resume it to give an order.' }
+  const seconds = desk.next_order_at ? computeRemainingSeconds(desk.next_order_at, nowMs) : 0
+  if (seconds <= 0) return { open: true, wait: null, text: '' }
+  const wait = formatDuration(seconds, { omitZeroHours: true })
+  return { open: false, wait, text: `Next order in ${wait}.` }
+}
+
+/** Past the grace, waiting costs the pair their friendship. */
+export function gettingWorse(board: PetitionBoard, petition: PetitionCase): boolean {
+  return board.souring_decays_affinity && petition.neglected_ticks > board.grace_ticks
+}
+
+/** The one decision waiting in the Office, most urgent first, and the tab that holds it. */
+export function officeHint(
+  board: PetitionBoard | null,
+  nowMs: number
+): { text: string; tab: 'order' | 'complaints' } | null {
+  if (!board) return null
+  if (board.cases.some((petition) => gettingWorse(board, petition)))
+    return { text: 'Complaint getting worse', tab: 'complaints' }
+  if (board.orders && !board.overseer && !selfGoverned(board))
+    return { text: 'Choose an Overseer', tab: 'order' }
+  if (board.orders && board.overseer && orderStatus(board.orders, nowMs).open)
+    return { text: 'Choose today’s order', tab: 'order' }
+  return board.cases.length ? { text: 'Review a complaint', tab: 'complaints' } : null
+}
+
+/** `one complaint` / `two complaints`: how many a leader can hear at a time. */
+export function complaintsHeard(capacity: number): string {
+  return capacity === 1 ? 'one complaint' : `${capacity === 2 ? 'two' : capacity} complaints`
 }
 
 export interface PetitionRuling {
@@ -59,45 +104,6 @@ export interface PetitionRuling {
   /** Affinity after the ruling, not the delta. */
   affinity: number
   relationship_type: RelationshipType
-}
-
-/** Cost chip copy; the backend prices each option so the UI never re-derives it. */
-export function petitionCostLabel(costCaps: number): string {
-  return costCaps === 0 ? 'FREE' : `${costCaps} caps`
-}
-
-/** `1 case` / `2 cases`, so every board string pluralises the same way. */
-export function caseCountLabel(capacity: number): string {
-  return `${capacity} ${capacity === 1 ? 'case' : 'cases'}`
-}
-
-/** Past the grace the pair is losing affinity, so the line takes the warning tone. */
-export function neglectSouring(
-  ticks: number,
-  graceTicks: number,
-  decaysAffinity: boolean
-): boolean {
-  return decaysAffinity && ticks > graceTicks
-}
-
-/** Silent at 0, a tick count inside the grace, then the warning copy once the grace is spent. */
-export function neglectLabel(
-  ticks: number,
-  graceTicks: number,
-  decaysAffinity: boolean
-): string | null {
-  if (ticks < 1) return null
-  if (neglectSouring(ticks, graceTicks, decaysAffinity)) return 'Souring — affinity is falling'
-  return `Ignored ${ticks} ${ticks === 1 ? 'tick' : 'ticks'}`
-}
-
-/** The oversight line: `OVERSIGHT · vacant · 1 case` or `… · NAME · authority 9 · 2 cases`. */
-export function oversightLabel(board: PetitionBoard): string {
-  const count = caseCountLabel(board.capacity)
-  if (board.assembly) return `OVERSIGHT · assembly · ${count}`
-  if (!board.overseer) return `OVERSIGHT · vacant · ${count}`
-  const standing = board.election ? 'elected' : `authority ${board.overseer.authority}`
-  return `OVERSIGHT · ${board.overseer.name} · ${standing} · ${count}`
 }
 
 /** The self-governed header's clock and last-vote lines, or null for an appointed seat. */
@@ -128,7 +134,7 @@ export function governanceLines(
     ? `separated ${parties}, the vault could not pay to reconcile, ${reconcile}–${separate}`
     : `${ruling === 'reconcile' ? 'reconciled' : 'separated'} ${parties}, ${won}–${lost}`
   return {
-    clock: `Residents rule by assembly · ${seconds > 0 ? `Next assembly in ${wait}` : 'The assembly meets when a petition is open'}`,
-    record: parties ? `Last session: ${outcome} · ${voters}` : null,
+    clock: `Residents vote on the first complaint, you decide the rest · ${seconds > 0 ? `Next vote in ${wait}` : 'They meet when there is a complaint'}`,
+    record: parties ? `Last vote: ${outcome} · ${voters}` : null,
   }
 }

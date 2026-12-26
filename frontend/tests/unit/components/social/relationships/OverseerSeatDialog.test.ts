@@ -42,8 +42,24 @@ describe('OverseerSeatDialog', () => {
     const wrapper = mountDialog()
     await flushPromises()
 
-    expect(wrapper.find('.mock-title').text()).toBe('Seat Nora Vance as Overseer?')
-    expect(wrapper.find('.mock-message').text()).toContain('second petition case')
+    expect(wrapper.find('.mock-title').text()).toBe('Appoint Nora Vance as Overseer?')
+    expect(wrapper.find('.mock-message').text()).toContain('one order a day')
+  })
+
+  it('warns that replacing the Overseer ends today’s order', async () => {
+    getBoard.mockResolvedValue({
+      capacity: 1,
+      overseer: { dweller_id: 'd9', name: 'Ada Lee', authority: 3 },
+      cases: [],
+      orders: { active_key: 'rest_day', options: [] },
+    })
+    const boardStore = usePetitionBoardStore()
+    await boardStore.fetchBoard('vault-1')
+    boardStore.offerSeat('vault-1', 'd1', 'Nora Vance')
+    const wrapper = mountDialog()
+
+    expect(wrapper.find('.mock-message').text()).toContain('They will replace Ada Lee.')
+    expect(wrapper.find('.mock-message').text()).toContain('Today’s order will stop immediately.')
   })
 
   it('seats the dweller and clears the offer', async () => {
@@ -57,7 +73,7 @@ describe('OverseerSeatDialog', () => {
     await flushPromises()
 
     expect(appoint).toHaveBeenCalledWith('vault-1', 'd1')
-    expect(mockToast.success).toHaveBeenCalledWith('Nora Vance takes the chair — authority 9.')
+    expect(mockToast.success).toHaveBeenCalledWith('Nora Vance is now Overseer.')
     expect(boardStore.seatOffer).toBeNull()
     expect(wrapper.find('.mock-confirm').exists()).toBe(false)
   })
@@ -99,7 +115,7 @@ describe('OverseerSeatDialog', () => {
     await flushPromises()
 
     expect(wrapper.findComponent({ name: 'TerminalConfirmation' }).props('error')).toBeNull()
-    expect(wrapper.find('.mock-title').text()).toBe('Seat Hank as Overseer?')
+    expect(wrapper.find('.mock-title').text()).toBe('Appoint Hank as Overseer?')
   })
 
   it('drops the offer on cancel so the drop stays a plain assignment', async () => {

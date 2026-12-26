@@ -3,6 +3,7 @@
 import logging
 import math
 import random
+from datetime import datetime
 from functools import partial
 from types import ModuleType
 from uuid import UUID
@@ -494,7 +495,11 @@ async def _process_single_training(db_session, stats: TrainingStats, dwellers_ma
         )
 
 
-async def process_happiness(db_session: AsyncSession, vault_id: UUID, seconds_passed: int) -> dict:
+async def process_happiness(
+    db_session: AsyncSession, vault_id: UUID, seconds_passed: int, window_start: datetime | None = None
+) -> dict:
     """Process happiness updates for all dwellers in a vault."""
     # Happiness service handles its own errors internally, no wrapper needed
-    return await happiness_service.update_vault_happiness(db_session, vault_id, seconds_passed)
+    return await happiness_service.update_vault_happiness(
+        db_session, vault_id, seconds_passed, window_start=window_start
+    )

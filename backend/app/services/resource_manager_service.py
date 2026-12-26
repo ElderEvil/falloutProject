@@ -27,6 +27,7 @@ from app.schemas.vault import (
 )
 from app.services.collectible_service import collectible_service
 from app.services.game_tick.deprivation import output_multiplier
+from app.services.overseer_order_service import StandingOrder, standing_order
 from app.services.vault.scenario_service import vault_scenario_service
 from app.utils.collectibles import PRODUCTION_PCT
 from app.utils.happiness import (
@@ -37,6 +38,7 @@ from app.utils.happiness import (
     resource_state_from_ratios,
 )
 from app.utils.resource_warnings import get_resource_warnings
+from app.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -113,6 +115,7 @@ class ResourceManager:
                 rival_pairs=rival_pairs,
                 production_multiplier=production_multiplier,
                 happiness_situations=happiness_situations,
+                standing=await standing_order(db_session, resource_data.vault),
             )
 
         # Write medical production to Storage (separate from VaultUpdate)
@@ -158,6 +161,7 @@ class ResourceManager:
         rival_pairs: set[frozenset[UUID]] | None = None,
         production_multiplier: float = 1.0,
         happiness_situations: Mapping[UUID, DwellerSituation] | None = None,
+        standing: StandingOrder | None = None,
     ) -> tuple[VaultUpdate, ResourceTickEvents]:
         """Calculate net resource change considering production, consumption, and efficiency.
 
@@ -166,6 +170,9 @@ class ResourceManager:
         before the happiness phase). The target is re-derived whenever a slice moves the stock ratios,
         since a vault that refills mid-window stops being short and drifts back up. Omitted, every slice
         prices ``dweller.happiness`` as before.
+
+        ``standing`` applies the Overseer's order only to the slices its window covers, so a long catch-up
+        neither backdates a new order nor loses the hours of one that has just lapsed.
 
         Returns:
             tuple: Updated resource levels and typed tick events.
@@ -193,17 +200,22 @@ class ResourceManager:
                     projected[dweller.id] = dweller.happiness
                     targets[dweller.id] = contentment_target(situation)[0]
         # The rung the targets were built from; a slice that changes it rebuilds them.
-        target_state: str | None = None
+        target_state: tuple[str, float] | None = None
+        window_start = state.last_tick_time if state is not None else utcnow()
         elapsed = 0
         while elapsed < seconds_passed:
             step = min(60, seconds_passed - elapsed)
+            covered = standing is not None and standing.covers(window_start + timedelta(seconds=elapsed))
+            order = standing.order if standing is not None and covered else None
             used = self._calculate_consumption(rooms, dweller_count, step)
+            if order is not None:
+                self.apply_food_water_multiplier(used, order.food_water_use)
             made = self._calculate_production(
                 rooms_with_dwellers,
                 step,
                 stocks["power"],
                 rival_pairs=rival_pairs,
-                production_multiplier=production_multiplier,
+                production_multiplier=production_multiplier * (order.production if order is not None else 1.0),
                 happiness_by_dweller=projected,
             )
             self.apply_food_water_multiplier(made, food_water_multiplier)
@@ -225,16 +237,19 @@ class ResourceManager:
             if happiness_situations is not None:
                 # The happiness phase reads the stocks this slice produced, so re-derive the rung first:
                 # a vault that refilled inside the window stops being short the moment it does.
-                state_now = resource_state_from_ratios(
+                contentment = order.contentment if order is not None else 0.0
+                resource_state = resource_state_from_ratios(
                     stocks["power"] / vault.power_max if vault.power_max else 0.0,
                     stocks["food"] / vault.food_max if vault.food_max else 0.0,
                     stocks["water"] / vault.water_max if vault.water_max else 0.0,
                 )
-                if state_now != target_state:
-                    target_state = state_now
+                if (resource_state, contentment) != target_state:
+                    target_state = (resource_state, contentment)
                     for dweller_id, situation in happiness_situations.items():
                         if dweller_id in targets:
-                            targets[dweller_id] = contentment_target(replace(situation, resource_state=state_now))[0]
+                            targets[dweller_id] = contentment_target(
+                                replace(situation, resource_state=resource_state, order_contentment=contentment)
+                            )[0]
                 # Advance by this slice's share of a minute, so a short tail slice drifts less.
                 for dweller_id, happiness in projected.items():
                     projected[dweller_id] = advance_happiness(
@@ -294,9 +309,9 @@ class ResourceManager:
         }
 
     @staticmethod
-    def apply_food_water_multiplier(production: dict[str, float], multiplier: float) -> None:
-        production["food"] *= multiplier
-        production["water"] *= multiplier
+    def apply_food_water_multiplier(amounts: dict[str, float], multiplier: float) -> None:
+        amounts["food"] *= multiplier
+        amounts["water"] *= multiplier
 
     def calculate_room_production(
         self,

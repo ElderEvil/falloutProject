@@ -118,6 +118,30 @@ export const usePetitionBoardStore = defineStore('petitionBoard', () => {
     }
   }
 
+  /** Give today's order and show the desk the server answered with. Failures propagate like `appoint`. */
+  async function issueOrder(vaultId: string, orderKey: string, overseerId: string): Promise<void> {
+    targetVaultId = vaultId
+    const version = loadVersion
+    const session = authStore.sessionGeneration
+    const owner = ++changeSeq
+    actingOwner = owner
+    acting.value = true
+    try {
+      const orders = await overseerApi.issueOrder(vaultId, orderKey, overseerId)
+      if (!stillCurrent(vaultId, session)) return
+      const current = boardFor(vaultId)
+      if (current && version === loadVersion) board.value = { ...current, orders }
+      // A read that overlapped the order may predate it or outrank it; a fresh one settles which.
+      else await fetchBoard(vaultId)
+    } catch (error) {
+      // A refusal means the board was stale.
+      if (stillCurrent(vaultId, session)) await fetchBoard(vaultId)
+      throw error
+    } finally {
+      if (actingOwner === owner) acting.value = false
+    }
+  }
+
   /** Clear the chair, then re-read the board. Failures propagate like `appoint`. */
   async function recall(vaultId: string): Promise<void> {
     targetVaultId = vaultId
@@ -145,6 +169,7 @@ export const usePetitionBoardStore = defineStore('petitionBoard', () => {
     dismissSeatOffer,
     appoint,
     recall,
+    issueOrder,
     reset,
   }
 })

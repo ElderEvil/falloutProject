@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import random
-from datetime import timedelta
+from datetime import datetime, timedelta
 from types import ModuleType
 from uuid import UUID
 
@@ -24,7 +24,7 @@ from app.models.game_state import GameState
 from app.models.relationship import Relationship
 from app.models.vault import Vault
 from app.options.pet_modifiers import pet_effect_for_name
-from app.services import election_service
+from app.services import election_service, overseer_order_service
 from app.services.combat.arena_service import arena_service
 from app.services.game_tick import crafting_tick, dwellers_tick, family_tick, radio_tick, seeking_tick, storage_tick
 from app.services.game_tick.guard import recover_session
@@ -176,6 +176,7 @@ class GameLoopService:
             "updates": {},
         }
 
+        window_start = game_state.last_tick_time  # the resources phase moves the boundary on
         boundary_advanced = True
         dry_seconds: dict[str, int] | None = None
         try:
@@ -266,7 +267,9 @@ class GameLoopService:
             game_state = await self._get_or_create_game_state(db_session, vault_id)
 
         with tick_phase("happiness"):
-            results["updates"]["happiness"] = await self._process_happiness(db_session, vault_id, seconds_passed)
+            results["updates"]["happiness"] = await self._process_happiness(
+                db_session, vault_id, seconds_passed, window_start
+            )
 
         # After happiness so the recruitment rate reads the freshest value.
         with tick_phase("radio"):
@@ -429,6 +432,7 @@ class GameLoopService:
                 db_session.add(incident)
             # The election term is game time too: a paused ballot must not come due on resume.
             await election_service.shift_election_clock(db_session, vault_id, paused_for)
+            await overseer_order_service.shift_order_clock(db_session, vault_id, paused_for)
         game_state = await game_state_crud.resume(db_session, vault_id)
         self.logger.info(f"Vault {vault_id} resumed")
         return game_state
@@ -541,9 +545,11 @@ class GameLoopService:
             seconds_passed=seconds_passed,
         )
 
-    async def _process_happiness(self, db_session: AsyncSession, vault_id: UUID, seconds_passed: int) -> dict:
+    async def _process_happiness(
+        self, db_session: AsyncSession, vault_id: UUID, seconds_passed: int, window_start: datetime | None = None
+    ) -> dict:
         """Process happiness updates for all dwellers in a vault."""
-        return await dwellers_tick.process_happiness(db_session, vault_id, seconds_passed)
+        return await dwellers_tick.process_happiness(db_session, vault_id, seconds_passed, window_start)
 
     async def _process_radio(self, db_session: AsyncSession, vault_id: UUID, seconds_passed: int) -> RadioStats:
         """Roll the radio's passive recruitment and beacon risk for a vault."""

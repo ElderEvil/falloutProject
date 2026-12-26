@@ -39,7 +39,7 @@ const learning = computed(() =>
       <template v-if="learning.currentStat < 10"
         >: {{ learning.currentStat }} → {{ learning.targetStat
         }}{{ learning.timeRemaining && ` · ${learning.timeRemaining}` }}</template
-      ><template v-else> (maxed)</template><template v-if="output"> and {{ output }}</template>.
+      ><template v-else> (maxed)</template><template v-if="output"> · {{ output }}</template>.
     </span>
     <span v-else>
       <strong class="text-theme-primary">Apprentice spot (optional)</strong> · A child or teen

@@ -73,8 +73,6 @@ const actionError = ref<string | null>(null)
 const showUnassignConfirmation = ref(false)
 const assignmentMode = ref<'worker' | 'apprentice' | null>(null)
 
-// The frame: one scene on top, then what the room does and who is in it.
-const tab = ref<string | number>('work')
 const choose = (kind: 'worker' | 'apprentice') => {
   tab.value = 'crew'
   assignmentMode.value = kind
@@ -127,6 +125,9 @@ const parts = computed<RoomPart[]>(() =>
   getRoomDetailParts(props.room, liveIncident.value, liveAftermath.value)
 )
 const has = (part: RoomPart) => hasPart(parts.value, part)
+// The frame: one scene on top, then what the room does and who is in it.
+const firstTab = () => (has('overseerOversight') ? 'order' : 'work')
+const tab = ref<string | number>(firstTab())
 const craftingType = computed(() => craftingItemType(props.room))
 const roomUnits = computed(() => props.room?.size ?? props.room?.size_min ?? 3)
 const themeSelectorEnabled = computed(
@@ -159,7 +160,7 @@ watch([() => has('actions'), modelValueRef, () => props.room?.id], () => {
   cancelRemodel()
   cancelDestroy()
   assignmentMode.value = null
-  tab.value = 'work'
+  tab.value = firstTab()
 })
 
 const sceneCapacity = computed(() =>
@@ -173,7 +174,7 @@ const hasApprentice = computed(() => assignedDwellers.value.some((d) => d.appren
 const rosterComplete = useVaultRosterComplete()
 const hasCrew = computed(() => has('dwellerList') && !isElevatorRoom.value)
 const tabs = computed(() => [
-  { value: 'work', label: 'Work' },
+  { value: 'work', label: has('overseerOversight') ? 'Vault briefing' : 'Work' },
   ...(hasCrew.value
     ? [
         {
@@ -246,8 +247,17 @@ const {
 
 /** The one thing to do here now, first in the bottom bar. */
 const panel = useTemplateRef<RoomPanel>('panel')
+const tabsView = useTemplateRef<Partial<RoomPanel>>('tabsView')
+const back = computed(() => tabsView.value?.back)
+/** Escape leaves the step first; only the next one closes the window. */
+const stepBack = (event: KeyboardEvent) => {
+  if (!back.value) return
+  event.stopPropagation()
+  back.value()
+}
 const mainAction = computed<RoomMainAction | null>(() => {
   if (panel.value) return panel.value.mainAction
+  if (tabsView.value?.mainAction !== undefined) return tabsView.value.mainAction
   const add = {
     label: `Choose a ${noun.value}`,
     icon: 'mdi:account-plus',
@@ -351,6 +361,7 @@ onUnmounted(() => {
     <div
       v-if="room"
       class="room-modal-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-3 compact-modal:p-3"
+      @keydown.esc="stepBack"
     >
       <div v-if="actionError && !has('incident') && !has('aftermath')" class="error-banner">
         <Icon icon="mdi:alert-circle" class="h-5 w-5" />
@@ -413,8 +424,11 @@ onUnmounted(() => {
         @changed="emit('roomUpdated')"
       />
       <template v-else>
+        <!-- A decision needs the space more than the picture does. -->
         <RoomPreviewSection
+          v-show="!back"
           class="shrink-0"
+          :class="{ 'office-scene': has('overseerOversight') }"
           :room-name="room.name"
           :image-url="room.image_url ?? null"
           :room-image-url="roomImageUrl ?? null"
@@ -435,7 +449,14 @@ onUnmounted(() => {
           @assign-apprentice="choose('apprentice')"
           @apply-style="handleApplyStyle"
         />
-        <RoomTabs v-model="tab" :tabs="tabs">
+        <component
+          :is="has('overseerOversight') ? OverseerOversight : RoomTabs"
+          ref="tabsView"
+          :class="{ 'room-tabs--deciding': back }"
+          v-model="tab"
+          :tabs="tabs"
+          v-bind="has('overseerOversight') ? { vaultId } : {}"
+        >
           <template #work>
             <RoomPurpose
               :room="room"
@@ -454,8 +475,6 @@ onUnmounted(() => {
               :vault-id="vaultId"
               @view-dweller="openDwellerDetails"
             />
-
-            <OverseerOversight v-if="has('overseerOversight')" :vault-id="vaultId" />
 
             <OverseerBriefing
               v-if="has('overseerBriefing') && overseerBriefing"
@@ -528,13 +547,15 @@ onUnmounted(() => {
               />
             </template>
           </template>
-        </RoomTabs>
+        </component>
       </template>
     </div>
     <div
       v-if="room && (mainAction || has('actions'))"
       class="room-bar flex shrink-0 flex-wrap items-center gap-2 border-t border-theme-primary/30 px-5 py-3 compact-modal:px-3 compact-modal:py-2"
+      @keydown.esc="stepBack"
     >
+      <Button v-if="back" size="sm" variant="outline" @click="back()">Back</Button>
       <!-- The loop pins one action per render: a panel leaving mid-update clears mainAction
            before this button is redrawn. -->
       <Button
@@ -549,7 +570,7 @@ onUnmounted(() => {
         {{ action.label }}
       </Button>
       <RoomActions
-        v-if="has('actions')"
+        v-if="has('actions') && !back"
         class="flex-1"
         :disabled="panel?.locked"
         :room="room"
@@ -633,6 +654,21 @@ onUnmounted(() => {
 </style>
 
 <style scoped>
+/* The Office is read more than watched. */
+.office-scene {
+  --scene-max: min(20dvh, 21rem);
+}
+@media (max-height: 800px) {
+  .office-scene {
+    --scene-max: 14dvh;
+  }
+}
+
+/* Takes over the hidden scene's height, so the window does not jump. */
+.room-tabs--deciding {
+  flex-basis: calc(clamp(20rem, 38dvh, 30rem) + min(20dvh, 21rem) + 0.75rem);
+}
+
 /* Short landscape: keep the room record inside the dialog instead of letting
    the scene push the controls below the fold. */
 @media (min-width: 768px) and (max-height: 620px) {

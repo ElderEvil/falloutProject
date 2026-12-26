@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Overseer orders</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      import '../../../src/assets/tailwind.css'
+      import '../../../src/assets/main.css'
+      import { createApp, h } from 'vue'
+      import { createPinia } from 'pinia'
+      import { createRouter, createMemoryHistory } from 'vue-router'
+      import { loadOfflineIcons } from '../../../src/core/icons/offline'
+      import RoomDetailModal from '../../../src/modules/rooms/components/RoomDetailModal.vue'
+      import { useDwellerStore } from '../../../src/modules/dwellers/stores/dweller'
+      import { useVaultStore } from '../../../src/modules/vault/stores/vault'
+      await loadOfflineIcons()
+      const pinia = createPinia()
+      const room = {
+        id: 'office',
+        vault_id: 'vault-1',
+        name: "Overseer's Office",
+        category: 'misc.',
+        ability: null,
+        tier: 1,
+        size: 6,
+        size_min: 6,
+        size_max: 6,
+        capacity: 4,
+      }
+      const app = createApp({
+        render: () => h(RoomDetailModal, { vaultId: 'vault-1', modelValue: true, room }),
+      })
+      app.use(pinia)
+      app.use(
+        createRouter({
+          history: createMemoryHistory(),
+          routes: [{ path: '/', component: { render: () => null } }],
+        })
+      )
+      const person = (id, first_name, last_name, gender) => ({
+        id,
+        first_name,
+        last_name,
+        gender,
+        level: 5,
+        age_group: 'adult',
+        status: 'idle',
+        rarity: 'common',
+        room_id: null,
+        health: 100,
+        max_health: 100,
+        radiation: 0,
+        happiness: 80,
+      })
+      useDwellerStore().filter.allDwellers = [
+        person('nora', 'Nora', 'Vance', 'female'),
+        person('sol', 'Sol', 'Park', 'male'),
+        person('ada', 'Ada', 'Lee', 'female'),
+      ]
+      useVaultStore().loadedVaults = { 'vault-1': { id: 'vault-1', bottle_caps: 500 } }
+      app.mount('#app')
+    </script>
+  </body>
+</html>

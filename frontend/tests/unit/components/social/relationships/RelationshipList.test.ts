@@ -99,6 +99,7 @@ describe('RelationshipList', () => {
         relationship_type: 'romantic',
         affinity: 80,
         can_make_partners: false,
+        social_blocker: 'Sam already has a partner',
       }),
       relationship({ id: 'r3', dweller_2_id: 'd3' })
     )

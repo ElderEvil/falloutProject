@@ -9,12 +9,11 @@ export const MARRIAGE_THRESHOLD = 85
 export function relationshipMilestone({
   relationship_type,
   affinity,
-  can_make_partners,
   social_blocker,
   bond_change_per_tick: change,
   bond_tick_seconds: seconds,
 }: Relationship) {
-  const blocked = can_make_partners === false
+  const blocked = social_blocker != null
   const pending = (threshold: number, goal: string) => {
     const remaining = threshold - affinity
     const eta =
@@ -39,25 +38,21 @@ export function relationshipMilestone({
       return {
         action: 'Romance',
         ready: !blocked,
-        hint: blocked
-          ? (social_blocker ?? 'Check both dwellers’ availability')
-          : 'Romance is within reach',
+        hint: social_blocker ?? 'Romance is within reach',
       }
     case 'romantic':
       if (affinity < ROMANCE_THRESHOLD) return pending(ROMANCE_THRESHOLD, 'partnership')
       return {
         action: 'Partner',
         ready: !blocked,
-        hint: blocked
-          ? (social_blocker ?? 'Check availability or existing partners')
-          : 'Ready to become partners',
+        hint: social_blocker ?? 'Ready to become partners',
       }
     case 'partner':
       if (affinity < MARRIAGE_THRESHOLD) return pending(MARRIAGE_THRESHOLD, 'marriage')
       return {
         action: 'Marry',
         ready: !blocked,
-        hint: blocked ? (social_blocker ?? 'Check both dwellers’ availability') : 'Ready to marry',
+        hint: social_blocker ?? 'Ready to marry',
       }
     default:
       return {

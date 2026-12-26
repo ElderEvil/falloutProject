@@ -1,6 +1,7 @@
 """Service for managing dweller relationships and compatibility."""
 
 import logging
+from collections import defaultdict
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -186,12 +187,12 @@ class RelationshipService:
         last_events = (
             await social_event_crud.get_latest_by_vault(db_session, vault_id) if settings.SOCIAL_EVENTS_ENABLED else {}
         )
-        committed_ids = {
-            dweller_id
-            for relationship in relationships
-            if relationship.relationship_type in PARTNER_LINKED_STAGES
-            for dweller_id in (relationship.dweller_1_id, relationship.dweller_2_id)
-        }
+        # The vault list omits deleted and cross-vault peers, but the write checks all links.
+        partners: dict[UUID, set[UUID]] = defaultdict(set)
+        for link in await relationship_crud.get_involving_any(db_session, set(dwellers_by_id)):
+            if link.relationship_type in PARTNER_LINKED_STAGES:
+                partners[link.dweller_1_id].add(link.dweller_2_id)
+                partners[link.dweller_2_id].add(link.dweller_1_id)
 
         result = []
         for relationship in relationships:
@@ -215,10 +216,12 @@ class RelationshipService:
                 change = max(change, floor - relationship.affinity)
             discomfort = discomfort_between(first, second)
             tension = tier_for(relationship.affinity)
+            pair = {first.id, second.id}
+            committed_elsewhere = {member for member in pair if partners[member] - pair}
             blocker = _social_blocker(
                 first,
                 second,
-                committed_ids if relationship.relationship_type == RelationshipTypeEnum.ROMANTIC else set(),
+                committed_elsewhere if relationship.relationship_type == RelationshipTypeEnum.ROMANTIC else set(),
             )
             last_event = last_events.get(canonical_pair(relationship.dweller_1_id, relationship.dweller_2_id))
             result.append(
@@ -244,7 +247,12 @@ class RelationshipService:
                         "ambient_last_kind": last_event.kind if last_event else None,
                         "ambient_last_at": last_event.created_at if last_event else None,
                         "ambient_line": last_event.voice_line if last_event else None,
-                        "can_make_partners": blocker is None,
+                        "can_make_partners": (
+                            blocker is None
+                            and not committed_elsewhere
+                            and relationship.relationship_type != RelationshipTypeEnum.MARRIED
+                            and relationship.affinity >= game_config.relationship.romance_threshold
+                        ),
                         "social_blocker": blocker,
                         "in_living_quarters": growing_together,
                     },
@@ -525,6 +533,8 @@ class RelationshipService:
         """Reject romance/partnership when either dweller cannot take purposeful social action."""
         for dweller_id in dweller_ids:
             dweller = await dweller_crud.get(db_session, dweller_id)
+            if dweller.is_dead:
+                raise ValidationException(detail=f"Dweller {dweller_id} has died")
             if error := purposeful_action_error(dweller, DwellerAction.SOCIAL):
                 raise ValidationException(detail=f"Dweller {dweller_id} {error}")
 

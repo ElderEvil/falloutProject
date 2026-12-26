@@ -50,9 +50,9 @@ class OverseerOrder:
         if self.contentment:
             up = self.contentment > 0
             size = abs(self.contentment)
-            degree = "much " if size >= 10 else "slightly " if size <= 5 else ""
-            text = f"{degree}{'higher' if up else 'lower'} happiness".capitalize()
-            effects.append(OrderEffect(up, up, text, f"target {self.contentment:+.0f}"))
+            degree = " a lot" if size >= 10 else " a little" if size <= 5 else ""
+            text = f"Happiness {'rises' if up else 'falls'}{degree}"
+            effects.append(OrderEffect(up, up, text, f"{self.contentment:+.0f}"))
         return sorted(effects, key=lambda effect: not effect.gain)
 
 

@@ -61,7 +61,7 @@ const orders = (extra: Partial<NonNullable<PetitionBoard['orders']>> = {}) => ({
       label: 'Rest day',
       for_anyone: true,
       effects: [
-        effect(true, true, 'Higher happiness', 'target +8'),
+        effect(true, true, 'Happiness rises', '+8'),
         effect(false, false, 'Make fewer supplies', '-10%'),
       ],
       locked_reason: null,

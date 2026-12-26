@@ -106,13 +106,13 @@ def test_effects_state_the_numbers_the_rules_use() -> None:
     # Using less is a gain, and gains come first whatever the order they are computed in.
     assert said("old_world_rationing") == [
         (True, False, "Use less food and water", "-15%"),
-        (False, False, "Slightly lower happiness", "target -5"),
+        (False, False, "Happiness falls a little", "-5"),
     ]
     assert said("rest_day") == [
-        (True, True, "Higher happiness", "target +8"),
+        (True, True, "Happiness rises", "+8"),
         (False, False, "Make fewer supplies", "-10%"),
     ]
-    assert said("optimised_rota")[1] == (False, False, "Much lower happiness", "target -10")
+    assert said("optimised_rota")[1] == (False, False, "Happiness falls a lot", "-10")
     assert all([e.gain for e in order.effects] == [True, False] for order in OVERSEER_ORDERS.values())
 
 

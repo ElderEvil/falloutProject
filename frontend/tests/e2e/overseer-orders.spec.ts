@@ -14,7 +14,7 @@ const options = (race: string | null) => [
     for_anyone: true,
     effects: [
       effect(true, true, 'Make more supplies', '+10%'),
-      effect(false, false, 'Lower happiness', 'target -8'),
+      effect(false, false, 'Happiness falls', '-8'),
     ],
     locked_reason: race ? null : 'Appoint an Overseer first',
   },
@@ -24,7 +24,7 @@ const options = (race: string | null) => [
     for_anyone: false,
     effects: [
       effect(true, false, 'Use less food and water', '-15%'),
-      effect(false, false, 'Slightly lower happiness', 'target -5'),
+      effect(false, false, 'Happiness falls a little', '-5'),
     ],
     locked_reason: race === 'Ghoul' ? null : 'Needs a ghoul Overseer',
   },
@@ -126,6 +126,7 @@ test('a first Overseer is appointed, gives an order and settles a complaint', as
   const button = (name: string | RegExp) => page.getByRole('button', { name })
 
   await expect(page.getByText('Who should lead the vault?')).toBeVisible()
+  await expect(page.getByRole('tab', { selected: true })).toBeFocused()
   await button('Choose an Overseer').click()
   await expect(page.getByRole('heading', { name: 'Choose an Overseer' })).toBeFocused()
 

@@ -658,6 +658,11 @@ onUnmounted(() => {
 .office-scene {
   --scene-max: min(20dvh, 21rem);
 }
+@media (max-height: 800px) {
+  .office-scene {
+    --scene-max: 14dvh;
+  }
+}
 
 /* Takes over the hidden scene's height, so the window does not jump. */
 .room-tabs--deciding {

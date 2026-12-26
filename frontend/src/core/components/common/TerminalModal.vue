@@ -142,7 +142,10 @@ function openFullscreen(): void {
 function onOpenAutoFocus(event: Event): void {
   if (!props.focusWindow) return
   event.preventDefault()
-  ;(event.target as HTMLElement).focus()
+  const dialog = event.target as HTMLElement
+  // With tabs, start at the open one: its content is the next stop.
+  const tab = dialog.querySelector<HTMLElement>('[role=tab][aria-selected=true]')
+  ;(tab ?? dialog).focus()
 }
 
 const handleOpenChange = (open: boolean) => {

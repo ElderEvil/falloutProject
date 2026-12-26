@@ -238,8 +238,7 @@ defineExpose({ mainAction, back: computed(() => (step.value.name === 'desk' ? nu
         <Button
           v-if="!elected"
           variant="outline"
-          size="sm"
-          class="ml-auto"
+          class="ml-auto h-10"
           @click="step = { name: 'choose' }"
           >Change Overseer</Button
         >
@@ -269,8 +268,7 @@ defineExpose({ mainAction, back: computed(() => (step.value.name === 'desk' ? nu
             What’s today’s order?
           </h3>
           <p class="text-sm text-muted-foreground">
-            {{ exact ? 'Happiness moves toward its target over time.' : 'It runs for 24 hours.' }}
-            {{ available.length }} choices.
+            {{ available.length }} choices, for 24 hours. Happiness changes slowly.
             <Button variant="link" size="xs" @click="exact = !exact">{{
               exact ? 'Hide exact effects' : 'Show exact effects'
             }}</Button>

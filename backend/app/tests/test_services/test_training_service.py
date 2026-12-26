@@ -101,7 +101,7 @@ async def test_start_training_rejects_room_from_another_vault(
     async_session: AsyncSession, vault: Vault, dweller: Dweller, training_service
 ):
     foreign_vault = await vault_crud.create_with_user_id(
-        db_session=async_session, obj_in=VaultCreate(number=202, name="Foreign Vault"), user_id=vault.user_id
+        db_session=async_session, obj_in=VaultCreate(number=202), user_id=vault.user_id
     )
     foreign_room = await _room(async_session, foreign_vault.id, name="Foreign Weight Room", tier=3)
     dweller.status = DwellerStatusEnum.IDLE
@@ -121,11 +121,11 @@ async def test_continuous_training_does_not_renew_a_foreign_room_session(
 ):
     # A legacy session pointing at a foreign room completes but is never renewed.
     foreign_vault = await vault_crud.create_with_user_id(
-        db_session=async_session, obj_in=VaultCreate(number=203, name="Foreign Vault"), user_id=vault.user_id
+        db_session=async_session, obj_in=VaultCreate(number=203), user_id=vault.user_id
     )
     foreign_room = await _room(async_session, foreign_vault.id)
     vault.continuous_training = True
-    dweller.age_group = "adult"
+    dweller.age_group = AgeGroupEnum.ADULT
     dweller.health = 100
     dweller.status = DwellerStatusEnum.TRAINING
     dweller.strength = 5
@@ -136,7 +136,7 @@ async def test_continuous_training_does_not_renew_a_foreign_room_session(
     training = Training(
         dweller_id=dweller.id,
         room_id=foreign_room.id,
-        vault_id=dweller.vault_id,
+        vault_id=vault.id,
         stat_being_trained=SPECIALEnum.STRENGTH,
         current_stat_value=5,
         target_stat_value=6,
@@ -206,7 +206,7 @@ async def test_start_training_another_room_still_conflicts(async_session, vault,
 @pytest.fixture
 async def continuous_trainee(async_session, vault, dweller, training_service):
     vault.continuous_training = True
-    dweller.age_group = "adult"
+    dweller.age_group = AgeGroupEnum.ADULT
     dweller.health = 100
     async_session.add(vault)
     await _idle_dweller(async_session, dweller)
@@ -259,11 +259,10 @@ async def test_continuous_training_starts_next_round_atomically(
 async def test_continuous_training_stops_at_ten(async_session, dweller, training_service, continuous_trainee):
     training, _ = continuous_trainee
     while dweller.strength < 10:
+        assert training is not None
         await training_service.complete_training(async_session, training.id)
         await async_session.refresh(dweller)
         training = await training_crud.training.get_active_by_dweller(async_session, dweller.id)
-        if dweller.strength < 10:
-            assert training is not None
     assert training is None
     assert (dweller.strength, dweller.status) == (10, DwellerStatusEnum.IDLE)
     assert dweller.room_id is None
@@ -303,7 +302,7 @@ async def test_continuous_training_supports_raw_tick_session(
     async with RawSession(bind=db_connection, expire_on_commit=False, join_transaction_mode="create_savepoint") as raw:
         assert not hasattr(raw, "exec")
         await training_service.complete_training(raw, training_id)
-        next_round = await training_crud.training.get_active_by_dweller(raw, dweller_id)
+        next_round = await training_crud.training.get_active_by_dweller(raw, dweller_id)  # ty: ignore[invalid-argument-type]
         assert next_round is not None
         assert next_round.target_stat_value == 7
 
@@ -488,6 +487,7 @@ async def test_individual_goal_survives_rounds_and_stops_at_goal(
     assert (saved.goal_stat_value, saved.estimated_completion_at) == (7, original_end)
     await training_service.complete_training(async_session, training.id)
     successor = await training_crud.training.get_active_by_dweller(async_session, dweller.id)
+    assert successor is not None
     assert (successor.goal_stat_value, successor.target_stat_value) == (7, 7)
     await training_service.complete_training(async_session, successor.id)
     await async_session.refresh(dweller)
@@ -638,3 +638,30 @@ async def test_the_tick_restarts_or_releases_a_trainee_without_a_session(async_s
     assert session.room_id == room.id
     await async_session.refresh(maxed)
     assert (maxed.room_id, maxed.status) == (None, DwellerStatusEnum.IDLE)
+
+
+@pytest.mark.parametrize(("elapsed", "paused", "expected"), [(2, False, 1.0), (0.5, False, 0.5), (2, True, 0.1)])
+async def test_active_training_reads_project_progress_without_writes(
+    async_session, vault, dweller, training_service, elapsed, paused, expected
+):
+    room = await _room(async_session, vault.id)
+    await _idle_dweller(async_session, dweller)
+    training = await training_service.start_training(async_session, dweller.id, room.id)
+    training.progress = 0.1
+    await async_session.commit()
+    if paused:
+        await crud.game_state_crud.pause(async_session, vault.id)
+
+    now = training.started_at + elapsed * (training.estimated_completion_at - training.started_at)
+    with patch("app.services.training_service.utcnow", return_value=now):
+        listed = await training_service.list_active_trainings_for_vault(async_session, vault.id)
+        assert training not in async_session.dirty
+        single = await training_service.get_active_training_for_dweller(async_session, dweller.id)
+        assert training not in async_session.dirty
+    assert single is not None
+    assert [row.progress for row in [*listed, single]] == [expected, expected]
+    assert listed[0].is_active()
+    assert single.is_active()
+    await async_session.refresh(training)
+    assert training.is_active()
+    assert training.progress == 0.1

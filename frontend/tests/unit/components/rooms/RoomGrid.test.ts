@@ -15,6 +15,8 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useToast } from '@/core/composables/useToast'
 import { useDwellerTapMove } from '@/modules/dwellers/composables/useDwellerTapMove'
+import { petitionApi } from '@/modules/social/api/petition'
+import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 
 vi.mock('vue-router', () => createRouterMock({ params: { id: 'vault-1' } }))
 
@@ -407,36 +409,29 @@ describe('RoomGrid', () => {
   })
 
   describe('Room Highlighting', () => {
-    it('shows an attention count only on the Overseer’s Office', () => {
-      useRoomStore().rooms = [
-        { ...mockRoom, id: 'office-123', name: "Overseer's Office" },
-        mockRoom,
-      ]
+    it('marks the waiting decision on the Overseer’s Office only', async () => {
+      const office = {
+        ...mockRoom,
+        id: 'office-123',
+        name: "Overseer's Office",
+      }
+      useRoomStore().rooms = [office, mockRoom]
+      useVaultStore().activeVaultId = 'vault-1'
+      const boardStore = usePetitionBoardStore()
+      vi.spyOn(petitionApi, 'getBoard').mockResolvedValue({
+        overseer: null,
+        cases: [],
+        orders: { options: [] },
+      } as never)
+      await boardStore.fetchBoard('vault-1')
+      const wrapper = render()
 
-      const wrapper = render({ overseerAttentionCount: 3 })
+      await vi.waitFor(() => expect(wrapper.findAll('.office-mark')).toHaveLength(1))
+      expect(wrapper.find('.office-hint').text()).toBe('Choose an Overseer')
 
-      expect(wrapper.findAll('.overseer-alert-badge')).toHaveLength(1)
-      expect(wrapper.find('.overseer-alert-badge').text()).toBe('3 items need attention')
-
-      useRoomStore().rooms = [mockRoom]
-      expect(render({ overseerAttentionCount: 3 }).find('.overseer-alert-badge').exists()).toBe(
-        false
-      )
-    })
-
-    it('shows a petition count on the Office tile only', () => {
-      useRoomStore().rooms = [
-        { ...mockRoom, id: 'office-123', name: "Overseer's Office" },
-        mockRoom,
-      ]
-
-      const wrapper = render({ petitionCaseCount: 2 })
-
-      expect(wrapper.findAll('.petition-badge')).toHaveLength(1)
-      expect(wrapper.find('.petition-badge').text()).toBe('2 petitions await a ruling')
-
-      useRoomStore().rooms = [mockRoom]
-      expect(render({ petitionCaseCount: 2 }).find('.petition-badge').exists()).toBe(false)
+      boardStore.reset()
+      await flushPromises()
+      expect(wrapper.find('.office-mark').exists()).toBe(false)
     })
 
     it.each([

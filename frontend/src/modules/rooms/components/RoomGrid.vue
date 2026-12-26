@@ -64,12 +64,9 @@ interface Props {
   highlightedRoomId?: string | null
   openRoomId?: string | null
   overseerBriefing?: OverseerBriefingData
-  overseerAttentionCount?: number
-  petitionCaseCount?: number
 }
 
-const { incidents, highlightedRoomId, openRoomId, overseerBriefing, overseerAttentionCount } =
-  defineProps<Props>()
+const { incidents, highlightedRoomId, openRoomId, overseerBriefing } = defineProps<Props>()
 
 const emit = defineEmits<{
   roomOpened: []
@@ -552,8 +549,6 @@ const closeDetailModal = () => {
               ? incidents?.find((i) => i.type === 'fire' && i.rooms_affected?.includes(room.id))
               : undefined
           "
-          :overseer-attention-count="overseerAttentionCount"
-          :petition-case-count="petitionCaseCount"
           :selected="selectedRoomId === room.id"
           :is-inner-room="room.name.toLowerCase() !== 'elevator' && !isRoomAtRowEnd(rooms, room)"
           :is-dragging-over="draggingOverRoomId === room.id"

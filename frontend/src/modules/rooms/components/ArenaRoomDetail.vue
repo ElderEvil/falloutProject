@@ -77,7 +77,7 @@ const mainAction = computed<RoomMainAction | null>(() => {
   }
 })
 const locked = computed(() => !roomState.value || match.isFighting)
-defineExpose({ mainAction, locked } satisfies Record<keyof RoomPanel, unknown>)
+defineExpose({ mainAction, locked } satisfies Record<'mainAction' | 'locked', unknown>)
 </script>
 
 <template>

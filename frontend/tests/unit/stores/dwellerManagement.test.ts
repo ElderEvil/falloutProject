@@ -461,6 +461,21 @@ describe('overseer seat offer on assignment', () => {
     })
   })
 
+  it('drops an Office offer if the vault changes during the board read', async () => {
+    useRoomStore().rooms = [officeRoom] as never
+    vi.mocked(axios.get).mockImplementationOnce(async () => {
+      useVaultStore().activeVaultId = 'vault-2'
+      return { data: { capacity: 1, overseer: null, cases: [] } }
+    })
+    const offer = await assignInto(officeRoom, {
+      id: 'd1',
+      first_name: 'Nora',
+      age_group: 'adult',
+      room_id: 'office-1',
+    })
+    expect(offer).toBeNull()
+  })
+
   it("offers the chair when an adult is posted to the Overseer's Office", async () => {
     useRoomStore().rooms = [officeRoom] as never
 

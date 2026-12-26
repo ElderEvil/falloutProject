@@ -3189,6 +3189,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/overseer/vault/{vault_id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Overseer Candidates
+         * @description Every adult who may take the chair and what each would bring; a self-governed vault is refused with 400.
+         */
+        get: operations["get_overseer_candidates_api_v1_overseer_vault__vault_id__candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/overseer/vault/{vault_id}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue Order
+         * @description Give today's order; a changed chair, a paused vault or a second order in a day is refused with 409.
+         */
+        post: operations["issue_order_api_v1_overseer_vault__vault_id__order_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pregnancies/vault/{vault_id}": {
         parameters: {
             query?: never;
@@ -11548,6 +11588,25 @@ export interface components {
             dweller_id: string;
         };
         /**
+         * OverseerCandidateRead
+         * @description An adult who may take the chair and what they would bring to it.
+         */
+        OverseerCandidateRead: {
+            /**
+             * Dweller Id
+             * Format: uuid
+             */
+            dweller_id: string;
+            /** Name */
+            name: string;
+            /** Race */
+            race: string;
+            /** Order Keys */
+            order_keys: string[];
+            /** Capacity */
+            capacity: number;
+        };
+        /**
          * OverseerElectionRead
          * @description Vault 99's election clock and last result; null times mean no vote yet.
          */
@@ -11566,6 +11625,66 @@ export interface components {
              * @default []
              */
             tally: components["schemas"]["ElectionTallyRead"][];
+        };
+        /**
+         * OverseerOrderEffectRead
+         * @description One effect in plain words and exact numbers; ``rising`` is its direction, ``gain`` whether it helps.
+         */
+        OverseerOrderEffectRead: {
+            /** Gain */
+            gain: boolean;
+            /** Rising */
+            rising: boolean;
+            /** Text */
+            text: string;
+            /** Amount */
+            amount: string;
+        };
+        /** OverseerOrderOptionRead */
+        OverseerOrderOptionRead: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Effects */
+            effects: components["schemas"]["OverseerOrderEffectRead"][];
+            /** For Anyone */
+            for_anyone: boolean;
+            /** Locked Reason */
+            locked_reason?: string | null;
+        };
+        /**
+         * OverseerOrderRequest
+         * @description The order to give and the Overseer the player saw in the chair.
+         */
+        OverseerOrderRequest: {
+            /** Order Key */
+            order_key: string;
+            /**
+             * Overseer Id
+             * Format: uuid
+             */
+            overseer_id: string;
+        };
+        /**
+         * OverseerOrdersRead
+         * @description The order desk: what runs now, when the next order may be given, and what is on offer.
+         */
+        OverseerOrdersRead: {
+            /** Active Key */
+            active_key?: string | null;
+            /** Next Order At */
+            next_order_at?: string | null;
+            /**
+             * Paused
+             * @default false
+             */
+            paused: boolean;
+            /**
+             * Options
+             * @default []
+             */
+            options: components["schemas"]["OverseerOrderOptionRead"][];
         };
         /**
          * OverseerRead
@@ -11817,6 +11936,7 @@ export interface components {
             cases: components["schemas"]["PetitionCaseRead"][];
             election?: components["schemas"]["OverseerElectionRead"] | null;
             assembly?: components["schemas"]["AssemblySessionRead"] | null;
+            orders?: components["schemas"]["OverseerOrdersRead"] | null;
         };
         /**
          * PetitionCaseRead
@@ -13954,6 +14074,10 @@ export interface components {
             shielded_until?: string | null;
             /** Overseer Ballot */
             overseer_ballot?: {
+                [key: string]: unknown;
+            } | null;
+            /** Overseer Order */
+            overseer_order?: {
                 [key: string]: unknown;
             } | null;
         };
@@ -19881,6 +20005,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_overseer_candidates_api_v1_overseer_vault__vault_id__candidates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverseerCandidateRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    issue_order_api_v1_overseer_vault__vault_id__order_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverseerOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverseerOrdersRead"];
+                };
             };
             /** @description Validation Error */
             422: {

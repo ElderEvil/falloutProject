@@ -78,6 +78,8 @@ class Vault(BaseUUIDModel, VaultBase, TimeStampMixin, SoftDeleteMixin, table=Tru
     shielded_until: datetime | None = Field(sa_type=UTCDateTime, default=None)
     #: Vault 99's last election or Vault 66's last assembly; NULL until the first vote and elsewhere.
     overseer_ballot: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON, nullable=True))
+    #: The Overseer's latest order (key, issuer, time); NULL until the first one is given.
+    overseer_order: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON, nullable=True))
 
     @field_serializer(
         "created_at",

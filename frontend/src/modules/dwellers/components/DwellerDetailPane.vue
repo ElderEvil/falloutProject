@@ -62,7 +62,7 @@ async function recallOverseer() {
   if (!id || boardStore.acting) return
   try {
     await boardStore.recall(id)
-    toast.success('The chair is vacant. Petitions run at one case until someone is appointed.')
+    toast.success('Your vault has no Overseer now.')
   } catch (error) {
     toast.error(getErrorMessage(error))
   }
@@ -107,10 +107,9 @@ function retryBoard(): void {
               size="sm"
               class="overseer-recall"
               :disabled="boardStore.acting"
-              aria-label="Recall Overseer"
               @click="recallOverseer"
             >
-              Recall
+              Remove as Overseer
             </Button>
             <Button
               v-else-if="boardFailed"

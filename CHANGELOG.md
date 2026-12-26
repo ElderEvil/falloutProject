@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.212.2 (2026-12-26)
+
+### Bug Fixes
+
+* **arena:** save a match and its rewards together ([#2124](https://github.com/ElderEvil/falloutProject/issues/2124)) 1b9ee39
+
 ## 3.212.1 (2026-12-26)
 
 ### Bug Fixes

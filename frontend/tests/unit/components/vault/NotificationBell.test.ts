@@ -262,7 +262,7 @@ describe('Gradual notification feedback', () => {
     visibility.mockReturnValue('hidden')
     document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
-    const rows = Array.from({ length: 18 }, (_, i) => update(i))
+    const rows = Array.from({ length: 18 }, (_, i) => update(i, 'objectives_refreshed'))
     rows.push(
       update(18, 'exploration_update', { event: 'tollbooth' }),
       update(19, 'combat_defeat', { combat_zone_match_id: 'match' })
@@ -314,6 +314,48 @@ describe('Gradual notification feedback', () => {
     await vi.advanceTimersByTimeAsync(1200)
     expect(sound).toHaveBeenLastCalledWith('incidentDefeat', 'sfx')
     expect(sound).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps each training round visible beyond five and announces a zero-XP raid loss', async () => {
+    await burst([
+      ...Array.from({ length: 6 }, (_, i) => update(i)),
+      update(6, 'combat_defeat', { raid_id: 'raid', xp_per_survivor: 0 }),
+    ])
+    for (let i = 0; i < 7; i++) {
+      expect(useToast().toasts.value.at(-1)?.message).toBe('Update ' + i)
+      await vi.advanceTimersByTimeAsync(1200)
+    }
+  })
+
+  it('paces cached off-screen fights in reconnect order', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    const sound = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
+    await mountBell()
+    visibility.mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    const store = useIncidentStore()
+    store.activeIncidentIds = ['first', 'second']
+    for (const id of store.activeIncidentIds) {
+      store.incidents.set(id, {
+        id,
+        vault_id: 'vault-1',
+        type: 'fire',
+        room_id: id,
+        events: [],
+      } as never)
+    }
+    mockNotificationList([
+      update(2, 'combat_defeat', { incident_id: 'second' }),
+      update(1, 'combat_victory', { incident_id: 'first' }),
+    ])
+    fetchMock.mockResolvedValue(createMockResponse([], { hang: true }))
+    visibility.mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(sound).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(sound).toHaveBeenLastCalledWith('incidentDefeat', 'sfx')
   })
 
   it('keeps every action when more than five need answers', async () => {

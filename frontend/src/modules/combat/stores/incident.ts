@@ -226,15 +226,15 @@ export const useIncidentStore = defineStore('incident', () => {
     incidentTeams.value.delete(id)
     if (outcome === 'unknown') return
     announcedResolutions.add(id)
+    const ending = endings.get(id)
     const deliver = () => {
       const run = () => announce(outcome, caps, xp, incident ?? entry?.scene)
       // Visible fights keep their exact completion beat. Off-page results
       // arrive in the same bursts as the rest of the notification stream.
-      if (visibility.value === 'hidden' || (!incident && !entry)) {
+      if (visibility.value === 'hidden' || !ending) {
         useNotificationFeedbackStore().enqueue({ incidentId: id, priority: true, run })
       } else run()
     }
-    const ending = endings.get(id)
     if (ending) ending.announce = deliver
     else deliver()
   }

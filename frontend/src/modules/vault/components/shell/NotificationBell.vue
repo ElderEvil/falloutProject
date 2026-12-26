@@ -228,12 +228,21 @@ function processNotification(
     return
   }
 
+  const progression = [
+    'training_complete',
+    'objective_completed',
+    'achievement_unlocked',
+    'exploration_complete',
+    'recipe_unlocked',
+    'room_unlocked',
+  ].includes(type)
   const action = actionLabel(type, meta?.event)
   queue.enqueue({
     priority:
       !!action ||
       type === 'combat_defeat' ||
-      (type === 'quest_complete' && meta?.phase === 'failed'),
+      progression ||
+      (type === 'quest_complete' && (meta?.phase === 'failed' || !!meta?.ready_to_claim)),
     unread,
     summarize,
     run() {
@@ -268,22 +277,17 @@ function processNotification(
         )
       } else if (
         type === 'storage_item_degraded' ||
-        (meta?.combat_zone_match_id && type === 'combat_defeat')
+        ((meta?.combat_zone_match_id || meta?.raid_id) && type === 'combat_defeat')
       ) {
         toast.info(message)
       } else if (
+        progression ||
         [
           'baby_born',
           'storage_item_upgraded',
           'hazard_team_joined',
-          'training_complete',
-          'room_unlocked',
-          'achievement_unlocked',
           'arena_morale_boost',
-          'exploration_complete',
           'world_event_completed',
-          'recipe_unlocked',
-          'objective_completed',
           'objectives_refreshed',
         ].includes(type) ||
         isAdoptionNotification(newNotif) ||
@@ -317,14 +321,19 @@ watch(
 const fetchNotifications = async (catchUp = false, recoverCombat = false) => {
   const token = authStore.token
   if (!token) return
-  const loaded = await inboxStore.loadRecent()
+  const loaded = await inboxStore.loadRecent(
+    catchUp
+      ? (item) => {
+          if (!disposed && authStore.token === token) processNotification(item, null, true)
+        }
+      : undefined
+  )
   if (disposed || authStore.token !== token) return
-  if (catchUp || recoverCombat)
+  if (!catchUp && recoverCombat)
     loaded
       .filter((notification) => !inboxStore.isRead(notification))
       .filter(
         (notification) =>
-          catchUp ||
           !!raidRewardId(notification) ||
           (['combat_victory', 'combat_defeat'].includes(notification.notification_type) &&
             !!notification.meta_data?.combat_zone_match_id)

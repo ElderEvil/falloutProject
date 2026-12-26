@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.212.1 (2026-12-26)
+
+### Bug Fixes
+
+* correct training progress, partner eligibility and storage usage reports ([#2121](https://github.com/ElderEvil/falloutProject/issues/2121)) ac0f958, closes #2117 #2117 #2106 #2107
+
 ## 3.212.0 (2026-12-26)
 
 ### Features

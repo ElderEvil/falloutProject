@@ -1260,6 +1260,57 @@ describe('Incident Store', () => {
     const heldLoot = [{ item_type: 'weapon', rarity: 'common', name: 'Raider Pistol' }]
     const resolved = { type: 'incident_resolved', incident_id: 'incident-1', success: true }
 
+    it.each(['finished', 'playing', 'poll'])(
+      'keeps held loot across vault switches when the fight is %s',
+      async (phase) => {
+        const vault = useVaultStore()
+        vault.activeVaultId = 'vault-1'
+        await startStream()
+        await flushPromises()
+        const close = store.registerPlayback('incident-1', 'window')
+        const journal = Promise.withResolvers<Incident>()
+        detailApi.mockReturnValueOnce(journal.promise)
+        if (phase === 'poll') {
+          listApi.mockResolvedValueOnce(emptyList)
+          await poll()
+        } else await deliver(resolved)
+        expect(store.aftermathForRoom('room-1')?.sceneLoading).toBe(true)
+        const final = { ...mockIncident, status: IncidentStatus.RESOLVED, unclaimed_loot: heldLoot }
+        if (phase === 'finished') {
+          journal.resolve(final)
+          await flushPromises()
+          store.finishPlayback('incident-1')
+        }
+        vi.clearAllMocks()
+        if (phase === 'finished') {
+          listApi.mockResolvedValueOnce(emptyList)
+          store.startPolling('vault-2', 'token')
+        }
+        if (phase === 'playing') store.stopPolling(true)
+        vault.activeVaultId = 'vault-2'
+        expect(store.playbackOwner('incident-1')).toBeUndefined()
+        close()
+        if (phase !== 'finished') journal.resolve(final)
+        await flushPromises()
+        vi.advanceTimersByTime(8000)
+        expect(sseMock.toast.success).not.toHaveBeenCalled()
+        expect(sseMock.playSound).not.toHaveBeenCalledWith('incidentVictory', 'sfx')
+
+        vault.activeVaultId = 'vault-1'
+        expect(store.playbackOwner('incident-1')).toBeUndefined()
+        expect(store.aftermathForRoom('room-1')).toMatchObject({
+          outcome: 'victory',
+          sceneLoading: false,
+          scene: final,
+          unclaimed: heldLoot,
+        })
+        store.observeResult('incident-1', 'victory', 0, 0, 'vault-1')
+        expect(sseMock.toast.success).not.toHaveBeenCalled()
+        useAuthStore().sessionGeneration++
+        expect(store.aftermaths.size).toBe(0)
+      }
+    )
+
     it('reloads held loot once the incident is resolved', async () => {
       listApi.mockResolvedValueOnce(mockIncidentList)
       // The detail refresh and the aftermath reload both fetch the incident, and

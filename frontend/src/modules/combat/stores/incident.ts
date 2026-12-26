@@ -108,16 +108,12 @@ export const useIncidentStore = defineStore('incident', () => {
   watch(
     () => vault.currentVaultId,
     (id, previous) => {
-      if (previous && id !== previous) stopPolling(true)
+      if (previous && (!id || id !== pollingVaultId)) stopPolling(true)
     },
     { flush: 'sync' }
   )
   const auth = useAuthStore()
-  watch(
-    () => auth.sessionGeneration,
-    () => stopPolling(true),
-    { flush: 'sync' }
-  )
+  watch(() => auth.sessionGeneration, clearIncidents, { flush: 'sync' })
   onScopeDispose(() => releaseAll(true))
 
   watch(hasActiveIncidents, (active) => {
@@ -208,6 +204,12 @@ export const useIncidentStore = defineStore('incident', () => {
     xp = 0,
     final?: Incident
   ) {
+    const entry = findAftermath(id)
+    if (entry?.outcome === 'unknown' && outcome !== 'unknown') {
+      entry.outcome = outcome
+      entry.capsEarned = caps
+      entry.experienceEarned = xp
+    }
     if (announcedResolutions.has(id)) return
     const incident = final ?? incidents.value.get(id)
     if (incident) {
@@ -221,12 +223,6 @@ export const useIncidentStore = defineStore('incident', () => {
     incidentTeams.value.delete(id)
     if (outcome === 'unknown') return
     announcedResolutions.add(id)
-    const entry = findAftermath(id)
-    if (entry?.outcome === 'unknown') {
-      entry.outcome = outcome
-      entry.capsEarned = caps
-      entry.experienceEarned = xp
-    }
     const deliver = () => announce(outcome, caps, xp, incident ?? entry?.scene)
     const ending = endings.get(id)
     if (ending) ending.announce = deliver
@@ -274,7 +270,7 @@ export const useIncidentStore = defineStore('incident', () => {
     if (!entry) return
     try {
       const incident = await incidentApi.getIncident(vaultId, incidentId)
-      // A closed vault/account can leave this request in flight.
+      // A vault switch keeps the report. Account changes and dismissed reports invalidate it.
       if (findAftermath(incidentId) !== entry) return
       const there = aftermaths.value.get(incident.room_id)
       if (
@@ -651,11 +647,16 @@ export const useIncidentStore = defineStore('incident', () => {
   }
 
   function stopPolling(discard = false): void {
-    if (discard) clearIncidents()
-    else {
-      releaseAll()
-      contextGeneration += 1
+    releaseAll(discard)
+    if (discard) {
+      players.clear()
+      // A poll may still be waiting for the journal to learn the result.
+      // Let it finish the report without announcing it in another vault.
+      for (const report of aftermaths.value.values()) {
+        if (report.outcome === 'unknown') announcedResolutions.add(report.incidentId)
+      }
     }
+    contextGeneration += 1
     pendingStartPolling?.stop()
     pendingStartPolling = null
     pollingVaultId = null
@@ -672,17 +673,12 @@ export const useIncidentStore = defineStore('incident', () => {
   }
 
   function clearIncidents(): void {
-    releaseAll(true)
-    players.clear()
+    stopPolling(true)
     announcedResolutions.clear()
-    contextGeneration += 1
     incidents.value.clear()
-    activeIncidentIds.value = []
     aftermaths.value.clear()
     incidentTeams.value.clear()
     announcedIncidentSounds.clear()
-    seenEventMarkers.clear()
-    appliedDetailOrders.clear()
   }
 
   function getIncidentById(id: string): Incident | undefined {

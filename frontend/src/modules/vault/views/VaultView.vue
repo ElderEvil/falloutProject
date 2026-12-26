@@ -278,7 +278,7 @@ watch(
   () => vaultId.value,
   (newId, previous) => {
     if (newId) {
-      incidentStore.stopPolling(!!previous)
+      if (incidentStore.isPolling) incidentStore.stopPolling(!!previous)
       loadVaultData(newId)
     }
   },

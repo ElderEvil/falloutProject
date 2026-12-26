@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.215.0 (2026-12-26)
+
+### Features
+
+* **overseer:** give one daily order that depends on who holds the chair ([#2100](https://github.com/ElderEvil/falloutProject/issues/2100)) caa3c1a
+
 ## 3.214.0 (2026-12-26)
 
 ### Features

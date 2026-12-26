@@ -157,8 +157,7 @@ function processNotification(notificationData: InboxNotification, supersedes?: s
     const session = inboxStore.sessionKey
     scheduleRushNotification(() => {
       if (inboxStore.sessionKey !== session) return
-      inboxStore.receiveNotification(newNotif)
-      inboxStore.noteUnreadArrival()
+      if (inboxStore.receiveNotification(newNotif).added) inboxStore.noteUnreadArrival()
       if (vaultId && vaultId !== vaultStore.activeVaultId) return
       if (isSuccess) toast.success(message)
       else toast.error(message)
@@ -167,8 +166,8 @@ function processNotification(notificationData: InboxNotification, supersedes?: s
   }
   // A folded row replaces an unread one the server dismissed, so the unread count stays put.
   if (supersedes) inboxStore.supersede(supersedes)
-  inboxStore.receiveNotification(newNotif)
-  if (!supersedes) inboxStore.noteUnreadArrival()
+  const { added, handled } = inboxStore.receiveNotification(newNotif)
+  if (added && !supersedes) inboxStore.noteUnreadArrival()
   function showAnimation() {
     const animation = getNotificationAnimation(notificationData.notification_type)
     if (
@@ -185,7 +184,7 @@ function processNotification(notificationData: InboxNotification, supersedes?: s
       })
     }
   }
-  if (incidentId) {
+  if (incidentId && handled) {
     useIncidentStore().afterPlayback(incidentId, () => {
       if (inboxStore.sessionKey !== sessionKey) return
       sendNative()

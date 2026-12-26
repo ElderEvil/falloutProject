@@ -627,6 +627,7 @@ describe('Incident Store', () => {
       await vi.advanceTimersByTimeAsync(1)
       expect(listApi).toHaveBeenCalledTimes(2)
       listApi.mockResolvedValue(emptyList)
+      detailApi.mockResolvedValueOnce({ ...mockIncident, status: IncidentStatus.RESOLVED })
       await vi.advanceTimersByTimeAsync(2000)
       expect(store.hasActiveIncidents).toBe(false)
       const calls = listApi.mock.calls.length
@@ -962,6 +963,58 @@ describe('Incident Store', () => {
         'Incident resolved — responders earned experience.'
       )
     })
+
+    it('ignores an older empty list that arrives after a newer active list', async () => {
+      const stale = Promise.withResolvers<IncidentListResponse>()
+      listApi.mockReturnValueOnce(stale.promise)
+      const older = poll()
+      await fetchActive()
+      detailApi.mockClear()
+      stale.resolve(emptyList)
+      await older
+      expect(detailApi).not.toHaveBeenCalled()
+      expect(store.activeIncidentIds).toEqual(['incident-1'])
+      expect(store.aftermaths.size).toBe(0)
+    })
+
+    it.each(['detail', 'list', 'return'])(
+      'silently restores a provisional ending from %s',
+      async (source) => {
+        useVaultStore().activeVaultId = 'vault-1'
+        storeWithIncident()
+        store.registerPlayback('incident-1', 'grid')
+        const detail = Promise.withResolvers<Incident>()
+        listApi.mockResolvedValueOnce(emptyList)
+        detailApi.mockReturnValueOnce(detail.promise)
+        await poll()
+        expect(store.playbackOwner('incident-1')).toBe('grid')
+        expect(store.aftermathForRoom('room-1')?.outcome).toBe('unknown')
+        const notify = vi.fn()
+        store.afterPlayback('incident-1', notify)
+        if (source === 'return') {
+          useVaultStore().activeVaultId = 'vault-2'
+          useVaultStore().activeVaultId = 'vault-1'
+        }
+        if (source === 'detail')
+          detail.resolve({ ...mockIncident, status: IncidentStatus.SPREADING })
+        else {
+          pollActive()
+          await poll()
+          detail.resolve({ ...mockIncident, status: IncidentStatus.RESOLVED })
+        }
+        await flushPromises()
+        vi.advanceTimersByTime(8000)
+        expect(store.activeIncidentIds).toEqual(['incident-1'])
+        expect(store.activeIncidents[0]?.status).toBe(
+          source === 'detail' ? IncidentStatus.SPREADING : IncidentStatus.ACTIVE
+        )
+        expect(store.aftermaths.size).toBe(0)
+        expect(store.playbackOwner('incident-1')).toBeUndefined()
+        expect(notify).not.toHaveBeenCalled()
+        expect(sseMock.toast.error).not.toHaveBeenCalled()
+        expect(sseMock.playSound).not.toHaveBeenCalled()
+      }
+    )
 
     it('records an unknown outcome when only the poll sees the incident end', async () => {
       await fetchResolved(new Error('Incident not found'))

@@ -39,6 +39,8 @@ export const useIncidentStore = defineStore('incident', () => {
   const announcedResolutions = new Set<string>()
   const announcedIncidentSounds = new Set<string>()
   const seenEventMarkers = new Map<string, { count: number; lastId: string | undefined }>()
+  let listRequestOrder = 0
+  let appliedListOrder = 0
   let detailRequestOrder = 0
   let contextGeneration = 0
   const appliedDetailOrders = new Map<string, number>()
@@ -65,11 +67,12 @@ export const useIncidentStore = defineStore('incident', () => {
   const hasActiveIncidents = computed(() => activeIncidentIds.value.length > 0 || endings.size > 0)
   const playbackOwner = (id: string) => endings.get(id)?.surface
 
-  function finishPlayback(id: string) {
+  function finishPlayback(id: string, discard = false) {
     const ending = endings.get(id)
     if (!ending) return
     clearTimeout(ending.timer)
     endings.delete(id)
+    if (discard) return
     ending.announce?.()
     ending.notify?.()
   }
@@ -91,11 +94,7 @@ export const useIncidentStore = defineStore('incident', () => {
   }
 
   function releaseAll(discard = false) {
-    for (const [id, ending] of endings) {
-      if (discard) clearTimeout(ending.timer)
-      else finishPlayback(id)
-    }
-    endings.clear()
+    for (const id of endings.keys()) finishPlayback(id, discard)
   }
   watch(
     visibility,
@@ -237,13 +236,17 @@ export const useIncidentStore = defineStore('incident', () => {
     liveVaultId?: string | null
   ) {
     // Only replay a historical inbox result for a fight still being tracked.
-    if (liveVaultId && vault.currentVaultId && liveVaultId !== vault.currentVaultId) return
+    if (liveVaultId && vault.currentVaultId && liveVaultId !== vault.currentVaultId)
+      return announcedResolutions.has(id)
     if (
       liveVaultId ||
       activeIncidentIds.value.includes(id) ||
       findAftermath(id)?.outcome === 'unknown'
-    )
+    ) {
       resolveIncident(id, outcome, caps, xp)
+      return true
+    }
+    return false
   }
 
   function afterPlayback(id: string, notify: () => void) {
@@ -257,6 +260,20 @@ export const useIncidentStore = defineStore('incident', () => {
     if (entry) entry.unclaimed = unclaimed
   }
 
+  // A missing list entry is provisional until the journal confirms a result.
+  function restoreLiveFight(id: string, status: IncidentStatus, detail?: Incident) {
+    if (status !== IncidentStatus.ACTIVE && status !== IncidentStatus.SPREADING) return
+    const entry = findAftermath(id)
+    if (entry?.outcome !== 'unknown') return
+    const live = detail ?? entry.scene
+    if (!live) return
+    finishPlayback(id, true)
+    clearAftermath(entry.roomId)
+    announcedResolutions.delete(id)
+    incidents.value.set(id, live)
+    if (!activeIncidentIds.value.includes(id)) activeIncidentIds.value.push(id)
+  }
+
   // The resolution frame carries no held loot, and the cached incident predates the
   // grant, so the aftermath reloads the resolved incident to learn what was held.
   const outcomeForStatus = (status: IncidentStatus): Exclude<IncidentOutcome, 'unknown'> | null => {
@@ -268,10 +285,16 @@ export const useIncidentStore = defineStore('incident', () => {
   const refreshAftermathOverflow = async (vaultId: string, incidentId: string): Promise<void> => {
     const entry = findAftermath(incidentId)
     if (!entry) return
+    const generation = contextGeneration
     try {
       const incident = await incidentApi.getIncident(vaultId, incidentId)
       // A vault switch keeps the report. Account changes and dismissed reports invalidate it.
       if (findAftermath(incidentId) !== entry) return
+      if (entry.outcome === 'unknown' && !outcomeForStatus(incident.status)) {
+        if (generation === contextGeneration)
+          restoreLiveFight(incidentId, incident.status, incident)
+        return
+      }
       const there = aftermaths.value.get(incident.room_id)
       if (
         entry.roomId !== incident.room_id &&
@@ -340,6 +363,7 @@ export const useIncidentStore = defineStore('incident', () => {
     propagateError = false
   ): Promise<void> {
     const request = contextGeneration
+    const order = ++listRequestOrder
     try {
       const response: IncidentListResponse = await incidentApi.getActiveIncidents(vaultId)
       if (request !== contextGeneration) return
@@ -349,7 +373,11 @@ export const useIncidentStore = defineStore('incident', () => {
         throw new Error('Malformed incident list response')
       }
 
-      // Update active incidents list
+      // An older list may omit a fight already seen by a newer poll.
+      if (order < appliedListOrder) return
+      appliedListOrder = order
+      for (const { id, status } of response.incidents) restoreLiveFight(id, status)
+
       const stillActive = (id: string) => !announcedResolutions.has(id) && !findAftermath(id)
       const newIds = response.incidents.map((inc) => inc.id).filter(stillActive)
       const previousIds = [...activeIncidentIds.value]
@@ -376,6 +404,9 @@ export const useIncidentStore = defineStore('incident', () => {
         })
       }
 
+      // Publish before awaiting the roster so a later list or journal wins.
+      activeIncidentIds.value = newIds
+
       // Fetch the designated responder team for newly spawned incidents and for
       // active incidents whose roster never loaded — a transient failure must
       // not leave the roster missing forever. A cached entry (even an empty
@@ -384,12 +415,9 @@ export const useIncidentStore = defineStore('incident', () => {
       await Promise.all(teamNeedsLoad.map((id) => fetchIncidentTeam(vaultId, id)))
       if (request !== contextGeneration) return
 
-      // Update store
-      activeIncidentIds.value = newIds.filter(stillActive)
-
       // Fetch full details for each incident; one failed detail must not discard the confirmed list.
       await Promise.all(
-        newIds.map(async (id) => {
+        newIds.filter(stillActive).map(async (id) => {
           try {
             const requestOrder = ++detailRequestOrder
             const incident = await incidentApi.getIncident(vaultId, id)

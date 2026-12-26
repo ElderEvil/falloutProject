@@ -313,6 +313,21 @@ describe('NotificationBell SSE watcher null-safety', () => {
     expect(matching).toHaveLength(1)
     expect(matching[0].count).toBe(1)
   })
+  it('plays only the generic alert for a duplicated result from another vault', async () => {
+    useVaultStore().activeVaultId = 'vault-1'
+    const play = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
+    await deliver(
+      notification({
+        vault_id: 'vault-2',
+        notification_type: 'combat_victory',
+        meta_data: { incident_id: 'other' },
+      }),
+      { times: 2 }
+    )
+    expect(play).toHaveBeenCalledExactlyOnceWith('notification', 'ui')
+    expect(useToast().toasts.value).toHaveLength(0)
+  })
+
   it('announces a live incident away from the vault without a second generic cue', async () => {
     useVaultStore().activeVaultId = 'vault-1'
     const play = vi.spyOn(audioManager, 'play').mockImplementation(() => {})

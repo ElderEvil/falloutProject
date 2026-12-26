@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.216.0 (2026-12-26)
+
+### Features
+
+* **notifications:** show missed notifications gradually ([#2125](https://github.com/ElderEvil/falloutProject/issues/2125)) 0bd1132
+
+### Bug Fixes
+
+* **bundle:** load the vault list only on its route 40ec1a7
+* **combat:** announce fight results when the visible fight ends ([#2123](https://github.com/ElderEvil/falloutProject/issues/2123)) 29c33fb, closes #2118 #2119
+* **combat:** announce incident results after visible playback 266d9d4
+* **combat:** preserve held loot reports across vault switches 134e718
+* **combat:** recover live fights and reconcile held notifications a3b8a63
+* protect unseen combat results from bulk read actions a3f6d4b
+
 ## 3.215.1 (2026-12-26)
 
 ### Bug Fixes

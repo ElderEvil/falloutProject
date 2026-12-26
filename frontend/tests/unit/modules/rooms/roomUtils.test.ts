@@ -108,8 +108,9 @@ describe('hasFreeWorkerSlot', () => {
     expect(hasFreeWorkerSlot(rooms, [placed('quarters'), placed('quarters')])).toBe(false)
   })
 
-  it('never counts an elevator as somewhere to stand', () => {
-    expect(hasFreeWorkerSlot(rooms.slice(1), [])).toBe(false)
+  it('never counts an elevator or the Barbershop as somewhere to work', () => {
+    const barbershop = { id: 'shop', name: 'Barbershop', size: 6, size_min: 6 } as Room
+    expect(hasFreeWorkerSlot([...rooms.slice(1), barbershop], [])).toBe(false)
   })
 
   it('leaves the apprentice out of the worker count', () => {

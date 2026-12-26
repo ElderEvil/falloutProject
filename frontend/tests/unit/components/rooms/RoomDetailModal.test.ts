@@ -16,11 +16,16 @@ vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<div class="mock-icon" :data-icon="icon"></div>' })
 )
 
+const runBarbershop = vi.hoisted(() => vi.fn())
 vi.mock('@/modules/rooms/components/BarbershopPanel.vue', () => ({
   default: {
     name: 'BarbershopPanel',
-    props: ['room', 'assignedDwellers'],
+    props: ['room'],
     emits: ['changed'],
+    setup: (_: unknown, { expose }: { expose: (value: object) => void }) =>
+      expose({
+        mainAction: { label: 'Choose a client', icon: 'x', disabled: false, run: runBarbershop },
+      }),
     template: '<div class="mock-barbershop-panel"></div>',
   },
 }))
@@ -398,8 +403,14 @@ describe('RoomDetailModal', () => {
       expect(button(wrapper, 'Rush Production')).toBeDefined()
     })
 
-    it('renders the Barbershop panel only for the Barbershop room', () => {
+    it('runs the Barbershop without a crew and puts its action in the bottom bar', async () => {
       const barbershop = mountRoom({ name: 'Barbershop', category: 'misc.', ability: 'charisma' })
+      await flushPromises()
+      expect(barbershop.findAll('[role="tab"]')).toHaveLength(0)
+      expect(barbershop.get('.header-metadata').text()).not.toMatch(/Crew|Charisma/)
+      expect(button(barbershop, 'Unassign All')).toBeUndefined()
+      await click(barbershop, 'Choose a client')
+      expect(runBarbershop).toHaveBeenCalledOnce()
       expect(barbershop.find('.mock-barbershop-panel').exists()).toBe(true)
       expect(barbershop.find('.room-preview-section').exists()).toBe(false)
 

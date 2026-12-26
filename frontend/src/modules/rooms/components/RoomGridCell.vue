@@ -8,7 +8,7 @@ import type { Room } from '../models/room'
 import { ENTRANCE_UNITS } from '../models/grid'
 import { getAbilityConfig } from '@/modules/dwellers/models/dweller'
 import { getRoomImageUrl } from '@/core/utils/image'
-import { isCorridor, isElevator } from '../models/roomParts'
+import { isBarbershop, isCorridor, isElevator, takesCrew } from '../models/roomParts'
 import { getRoomDetailScene, getRoomGridScene } from '../models/roomScenes'
 import { useFallbackImage } from '../composables/useFallbackImage'
 import { getRoomSegmentCount } from '../utils/room'
@@ -72,7 +72,10 @@ const isRoomAffectedByOutage = (): boolean => {
   return props.room.ability?.toLowerCase() !== 'strength'
 }
 
-const abilityConfig = computed(() => getAbilityConfig(props.room.ability))
+// The stat to look for in whoever is posted here.
+const abilityConfig = computed(() =>
+  takesCrew(props.room) ? getAbilityConfig(props.room.ability) : null
+)
 
 const canUpgrade = (r: Room): boolean => {
   const maxTier = r.t2_upgrade_cost && r.t3_upgrade_cost ? 3 : r.t2_upgrade_cost ? 2 : 1
@@ -185,9 +188,9 @@ function handleDragLeave(event: DragEvent): void {
         <div class="room-info-overlay">
           <div class="room-header">
             <h3 class="room-name">{{ room.name }}</h3>
-            <span v-if="room.ability" class="room-ability">
+            <span v-if="abilityConfig" class="room-ability">
               <Icon
-                :icon="abilityConfig?.icon ?? 'mdi:home'"
+                :icon="abilityConfig.icon"
                 class="ability-icon"
                 :class="{ 'ability-icon--drag-over': isDraggingOver }"
               />
@@ -205,7 +208,7 @@ function handleDragLeave(event: DragEvent): void {
       </TooltipLabel>
       <div v-if="isDraggingOver" class="drop-indicator">
         <Icon icon="mdi:account-plus" class="h-6 w-6" />
-        <span>Drop to assign</span>
+        <span>{{ isBarbershop(room) ? 'Open to choose a client' : 'Drop to assign' }}</span>
         <span v-if="abilityConfig" class="drop-ability">
           {{ abilityConfig.letter }} · {{ abilityConfig.label }}
         </span>

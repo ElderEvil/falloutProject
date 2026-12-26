@@ -80,7 +80,7 @@ describe('getRoomDetailParts', () => {
     [
       'the Barbershop',
       room({ name: 'Barbershop', category: 'misc.', ability: 'charisma' }),
-      'preview,info,barbershop,dwellerList,actions',
+      'preview,info,barbershop,actions',
     ],
     [
       "the Overseer's Office",

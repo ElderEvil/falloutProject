@@ -377,7 +377,7 @@ async def test_update_dweller_accepts_player_editable_fields(
     async_session,
     superuser_token_headers,
     dweller,
-    staffed_barbershop,
+    barbershop,
 ) -> None:
     response = await async_client.put(
         f"/dwellers/{dweller.id}",
@@ -395,7 +395,7 @@ async def test_changing_to_ageless_race_clears_old_age_and_radiation(
     async_session,
     superuser_token_headers,
     dweller,
-    staffed_barbershop,
+    barbershop,
 ) -> None:
     await crud.room.create(
         db_session=async_session,

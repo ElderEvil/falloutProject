@@ -130,6 +130,19 @@ export function craftingItemType(room: Room | null): 'weapon' | 'outfit' | 'them
   return null
 }
 
+/** Whether anyone can be posted here at all. */
+export function takesCrew(room: Room): boolean {
+  return !isElevator(room) && !isCorridor(room) && !isBarbershop(room)
+}
+
+/** The one button a room puts first in its bottom bar. */
+export interface RoomMainAction {
+  label: string
+  icon: string
+  disabled: boolean
+  run: () => void
+}
+
 /** What the room calls the people posted to it. */
 export function crewNoun(room: Room | null): 'worker' | 'trainee' | 'resident' | 'guard' {
   if (isTrainingRoom(room)) return 'trainee'
@@ -159,7 +172,8 @@ export function getRoomDetailParts(
   if (aftermath) return ['aftermath']
 
   const parts: RoomPart[] = ['preview', 'info']
-  if (isBarbershop(room)) parts.push('barbershop')
+  // Clients visit the Barbershop; nobody is posted there.
+  if (isBarbershop(room)) return [...parts, 'barbershop', 'actions']
   if (isOverseersOffice(room)) parts.push('overseerBriefing', 'overseerOversight')
   if (isStorageRoom(room)) parts.push('storageMaintenance')
   if (isRadioRoom(room)) parts.push('radioStats')

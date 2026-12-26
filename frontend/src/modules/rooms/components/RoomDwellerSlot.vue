@@ -22,7 +22,6 @@ const props = withDefaults(
     dweller: DwellerShort | null
     kind?: 'worker' | 'apprentice' | 'client'
     assignEnabled?: boolean
-    selectionMode?: boolean
     slotId?: string
     roomName?: string
     pose?: RoomPose
@@ -34,7 +33,6 @@ const props = withDefaults(
   {
     kind: 'worker',
     assignEnabled: true,
-    selectionMode: false,
     roomName: 'room',
     facing: 'right',
   }
@@ -51,16 +49,18 @@ const stat = computed(
 const teenSilhouette = getStaticImageUrl(
   '/static/dweller_images/variants/teen/FOS_Dw_Default_Human_Teen_Male_SkinBrown_HairBrown.webp'
 )
+/** A client only visits: their slot chooses and clears the chair, it never assigns a job. */
+const isClient = computed(() => props.kind === 'client')
 const buttonLabel = computed(() => {
   if (props.dweller) return `Open ${name.value}`
-  if (props.selectionMode) return `Choose ${props.kind}`
+  if (isClient.value) return 'Choose client'
   return props.kind === 'apprentice'
     ? 'Assign child or teen apprentice to this slot'
     : `Assign ${props.kind}`
 })
 const unassignLabel = computed(() =>
-  props.selectionMode
-    ? `Unassign ${name.value} from ${props.roomName}`
+  isClient.value
+    ? `Clear the chair: ${name.value}`
     : `Unassign ${props.dweller?.first_name} ${props.dweller?.last_name ?? ''}`
 )
 const activate = () => {
@@ -77,8 +77,7 @@ const activate = () => {
     :class="{
       'slot-filled': dweller,
       'apprentice-slot': kind === 'apprentice',
-      'client-slot': kind === 'client',
-      'selection-slot': selectionMode,
+      'client-slot': isClient,
     }"
   >
     <div class="scene-occupant min-w-0 [&_.combat-pet]:z-2">
@@ -88,7 +87,7 @@ const activate = () => {
         :name="dweller.first_name"
         :full-name="name"
       />
-      <span v-else-if="selectionMode" class="h-4" aria-hidden="true" />
+      <span v-else-if="isClient" class="h-4" aria-hidden="true" />
       <WorkStation
         v-if="dweller && pose?.station && !clip"
         class="scene-station"
@@ -109,7 +108,6 @@ const activate = () => {
             variant="ghost"
             :id="slotId"
             class="placeholder-dweller"
-            :disabled="selectionMode && !dweller && !assignEnabled"
             :class="dweller ? 'scene-dweller' : ['empty scene-empty-slot', `scene-empty-${kind}`]"
             :style="
               dweller ? { '--dweller-body-scale': getDwellerFigureScale(dweller) } : undefined
@@ -188,7 +186,7 @@ const activate = () => {
               <span v-if="kind !== 'apprentice'" class="empty-dweller-plus" aria-hidden="true"
                 ><Icon icon="mdi:plus"
               /></span>
-              <span v-if="selectionMode" class="sr-only">Add {{ kind }}</span>
+              <span v-if="isClient" class="sr-only">Add client</span>
             </template>
             <span
               v-if="kind === 'apprentice'"
@@ -215,18 +213,14 @@ const activate = () => {
           />
         </div>
       </div>
-      <span
-        v-if="selectionMode || kind === 'client'"
-        class="slot-role"
-        :class="{ 'client-marker': kind === 'client' }"
-        >{{ label }}</span
-      >
+      <span v-if="isClient" class="slot-role client-marker">{{ label }}</span>
       <Button
-        v-if="dweller && assignEnabled && selectionMode"
+        v-if="dweller && assignEnabled && isClient"
         type="button"
         variant="ghost"
         class="scene-unassign scene-swap"
-        :aria-label="`Choose ${kind}: ${name}`"
+        :aria-label="`Choose client: ${name}`"
+        title="Choose someone else"
         @click="emit('assign')"
         ><Icon icon="lucide:arrow-left-right"
       /></Button>
@@ -236,8 +230,9 @@ const activate = () => {
         variant="ghost"
         class="scene-unassign"
         :aria-label="unassignLabel"
+        :title="isClient ? 'Clear chair' : undefined"
         @click="emit('unassign', dweller.id)"
-        ><Icon icon="mdi:account-minus-outline"
+        ><Icon :icon="isClient ? 'lucide:x' : 'mdi:account-minus-outline'"
       /></Button>
     </div>
   </div>
@@ -438,6 +433,7 @@ const activate = () => {
 }
 
 .scene-occupant:hover .scene-unassign,
+.client-slot .scene-unassign,
 .scene-unassign:focus-visible {
   opacity: 1;
   pointer-events: auto;
@@ -586,20 +582,20 @@ const activate = () => {
   font-weight: 700;
 }
 
-.selection-slot .placeholder-dweller {
+.client-slot .placeholder-dweller {
   border: 0;
   background: transparent;
   color: color-mix(in srgb, var(--color-theme-primary) 50%, transparent);
 }
-.selection-slot .empty-dweller-silhouette {
+.client-slot .empty-dweller-silhouette {
   background-color: currentColor;
 }
-.selection-slot .placeholder-dweller:hover {
+.client-slot .placeholder-dweller:hover {
   color: var(--color-theme-primary);
   outline: none;
   box-shadow: none;
 }
-.selection-slot .placeholder-dweller:focus-visible {
+.client-slot .placeholder-dweller:focus-visible {
   color: var(--color-theme-primary);
   outline: 2px solid var(--color-theme-primary);
   outline-offset: 3px;

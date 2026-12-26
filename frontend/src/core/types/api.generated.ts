@@ -6588,8 +6588,6 @@ export interface components {
             room_id?: string | null;
             /** Built */
             built: boolean;
-            /** Staffed */
-            staffed: boolean;
             /** Fee */
             fee: number;
             /** Skin Fee */

@@ -11,6 +11,7 @@ import {
   crewNoun,
   isElevator,
   type RoomMainAction,
+  type RoomPanel,
   type RoomPart,
 } from '../models/roomParts'
 import { roomStyle, supportsRoomStyles } from '../models/room'
@@ -27,12 +28,12 @@ import RoomDetailHeader from './RoomDetailHeader.vue'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
 import { Button } from '@/core/components/ui/button'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/core/components/ui/tabs'
 import RoomPreviewSection from './RoomPreviewSection.vue'
 import RoomRelationships from '@/modules/social/components/RoomRelationships.vue'
 import BarbershopPanel from './BarbershopPanel.vue'
 import ProductionStats from './ProductionStats.vue'
 import RoomCrew from './RoomCrew.vue'
+import RoomTabs from './RoomTabs.vue'
 import RoomPurpose from './RoomPurpose.vue'
 import RoomRushDialog from './RoomRushDialog.vue'
 import DwellerList from './DwellerList.vue'
@@ -146,11 +147,22 @@ const sceneCapacity = computed(() =>
 // What the assignment picker needs to know before it can call a slot free.
 const workerCount = computed(() => assignedDwellers.value.filter((d) => !d.apprentice_stat).length)
 const hasApprentice = computed(() => assignedDwellers.value.some((d) => d.apprentice_stat))
-const hasCrew = computed(() => has('dwellerList') && !isElevatorRoom.value)
-const takesApprentice = computed(() => producesResources(props.room) && hasCrew.value)
-const noun = computed(() => crewNoun(props.room))
 // Only a whole-vault roster can tell whether a slot is free; a filtered page cannot.
 const rosterComplete = useVaultRosterComplete()
+const hasCrew = computed(() => has('dwellerList') && !isElevatorRoom.value)
+const tabs = computed(() => [
+  { value: 'work', label: 'Work' },
+  ...(hasCrew.value
+    ? [
+        {
+          value: 'crew',
+          label: `Crew${rosterComplete.value ? ` ${workerCount.value}/${dwellerCapacity.value}` : ''}`,
+        },
+      ]
+    : []),
+])
+const takesApprentice = computed(() => producesResources(props.room) && hasCrew.value)
+const noun = computed(() => crewNoun(props.room))
 
 const { resourceIcon, roomImageUrl, roomGridImageUrl, productionInfo } = useRoomProduction(
   roomRef,
@@ -211,9 +223,9 @@ const {
 } = useRoomRush(roomRef, vaultIdRef, modelValueRef)
 
 /** The one thing to do here now, first in the bottom bar. */
-const barbershop = useTemplateRef<InstanceType<typeof BarbershopPanel>>('barbershop')
+const panel = useTemplateRef<RoomPanel>('panel')
 const mainAction = computed<RoomMainAction | null>(() => {
-  if (has('barbershop')) return barbershop.value?.mainAction ?? null
+  if (panel.value) return panel.value.mainAction
   const add = {
     label: `Choose a ${noun.value}`,
     icon: 'mdi:account-plus',
@@ -315,70 +327,49 @@ onUnmounted(() => {
     </template>
 
     <div
-      v-if="room && (has('incident') || has('aftermath') || has('arena'))"
-      class="room-modal-body flex-1 overflow-y-auto overscroll-contain p-5 compact-modal:p-3"
+      v-if="room"
+      class="room-modal-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-3 compact-modal:p-3"
     >
-      <div class="modal-content">
-        <!-- Error display -->
-        <div v-if="actionError && !has('incident') && !has('aftermath')" class="error-banner">
-          <Icon icon="mdi:alert-circle" class="h-5 w-5" />
-          {{ actionError }}
-        </div>
-
-        <RoomIncidentDetail
-          v-if="has('incident') && liveIncident"
-          :key="liveIncident.id"
-          :incident="liveIncident"
-          :rooms="roomStore.rooms"
-          :vault-id="props.vaultId"
-          :dwellers="vaultDwellers"
-          :fallback-image-url="roomGridImageUrl ?? null"
-          :room-image-url="roomImageUrl ?? null"
-          :finishing="liveAftermath?.incidentId === liveIncident.id"
-          @view-dweller="openDwellerDetails"
-          @playback-complete="completedPlayback = $event"
-        />
-
-        <IncidentAftermath
-          v-else-if="has('aftermath') && liveAftermath"
-          :aftermath="liveAftermath"
-          :dwellers="vaultDwellers"
-          :vault-id="vaultId"
-        />
-
-        <ArenaRoomDetail
-          v-else
-          :key="`${vaultId}:${room.id}`"
-          :room="room"
-          :vault-id="props.vaultId"
-          :assigned-dwellers="assignedDwellers"
-          :dweller-capacity="dwellerCapacity"
-          :room-image-url="roomImageUrl ?? null"
-          :upgrade-info="upgradeInfo"
-          :is-upgrading="isUpgrading"
-          :is-destroying="isDestroying"
-          :is-vault-door="isVaultDoor"
-          @changed="emit('roomUpdated')"
-          @upgrade="handleUpgrade"
-          @destroy="handleDestroy"
-          @unassign-all="showUnassignConfirmation = true"
-          @assign-dweller="handleAssignDweller"
-          @unassign-dweller="handleUnassignDweller"
-          @view-dweller="openDwellerDetails"
-        />
-      </div>
-    </div>
-    <div
-      v-else-if="room"
-      class="room-modal-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-3 compact-modal:p-3"
-    >
-      <div v-if="actionError" class="error-banner">
+      <div v-if="actionError && !has('incident') && !has('aftermath')" class="error-banner">
         <Icon icon="mdi:alert-circle" class="h-5 w-5" />
         {{ actionError }}
       </div>
+      <RoomIncidentDetail
+        v-if="has('incident') && liveIncident"
+        ref="panel"
+        :key="liveIncident.id"
+        :incident="liveIncident"
+        :rooms="roomStore.rooms"
+        :vault-id="vaultId"
+        :dwellers="vaultDwellers"
+        :fallback-image-url="roomGridImageUrl ?? null"
+        :room-image-url="roomImageUrl ?? null"
+        :finishing="liveAftermath?.incidentId === liveIncident.id"
+        @view-dweller="openDwellerDetails"
+        @playback-complete="completedPlayback = $event"
+      />
+      <IncidentAftermath
+        v-else-if="has('aftermath') && liveAftermath"
+        ref="panel"
+        :aftermath="liveAftermath"
+        :dwellers="vaultDwellers"
+        :vault-id="vaultId"
+      />
+      <ArenaRoomDetail
+        v-else-if="has('arena')"
+        ref="panel"
+        :key="`${vaultId}:${room.id}`"
+        :room="room"
+        :vault-id="vaultId"
+        :assigned-dwellers="assignedDwellers"
+        :dweller-capacity="dwellerCapacity"
+        :room-image-url="roomImageUrl ?? null"
+        @changed="emit('roomUpdated')"
+        @view-dweller="openDwellerDetails"
+      />
       <BarbershopPanel
-        v-if="has('barbershop')"
-        ref="barbershop"
+        v-else-if="has('barbershop')"
+        ref="panel"
         :vault-id="vaultId"
         :room="room"
         :room-image-url="roomImageUrl"
@@ -408,15 +399,8 @@ onUnmounted(() => {
           @assign-apprentice="choose('apprentice')"
           @apply-style="handleApplyStyle"
         />
-        <Tabs v-model="tab" class="room-tabs">
-          <TabsList v-if="hasCrew" class="w-full shrink-0">
-            <TabsTrigger value="work">Work</TabsTrigger>
-            <TabsTrigger value="crew"
-              >Crew{{ rosterComplete ? ` ${workerCount}/${dwellerCapacity}` : '' }}</TabsTrigger
-            >
-          </TabsList>
-          <!-- Both stay mounted, so switching keeps a half-made choice. -->
-          <TabsContent v-show="tab === 'work'" value="work" force-mount class="room-tab">
+        <RoomTabs v-model="tab" :tabs="tabs">
+          <template #work>
             <RoomPurpose
               :room="room"
               :next-tier="upgradeInfo?.canUpgrade ? upgradeInfo.nextTier : undefined"
@@ -478,14 +462,8 @@ onUnmounted(() => {
               :crew-key="assignedDwellers.map((dweller) => dweller.id).join(',')"
               @crafted="emit('roomUpdated')"
             />
-          </TabsContent>
-          <TabsContent
-            v-if="hasCrew"
-            v-show="tab === 'crew'"
-            value="crew"
-            force-mount
-            class="room-tab"
-          >
+          </template>
+          <template #crew>
             <DwellerList
               v-model:assignment-mode="assignmentMode"
               :title="assignmentMode === 'worker' ? `Choose a ${noun}` : 'Choose an apprentice'"
@@ -513,33 +491,47 @@ onUnmounted(() => {
                 :dwellers="assignedDwellers"
               />
             </template>
-          </TabsContent>
-        </Tabs>
+          </template>
+        </RoomTabs>
       </template>
     </div>
-    <RoomActions
-      v-if="room && has('actions')"
-      class="shrink-0 border-t border-theme-primary/30 px-5 py-3 compact-modal:px-3 compact-modal:py-2"
-      :room="room"
-      :upgrade-info="upgradeInfo"
-      :is-upgrading="isUpgrading"
-      :is-destroying="isDestroying"
-      :is-remodeling="isRemodeling"
-      :is-converting="isConverting"
-      :is-vault-door="isVaultDoor"
-      :assigned-dweller-count="assignedDwellers.length"
-      @upgrade="handleUpgrade"
-      @convert="handleConvert"
-      @destroy="handleDestroy"
-      @split="handleRemodel()"
-      @merge="handleRemodel"
-      @unassign-all="showUnassignConfirmation = true"
+    <div
+      v-if="room && (mainAction || has('actions'))"
+      class="room-bar flex shrink-0 flex-wrap items-center gap-2 border-t border-theme-primary/30 px-5 py-3 compact-modal:px-3 compact-modal:py-2"
     >
-      <Button v-if="mainAction" size="sm" :disabled="mainAction.disabled" @click="mainAction.run()">
-        <Icon :icon="mainAction.icon" />
-        {{ mainAction.label }}
+      <!-- The loop pins one action per render: a panel leaving mid-update clears mainAction
+           before this button is redrawn. -->
+      <Button
+        v-for="action in mainAction ? [mainAction] : []"
+        key="main"
+        size="sm"
+        :variant="action.destructive ? 'destructive' : 'default'"
+        :disabled="action.disabled"
+        @click="action.run()"
+      >
+        <Icon :icon="action.icon" />
+        {{ action.label }}
       </Button>
-    </RoomActions>
+      <RoomActions
+        v-if="has('actions')"
+        class="flex-1"
+        :disabled="panel?.locked"
+        :room="room"
+        :upgrade-info="upgradeInfo"
+        :is-upgrading="isUpgrading"
+        :is-destroying="isDestroying"
+        :is-remodeling="isRemodeling"
+        :is-converting="isConverting"
+        :is-vault-door="isVaultDoor"
+        :assigned-dweller-count="assignedDwellers.length"
+        @upgrade="handleUpgrade"
+        @convert="handleConvert"
+        @destroy="handleDestroy"
+        @split="handleRemodel()"
+        @merge="handleRemodel"
+        @unassign-all="showUnassignConfirmation = true"
+      />
+    </div>
   </TerminalModal>
   <RoomRushDialog
     :open="showRushDialog"
@@ -580,39 +572,9 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.modal-content {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.25rem 0;
-}
-
-.room-tabs {
-  display: flex;
-  flex: 1 1 clamp(20rem, 38dvh, 30rem);
-  flex-direction: column;
-  min-height: 12rem;
-  gap: 0.75rem;
-}
-
-.room-tab {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.75rem;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
 /* The Vault Boy tip would cover the bottom bar. */
 :global(body:has(.room-window) .vault-boy-feedback) {
   z-index: 40;
-}
-
-/* The tab scrolls; its panels keep their own height. */
-.room-tab > * {
-  flex-shrink: 0;
 }
 
 .error-banner {

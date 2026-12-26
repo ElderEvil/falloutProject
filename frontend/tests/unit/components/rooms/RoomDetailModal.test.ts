@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
+import { reactive } from 'vue'
 import { createIconifyMock, createRouterMock } from '../../helpers/mocks'
 import { config, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -16,16 +17,20 @@ vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<div class="mock-icon" :data-icon="icon"></div>' })
 )
 
-const runBarbershop = vi.hoisted(() => vi.fn())
+const runBarbershop = vi.fn()
+const barbershopAction = reactive({
+  label: 'Choose a client',
+  icon: 'x',
+  disabled: false,
+  run: runBarbershop,
+})
 vi.mock('@/modules/rooms/components/BarbershopPanel.vue', () => ({
   default: {
     name: 'BarbershopPanel',
     props: ['room'],
     emits: ['changed'],
     setup: (_: unknown, { expose }: { expose: (value: object) => void }) =>
-      expose({
-        mainAction: { label: 'Choose a client', icon: 'x', disabled: false, run: runBarbershop },
-      }),
+      expose({ mainAction: barbershopAction }),
     template: '<div class="mock-barbershop-panel"></div>',
   },
 }))
@@ -403,6 +408,24 @@ describe('RoomDetailModal', () => {
       expect(button(wrapper, 'Rush Production')).toBeDefined()
     })
 
+    it('swaps the bottom action cleanly when the panel behind it goes away', async () => {
+      const wrapper = mountRoom({ name: 'Barbershop', category: 'misc.', ability: 'charisma' })
+      await flushPromises()
+      const { errorHandler } = wrapper.vm.$.appContext.config
+      const errors: unknown[] = []
+      wrapper.vm.$.appContext.config.errorHandler = (error) => errors.push(error)
+      // The action changes in the very tick its panel leaves, as when a fight ends.
+      barbershopAction.disabled = true
+      await wrapper.setProps({
+        room: { ...mockRoom, id: 'r2', name: 'Elevator', category: 'misc.' },
+      })
+      barbershopAction.disabled = false
+      await flushPromises()
+      wrapper.vm.$.appContext.config.errorHandler = errorHandler
+      expect(errors).toEqual([])
+      expect(button(wrapper, 'Choose a client')).toBeUndefined()
+    })
+
     it('runs the Barbershop without a crew and puts its action in the bottom bar', async () => {
       const barbershop = mountRoom({ name: 'Barbershop', category: 'misc.', ability: 'charisma' })
       await flushPromises()
@@ -692,7 +715,7 @@ describe('RoomDetailModal', () => {
         expect(assign).not.toHaveBeenCalled()
         const post = vi.mocked(axios.post)
         if (rejected) post.mockRejectedValueOnce(new Error('Full'))
-        await click(wrapper, 'START FIGHT')
+        await click(wrapper, 'Start fight')
         expect(post).toHaveBeenCalledWith(
           expect.stringContaining('/arena/vault/vault-123/rooms/room-1/start'),
           expect.objectContaining({
@@ -706,7 +729,7 @@ describe('RoomDetailModal', () => {
         expect(arenaToastError).toHaveBeenCalled()
         expect(wrapper.text()).toContain('Lucy')
         expect(wrapper.text()).toContain('Maximus')
-        expect(button(wrapper, 'START FIGHT')!.attributes('disabled')).toBeUndefined()
+        expect(button(wrapper, 'Start fight')!.attributes('disabled')).toBeUndefined()
       }
     )
 
@@ -831,7 +854,7 @@ describe('RoomDetailModal', () => {
     ])('pins every control of a %s room in one bar below the content', (_, room, rush) => {
       seedDwellers([idleAdult({ room_id: 'room-1' })], { allDwellersLoadedVaultId: 'vault-123' })
       const wrapper = mountRoom(room)
-      const bar = wrapper.get('.room-management')
+      const bar = wrapper.get('.room-bar')
 
       expect(bar.element.closest('.room-modal-body')).toBeNull()
       expect(bar.text()).toContain('Unassign All')

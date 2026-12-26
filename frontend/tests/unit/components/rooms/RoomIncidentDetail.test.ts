@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vite-plus/test'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
+import { withBottomBar } from '../../helpers/roomPanel'
 import RoomIncidentDetail from '@/modules/rooms/components/RoomIncidentDetail.vue'
 import IncidentScene from '@/modules/rooms/components/IncidentScene.vue'
 import DwellerListRow from '@/modules/dwellers/components/DwellerListRow.vue'
@@ -70,7 +71,7 @@ const teamMember = (dwellerId: string): IncidentTeamMember => ({
 })
 
 const mountDetail = async (props: Record<string, unknown> = {}, flush = true) => {
-  const wrapper = mount(RoomIncidentDetail, {
+  const wrapper = mount(withBottomBar(RoomIncidentDetail), {
     props: { incident: incident(), vaultId: 'vault-1', dwellers: [], ...props },
     global: {
       stubs: {

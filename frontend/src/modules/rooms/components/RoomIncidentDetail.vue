@@ -7,6 +7,7 @@ import { useDoorHold } from '@/modules/combat/composables/useDoorHold'
 import { getIncidentIcon, type Incident } from '@/modules/combat/models/incident'
 import type { Room } from '../models/room'
 import { UNITS_PER_ROOM } from '../models/grid'
+import type { RoomMainAction } from '../models/roomParts'
 import { useRoomStore } from '../stores/room'
 import { entrySide } from '@/modules/dwellers/models/roomIncident'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
@@ -281,6 +282,25 @@ const sendSelected = async () => {
     isSendingSquad.value = false
   }
 }
+
+const mainAction = computed<RoomMainAction | null>(() => {
+  if (!availableResponders.value.length) return null
+  const blocked = isAssigning.value || !responderTeamsLoaded.value
+  return selectedResponders.value.length
+    ? {
+        label: `Send ${selectedResponders.value.length} selected`,
+        icon: 'mdi:account-arrow-right',
+        disabled: blocked,
+        run: sendSelected,
+      }
+    : {
+        label: 'Suggest squad',
+        icon: 'mdi:account-group',
+        disabled: blocked || !remainingRosterSlots.value,
+        run: suggestSquad,
+      }
+})
+defineExpose({ mainAction })
 </script>
 
 <template>
@@ -320,46 +340,15 @@ const sendSelected = async () => {
       {{ awaitingLabel }}
     </p>
 
-    <div v-if="availableResponders.length" class="flex flex-wrap items-center gap-2">
-      <Button
-        variant="outline"
-        size="sm"
-        :disabled="isAssigning || !responderTeamsLoaded || !remainingRosterSlots"
-        title="Picks the highest-power available helpers. Review and adjust before sending."
-        @click="suggestSquad"
-      >
-        Suggest squad
-      </Button>
-      <Button
-        v-if="selectedResponders.length"
-        variant="default"
-        size="sm"
-        :disabled="isAssigning || !responderTeamsLoaded"
-        @click="sendSelected"
-      >
-        <Icon v-if="isSendingSquad" icon="mdi:loading" class="mr-1 animate-spin" />
-        Send {{ selectedResponders.length }} selected
-      </Button>
-      <Button
-        v-if="selectedResponders.length"
-        variant="ghost"
-        size="sm"
-        :disabled="isAssigning"
-        @click="clearSelection"
-      >
-        Clear
-      </Button>
-      <span class="hidden text-xs text-muted-foreground sm:inline"
-        >{{ remainingRosterSlots }} helper slots available</span
-      >
-    </div>
-
     <p v-if="selectedResponders.length" class="flex flex-wrap items-center gap-x-3 text-xs">
       <strong class="text-theme-primary">+{{ squadPower }} POW</strong>
       <span>{{ selectedResponders.map((d) => d.first_name).join(', ') }}</span>
       <span v-if="trainingNames" class="font-bold text-warning"
         >Training stops for {{ trainingNames }}</span
       >
+      <Button variant="ghost" size="xs" :disabled="isAssigning" @click="clearSelection">
+        Clear
+      </Button>
     </p>
     <details
       v-if="availableResponders.length"
@@ -367,7 +356,8 @@ const sendSelected = async () => {
       class="border-t border-border pt-2"
     >
       <summary class="cursor-pointer text-xs text-muted-foreground">
-        Add helper · {{ availableResponders.length }} available
+        Add helper · {{ availableResponders.length }} available · {{ remainingRosterSlots }} places
+        free
       </summary>
       <ul class="mt-2 flex flex-col gap-2">
         <DwellerListRow

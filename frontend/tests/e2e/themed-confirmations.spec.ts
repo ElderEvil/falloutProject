@@ -216,7 +216,7 @@ test('landscape production rooms keep every control in reach while picking a wor
   await expect(dialog.getByText('Choose a worker')).toBeVisible()
   await expect(dialog.locator('.dweller-picker')).toBeInViewport({ ratio: 1 })
   const picker = (await dialog.locator('.dweller-picker').boundingBox())!
-  const bar = (await dialog.locator('.room-management').boundingBox())!
+  const bar = (await dialog.locator('.room-bar').boundingBox())!
   expect(picker.y + picker.height).toBeLessThanOrEqual(bar.y)
   await expect(rush).toBeInViewport({ ratio: 1 })
   await dialog.getByRole('button', { name: 'Close picker' }).click()

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { reactive } from 'vue'
+import ArenaJournal from '@/modules/rooms/components/ArenaJournal.vue'
 import ArenaSupportPanel from '@/modules/rooms/components/ArenaSupportPanel.vue'
 import type { ArenaMatchDraft } from '@/modules/rooms/composables/useArenaMatchDraft'
 import type { ArenaRosterEntry, ArenaRoomState } from '@/modules/rooms/api/arena'
@@ -42,6 +43,8 @@ const mountPanel = () =>
     global: { plugins: [createPinia()] },
   })
 
+const mountJournal = () => mount(ArenaJournal, { props: { match } })
+
 describe('ArenaSupportPanel', () => {
   it('shows useful bench details without duplicating selected fighters', () => {
     const wrapper = mountPanel()
@@ -59,9 +62,11 @@ describe('ArenaSupportPanel', () => {
 
     expect(match.unassign).toHaveBeenCalledWith(entry('c-1', 'Charlie Dweller', 7))
   })
+})
 
+describe('ArenaJournal', () => {
   it('renders the journal in chronological order', () => {
-    const wrapper = mountPanel()
+    const wrapper = mountJournal()
     const items = wrapper.findAll('[aria-label="Battle log"] li')
 
     expect(items).toHaveLength(3)
@@ -71,7 +76,7 @@ describe('ArenaSupportPanel', () => {
   })
 
   it('shows the same skill icon on every target row of an area action', () => {
-    const wrapper = mount(ArenaSupportPanel, {
+    const wrapper = mount(ArenaJournal, {
       props: {
         match: {
           ...match,
@@ -110,19 +115,12 @@ describe('ArenaSupportPanel', () => {
   })
 
   it('clears the journal through the match draft', async () => {
-    const wrapper = mountPanel()
+    const wrapper = mountJournal()
     await wrapper
       .findAll('button')
-      .find((button) => button.text().includes('CLEAR'))!
+      .find((button) => button.text().includes('Clear journal'))!
       .trigger('click')
 
     expect(match.clearJournal).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps room-management actions out of the support panel', () => {
-    const wrapper = mountPanel()
-
-    expect(wrapper.text()).not.toContain('Unassign All')
-    expect(wrapper.text()).not.toContain('Destroy Room')
   })
 })

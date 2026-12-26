@@ -131,8 +131,6 @@ const Host = defineComponent({
         match: currentMatch,
         onSkill: (id: string) => emitted.push({ event: 'skill', args: [id] }),
         onViewDweller: (id: string) => emitted.push({ event: 'viewDweller', args: [id] }),
-        onStop: () => emitted.push({ event: 'stop', args: [] }),
-        onAssignDwellers: () => emitted.push({ event: 'assignDwellers', args: [] }),
       })
   },
 })
@@ -143,11 +141,6 @@ const mountPreview = async (initial: ArenaRoomState) => {
   await flushPromises()
   return wrapper
 }
-
-const buttonByText = (wrapper: VueWrapper, text: string) =>
-  wrapper.findAll('button').find((button) => button.text() === text)
-
-const startButton = (wrapper: VueWrapper) => buttonByText(wrapper, 'START FIGHT')!
 
 const modeButtons = (wrapper: VueWrapper) =>
   wrapper.get('nav[aria-label="Match mode"]').findAll('button')
@@ -215,8 +208,8 @@ describe('ArenaPreview', () => {
   })
 
   it('offers Start fight directly while setup remains a local draft', async () => {
-    const wrapper = await mountPreview(state())
-    expect(startButton(wrapper).attributes('disabled')).toBeUndefined()
+    await mountPreview(state())
+    expect(currentMatch.canStart).toBe(true)
     expect(controller.startFight).not.toHaveBeenCalled()
     expect(arenaStoreMock.setFighters).not.toHaveBeenCalled()
   })
@@ -249,9 +242,6 @@ describe('ArenaPreview', () => {
     expect(currentMatch.draft).toEqual({ a: null, b: null, c: 'visitor', d: null })
     expect(wrapper.text()).toContain('Lucy')
     expect(wrapper.text()).toContain('move to the Arena')
-    expect(wrapper.text().indexOf('move to the Arena')).toBeLessThan(
-      wrapper.text().indexOf('START FIGHT')
-    )
     expect(controller.startFight).not.toHaveBeenCalled()
   })
 
@@ -270,7 +260,7 @@ describe('ArenaPreview', () => {
       roster: ['a', 'b', 'c'].map((id) => rosterEntry(id)),
       team_a: [fighter('a'), fighter('c')],
     })
-    const wrapper = await mountPreview(initial)
+    await mountPreview(initial)
     currentMatch.selectMode('training')
     currentMatch.toggleCreaturePicker(0)
     currentMatch.selectCreature(creatureKey('training-eyebot'))
@@ -279,7 +269,6 @@ describe('ArenaPreview', () => {
     expect(currentMatch.mode).toBe('training')
     expect(currentMatch.opponentKeys).toEqual(['training-eyebot'])
     expect(currentMatch.canStart).toBe(false)
-    expect(startButton(wrapper).attributes('disabled')).toBeDefined()
     expect(arenaStoreMock.setFighters).not.toHaveBeenCalled()
   })
 
@@ -319,16 +308,12 @@ describe('ArenaPreview', () => {
     )
     const heal = vi.spyOn(currentMatch, 'healInjured').mockResolvedValue(undefined)
     const controls = wrapper.get('.result-banner').findAll('button')
-    expect(controls.map((button) => button.text())).toEqual([
-      'FIGHT AGAIN',
-      'HEAL INJURED (2)',
-      'CHANGE FIGHTERS',
-    ])
-    await controls[1].trigger('click')
+    expect(controls.map((button) => button.text())).toEqual(['Heal injured (2)', 'Change fighters'])
+    await controls[0].trigger('click')
     expect(heal).toHaveBeenCalledOnce()
     currentMatch.isHealing = true
     await flushPromises()
-    expect(controls[1].attributes('disabled')).toBeDefined()
+    expect(controls[0].attributes('disabled')).toBeDefined()
   })
 
   it.each([true, false])(
@@ -491,9 +476,8 @@ describe('ArenaPreview', () => {
   })
 
   it('starts the match directly from the shared setup', async () => {
-    const wrapper = await mountPreview(state())
-    await startButton(wrapper).trigger('click')
-    await flushPromises()
+    await mountPreview(state())
+    await currentMatch.startFight()
     expect(controller.startFight).toHaveBeenCalledWith(
       expect.objectContaining({ mode: 'duel', fighterAId: 'a', fighterBId: 'b' })
     )

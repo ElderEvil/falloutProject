@@ -10,7 +10,7 @@
     <script type="module">
       import '../../../src/assets/tailwind.css'
       import '../../../src/assets/main.css'
-      import { createApp, h } from 'vue'
+      import { createApp, h, ref } from 'vue'
       import { createPinia } from 'pinia'
       import { createRouter, createMemoryHistory } from 'vue-router'
       import TerminalModal from '../../../src/core/components/common/TerminalModal.vue'
@@ -100,8 +100,9 @@
       incidentStore.incidents.set(incident.id, incident)
       incidentStore.activeIncidentIds = [incident.id]
 
+      const panel = ref(null)
       const Shell = {
-        render: () =>
+        setup: () => () =>
           h(
             TerminalModal,
             {
@@ -112,9 +113,10 @@
               showClose: false,
             },
             {
-              default: () =>
+              default: () => [
                 h('div', { id: 'modal-body', class: 'flex-1 overflow-y-auto px-5 pt-5 pb-5' }, [
                   h(RoomIncidentDetail, {
+                    ref: panel,
                     incident,
                     vaultId: 'vault-1',
                     dwellers,
@@ -122,6 +124,12 @@
                     fallbackImageUrl: '/static/room_images/FOS Diner 3-3.png',
                   }),
                 ]),
+                h(
+                  'button',
+                  { onClick: panel.value?.mainAction?.run },
+                  panel.value?.mainAction?.label
+                ),
+              ],
             }
           ),
       }

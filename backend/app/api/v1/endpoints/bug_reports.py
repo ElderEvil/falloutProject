@@ -1,12 +1,13 @@
 """Bug intake and the unhandled HTTP error boundary."""
 
 import logging
+from typing import Annotated
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.api.bug_report_tasks import enqueue
-from app.api.deps import DBSession, OptionalUser
+from app.api.deps import CurrentActiveUser, DBSession, OptionalUser
 from app.core.config import settings
 from app.db.session import async_session_maker
 from app.schemas.bug_report import BugReportCreate
@@ -21,6 +22,20 @@ logger = logging.getLogger(__name__)
 async def report_bug(data: BugReportCreate, db_session: DBSession, user: OptionalUser) -> MessageResponse:
     """Accept anonymous reports or associate a valid bearer token with the report."""
     await enqueue(await bug_report_service.submit(db_session, data, user.id if user else None))
+    return MessageResponse(msg="Report received")
+
+
+@router.post("/bug-reports/with-screenshot", status_code=202)
+async def report_with_screenshot(
+    db_session: DBSession,
+    user: CurrentActiveUser,
+    screenshot: UploadFile,
+    description: Annotated[str, Form()],
+    context: Annotated[str, Form()] = "{}",
+) -> MessageResponse:
+    """Attach a private screenshot of up to 3 MiB. Context is a JSON object encoded as text."""
+    content = await screenshot.read(bug_report_service.SCREENSHOT_LIMIT + 1)
+    await enqueue(await bug_report_service.submit_screenshot(db_session, user.id, description, context, content))
     return MessageResponse(msg="Report received")
 
 

@@ -14,6 +14,8 @@ class BugReportCreate(BaseModel):
     @field_validator("context")
     @classmethod
     def limit_context(cls, value: dict[str, JsonValue]) -> dict[str, JsonValue]:
+        if "screenshot_key" in value:
+            raise ValueError("Screenshot keys are assigned by the server")
         if len(json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()) > 16_384:
             raise ValueError("Context exceeds 16 KiB")
         return value

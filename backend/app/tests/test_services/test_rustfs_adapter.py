@@ -200,3 +200,14 @@ class TestBucketPolicy:
         assert policy["Version"] == "2012-10-17"
         assert policy["Statement"][0]["Effect"] == "Allow"
         assert "my-bucket" in policy["Statement"][0]["Resource"][0]
+
+
+def test_private_upload_fails_closed_on_existing_policy(client_adapter):
+    adapter, client = client_adapter
+    adapter._client = client
+    with pytest.raises(FileUploadError):
+        adapter.upload_file(b"pixels", "s.jpg", bucket_name="bug-reports", require_private=True)
+    client.put_object.assert_not_called()
+    client.get_bucket_policy.side_effect = _error("NoSuchBucketPolicy", "No policy", "GetBucketPolicy")
+    assert adapter.upload_file(b"pixels", "s.jpg", bucket_name="bug-reports", require_private=True) == "s.jpg"
+    client.put_bucket_policy.assert_not_called()

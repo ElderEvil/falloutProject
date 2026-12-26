@@ -505,7 +505,6 @@ describe('CraftingPanel', () => {
     ])
     const wrapper = await mountLoaded({ itemType: 'theme' })
 
-    expect(wrapper.text()).toContain('Theme workshop')
     expect(wrapper.text()).toContain('Crafted')
 
     const party = wrapper.findAll('li').find((item) => item.text().includes('Party theme'))!

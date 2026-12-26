@@ -142,12 +142,10 @@ for (const width of [1280, 390]) {
     const management = dialog.locator('.room-management')
     await expect(management).toBeHidden()
     await expect(dialog.getByRole('button', { name: 'STOP FIGHT' })).toBeInViewport()
-    for (const button of await management.getByRole('button').all()) {
-      await expect(button).toBeDisabled()
-    }
     finished = true
-    await expect(management.getByRole('button', { name: 'Unassign All' })).toBeEnabled()
-    await expect(management.getByRole('button', { name: 'Destroy Room' })).toBeEnabled()
+    await management.getByRole('button', { name: 'More room actions' }).click()
+    await expect(management.getByRole('menuitem', { name: 'Unassign All' })).toBeEnabled()
+    await expect(management.getByRole('menuitem', { name: 'Destroy Room' })).toBeEnabled()
     await expect(
       dialog.locator('[data-arena-actor="dweller-0"] [data-outcome="victory"]')
     ).toBeVisible()

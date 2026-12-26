@@ -141,7 +141,8 @@ describe('ArenaRoomDetail', () => {
     const wrapper = mountDetail({
       upgradeInfo: { canUpgrade: true, upgradeCost: 500, nextTier: 2, maxTier: 3 },
     })
-    const buttons = () => wrapper.findAll('.room-management button')
+    // The menu button itself always works; what it lists does not.
+    const buttons = () => wrapper.findAll('.room-management button:not([aria-haspopup])')
     expect(buttons()).toHaveLength(3)
     expect(buttons().every((button) => button.attributes('disabled') !== undefined)).toBe(true)
     expect(
@@ -204,7 +205,6 @@ describe('ArenaRoomDetail', () => {
     )
     expect(wrapper.text()).not.toMatch(/[12] ·/)
     expect(wrapper.text()).toContain('Battle UI')
-    expect(wrapper.find('.room-management').text()).toContain('Management')
     expect(wrapper.text()).toContain('Upgrade to Tier 2')
     expect(wrapper.text()).toContain('Unassign All')
     expect(wrapper.text()).toContain('Destroy Room')

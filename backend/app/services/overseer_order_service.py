@@ -127,7 +127,7 @@ async def candidates(db_session: AsyncSession, vault: Vault) -> list[OverseerCan
             order_keys=[
                 order.key
                 for order in OVERSEER_ORDERS.values()
-                if (order.race or order.needs_family) and not _locked_reason(order, dweller, dweller.id in family)
+                if not order.for_anyone and not _locked_reason(order, dweller, dweller.id in family)
             ],
             capacity=case_capacity(authority(dweller)),
         )
@@ -168,6 +168,7 @@ async def _desk(db_session: AsyncSession, vault: Vault, overseer: Dweller | None
                 key=order.key,
                 label=order.label,
                 effects=[OverseerOrderEffectRead(**asdict(effect)) for effect in order.effects],
+                for_anyone=order.for_anyone,
                 locked_reason=_locked_reason(order, overseer, has_family),
             )
             for order in OVERSEER_ORDERS.values()

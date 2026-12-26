@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { Button } from '@/core/components/ui/button'
 import { Input } from '@/core/components/ui/input'
 import { getErrorMessage } from '@/core/utils/errorHandler'
@@ -20,7 +20,6 @@ const { filter: dwellers } = useDwellerStore()
 const candidates = ref<OverseerCandidate[] | null>(null)
 const error = ref<string | null>(null)
 const search = ref('')
-const heading = useTemplateRef<HTMLElement>('heading')
 
 async function load(): Promise<void> {
   error.value = null
@@ -30,10 +29,7 @@ async function load(): Promise<void> {
     error.value = getErrorMessage(caught, 'Couldn’t load the list.')
   }
 }
-onMounted(() => {
-  heading.value?.focus({ preventScroll: true })
-  void load()
-})
+onMounted(load)
 
 const others = computed(() =>
   (candidates.value ?? []).filter((entry) => entry.dweller_id !== props.incumbentId)
@@ -42,6 +38,12 @@ const shown = computed(() => {
   const query = search.value.trim().toLowerCase()
   return others.value.filter((entry) => entry.name.toLowerCase().includes(query))
 })
+const shared = computed(() =>
+  props.orders
+    .filter((order) => order.for_anyone)
+    .map((order) => order.label)
+    .join(' and ')
+)
 const residentOf = (candidate: OverseerCandidate) =>
   dwellers.allDwellers.find((entry) => entry.id === candidate.dweller_id)
 const extras = (candidate: OverseerCandidate) =>
@@ -54,14 +56,13 @@ const extras = (candidate: OverseerCandidate) =>
       <div>
         <h3
           id="overseer-picker-title"
-          ref="heading"
           tabindex="-1"
           class="text-xl font-bold text-theme-primary outline-none"
         >
           Choose an Overseer
         </h3>
         <p class="text-sm text-muted-foreground">
-          They keep their job. Some people bring extra orders.
+          Everyone can give {{ shared }}. People with extra orders come first.
         </p>
       </div>
       <div class="flex items-center gap-3">
@@ -122,7 +123,7 @@ const extras = (candidate: OverseerCandidate) =>
               >No extra orders</span
             >
           </span>
-          <span class="mt-auto text-xs font-normal text-muted-foreground"
+          <span class="mt-auto text-sm font-normal text-muted-foreground"
             >Can hear {{ complaintsHeard(candidate.capacity) }} at a time</span
           >
         </Button>

@@ -17,6 +17,7 @@ import {
   type OverseerCandidate,
   type PetitionBoard,
 } from '../../models/petition'
+import { useStepFocus } from '../../composables/useStepFocus'
 import { usePetitionBoardStore } from '../../stores/petitionBoard'
 import OrderEffects from './OrderEffects.vue'
 import OverseerPicker from './OverseerPicker.vue'
@@ -89,16 +90,7 @@ watch([() => props.vaultId, () => overseer.value?.dweller_id, () => desk.value?.
   step.value = { name: 'desk' }
 })
 
-// Each step starts at its top, wherever the last one was scrolled to.
-const root = useTemplateRef<HTMLElement>('root')
-watch(
-  step,
-  () => {
-    const scroller = root.value?.closest('.room-tab')
-    if (scroller) scroller.scrollTop = 0
-  },
-  { flush: 'post' }
-)
+useStepFocus(useTemplateRef<HTMLElement>('root'), () => step.value.name)
 
 function back(): void {
   step.value =
@@ -164,8 +156,10 @@ defineExpose({ mainAction, back: computed(() => (step.value.name === 'desk' ? nu
 
 <template>
   <section v-if="desk && status" ref="root" class="order-desk" aria-label="Daily order">
+    <!-- Stays while its review is open, so Back returns to the same search and card. -->
     <OverseerPicker
-      v-if="step.name === 'choose'"
+      v-if="['choose', 'appoint', 'leave'].includes(step.name)"
+      v-show="step.name === 'choose'"
       :vault-id="vaultId"
       :orders="options"
       :incumbent-id="overseer?.dweller_id"
@@ -173,7 +167,10 @@ defineExpose({ mainAction, back: computed(() => (step.value.name === 'desk' ? nu
       @leave-empty="step = { name: 'leave' }"
     />
 
-    <div v-else-if="step.name !== 'desk'" class="order-review mx-auto flex max-w-2xl gap-6 p-4">
+    <div
+      v-if="step.name !== 'desk' && step.name !== 'choose'"
+      class="order-review mx-auto flex max-w-2xl gap-6 p-4"
+    >
       <DwellerFigure
         v-if="step.name !== 'confirm'"
         :resident="residentOf(candidate?.dweller_id ?? overseer?.dweller_id)"
@@ -182,7 +179,7 @@ defineExpose({ mainAction, back: computed(() => (step.value.name === 'desk' ? nu
       />
       <div class="flex flex-1 flex-col gap-3 text-base">
         <template v-if="step.name === 'appoint'">
-          <h3 class="text-xl font-bold text-theme-primary">
+          <h3 tabindex="-1" class="outline-none text-xl font-bold text-theme-primary">
             {{
               overseer
                 ? `Replace ${overseer.name} with ${step.candidate.name}?`
@@ -193,12 +190,14 @@ defineExpose({ mainAction, back: computed(() => (step.value.name === 'desk' ? nu
           <p class="text-muted-foreground">{{ pickedName }} keeps the same job.</p>
         </template>
         <template v-else-if="step.name === 'leave'">
-          <h3 class="text-xl font-bold text-theme-primary">Remove {{ holderName }} as Overseer?</h3>
+          <h3 tabindex="-1" class="outline-none text-xl font-bold text-theme-primary">
+            Remove {{ holderName }} as Overseer?
+          </h3>
           <p>Nobody can give orders until you choose someone else.</p>
           <p>You can still hear {{ complaintsHeard(1) }} at a time.</p>
         </template>
         <template v-else>
-          <h3 class="text-xl font-bold text-theme-primary">
+          <h3 tabindex="-1" class="outline-none text-xl font-bold text-theme-primary">
             Give the order for {{ step.order.label }}?
           </h3>
           <OrderEffects :effects="step.order.effects" :exact="exact" />
@@ -209,17 +208,21 @@ defineExpose({ mainAction, back: computed(() => (step.value.name === 'desk' ? nu
       </div>
     </div>
 
-    <div v-else-if="!overseer" class="flex flex-col items-center gap-2 py-4 text-center">
-      <h3 class="text-xl font-bold text-theme-primary">
+    <div
+      v-else-if="step.name === 'desk' && !overseer"
+      class="flex flex-col items-center gap-2 py-4 text-center"
+    >
+      <h3 tabindex="-1" class="outline-none text-xl font-bold text-theme-primary">
         {{ elected ? 'Waiting for the election.' : 'Who should lead the vault?' }}
       </h3>
       <template v-if="!elected">
         <p>Your Overseer can give one order a day. Different people bring different choices.</p>
         <p class="text-sm text-muted-foreground">They can keep their current job.</p>
+        <p v-if="!status.open" class="order-status text-warning">{{ status.text }}</p>
       </template>
     </div>
 
-    <div v-else class="flex flex-col gap-3">
+    <div v-else-if="step.name === 'desk' && overseer" class="flex flex-col gap-3">
       <div class="flex items-center gap-3 border-b border-theme-primary/20 pb-2">
         <DwellerFigure
           :resident="residentOf(overseer.dweller_id)"
@@ -247,7 +250,9 @@ defineExpose({ mainAction, back: computed(() => (step.value.name === 'desk' ? nu
         class="order-active flex flex-col gap-2 rounded border border-theme-primary bg-surface-sunken p-3"
       >
         <div class="flex items-center justify-between gap-3">
-          <h3 class="text-lg font-bold text-theme-primary">{{ active.label }}</h3>
+          <h3 tabindex="-1" class="outline-none text-lg font-bold text-theme-primary">
+            {{ active.label }}
+          </h3>
           <Badge>In force</Badge>
         </div>
         <OrderEffects :effects="active.effects" exact />
@@ -260,19 +265,22 @@ defineExpose({ mainAction, back: computed(() => (step.value.name === 'desk' ? nu
       <p v-else-if="!status.open" class="order-status text-base">{{ status.text }}</p>
       <template v-else>
         <div class="flex flex-wrap items-baseline justify-between gap-x-3">
-          <h3 class="text-lg font-bold text-theme-primary">What’s today’s order?</h3>
+          <h3 tabindex="-1" class="outline-none text-lg font-bold text-theme-primary">
+            What’s today’s order?
+          </h3>
           <p class="text-sm text-muted-foreground">
-            It runs for 24 hours. You can’t switch early.
+            {{ exact ? 'Happiness moves toward its target over time.' : 'It runs for 24 hours.' }}
+            {{ available.length }} choices.
             <Button variant="link" size="xs" @click="exact = !exact">{{
               exact ? 'Hide exact effects' : 'Show exact effects'
             }}</Button>
           </p>
         </div>
-        <ul class="grid gap-2 sm:grid-cols-2">
+        <ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           <li v-for="option in available" :key="option.key">
             <Button
               variant="outline"
-              class="order-option h-full w-full flex-col items-stretch gap-2 whitespace-normal p-3 text-left font-normal"
+              class="order-option h-full w-full flex-col items-stretch justify-start gap-2 whitespace-normal p-3 text-left font-normal"
               :aria-label="`Review ${option.label}`"
               @click="step = { name: 'confirm', order: option }"
             >

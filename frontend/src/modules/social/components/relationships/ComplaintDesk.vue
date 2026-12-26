@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useToast } from '@/core/composables/useToast'
 import { ApiError } from '@/core/utils/api'
 import { getErrorMessage } from '@/core/utils/errorHandler'
@@ -12,6 +12,7 @@ import {
   type PetitionCase,
   type PetitionOption,
 } from '../../models/petition'
+import { useStepFocus } from '../../composables/useStepFocus'
 import { usePetitionBoardStore } from '../../stores/petitionBoard'
 import PetitionPanel from './PetitionPanel.vue'
 
@@ -24,6 +25,7 @@ const toast = useToast()
 
 const review = ref<{ petition: PetitionCase; option: PetitionOption } | null>(null)
 const saving = ref(false)
+useStepFocus(useTemplateRef<HTMLElement>('root'), () => (review.value ? 'review' : 'list'))
 
 const caps = computed(() => vaultStore.loadedVaults[props.vaultId]?.bottle_caps ?? 0)
 const residentOf = (id: string) => dwellers.allDwellers.find((entry) => entry.id === id)
@@ -95,9 +97,9 @@ defineExpose({ mainAction, back: computed(() => (review.value ? back : null)) })
 </script>
 
 <template>
-  <section class="complaint-desk flex flex-col gap-5" aria-label="Complaints">
+  <section ref="root" class="complaint-desk flex flex-col gap-5" aria-label="Complaints">
     <div v-if="review" class="petition-review mx-auto flex max-w-2xl flex-col gap-3 p-4 text-base">
-      <h3 class="text-xl font-bold text-theme-primary">
+      <h3 tabindex="-1" class="outline-none text-xl font-bold text-theme-primary">
         {{
           review.option.cost_caps
             ? `Spend ${review.option.cost_caps} caps to help ${pair}?`
@@ -112,9 +114,13 @@ defineExpose({ mainAction, back: computed(() => (review.value ? back : null)) })
         }}
       </p>
     </div>
-    <p v-else-if="!board.cases.length" class="petition-empty py-6 text-center text-lg">
+    <h3
+      v-else-if="!board.cases.length"
+      tabindex="-1"
+      class="petition-empty py-6 text-center text-lg outline-none"
+    >
       No complaints right now.
-    </p>
+    </h3>
     <template v-else>
       <PetitionPanel
         v-for="petition in board.cases"

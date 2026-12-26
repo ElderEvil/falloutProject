@@ -11648,6 +11648,8 @@ export interface components {
             label: string;
             /** Effects */
             effects: components["schemas"]["OverseerOrderEffectRead"][];
+            /** For Anyone */
+            for_anyone: boolean;
             /** Locked Reason */
             locked_reason?: string | null;
         };

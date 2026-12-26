@@ -41,6 +41,7 @@ class OverseerOrderOptionRead(SQLModel):
     key: str
     label: str
     effects: list[OverseerOrderEffectRead]
+    for_anyone: bool  # whoever holds the job can give it
     locked_reason: str | None = None
 
 

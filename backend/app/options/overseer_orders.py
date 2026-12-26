@@ -33,6 +33,10 @@ class OverseerOrder:
     needs_family: bool = False
 
     @property
+    def for_anyone(self) -> bool:
+        return self.race is None and not self.needs_family
+
+    @property
     def effects(self) -> list[OrderEffect]:
         """What the order does, gains first; derived from the numbers so the words cannot drift from the rules."""
         effects = []

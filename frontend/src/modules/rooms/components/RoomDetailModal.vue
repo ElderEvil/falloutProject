@@ -249,6 +249,12 @@ const {
 const panel = useTemplateRef<RoomPanel>('panel')
 const tabsView = useTemplateRef<Partial<RoomPanel>>('tabsView')
 const back = computed(() => tabsView.value?.back)
+/** Escape leaves the step first; only the next one closes the window. */
+const stepBack = (event: KeyboardEvent) => {
+  if (!back.value) return
+  event.stopPropagation()
+  back.value()
+}
 const mainAction = computed<RoomMainAction | null>(() => {
   if (panel.value) return panel.value.mainAction
   if (tabsView.value?.mainAction !== undefined) return tabsView.value.mainAction
@@ -355,6 +361,7 @@ onUnmounted(() => {
     <div
       v-if="room"
       class="room-modal-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-3 compact-modal:p-3"
+      @keydown.esc="stepBack"
     >
       <div v-if="actionError && !has('incident') && !has('aftermath')" class="error-banner">
         <Icon icon="mdi:alert-circle" class="h-5 w-5" />
@@ -546,6 +553,7 @@ onUnmounted(() => {
     <div
       v-if="room && (mainAction || has('actions'))"
       class="room-bar flex shrink-0 flex-wrap items-center gap-2 border-t border-theme-primary/30 px-5 py-3 compact-modal:px-3 compact-modal:py-2"
+      @keydown.esc="stepBack"
     >
       <Button v-if="back" size="sm" variant="outline" @click="back()">Back</Button>
       <!-- The loop pins one action per render: a panel leaving mid-update clears mainAction

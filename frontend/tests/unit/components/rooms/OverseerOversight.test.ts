@@ -59,6 +59,7 @@ const orders = (extra: Partial<NonNullable<PetitionBoard['orders']>> = {}) => ({
     {
       key: 'rest_day',
       label: 'Rest day',
+      for_anyone: true,
       effects: [
         effect(true, true, 'Higher happiness', 'target +8'),
         effect(false, false, 'Make fewer supplies', '-10%'),
@@ -68,6 +69,7 @@ const orders = (extra: Partial<NonNullable<PetitionBoard['orders']>> = {}) => ({
     {
       key: 'optimised_rota',
       label: 'Optimised rota',
+      for_anyone: false,
       effects: [effect(true, true, 'Make more supplies', '+15%')],
       locked_reason: 'Needs a synth Overseer',
     },
@@ -141,6 +143,7 @@ describe('OverseerOversight', () => {
     expect(wrapper.text()).toContain('Who should lead the vault?')
 
     await press(wrapper, 'Choose an Overseer')
+    expect(wrapper.text()).toContain('Everyone can give Rest day.')
     expect(wrapper.text()).toContain('Optimised rota')
     await press(wrapper, 'Choose Sol Park')
     expect(wrapper.text()).toContain(
@@ -167,8 +170,11 @@ describe('OverseerOversight', () => {
     await press(wrapper, 'Back')
     await press(wrapper, 'Leave the job empty')
     expect(wrapper.text()).toContain('Rest day will stop immediately.')
+    getBoard.mockResolvedValue(board({ overseer: null, orders: running() }))
     await press(wrapper, 'Remove Nora')
     expect(recall).toHaveBeenCalledWith('vault-1')
+    // The wait outlives the job.
+    expect(wrapper.find('.order-status').text()).toMatch(/^Next order in/)
   })
 
   it('finds a candidate by name and retries a failed list', async () => {

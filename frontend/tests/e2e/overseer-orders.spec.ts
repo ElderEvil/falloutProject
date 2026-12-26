@@ -11,6 +11,7 @@ const options = (race: string | null) => [
   {
     key: 'double_shifts',
     label: 'Double shifts',
+    for_anyone: true,
     effects: [
       effect(true, true, 'Make more supplies', '+10%'),
       effect(false, false, 'Lower happiness', 'target -8'),
@@ -20,6 +21,7 @@ const options = (race: string | null) => [
   {
     key: 'old_world_rationing',
     label: 'Old World rationing',
+    for_anyone: false,
     effects: [
       effect(true, false, 'Use less food and water', '-15%'),
       effect(false, false, 'Slightly lower happiness', 'target -5'),
@@ -125,11 +127,22 @@ test('a first Overseer is appointed, gives an order and settles a complaint', as
 
   await expect(page.getByText('Who should lead the vault?')).toBeVisible()
   await button('Choose an Overseer').click()
+  await expect(page.getByRole('heading', { name: 'Choose an Overseer' })).toBeFocused()
+
+  // Escape leaves the review, not the window, and returns to the same search and card.
+  await page.getByLabel('Find a dweller').fill('nora')
+  await button('Choose Nora Vance').press('Enter')
+  await expect(page.getByRole('heading', { name: 'Appoint Nora Vance?' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(button('Choose Nora Vance')).toBeFocused()
+  await expect(page.getByLabel('Find a dweller')).toHaveValue('nora')
+
   await button('Choose Nora Vance').click()
   await expect(page.getByText(/Nora adds Old World rationing/)).toBeVisible()
   await button('Appoint Nora').click()
 
   await expect(button(/^Review /)).toHaveCount(2)
+  await expect(page.getByText('Nora Vance', { exact: true })).toBeVisible()
   await button('Review Old World rationing').click()
   await button('Give order').click()
   await expect(page.getByText('In force')).toBeVisible()

@@ -32,7 +32,7 @@ const title = computed(() => `${nameOf(props.requester)} and ${nameOf(props.subj
         class="h-20 w-14 shrink-0"
       />
       <div>
-        <h3 class="text-lg font-bold text-theme-primary">{{ title }}</h3>
+        <h3 tabindex="-1" class="outline-none text-lg font-bold text-theme-primary">{{ title }}</h3>
         <p class="text-base">{{ petitionCase.quote }}</p>
         <p v-if="worsening" class="petition-worsening text-sm text-warning">
           Waiting is making things worse.
@@ -58,7 +58,11 @@ const title = computed(() => `${nameOf(props.requester)} and ${nameOf(props.subj
                 ? `${option.cost_caps} caps`
                 : 'Free'
           }}</span>
-          <span class="text-sm">{{ option.detail }}</span>
+          <span class="text-sm">{{
+            option.cost_caps
+              ? option.detail
+              : `${nameOf(subject)} leaves the room and needs a new job.`
+          }}</span>
         </Button>
       </li>
     </ul>

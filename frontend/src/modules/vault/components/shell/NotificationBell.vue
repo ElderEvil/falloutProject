@@ -28,6 +28,7 @@ import {
 } from '@/modules/vault/utils/notificationRouting'
 import { formatRelativeTime } from '@/core/utils/time'
 import { Button } from '@/core/components/ui/button'
+import { useNotificationFeedbackStore } from '@/modules/vault/stores/notificationFeedback'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
 import {
   incidentResultId,
@@ -46,6 +47,7 @@ const { playSound } = useSound()
 const toast = useToast()
 const vaultStore = useVaultStore()
 const feedback = useVaultBoyFeedback()
+const queue = useNotificationFeedbackStore()
 const POPUP_ID = 'notifications-popup'
 const showPopup = ref(false)
 useBlockingOverlay(() => showPopup.value)
@@ -54,6 +56,7 @@ const popupRef = ref<HTMLElement | null>(null)
 const unreadCount = computed(() => inboxStore.unreadCount)
 const seenNotificationIds = new Set<string>()
 let hasConnected = false
+let disposed = false
 const hasUnread = computed(() => unreadCount.value > 0)
 
 // Delayed rush results must not land in a later session's bell or outlive the
@@ -97,6 +100,7 @@ watch(
     } else {
       sse.value?.close()
       sse.value = undefined
+      queue.clear()
       seenNotificationIds.clear()
       hasConnected = false
     }
@@ -121,8 +125,12 @@ function raidRewardId(notification: InboxNotification): string | null {
 }
 
 // The same delivery path surfaces live events and unread events missed while paused.
-function processNotification(notificationData: InboxNotification, supersedes?: string | null) {
-  if (seenNotificationIds.has(notificationData.id)) return
+function processNotification(
+  notificationData: InboxNotification,
+  supersedes?: string | null,
+  catchUp = false
+) {
+  if (seenNotificationIds.has(notificationData.id) || inboxStore.isRead(notificationData)) return
   seenNotificationIds.add(notificationData.id)
   const sessionKey = inboxStore.sessionKey
   const token = authStore.token
@@ -144,31 +152,49 @@ function processNotification(notificationData: InboxNotification, supersedes?: s
     from_dweller_id: notificationData.from_dweller_id ?? null,
     is_read: false,
   }
-  inboxStore.rememberNotifications([newNotif])
+  const { notification_type: type, vault_id: vaultId, meta_data: meta, message } = newNotif
   const incidentId = incidentResultId(newNotif)
   if (!incidentId) sendNative()
-  const isRushResult =
-    notificationData.notification_type === 'rush_succeeded' ||
-    notificationData.notification_type === 'rush_failed'
-  if (isRushResult) {
-    const isSuccess = notificationData.notification_type === 'rush_succeeded'
-    const vaultId = notificationData.vault_id
-    const message = notificationData.message
-    const session = inboxStore.sessionKey
-    scheduleRushNotification(() => {
-      if (inboxStore.sessionKey !== session) return
-      inboxStore.receiveNotification(newNotif)
-      inboxStore.noteUnreadArrival()
-      if (vaultId && vaultId !== vaultStore.activeVaultId) return
-      if (isSuccess) toast.success(message)
-      else toast.error(message)
-    })
-    return
-  }
-  // A folded row replaces an unread one the server dismissed, so the unread count stays put.
   if (supersedes) inboxStore.supersede(supersedes)
   inboxStore.receiveNotification(newNotif)
   if (!supersedes) inboxStore.noteUnreadArrival()
+
+  // Keep inventory, objectives and reward reports current even for summarized rows.
+  if (type === 'exploration_complete') enqueuePendingReport(newNotif)
+  if (vaultId && ['storage_item_degraded', 'storage_item_upgraded'].includes(type))
+    useStorageStore().refreshIfActive(vaultId)
+  if (
+    vaultId &&
+    ['objective_completed', 'objectives_refreshed'].includes(type) &&
+    objectivesStore.objectivesVaultId === vaultId
+  ) {
+    void objectivesStore.fetchObjectives(vaultId).catch((error) => {
+      handleStoreError(error, 'Failed to reload objectives after progression')
+    })
+  }
+
+  const unread = () => !inboxStore.isRead(newNotif)
+  const summarize = (count: number) =>
+    toast.info(count === 1 ? '1 more update' : count + ' more updates', 10000, {
+      label: 'View notifications',
+      run: () => void router.push('/notifications'),
+    })
+  if (type === 'rush_succeeded' || type === 'rush_failed') {
+    const run = () => (type === 'rush_succeeded' ? toast.success(message) : toast.error(message))
+    if (catchUp) {
+      if (!vaultId || vaultId === vaultStore.activeVaultId)
+        queue.enqueue({ priority: type === 'rush_failed', unread, summarize, run })
+      return
+    }
+    scheduleRushNotification(() => {
+      if (inboxStore.sessionKey !== sessionKey || currentVaultId !== vaultStore.currentVaultId)
+        return
+      if (vaultId && vaultId !== vaultStore.activeVaultId) return
+      if (document.visibilityState === 'hidden') queue.enqueue({ priority: true, unread, run })
+      else if (unread()) run()
+    })
+    return
+  }
   function showAnimation() {
     const animation = getNotificationAnimation(notificationData.notification_type)
     if (
@@ -187,149 +213,112 @@ function processNotification(notificationData: InboxNotification, supersedes?: s
   }
   if (incidentId) {
     useIncidentStore().afterPlayback(incidentId, () => {
-      if (inboxStore.sessionKey !== sessionKey) return
+      if (disposed || inboxStore.sessionKey !== sessionKey) return
       sendNative()
-      showAnimation()
+      if (queue.pendingFight(incidentId) || document.visibilityState === 'hidden') {
+        queue.enqueue({
+          incidentId,
+          priority: type === 'combat_defeat',
+          unread,
+          summarize,
+          run: showAnimation,
+        })
+      } else if (unread()) showAnimation()
     })
     return
-  }
-  playSound(getNotificationSound(notificationData.notification_type))
-  const raidId = raidRewardId(notificationData)
-  if (raidId && notificationData.vault_id) {
-    useEnvoyStore().announceRaid(notificationData.vault_id, raidId, notificationData.message)
-    return
-  }
-  showAnimation()
-  if (notificationData.notification_type === 'baby_born') toast.success(notificationData.message)
-  if (
-    notificationData.notification_type === 'exploration_update' &&
-    notificationData.meta_data?.event === 'site_found'
-  ) {
-    // Only 2.5% of discoveries were ever entered: the alert opens the site, not just the bell.
-    toast.info(notificationData.message, 10_000, {
-      label: 'Explore site',
-      run: () => handleNotificationClick(newNotif),
-    })
-  }
-  if (
-    notificationData.notification_type === 'exploration_update' &&
-    notificationData.meta_data?.event === 'tollbooth'
-  ) {
-    // The explorer waits at the booth until answered: the alert opens the answer, not just the bell.
-    toast.warning(notificationData.message, 15_000, {
-      label: 'Answer',
-      run: () => handleNotificationClick(newNotif),
-    })
-  }
-  // A hazard team join surfaces beyond the bell (progression red line).
-  if (
-    ['storage_item_degraded', 'storage_item_upgraded'].includes(notificationData.notification_type)
-  ) {
-    if (notificationData.notification_type === 'storage_item_upgraded')
-      toast.success(notificationData.message)
-    else toast.info(notificationData.message)
-    if (notificationData.vault_id) useStorageStore().refreshIfActive(notificationData.vault_id)
   }
 
-  if (
-    ['hazard_team_joined', 'training_complete', 'room_unlocked', 'achievement_unlocked'].includes(
-      notificationData.notification_type
-    ) ||
-    isAdoptionNotification(notificationData)
-  ) {
-    toast.success(notificationData.message)
-  }
-  // An arena morale boost is vault-wide and asynchronous; announce it beyond the bell
-  // (progression red line).
-  if (notificationData.notification_type === 'arena_morale_boost') {
-    toast.success(notificationData.message)
-  }
-  // Arrival is asynchronous, so away from the exploration routes this would be bell-only
-  // (progression red line): announce it and queue the reward report without a bell click.
-  if (notificationData.notification_type === 'exploration_complete') {
-    enqueuePendingReport(newNotif)
-    toast.success(notificationData.message)
-  }
-  // A quest party arrival is also asynchronous; toast it when the rewards are claimable,
-  // and warn when the party came home beaten (both are quest outcomes, never bell-only).
-  if (notificationData.notification_type === 'quest_complete') {
-    if (notificationData.meta_data?.ready_to_claim) toast.success(notificationData.message)
-    else if (notificationData.meta_data?.phase === 'failed') toast.warning(notificationData.message)
-  }
-  // A world week's start and its bounty payout arrive from the server tick; never bell-only.
-  if (notificationData.notification_type === 'world_event_completed') {
-    toast.success(notificationData.message)
-  }
-  if (notificationData.notification_type === 'world_event_started') {
-    toast.info(notificationData.message, 10_000, {
-      label: 'See the week',
-      run: () => handleNotificationClick(newNotif),
-    })
-  }
-  // Vaults 99 and 66 vote on the server tick; the tick stream refreshes the board.
-  if (
-    notificationData.notification_type === 'overseer_elected' ||
-    notificationData.notification_type === 'assembly_ruled'
-  ) {
-    toast.info(notificationData.message, 10_000, {
-      label:
-        notificationData.notification_type === 'assembly_ruled'
-          ? 'See the petitioner'
-          : 'Meet the Overseer',
-      run: () => handleNotificationClick(newNotif),
-    })
-  }
-  // A cleared point's loot haul is asynchronous; announce it (progression red line).
-  if (notificationData.notification_type === 'location_cleared') {
-    const locationName = notificationData.meta_data?.location_name
-    toast.success(
-      typeof locationName === 'string'
-        ? `${locationName} cleared — loot hauled`
-        : notificationData.message
-    )
-  }
-  // A point is re-lootable; announce it (progression red line).
-  if (notificationData.notification_type === 'location_ready') {
-    const locationName = notificationData.meta_data?.location_name
-    toast.info(
-      typeof locationName === 'string'
-        ? `${locationName} is ready to be cleared again`
-        : notificationData.message
-    )
-  }
-  if (notificationData.meta_data?.combat_zone_match_id) {
-    if (notificationData.notification_type === 'combat_victory')
-      toast.success(notificationData.message)
-    if (notificationData.notification_type === 'combat_defeat') toast.info(notificationData.message)
-  }
-  // A recipe unlock is asynchronous (scrapping happens elsewhere); announce it (progression red line).
-  if (notificationData.notification_type === 'recipe_unlocked') {
-    toast.success(notificationData.message)
-  }
-  // Objective completion is asynchronous; announce it beyond the bell (progression red line).
-  if (
-    ['objective_completed', 'objectives_refreshed'].includes(notificationData.notification_type)
-  ) {
-    toast.success(notificationData.message)
-    if (newNotif.vault_id && objectivesStore.objectivesVaultId === newNotif.vault_id) {
-      void objectivesStore.fetchObjectives(newNotif.vault_id).catch((error) => {
-        handleStoreError(error, 'Failed to reload objectives after progression')
-      })
-    }
-  }
+  const action = actionLabel(type, meta?.event)
+  queue.enqueue({
+    priority:
+      !!action ||
+      type === 'combat_defeat' ||
+      (type === 'quest_complete' && meta?.phase === 'failed'),
+    unread,
+    summarize,
+    run() {
+      playSound(getNotificationSound(type))
+      const raidId = raidRewardId(newNotif)
+      if (raidId && vaultId) {
+        useEnvoyStore().announceRaid(vaultId, raidId, message)
+        return
+      }
+      showAnimation()
+      if (action) {
+        const answer = action === 'Answer'
+        const show = answer ? toast.warning : toast.info
+        show(message, answer ? 15000 : 10000, {
+          label: action,
+          run: () => handleNotificationClick(newNotif),
+        })
+      } else if (type === 'quest_complete') {
+        if (meta?.ready_to_claim) toast.success(message)
+        else if (meta?.phase === 'failed') toast.warning(message)
+      } else if (type === 'location_cleared') {
+        toast.success(
+          typeof meta?.location_name === 'string'
+            ? `${meta.location_name} cleared — loot hauled`
+            : message
+        )
+      } else if (type === 'location_ready') {
+        toast.info(
+          typeof meta?.location_name === 'string'
+            ? `${meta.location_name} is ready to be cleared again`
+            : message
+        )
+      } else if (
+        type === 'storage_item_degraded' ||
+        (meta?.combat_zone_match_id && type === 'combat_defeat')
+      ) {
+        toast.info(message)
+      } else if (
+        [
+          'baby_born',
+          'storage_item_upgraded',
+          'hazard_team_joined',
+          'training_complete',
+          'room_unlocked',
+          'achievement_unlocked',
+          'arena_morale_boost',
+          'exploration_complete',
+          'world_event_completed',
+          'recipe_unlocked',
+          'objective_completed',
+          'objectives_refreshed',
+        ].includes(type) ||
+        isAdoptionNotification(newNotif) ||
+        (meta?.combat_zone_match_id && type === 'combat_victory')
+      )
+        toast.success(message)
+    },
+  })
 }
 
-watch(currentSseEvent, (evt) => {
-  if (!evt || evt.event !== 'notification') return
-  const data = evt.data as { notification?: InboxNotification; supersedes?: string | null }
-  if (data?.notification) processNotification(data.notification, data.supersedes)
-})
+function actionLabel(type: string, event: unknown) {
+  if (type === 'exploration_update' && event === 'site_found') return 'Explore site'
+  if (type === 'exploration_update' && event === 'tollbooth') return 'Answer'
+  if (type === 'world_event_started') return 'See the week'
+  if (type === 'assembly_ruled') return 'See the petitioner'
+  if (type === 'overseer_elected') return 'Meet the Overseer'
+  return null
+}
+
+// A single stream read can dispatch several events before Vue's next render.
+watch(
+  currentSseEvent,
+  (evt) => {
+    if (!evt || evt.event !== 'notification') return
+    const data = evt.data as { notification?: InboxNotification; supersedes?: string | null }
+    if (data?.notification) processNotification(data.notification, data.supersedes)
+  },
+  { flush: 'sync' }
+)
 
 const fetchNotifications = async (catchUp = false, recoverCombat = false) => {
   const token = authStore.token
   if (!token) return
   const loaded = await inboxStore.loadRecent()
-  if (authStore.token !== token) return
+  if (disposed || authStore.token !== token) return
   if (catchUp || recoverCombat)
     loaded
       .filter((notification) => !inboxStore.isRead(notification))
@@ -341,7 +330,7 @@ const fetchNotifications = async (catchUp = false, recoverCombat = false) => {
             !!notification.meta_data?.combat_zone_match_id)
       )
       .reverse()
-      .forEach((notification) => processNotification(notification))
+      .forEach((notification) => processNotification(notification, null, true))
   loaded.forEach((notification) => seenNotificationIds.add(notification.id))
 }
 
@@ -474,9 +463,11 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  disposed = true
   window.removeEventListener('keydown', handleKeydown)
   rushTimers.forEach((timer) => clearTimeout(timer))
   rushTimers.clear()
+  queue.clear()
   sse.value?.close()
 })
 </script>

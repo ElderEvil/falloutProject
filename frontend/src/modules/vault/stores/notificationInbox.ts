@@ -162,6 +162,8 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
 
   /** Drop a row the server folded into a newer one (a level-up digest, a fresh objectives refresh). */
   const supersede = (id: string) => {
+    const replaced = readStates.value.get(id)
+    if (replaced) replaced.is_read = true
     recentRows.value = recentRows.value.filter((item) => item.id !== id)
     pageNotifications.value = pageNotifications.value.filter((item) => item.id !== id)
   }

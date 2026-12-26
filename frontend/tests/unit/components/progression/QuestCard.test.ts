@@ -111,6 +111,24 @@ describe('QuestCard', () => {
     expect(wrapper.emitted('view')).toBeUndefined()
   })
 
+  it('renders an authored place plate and leaves unmapped quests on the icon fallback', () => {
+    const mapped = mountCard({
+      title: 'The Red Rocket Reveal!',
+      chain_id: 'journey_to_vaultopolis',
+      chain_order: 14,
+    })
+    const image = mapped.get('img[data-quest-place="red-rocket"]')
+    expect(image.attributes('src')).toBe('/assets/quest-places/red-rocket.webp')
+    expect(image.attributes('alt')).toBe('Red Rocket truck stop sign and rocket')
+    expect(image.attributes('width')).toBe('283')
+    expect(image.attributes('height')).toBe('160')
+    expect(mapped.get('.progression-header').findComponent(Icon).exists()).toBe(true)
+
+    const fallback = mountCard({ title: 'Red Rocket Mystery' })
+    expect(fallback.find('img[data-quest-place]').exists()).toBe(false)
+    expect(fallback.get('.progression-header').findComponent(Icon).exists()).toBe(true)
+  })
+
   it('labels the primary action on an available quest', () => {
     const action = mountCard().find('.quest-card button')
 

@@ -42,6 +42,14 @@ const DEV_PAGES: DevPage[] = [
     component: () => import('@/modules/rooms/views/ProductionRoomPreview.vue'),
   },
   {
+    path: 'quest-places',
+    name: 'quest-places-preview',
+    title: 'Quest places',
+    description: 'Inspect the six original APK quest-place plates and their card sizing.',
+    group: 'Art and motion',
+    component: () => import('@/modules/progression/views/QuestPlacesPreview.vue'),
+  },
+  {
     path: 'dweller-studio',
     name: 'dweller-studio',
     title: 'Dweller studio',

@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "source": "Fallout Shelter 2.8.0 Android APK resources.assets quest-place textures",
+  "generated_by": "scripts/extract_quest_places.py",
+  "places": {
+    "red-rocket": {
+      "label": "Red Rocket",
+      "alt": "Red Rocket truck stop sign and rocket",
+      "source_texture": "Quest_RedRocket",
+      "file": "/assets/quest-places/red-rocket.webp",
+      "width": 283,
+      "height": 160
+    },
+    "robco": {
+      "label": "RobCo",
+      "alt": "RobCo factory wrapped in pipes and machinery",
+      "source_texture": "Quest_RobCo",
+      "file": "/assets/quest-places/robco.webp",
+      "width": 283,
+      "height": 160
+    },
+    "bos": {
+      "label": "Brotherhood of Steel",
+      "alt": "Brotherhood of Steel building and watchtower",
+      "source_texture": "Quest_BOS",
+      "file": "/assets/quest-places/bos.webp",
+      "width": 283,
+      "height": 160
+    },
+    "abandoned-house": {
+      "label": "Abandoned House",
+      "alt": "Weathered abandoned house with a broken porch",
+      "source_texture": "Quest_AbandonedHouse",
+      "file": "/assets/quest-places/abandoned-house.webp",
+      "width": 283,
+      "height": 160
+    },
+    "marketplace": {
+      "label": "Marketplace",
+      "alt": "Marketplace storefronts and market stalls",
+      "source_texture": "Quest_MarketPlace",
+      "file": "/assets/quest-places/marketplace.webp",
+      "width": 283,
+      "height": 160
+    },
+    "vault": {
+      "label": "Vault",
+      "alt": "Vault door set into a rocky hillside",
+      "source_texture": "Quest_Vault",
+      "file": "/assets/quest-places/vault.webp",
+      "width": 283,
+      "height": 160
+    }
+  }
+}

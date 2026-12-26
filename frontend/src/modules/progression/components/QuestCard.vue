@@ -21,6 +21,7 @@ import {
   questTypeLabel,
   rushBottlesLabel,
 } from '../models/quest'
+import { getQuestPlace } from '../models/questPlaces'
 import type { QuestPartyMember, QuestRequirement, VaultQuest } from '../models/quest'
 import QuestRewardList from './QuestRewardList.vue'
 import QuestRequirementList from './QuestRequirementList.vue'
@@ -111,6 +112,7 @@ const questProgressLabel = computed(() => {
 
 const hasParty = computed(() => partyMembers && partyMembers.length > 0)
 const isStateQuest = computed(() => isStateQuestCategory(quest.quest_category))
+const questPlace = computed(() => getQuestPlace(quest))
 
 const typeColor = computed(() => {
   return QUEST_TYPE_COLORS[quest.quest_type] || QUEST_TYPE_COLORS.side
@@ -287,6 +289,19 @@ const handleAction = () => {
         <span class="sr-only">Quest </span>{{ chainProgress }}
         <span class="sr-only"> in chain</span>
       </Badge>
+    </template>
+
+    <template #media>
+      <img
+        v-if="questPlace"
+        :src="questPlace.image"
+        :alt="questPlace.alt"
+        :width="questPlace.width"
+        :height="questPlace.height"
+        v-bind="{ 'data-quest-place': questPlace.id }"
+        class="pointer-events-none mx-auto w-48"
+        decoding="async"
+      />
     </template>
 
     <div class="quest-card-content flex-1">

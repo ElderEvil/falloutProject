@@ -948,6 +948,15 @@ describe('Incident Store', () => {
     })
   })
 
+  it('shows who works in the room again once the result is dismissed', async () => {
+    useVaultStore().activeVaultId = 'vault-1'
+    vi.mocked(axios.get).mockResolvedValue({ data: [{ id: 'worker-1', first_name: 'Ada' }] })
+    store.clearAftermath('room-1')
+    await vi.dynamicImportSettled()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useDwellerFilterStore().dwellers).toEqual([{ id: 'worker-1', first_name: 'Ada' }])
+  })
+
   describe('Spawn alert', () => {
     it('loops the alarm and ducks the music when an incident spawns', async () => {
       pollActiveOnce()

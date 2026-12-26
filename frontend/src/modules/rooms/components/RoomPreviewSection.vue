@@ -23,7 +23,6 @@ import {
 import type { RoomStyleValue } from '../models/room'
 import RoomThemeSelector from './RoomThemeSelector.vue'
 import RoomDwellerSlot from './RoomDwellerSlot.vue'
-import ApprenticeNote from './ApprenticeNote.vue'
 
 interface Props {
   roomName: string
@@ -37,8 +36,6 @@ interface Props {
   selectionMode?: boolean
   slotIdPrefix?: string
   assignEnabled?: boolean
-  /** The skill an apprentice learns here. */
-  ability?: string | null
   roomStyle?: RoomStyleValue | null
   availableThemes?: RoomStyleValue[]
   roomTier?: number
@@ -180,20 +177,15 @@ onMounted(() => {
     :class="sceneSizeClass"
     :aria-label="`${roomName} room preview`"
   >
-    <div class="preview-header">
-      <h3 class="section-title">
-        <Icon icon="mdi:image-outline" class="h-5 w-5" />
-        Room Preview
-      </h3>
-      <RoomThemeSelector
-        v-if="roomStyle"
-        :model-value="roomStyle"
-        :themes="availableThemes"
-        :tier="roomTier"
-        :disabled="isApplyingStyle"
-        @update:model-value="emit('applyStyle', $event)"
-      />
-    </div>
+    <RoomThemeSelector
+      v-if="roomStyle"
+      class="scene-theme"
+      :model-value="roomStyle"
+      :themes="availableThemes"
+      :tier="roomTier"
+      :disabled="isApplyingStyle"
+      @update:model-value="emit('applyStyle', $event)"
+    />
     <div class="preview-container">
       <div class="room-image-container">
         <div
@@ -272,48 +264,24 @@ onMounted(() => {
         </div>
       </div>
     </div>
-    <ApprenticeNote
-      v-if="showApprenticeSlot"
-      :ability="ability"
-      :room-tier="roomTier"
-      :apprentice="apprentice"
-    />
   </section>
 </template>
 
 <style scoped>
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.preview-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
-.section-title {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0;
-  color: var(--color-theme-primary);
-  font-size: 0.875rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.section-title :deep(svg) {
-  width: 0.875rem;
-  height: 0.875rem;
+.scene-theme {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 20;
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-surface-canvas) 80%, transparent);
 }
 
 .room-preview-section {
+  /* The scene stays in view above the tabs, so it never takes over a short window. */
+  --scene-max: min(30dvh, 21rem);
+  position: relative;
   min-width: 0;
 }
 
@@ -336,7 +304,7 @@ onMounted(() => {
 .room-image-frame {
   position: relative;
   display: flex;
-  width: min(100%, calc(260px * var(--room-image-aspect, 1.53)));
+  width: min(100%, calc(min(260px, var(--scene-max)) * var(--room-image-aspect, 1.53)));
   aspect-ratio: var(--room-image-aspect, 1.53);
   margin: 0 auto;
   overflow: hidden;
@@ -361,12 +329,12 @@ onMounted(() => {
 }
 
 .room-scene--wide .room-image-frame {
-  width: 100%;
+  width: min(100%, calc(var(--scene-max) * 3));
   aspect-ratio: 3 / 1;
 }
 
 .room-scene--wide-native .room-image-frame {
-  width: 100%;
+  width: min(100%, calc(var(--scene-max) * 2));
   aspect-ratio: 2 / 1;
 }
 
@@ -383,7 +351,6 @@ onMounted(() => {
 
 .room-scene--wide .room-image-container {
   min-height: 0;
-  aspect-ratio: 3 / 1;
 }
 
 .room-scene--wide .room-image {
@@ -399,7 +366,6 @@ onMounted(() => {
    frame height and is contained, so its floor and equipment stay inside the frame. */
 .room-scene--wide-native .room-image-container {
   min-height: 0;
-  aspect-ratio: 2 / 1;
 }
 
 .room-scene--wide-native .room-image {
@@ -480,18 +446,6 @@ onMounted(() => {
 
   .room-image {
     object-fit: cover;
-  }
-
-  .preview-header:has(> .section-title:only-child) {
-    display: none;
-  }
-
-  .preview-header {
-    gap: 0.25rem;
-  }
-
-  .section-title {
-    font-size: 0.75rem;
   }
 }
 </style>

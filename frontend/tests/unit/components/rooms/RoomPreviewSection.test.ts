@@ -145,32 +145,6 @@ describe('RoomPreviewSection people in a choosing room', () => {
   })
 })
 
-describe('RoomPreviewSection apprentice note', () => {
-  it('explains the optional spot, then shows what its apprentice is learning', async () => {
-    const wrapper = mountPreview({ showApprenticeSlot: true, ability: 'STRENGTH' })
-    expect(wrapper.text()).toContain('Apprentice spot (optional)')
-    expect(wrapper.text()).toContain('learns Strength')
-    expect(wrapper.text()).toContain('take a worker spot')
-    await wrapper.setProps({
-      assignedDwellers: [
-        {
-          ...dweller('kid', 'Billy'),
-          strength: 3,
-          apprentice_stat: 'strength',
-          apprentice_started_at: new Date().toISOString(),
-        },
-      ],
-    })
-    expect(wrapper.text()).toContain('Billy is learning Strength')
-    expect(wrapper.text()).toContain('half a worker’s output')
-    expect(wrapper.text()).toMatch(/3 → 4 · 3h 30m left/)
-  })
-
-  it('says nothing in rooms without that spot', () => {
-    expect(mountPreview().text()).not.toContain('Apprentice spot')
-  })
-})
-
 describe('RoomPreviewSection unassign affordance (issue #1083)', () => {
   it.each([
     ['a worker', { assignedDwellers: [dweller('d1', 'Ada')] }, 'Ada', 'd1'],

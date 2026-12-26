@@ -1,3 +1,4 @@
+import { getAbilityConfig } from '@/modules/dwellers/models/dweller'
 import type { Room } from './room'
 import type { Incident, IncidentAftermath } from '@/modules/combat/models/incident'
 
@@ -56,6 +57,15 @@ export function isOverseersOffice(room: Room | null): boolean {
 /** A room contributes to resource production when it is a production room with an ability. */
 export function producesResources(room: Room | null): boolean {
   return room?.category.toLowerCase() === 'production' && !!room.ability
+}
+
+/** What a room makes, in the words the player uses. */
+export function roomProduct(room: Room): string {
+  const name = room.name.trim().toLowerCase()
+  if (name === 'medbay') return 'Stimpaks'
+  if (name === 'science lab') return 'RadAway'
+  if (room.ability?.toLowerCase() === 'endurance') return 'Power, food and water'
+  return getAbilityConfig(room.ability)?.resourceName ?? 'Resources'
 }
 
 export function isLivingQuarters(room: Room): boolean {
@@ -118,6 +128,13 @@ export function craftingItemType(room: Room | null): 'weapon' | 'outfit' | 'them
   if (name.includes('weapon')) return 'weapon'
   if (name.includes('outfit')) return 'outfit'
   return null
+}
+
+/** What the room calls the people posted to it. */
+export function crewNoun(room: Room | null): 'worker' | 'trainee' | 'resident' | 'guard' {
+  if (isTrainingRoom(room)) return 'trainee'
+  if (room && isLivingQuarters(room)) return 'resident'
+  return isVaultDoor(room) ? 'guard' : 'worker'
 }
 
 export function getRoomDetailParts(

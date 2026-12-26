@@ -105,7 +105,7 @@ def _case_for(
         requester_id=requester.id,
         subject_id=subject.id,
         tier=tier.key,
-        quote=QUOTES[tier.key].format(name=requester.first_name),
+        quote=QUOTES[tier.key].format(name=requester.first_name, other=subject.first_name),
         options=PETITION_OPTIONS,
         neglected_ticks=pair.neglected_ticks,
     )

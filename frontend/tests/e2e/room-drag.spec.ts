@@ -54,7 +54,7 @@ for (const selected of [false, true]) {
         if (title.clientHeight > 3 * parseFloat(getComputedStyle(title).lineHeight) + 1)
           return [['title exceeds three lines']]
         const boxes = Array.from(
-          el.querySelectorAll('.room-header, .incident-badge, .overseer-alert-badge, .room-actions')
+          el.querySelectorAll('.room-header, .incident-badge, .room-actions')
         )
         return boxes.flatMap((a, i) =>
           boxes

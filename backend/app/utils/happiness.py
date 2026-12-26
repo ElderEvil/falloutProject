@@ -75,6 +75,8 @@ class DwellerSituation:
     has_happiness_pet: bool = False
     discomfort_rank: int = 0
     rival_count: int = 0
+    # The shift from the Overseer's standing order; 0 without one and outside the vault.
+    order_contentment: float = 0.0
 
 
 def drift_share(ticks: float) -> float:
@@ -176,6 +178,8 @@ def contentment_target(situation: DwellerSituation) -> tuple[float, dict[str, fl
         parts["Combat"] = cfg.target_combat
     if situation.has_happiness_pet:
         parts["Pet"] = cfg.target_pet
+    if situation.order_contentment:
+        parts["Overseer's order"] = situation.order_contentment
     if situation.discomfort_rank:
         # Severity gradient: mild costs one step, moderate two, strong three.
         parts["Coworker discomfort"] = cfg.target_discomfort_step * situation.discomfort_rank

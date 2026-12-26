@@ -72,6 +72,9 @@ vi.mock('@/core/composables/useToast', () => ({
 vi.mock('@/core/plugins/axios', () => ({
   default: {
     get: vi.fn((url: string) => {
+      if (url.endsWith('/candidates')) return Promise.resolve({ data: [] })
+      if (url.includes('/petition/'))
+        return Promise.resolve({ data: { capacity: 1, overseer: null, cases: [], orders: {} } })
       if (url.includes('/arena/') && url.endsWith('/state')) {
         return Promise.resolve({
           data: {
@@ -395,6 +398,18 @@ describe('RoomDetailModal', () => {
       const diner = mountRoom({ name: 'Diner', category: 'production' })
       await flushPromises()
       expect(diner.find('.overseer-oversight').exists()).toBe(false)
+    })
+
+    it('opens the Office on its desk and puts the desk’s action in the bottom bar', async () => {
+      const office = mountRoom({ name: "Overseer's Office", ability: null, capacity: 2 })
+      await flushPromises()
+      const tabs = office.findAll('[role="tab"]').map((tab) => tab.text())
+      expect(tabs.slice(0, 3)).toEqual(['Daily order', 'Complaints', 'Vault briefing'])
+
+      await click(office, 'Choose an Overseer')
+      expect(office.find('.overseer-picker').exists()).toBe(true)
+      await click(office, 'Back')
+      expect(office.find('.overseer-picker').exists()).toBe(false)
     })
 
     it.each([true, false])('renders the dialog body only while open=%s', (open) => {

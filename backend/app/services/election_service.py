@@ -28,12 +28,11 @@ from app.options.petitions import (
     PetitionOptionKey,
 )
 from app.schemas.overseer import AssemblySessionRead, OverseerElectionRead
-from app.services.dweller_assignment_service import OVERSEERS_OFFICE_ROOM_TYPE
 from app.services.notification_service import NotificationService
-from app.services.overseer_service import authority, get_overseer
+from app.services.overseer_service import authority, ended_order, get_overseer
 from app.services.petition_service import PetitionCase, petition_service
 from app.services.vault.scenario_service import vault_scenario_service
-from app.utils.objective_constants import normalize_room_type
+from app.utils.objective_constants import OVERSEERS_OFFICE_ROOM_TYPE, normalize_room_type
 from app.utils.time import utcnow
 
 TERM = timedelta(hours=ELECTION_TERM_HOURS)
@@ -160,7 +159,10 @@ async def _elect_transaction(db_session: AsyncSession, vault: Vault) -> bool:
         winner = incumbent  # nobody is home to vote: a living incumbent away from the vault keeps the chair
     names = {dweller.id: dweller.display_name for dweller in electorate}
     standings = sorted(votes.items(), key=lambda item: (-item[1], str(item[0])))[:TALLY_LIMIT]
-    vault.overseer_id = None if winner is None else winner.id
+    winner_id = None if winner is None else winner.id
+    if winner_id != vault.overseer_id:
+        vault.overseer_order = ended_order(vault, utcnow())
+    vault.overseer_id = winner_id
     vault.overseer_ballot = {
         "held_at": utcnow().isoformat(),
         "voters": len(electorate),
@@ -170,9 +172,9 @@ async def _elect_transaction(db_session: AsyncSession, vault: Vault) -> bool:
     message = _announcement(winner, incumbent, votes, len(electorate))
     # No dweller link when nobody voted: a kept incumbent may be fighting in the Combat Zone, and the
     # link's foreign-key check would wait on the row the engine locks before this vault (#1932).
-    winner_id = None if winner is None or not electorate else winner.id
+    from_id = None if winner is None or not electorate else winner.id
     await NotificationService.notify_vote(
-        db_session, vault, NotificationType.OVERSEER_ELECTED, from_dweller_id=winner_id, message=message
+        db_session, vault, NotificationType.OVERSEER_ELECTED, from_dweller_id=from_id, message=message
     )
     return True
 

@@ -601,8 +601,7 @@ describe('Vault Store', () => {
       await nextTick()
       expect(refresh).not.toHaveBeenCalled()
       emitTick(tickFrame({ election: true }))
-      await nextTick()
-      expect(refresh).toHaveBeenCalledWith('vault-1')
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalledWith('vault-1'))
     })
 
     it('ignores a flat tick payload without the results envelope', async () => {

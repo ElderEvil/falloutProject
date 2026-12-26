@@ -149,6 +149,8 @@ export interface RoomPanel {
   mainAction: RoomMainAction | null
   /** Nothing about the room can change now. */
   locked?: boolean
+  /** Leaves the step the player is in, when there is one. */
+  back?: (() => void) | null
 }
 
 /** What the room calls the people posted to it. */

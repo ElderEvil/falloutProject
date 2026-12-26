@@ -263,6 +263,7 @@ test('authenticated vault route keeps the briefing in the Overseer’s Office', 
   await expect(page.locator('.overseer-briefing')).toHaveCount(0)
 
   await page.getByRole('button', { name: /Overseer's Office/i }).click()
+  await page.getByRole('tab', { name: 'Vault briefing' }).click()
   const briefing = page.locator('.overseer-briefing')
   await expect(briefing).toBeVisible()
   await expect(briefing).toContainText('VAULT STATUS')

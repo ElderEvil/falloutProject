@@ -4,11 +4,14 @@ The chair can stay empty — petitions still run at base capacity. A dead holder
 read, so there is no sweep to run. Vaults 99 and 66 govern themselves (``election_service``).
 """
 
+from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.crud import dweller as dweller_crud
+from app.crud import game_state_crud
 from app.crud import vault as vault_crud
 from app.models.dweller import Dweller
 from app.models.vault import Vault
@@ -20,6 +23,7 @@ from app.options.petitions import (
 from app.services.relationship_service import effective_charisma
 from app.services.vault.scenario_service import vault_scenario_service
 from app.utils.exceptions import ResourceNotFoundException, ValidationException
+from app.utils.time import utcnow
 
 
 def authority(dweller: Dweller) -> int:
@@ -49,9 +53,37 @@ _REFUSALS = {
 }
 
 
-def _refuse_when_elected(vault: Vault) -> None:
+def refuse_when_self_governed(vault: Vault) -> None:
     if government := vault_scenario_service.government(vault):
         raise ValidationException(detail=_REFUSALS[government])
+
+
+async def vault_clock(db_session: AsyncSession, vault_id: UUID) -> tuple[datetime, bool]:
+    """(now, paused) for a vault: a paused vault's clock stands still at the moment it paused."""
+    state = await game_state_crud.get_by_vault_id(db_session, vault_id)
+    if state is not None and state.is_paused and state.paused_at is not None:
+        return state.paused_at, True
+    return utcnow(), False
+
+
+def ended_order(vault: Vault, at: datetime) -> dict[str, Any] | None:
+    """The order record once its issuer leaves the chair: it stops now, but the daily wait still runs."""
+    if not vault.overseer_order:
+        return None
+    return {"ended_at": at.isoformat(), **vault.overseer_order}
+
+
+async def _change_seat(db_session: AsyncSession, vault_id: UUID, overseer_id: UUID | None, *, commit: bool) -> None:
+    """Move the chair and end the running order, read under the vault lock so a concurrent order survives."""
+    vault = await vault_crud.get_for_update(db_session, vault_id)
+    if vault is None:
+        raise ResourceNotFoundException(Vault, vault_id)
+    if vault.overseer_id == overseer_id:
+        await vault_crud.update(db_session, vault_id, {}, commit=commit)  # another request got here first
+        return
+    now, _paused = await vault_clock(db_session, vault_id)
+    seat_change = {"overseer_id": overseer_id, "overseer_order": ended_order(vault, now)}
+    await vault_crud.update(db_session, vault_id, seat_change, commit=commit)
 
 
 async def get_overseer(db_session: AsyncSession, vault: Vault) -> Dweller | None:
@@ -67,7 +99,7 @@ async def get_overseer(db_session: AsyncSession, vault: Vault) -> Dweller | None
 
 async def appoint(db_session: AsyncSession, vault: Vault, dweller_id: UUID, *, commit: bool = True) -> Dweller:
     """Seat a living, non-deleted adult from this vault; re-appointing the holder is a no-op."""
-    _refuse_when_elected(vault)
+    refuse_when_self_governed(vault)
     # Include deleted rows so a deleted candidate is refused (400), not reported missing (404).
     dwellers = await dweller_crud.get_by_ids_in_vault(db_session, [dweller_id], vault.id, include_deleted=True)
     if not dwellers:
@@ -83,13 +115,13 @@ async def appoint(db_session: AsyncSession, vault: Vault, dweller_id: UUID, *, c
         msg = "Only an adult can oversee the vault"
         raise ValidationException(detail=msg)
     if vault.overseer_id != dweller.id:
-        await vault_crud.update(db_session, vault.id, {"overseer_id": dweller.id}, commit=commit)
+        await _change_seat(db_session, vault.id, dweller.id, commit=commit)
     return dweller
 
 
 async def recall(db_session: AsyncSession, vault: Vault, *, commit: bool = True) -> None:
     """Clear the seat; recalling an empty chair is a no-op."""
-    _refuse_when_elected(vault)
+    refuse_when_self_governed(vault)
     if vault.overseer_id is None:
         return
-    await vault_crud.update(db_session, vault.id, {"overseer_id": None}, commit=commit)
+    await _change_seat(db_session, vault.id, None, commit=commit)

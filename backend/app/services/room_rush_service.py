@@ -34,6 +34,7 @@ from app.schemas.room_rush import RoomRushQuote, RoomRushResourceGain, RoomRushR
 from app.services.collectible_service import collectible_service
 from app.services.combat import incident_spawning
 from app.services.notification_service import notification_service
+from app.services.overseer_order_service import current_order
 from app.services.resource_manager_service import ResourceManager, compute_medical_capacity, load_rival_pairs
 from app.services.rewards.resources import grant_experience
 from app.services.vault.scenario_service import vault_scenario_service
@@ -371,6 +372,8 @@ class RoomRushService:
         production_multiplier = await collectible_service.bonus_multiplier(
             db_session, vault_id=vault.id, bonus_type=PRODUCTION_PCT
         )
+        if order := await current_order(db_session, vault):
+            production_multiplier *= order.production
         raw_payout = self.resource_manager.calculate_room_production(
             room,
             workers,

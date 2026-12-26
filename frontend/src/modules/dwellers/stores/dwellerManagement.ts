@@ -13,8 +13,6 @@ import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { getLineage, type LineageResponse } from '../services/lineageService'
 import { isOverseersOffice } from '@/modules/rooms/models/roomParts'
-import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
-import { selfGoverned } from '@/modules/social/models/petition'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 
 type AutoAssignResponse = components['schemas']['AutoAssignResponse']
@@ -178,6 +176,13 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
       room = find()
     }
     if (!isOverseersOffice(room)) return
+    // Loaded only for the Office, so other pages never pay for it.
+    const office = await Promise.all([
+      import('@/modules/social/stores/petitionBoard'),
+      import('@/modules/social/models/petition'),
+    ]).catch(() => null)
+    if (!office) return
+    const [{ usePetitionBoardStore }, { selfGoverned }] = office
     const boardStore = usePetitionBoardStore()
     // An unread board cannot tell the holder from a newcomer, so ask before offering.
     if (!boardStore.boardFor(vaultId) && !(await boardStore.fetchBoard(vaultId))) return

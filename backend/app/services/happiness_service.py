@@ -3,6 +3,7 @@
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -20,6 +21,7 @@ from app.models.room import Room
 from app.models.vault import Vault
 from app.options.pet_modifiers import pet_modifiers_for
 from app.options.races import discomfort_between
+from app.services.overseer_order_service import current_order, standing_order
 from app.services.radio_service import RadioService
 from app.utils.exceptions import ResourceNotFoundException
 from app.utils.happiness import (
@@ -29,6 +31,7 @@ from app.utils.happiness import (
     resource_state_from_ratios,
     split_happiness,
 )
+from app.utils.time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -57,8 +60,13 @@ class HappinessService:
     """Service for managing dweller happiness."""
 
     @staticmethod
-    async def load_contentment_context(db_session: AsyncSession, vault_id: UUID) -> ContentmentContext:
+    async def load_contentment_context(
+        db_session: AsyncSession, vault_id: UUID, *, window: tuple[datetime, int] | None = None
+    ) -> ContentmentContext:
         """Resolve the vault-wide happiness inputs and every dweller's target once.
+
+        ``window`` (start, seconds) weighs the Overseer's order by the part of that span it covered, so a
+        catch-up never backdates it; without one the order in force right now counts in full.
 
         Raises:
             ResourceNotFoundException: when the vault no longer exists.
@@ -70,6 +78,11 @@ class HappinessService:
         vault_factors = await HappinessService._calculate_vault_factors(
             db_session, vault, active_incidents, radio_rooms
         )
+        if window is not None:
+            standing = await standing_order(db_session, vault)
+            vault_factors["order_contentment"] = (
+                standing.order.contentment * standing.share(*window) if standing else 0.0
+            )
 
         room_ids = {dweller.room_id for dweller in dwellers if dweller.room_id is not None}
         rooms_by_id = (
@@ -136,10 +149,13 @@ class HappinessService:
         db_session: AsyncSession,
         vault_id: UUID,
         seconds_passed: int = 60,
+        *,
+        window_start: datetime | None = None,
     ) -> dict:
         """Update happiness for all dwellers in a vault based on conditions."""
         try:
-            context = await HappinessService.load_contentment_context(db_session, vault_id)
+            window = (window_start or utcnow() - timedelta(seconds=seconds_passed), seconds_passed)
+            context = await HappinessService.load_contentment_context(db_session, vault_id, window=window)
         except ResourceNotFoundException:
             return {"error": "Vault not found"}
 
@@ -244,6 +260,7 @@ class HappinessService:
         )
 
         # A studio only broadcasts while a dweller works it; an unstaffed room adds nothing.
+        order = await current_order(db_session, vault)
         radio_on_air, radio_happiness_rate = await RadioService.happiness_broadcast(db_session, vault, radio_rooms)
 
         return {
@@ -255,6 +272,7 @@ class HappinessService:
             "water_ratio": water_ratio,
             "radio_on_air": radio_on_air,
             "radio_happiness_rate": radio_happiness_rate,
+            "order_contentment": order.contentment if order else 0.0,
         }
 
     @staticmethod
@@ -299,6 +317,7 @@ class HappinessService:
                 default=0,
             ),
             rival_count=sum(1 for coworker in coworkers if coworker.id in rival_ids),
+            order_contentment=vault_factors.get("order_contentment", 0.0) if dweller.is_in_vault else 0.0,
         )
 
     @staticmethod

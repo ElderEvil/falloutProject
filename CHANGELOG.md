@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.212.0 (2026-12-26)
+
+### Features
+
+* **quests:** show the original place picture on quest cards ([#2116](https://github.com/ElderEvil/falloutProject/issues/2116)) ee4fc40
+
 ## 3.211.0 (2026-12-25)
 
 ### Features

@@ -161,6 +161,16 @@ async def test_combat_objective_uses_combat_flow(async_session: AsyncSession, ro
     assert any("hits the raiders" in event.message for event in threat_hits)
 
 
+async def test_an_overwhelming_round_counts_only_the_enemies_there_were(
+    async_session: AsyncSession, room_with_dwellers: dict
+):
+    incident = await raise_incident(async_session, room_with_dwellers["room"], IncidentType.RAIDER_ATTACK)
+    with _combat_only(0.0, 4000.0):
+        result = await incident_service.process_incident(async_session, incident, 2)
+    await async_session.refresh(incident)
+    assert result.enemies_defeated == incident.enemies_defeated == incident.difficulty * 2
+
+
 async def test_containment_resolves_at_full_progress(
     async_session: AsyncSession, room_with_dwellers: dict, monkeypatch: pytest.MonkeyPatch
 ):

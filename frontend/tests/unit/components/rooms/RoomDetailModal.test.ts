@@ -1139,6 +1139,26 @@ describe('RoomDetailModal', () => {
         ...overrides,
       } as never)
 
+    it('leaves a way to follow attackers who moved on to the next room', async () => {
+      useRoomStore().rooms = [{ ...mockRoom, id: 'room-2', name: 'Diner' }] as never
+      seedIncident()
+      const wrapper = mountRoom()
+      expect(wrapper.find('.moved-on').exists()).toBe(false)
+
+      useIncidentStore().incidents.set('incident-1', {
+        ...liveIncident,
+        room_id: 'room-2',
+      } as never)
+      await flushPromises()
+      expect(wrapper.find('.moved-on').text()).toContain('moved on to Diner')
+      await click(wrapper, 'Follow them')
+      expect(wrapper.emitted('openRoom')).toEqual([['room-2']])
+
+      // Another room never saw this attack.
+      await wrapper.setProps({ room: { ...mockRoom, id: 'room-3' } as never })
+      expect(wrapper.find('.moved-on').exists()).toBe(false)
+    })
+
     it('keeps raider defenders visible when a roster filter hides them', () => {
       seedIncident()
       seedDwellers([], {

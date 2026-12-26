@@ -66,6 +66,7 @@ const emit = defineEmits<{
   close: []
   roomUpdated: []
   reviewIncidents: []
+  openRoom: [roomId: string]
 }>()
 
 const actionError = ref<string | null>(null)
@@ -98,6 +99,27 @@ const liveIncident = computed(() => {
   // The existing aftermath request brings the final journal. Keep the scene
   // mounted until it arrives and the final resolved actions have played.
   return aftermath.sceneLoading || ['resolved', 'failed'].includes(scene.status) ? scene : null
+})
+
+// A raid that breaks through goes on to the next room; leave the player a way to follow it.
+const seenIncidentId = ref<string | null>(null)
+watch(
+  [() => props.modelValue && props.room?.id, () => liveIncident.value?.id],
+  ([roomId, incidentId], [previousRoomId]) => {
+    if (incidentId) seenIncidentId.value = incidentId
+    else if (roomId !== previousRoomId) seenIncidentId.value = null
+  },
+  { immediate: true }
+)
+const movedOn = computed(() => {
+  const id = seenIncidentId.value
+  if (!id || liveIncident.value) return null
+  const active = incidentStore.activeIncidents.find((incident) => incident.id === id)
+  const over = [...incidentStore.aftermaths.values()].find((report) => report.incidentId === id)
+  const roomId = active?.room_id ?? over?.roomId
+  if (!roomId || roomId === props.room?.id) return null
+  const name = roomStore.rooms.find((room) => room.id === roomId)?.name ?? 'the next room'
+  return { roomId, name, over: !active }
 })
 
 // Which sections this room renders — decided by the part registry, nowhere else.
@@ -333,6 +355,20 @@ onUnmounted(() => {
       <div v-if="actionError && !has('incident') && !has('aftermath')" class="error-banner">
         <Icon icon="mdi:alert-circle" class="h-5 w-5" />
         {{ actionError }}
+      </div>
+      <div
+        v-if="movedOn"
+        role="status"
+        class="moved-on flex shrink-0 items-center gap-3 rounded border border-warning/60 bg-warning/10 px-3 py-2 text-sm"
+      >
+        {{
+          movedOn.over
+            ? `The attack moved on and ended in ${movedOn.name}.`
+            : `The attackers moved on to ${movedOn.name}.`
+        }}
+        <Button size="sm" variant="outline" @click="emit('openRoom', movedOn.roomId)">
+          {{ movedOn.over ? 'See the result' : 'Follow them' }}
+        </Button>
       </div>
       <RoomIncidentDetail
         v-if="has('incident') && liveIncident"
@@ -572,6 +608,12 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+/* Messages wait over the empty side of the header, clear of the tabs and the close button. */
+:global(body:has(.room-window) .toast-container) {
+  top: 0.5rem;
+  right: max(5rem, calc(50vw - 27.5rem));
+}
+
 /* The Vault Boy tip would cover the bottom bar. */
 :global(body:has(.room-window) .vault-boy-feedback) {
   z-index: 40;

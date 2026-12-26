@@ -9,10 +9,9 @@ function mountControls(mode: string, raidRiskPerHour = 0) {
   return mount(RadioControls, {
     props: {
       localRadioMode: mode,
-      isRecruiting: false,
-      manualRecruitCost: 100,
       assignedDwellers: [],
       raidRiskPerHour,
+      recruitOdds: null,
     },
     global: {
       stubs: { Icon: true },
@@ -65,22 +64,5 @@ describe('RadioControls raid beacon warning', () => {
     expect(wrapper.get('.beacon-warning').text()).toBe(
       'This broadcast is a beacon — expect raiders within the hour.'
     )
-  })
-})
-
-describe('RadioControls recruit price', () => {
-  it('cannot recruit before the price is known', async () => {
-    const wrapper = mountControls('recruitment')
-    await wrapper.setProps({
-      assignedDwellers: [{ id: 'd1' }] as never,
-      manualRecruitCost: null,
-    })
-    const button = wrapper.get('.recruit-btn')
-    expect(button.attributes('disabled')).toBeDefined()
-    expect(button.text()).not.toMatch(/caps/)
-
-    await wrapper.setProps({ manualRecruitCost: 500 })
-    expect(button.attributes('disabled')).toBeUndefined()
-    expect(button.text()).toContain('500 caps')
   })
 })

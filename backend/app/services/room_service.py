@@ -19,6 +19,7 @@ from app.models.room import Room
 from app.models.vault import Vault
 from app.schemas.dweller import DwellerUpdate
 from app.schemas.room import RoomBuild, RoomCreate, RoomUpdate
+from app.services.overseer_service import resume_order, vault_clock
 from app.services.room_assignment_policy import vault_placement_guard
 from app.services.room_remodel_service import refuse_rooms_under_attack
 from app.services.training_service import training_service
@@ -33,6 +34,7 @@ from app.utils.exceptions import (
     UniqueRoomViolationException,
     VaultOperationException,
 )
+from app.utils.objective_constants import OVERSEERS_OFFICE_ROOM_TYPE, normalize_room_type
 from app.utils.room_assets import ROOM_STYLE_IMAGES, get_room_image_url
 from app.utils.static_data import game_data_store
 
@@ -605,6 +607,8 @@ class RoomService:
 
         obj_in_db: Room = await crud.room.create(db_session, obj_in=obj_in, commit=False)
 
+        if vault.overseer_order and normalize_room_type(obj_in_db.name) == OVERSEERS_OFFICE_ROOM_TYPE:
+            await resume_order(db_session, vault, "missing_at")
         if crud.room.requires_recalculation(obj_in_db):
             await vault_service.recalculate_vault_attributes(
                 db_session=db_session, vault_obj=vault, room_obj=obj_in_db, action=RoomActionEnum.BUILD, commit=False
@@ -681,6 +685,10 @@ class RoomService:
         if door is not None:
             await incident_crud.move_to_room(db_session, [room_id], door.id)
         db_obj = await crud.room.delete(db_session, id=room_id, commit=False)
+
+        if vault.overseer_order and normalize_room_type(db_obj.name) == OVERSEERS_OFFICE_ROOM_TYPE:
+            now, _ = await vault_clock(db_session, vault.id)
+            vault.overseer_order = {**vault.overseer_order, "missing_at": now.isoformat()}
 
         refund = room_rules.room_refund(db_obj)
 

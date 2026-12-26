@@ -13,11 +13,19 @@ const error = ref<string | null>(null)
 const offer = computed(() => boardStore.seatOffer)
 const open = computed(() => offer.value !== null)
 const title = computed(() =>
-  offer.value ? `Seat ${offer.value.name} as Overseer?` : 'Appoint an Overseer'
+  offer.value ? `Appoint ${offer.value.name} as Overseer?` : 'Appoint an Overseer'
 )
 const message = computed(() => {
   const name = offer.value?.name ?? 'This dweller'
-  return `${name} is posted in the Overseer's Office. Give them the chair? A seated Overseer with Charisma above 8 opens a second petition case; without one, petitions run at a single case.`
+  const board = offer.value && boardStore.boardFor(offer.value.vaultId)
+  return [
+    `${name} now works in the Office. An Overseer can also give one order a day.`,
+    board?.overseer && `They will replace ${board.overseer.name}.`,
+    board?.orders?.active_key && 'Today’s order will stop immediately.',
+    'Cancel keeps their job here.',
+  ]
+    .filter(Boolean)
+    .join(' ')
 })
 
 watch(offer, () => {
@@ -30,7 +38,7 @@ async function confirm(): Promise<void> {
   error.value = null
   try {
     const seated = await boardStore.appoint(pending.vaultId, pending.dwellerId)
-    toast.success(`${seated.name} takes the chair — authority ${seated.authority}.`)
+    toast.success(`${seated.name} is now Overseer.`)
   } catch (caught) {
     // A refusal belongs to the offer that asked; a replacement offer must not inherit it.
     if (offer.value !== pending) return

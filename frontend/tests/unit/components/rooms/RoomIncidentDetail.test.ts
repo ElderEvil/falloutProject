@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vite-plus/test'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
+import { withBottomBar } from '../../helpers/roomPanel'
 import RoomIncidentDetail from '@/modules/rooms/components/RoomIncidentDetail.vue'
 import IncidentScene from '@/modules/rooms/components/IncidentScene.vue'
 import DwellerListRow from '@/modules/dwellers/components/DwellerListRow.vue'
@@ -70,7 +71,7 @@ const teamMember = (dwellerId: string): IncidentTeamMember => ({
 })
 
 const mountDetail = async (props: Record<string, unknown> = {}, flush = true) => {
-  const wrapper = mount(RoomIncidentDetail, {
+  const wrapper = mount(withBottomBar(RoomIncidentDetail), {
     props: { incident: incident(), vaultId: 'vault-1', dwellers: [], ...props },
     global: {
       stubs: {
@@ -87,7 +88,9 @@ const mountDetail = async (props: Record<string, unknown> = {}, flush = true) =>
 }
 
 const clickButton = async (wrapper: VueWrapper, text: string) => {
-  const button = wrapper.findAll('button').find((entry) => entry.text().includes(text))
+  const button = wrapper
+    .findAll('button:not([role="tab"])')
+    .find((entry) => entry.text().includes(text))
   expect(button, `button "${text}"`).toBeDefined()
   await button!.trigger('click')
 }
@@ -147,7 +150,9 @@ describe('RoomIncidentDetail', () => {
     const icons = wrapper
       .findAll('.incident-responder')
       .map((slot) =>
-        slot.findAll('button').map((button) => button.attributes('aria-label')?.split(' ')[1])
+        slot
+          .findAll('button:not([aria-label^="Open "])')
+          .map((button) => button.attributes('aria-label')?.split(' ')[1])
       )
     expect(icons).toEqual([['Stimpak'], [], ['RadAway'], ['Stimpak', 'RadAway'], []])
     expect(wrapper.find('header button').exists()).toBe(false)
@@ -202,7 +207,9 @@ describe('RoomIncidentDetail', () => {
     // The suggestion stages a selection; nothing is dispatched until confirmed.
     expect(assignResponders).not.toHaveBeenCalled()
     expect(
-      wrapper.findAll('button').filter((button) => button.text().includes('Selected'))
+      wrapper
+        .findAll('button:not([role="tab"])')
+        .filter((button) => button.text().includes('Selected'))
     ).toHaveLength(3)
     await clickButton(wrapper, 'Send 3 selected')
 
@@ -249,7 +256,7 @@ describe('RoomIncidentDetail', () => {
     await clickButton(wrapper, 'Suggest squad')
     // Deselect the weaker of the two suggestions (Bob is first, Alice second).
     const selected = wrapper
-      .findAll('button')
+      .findAll('button:not([role="tab"])')
       .filter((button) => button.text().includes('Selected'))
     await selected[1].trigger('click')
     await clickButton(wrapper, 'Send 1 selected')
@@ -350,16 +357,12 @@ describe('RoomIncidentDetail', () => {
     expectSent(['d1'])
   })
 
-  it('keeps the battle log and manual helper list behind disclosures', async () => {
+  it('keeps the helpers and the battle log in tabs under the fight', async () => {
     const wrapper = await mountDetail({ dwellers: [dweller({ id: 'd1', first_name: 'Alice' })] })
 
-    const disclosures = wrapper.findAll('details')
-    expect(disclosures).toHaveLength(2)
-    const log = wrapper.get('details[aria-label="Battle journal"]')
-    expect(log.find('summary').text()).toContain('Battle log ·')
-    expect(log.find('[aria-label="Battle log"]').exists()).toBe(true)
-    const helper = disclosures.find((entry) => entry.find('summary').text().includes('Add helper'))
-    expect(helper?.find('summary').text()).toContain('Add helper · 1 available')
+    const tabs = wrapper.findAll('[role="tab"]').map((tab) => tab.text())
+    expect(tabs).toEqual(['Helpers · 1 free', 'Battle log 0'])
+    expect(wrapper.find('[aria-label="Battle log"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('Room management is locked')
   })
 
@@ -385,7 +388,9 @@ describe('RoomIncidentDetail', () => {
 
     // Every control must be inert until the first request settles.
     expect(
-      wrapper.findAll('button').every((button) => button.attributes('disabled') !== undefined)
+      wrapper
+        .findAll('button:not([role="tab"])')
+        .every((button) => button.attributes('disabled') !== undefined)
     ).toBe(true)
     expect(assignResponders).toHaveBeenCalledTimes(1)
 
@@ -496,7 +501,9 @@ describe('RoomIncidentDetail', () => {
       dwellers: [dweller({ id: 'd7', first_name: 'Gus', room_id: 'room-2' })],
     })
 
-    const suggest = wrapper.findAll('button').find((button) => button.text() === 'Suggest squad')
+    const suggest = wrapper
+      .findAll('button:not([role="tab"])')
+      .find((button) => button.text() === 'Suggest squad')
     expect(suggest?.attributes('disabled')).toBeDefined()
     await suggest!.trigger('click')
 
@@ -524,7 +531,7 @@ describe('RoomIncidentDetail', () => {
     )
 
     // Pending team load: availability is unknown, so there are no send controls.
-    expect(wrapper.findAll('button')).toHaveLength(0)
+    expect(wrapper.findAll('button:not([role="tab"])')).toHaveLength(0)
     expect(wrapper.text()).toContain('Waiting for incident teams')
     expect(assignResponders).not.toHaveBeenCalled()
 
@@ -533,7 +540,9 @@ describe('RoomIncidentDetail', () => {
 
     // Load resolved: the controls are usable again.
     expect(
-      wrapper.findAll('button').some((button) => button.attributes('disabled') === undefined)
+      wrapper
+        .findAll('button:not([role="tab"])')
+        .some((button) => button.attributes('disabled') === undefined)
     ).toBe(true)
   })
 
@@ -546,7 +555,9 @@ describe('RoomIncidentDetail', () => {
       const wrapper = await mountDetail({ dwellers: [dweller()] })
 
       expect(wrapper.findAllComponents(DwellerListRow)).toHaveLength(0)
-      expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Retry'])
+      expect(wrapper.findAll('button:not([role="tab"])').map((button) => button.text())).toEqual([
+        'Retry',
+      ])
       expect(wrapper.text()).toContain('Waiting for incident teams')
       expect(wrapper.text()).not.toContain('All available adults')
       expect(assignResponders).not.toHaveBeenCalled()
@@ -594,7 +605,7 @@ describe('RoomIncidentDetail', () => {
       incident: incident({ events }),
     })
 
-    expect(wrapper.text().includes('First round runs on the next vault tick.')).toBe(pending)
+    expect(wrapper.text().includes('Waiting for the first round.')).toBe(pending)
   })
 
   it('asks for help when the room has no responders yet', async () => {

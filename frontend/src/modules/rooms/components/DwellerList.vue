@@ -142,8 +142,6 @@ const currentRoomName = (dweller: (typeof dwellerStore.dwellers)[number]): strin
   background: var(--color-surface-sunken);
   border: 1px solid var(--color-theme-glow);
   border-radius: 4px;
-  max-height: 240px;
-  overflow-y: auto;
 }
 
 .picker-note {

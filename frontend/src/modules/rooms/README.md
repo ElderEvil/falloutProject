@@ -14,7 +14,7 @@ Room management module. Handles vault room grid layout, construction, production
 - `components/RoomDetailModal.vue` — room detail dialog
 - `components/RoomIncidentDetail.vue` — live incident overlay: scene, visible battle log, reviewed squad suggestions, and a manual helper disclosure
 - `components/IncidentScene.vue` — room preview with resident/helper portraits (six visible, then a `+N` chip), health bars, scaled threats, containment, floating damage, and arena-style lunge/impact motion
-- `components/IncidentBattleLog.vue` — incident journal rounds for the overlay
+- `components/IncidentBattleLog.vue` — incident journal in the Battle log tab
 - `components/BattleLog.vue` — shared event log (optional timestamps, skill highlighting, grouping, autoscroll, live region) for arena and incident journals
 - `components/RoomActions.vue` — room action buttons (upgrade, destroy)
 - `components/ProductionStats.vue` — room production statistics

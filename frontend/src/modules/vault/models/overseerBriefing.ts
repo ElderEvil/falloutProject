@@ -21,13 +21,3 @@ export interface OverseerBriefingData {
   trainingPath: string
   questsPath: string
 }
-
-export const getOverseerAttentionCount = (briefing: OverseerBriefingData): number =>
-  Math.min(
-    3,
-    Number(briefing.activeIncidentCount > 0) +
-      Math.min(briefing.resourceWarnings.length, 2) +
-      Number(briefing.unassignedCount > 0) +
-      Number(briefing.populationUtilization >= 90) +
-      Number(briefing.happiness < 50)
-  )

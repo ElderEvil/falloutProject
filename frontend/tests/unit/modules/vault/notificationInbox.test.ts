@@ -94,6 +94,8 @@ describe('notification inbox', () => {
     await page
     await flushPromises()
     expect(store.unreadCount).toBe(4)
+    expect(await store.markAllRead(null)).toBe(false)
+    expect(axios.post).not.toHaveBeenCalled()
     incidents.finishPlayback('fight')
     expect(store.unreadCount).toBe(5)
   })

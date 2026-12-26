@@ -815,6 +815,10 @@ Barbershop is separate: it admits humans and human-presenting synths (`passes_as
 ghoul and super mutant is rejected there. All synth generations remain explicitly non-breeding,
 including Gen-3: passing as human is a social/visual rule, not a reproduction rule.
 
+**The Barbershop has no worker.** A built Barbershop is always open. Nobody can be posted there
+(`validate_room_assignment` and auto-assignment both refuse it); a client only visits and keeps
+their room and status, but must be inside the vault.
+
 **Barbershop pricing.** A haircut or color change costs 250 caps by default. Violet and Aurora
 add 150 caps when applied. A skin change costs 200 caps independently, even when a gradient
 is already worn. The studio reads all three prices from room status. Raider cuts have fixed
@@ -878,11 +882,11 @@ loop per message.
 
 Each loop owns one task engine. Never share an `AsyncEngine` between loops: the
 default pool holds asyncpg connections bound to the loop that opened them.
-The task engine defaults to `TASK_DB_POOL_SIZE=2` and
-`TASK_DB_MAX_OVERFLOW=0` because a tick can hold one session while a nested
-objective handler opens a second. With four worker processes and eight threads
-each, this caps the task side at 64 connections instead of the default 5+10
-pool multiplied across 32 loops. `Settings` validates the combined API/task
+The task engine defaults to `TASK_DB_POOL_SIZE=3` and
+`TASK_DB_MAX_OVERFLOW=0` because a combat tick holds its lock connection and its
+session while a nested objective handler opens a third. With three worker processes
+and eight threads each, this caps the task side at 72 connections instead of the default 5+10
+pool multiplied across 24 loops. `Settings` validates the combined API/task
 budget against `POSTGRES_MAX_CONNECTIONS`; see `docs/DEPLOYMENT.md`.
 
 Engines currently live until the worker process exits. If short-lived loops or
@@ -1211,6 +1215,36 @@ charges catalog `value` × `CARAVAN_PRICE_MULTIPLIER` (1.25) through `withdraw_c
 `grant_item`, and records the sale in `sold`; the whole purchase is one transaction. The grant is
 deferred so no collection event fires while the caps debit is uncommitted; the event is delivered
 once the purchase commits.
+
+## Overseer orders
+
+The Overseer gives one standing order a day from the Office (`overseer_order_service`, catalog in
+`app/options/overseer_orders.py`). Every order has a benefit and a price, and who holds the chair decides which are on
+offer: anyone can give Double shifts or Rest day, Family hours needs a living partner, child or parent in the vault,
+and ghouls, super mutants and synths each have one of their own. Eligibility is checked when the order is given.
+
+`vault.overseer_order` (`key`, `dweller_id`, `issued_at`) is both the running order and the daily lockout
+(`ORDER_TERM_HOURS`). Effects are derived on read: a dead issuer or a missing Office suspends them, and `ended_at`,
+set when the chair changes hands, stops them for good. The wait for the next order runs on either way, so reseating
+someone never buys a second order. The clock stands still while the vault is paused, and no order can be given then.
+
+Catch-up counts only time in force. Demolition records `missing_at`. The issuer’s death timestamp supplies
+`dead_at`, which a seat change or clock shift preserves. Rebuilding or reviving closes the corresponding gap
+in the same transaction. Overlapping gaps count once. Resume shifts these boundaries along with the order.
+
+- **Production** scales the tick and rushes at the same place as the collectible set bonus.
+- **Food and water use** scales consumption, not output.
+- **Contentment** is a named part of the happiness target for dwellers inside the vault.
+
+`GET /overseer/vault/{id}/candidates` lists every adult with the orders only they add and how many complaints they can
+hear, so the player compares people before appointing one. An order's words come from its numbers (`OverseerOrder.effects`).
+
+In the client the Office opens on two desks, Daily order and Complaints, before the tabs every room has. `officeHint`
+picks the one decision the map marks with "!": a worsening complaint, an empty job, a free order, then any complaint.
+Every choice is reviewed before it is saved.
+
+A long catch-up counts an order only for the part of the window it covered, in stocks and in happiness. Vault 99's player gives orders in the elected
+Overseer's name, and a new winner ends the old one. Vault 66 has no Overseer and no orders.
 
 ## Self-governed vaults (Vaults 66 and 99)
 

@@ -2,6 +2,45 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.215.0 (2026-12-26)
+
+### Features
+
+* **overseer:** give one daily order that depends on who holds the chair ([#2100](https://github.com/ElderEvil/falloutProject/issues/2100)) caa3c1a
+
+## 3.214.0 (2026-12-26)
+
+### Features
+
+* **rooms:** show the Arena and attacks in the shared window ([#2122](https://github.com/ElderEvil/falloutProject/issues/2122)) e8f4a4e
+* **rooms:** show the Arena, attacks and their results in the shared window 4e4d1a6
+
+### Bug Fixes
+
+* **rooms:** keep the fight in view and the attackers in reach e26bf48
+* **rooms:** show the real crew after a fight and the server's training times ba5706d
+
+## 3.213.0 (2026-12-26)
+
+### Features
+
+* **barbershop:** open to clients without a worker a12a366
+* **barbershop:** open to clients without a worker ([#2120](https://github.com/ElderEvil/falloutProject/issues/2120)) e52443e, closes #2100
+* **rooms:** one shared window for every working room b5ba24e
+* **rooms:** one shared window for every working room ([#2119](https://github.com/ElderEvil/falloutProject/issues/2119)) 3c37e9d
+* **rooms:** open anyone's details from every room scene 4003023
+* **rooms:** open anyone's details from every room scene ([#2118](https://github.com/ElderEvil/falloutProject/issues/2118)) b9879e9
+
+### Bug Fixes
+
+* **barbershop:** no saving while choosing someone else ece7566
+
+## 3.212.2 (2026-12-26)
+
+### Bug Fixes
+
+* **arena:** save a match and its rewards together ([#2124](https://github.com/ElderEvil/falloutProject/issues/2124)) 1b9ee39
+
 ## 3.212.1 (2026-12-26)
 
 ### Bug Fixes

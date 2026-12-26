@@ -21,7 +21,8 @@ from app.services.room_assignment_policy import (
 from app.services.training_service import training_service
 from app.utils.dweller_availability import DwellerAction, purposeful_action_error
 from app.utils.exceptions import OverseersOfficeRequiredException, ResourceConflictException, VaultOperationException
-from app.utils.objective_constants import normalize_room_type
+from app.utils.objective_constants import OVERSEERS_OFFICE_ROOM_TYPE, normalize_room_type
+from app.utils.room_rules import is_barbershop
 from app.utils.time import utcnow
 
 PRODUCTION_ABILITIES = [
@@ -32,7 +33,6 @@ PRODUCTION_ABILITIES = [
 
 MEDSCI_ABILITIES = [SPECIALEnum.INTELLIGENCE]
 RADIO_ABILITIES = [SPECIALEnum.CHARISMA]
-OVERSEERS_OFFICE_ROOM_TYPE = "overseers_office"
 RESPONSE_ABILITIES = [SPECIALEnum.ENDURANCE]
 # CAPACITY + ENDURANCE is the storage room family; Living Quarters are CAPACITY + CHARISMA and stay out of
 # every pass - auto-assignment would post dwellers there to rest, which is not a work posting.
@@ -42,7 +42,9 @@ TRAINING_ABILITIES = list(SPECIALEnum)
 
 class DwellerAssignmentService:
     def _calculate_room_capacity(self, room: Room) -> int:
-        """Calculate room capacity (2 dwellers per 3 size units)."""
+        """Calculate room capacity (2 dwellers per 3 size units); the Barbershop takes no one."""
+        if is_barbershop(room.name):
+            return 0
         room_size = room.size if room.size is not None else room.size_min
         return calculate_room_capacity(room_size)
 

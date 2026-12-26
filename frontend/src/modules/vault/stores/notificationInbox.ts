@@ -217,8 +217,15 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
     { context: 'Failed to mark notifications as read' }
   )
 
+  // The bulk endpoint cannot exclude a result still hidden by fight playback.
+  const hasPendingResult = (scope: string | null) =>
+    [...recentRows.value, ...pageNotifications.value].some(
+      (item) => (!scope || item.vault_id === scope) && !isRead(item) && held(item)
+    )
+
   const { run: markAllRead, isLoading: isSavingAll } = useAsyncAction(
     async (scopeVaultId: string | null) => {
+      if (hasPendingResult(scopeVaultId)) return false
       const capturedSession = currentSession()
       await notificationService.markAllRead(scopeVaultId)
       if (!ownsSession(capturedSession)) return false
@@ -315,6 +322,7 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
     load,
     markRead,
     markReadOnOpen,
+    hasPendingResult,
     markAllRead,
     refreshUnreadCount,
     noteUnreadArrival,

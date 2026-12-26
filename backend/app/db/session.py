@@ -63,7 +63,7 @@ def _task_engine() -> AsyncEngine:
             echo=False,
             future=True,
             pool_pre_ping=True,
-            # One tick session plus one nested objective-handler session; other
+            # The tick's lock, its session and one nested objective-handler session; other
             # worker loops must not multiply the default 5 + 10 pool. The total
             # is validated against max_connections in ``Settings``.
             pool_size=settings.TASK_DB_POOL_SIZE,

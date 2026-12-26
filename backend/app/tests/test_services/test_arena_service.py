@@ -22,7 +22,7 @@ from app.core.enums import (
     RoomTypeEnum,
     SPECIALEnum,
 )
-from app.core.event_bus import event_bus
+from app.core.event_bus import GameEvent, event_bus
 from app.core.game_config import game_config
 from app.crud.arena_state import arena_state_crud
 from app.crud.dweller import determine_status_for_room
@@ -550,6 +550,26 @@ async def test_process_arena_ticks_fights_once_then_stops(async_session, arena_r
     # The room is done after one match: the next tick must not even visit it
     result_2 = await service.process_arena_ticks(async_session, 3600)
     assert (result_2["arena"]["rooms"], result_2["arena"]["rounds"]) == (0, [])
+
+
+async def test_match_result_is_saved_before_its_level_up_is_announced(
+    async_session, arena_room, fighter_a, fighter_b, monkeypatch
+):
+    for fighter in (fighter_a, fighter_b):
+        fighter.level, fighter.experience = 1, 10_000
+    await _live(async_session, arena_room, fighter_a, fighter_b, elapsed=10)
+    announced: list[list[str]] = []
+
+    async def announce(event_type, _vault_id, _data):
+        if event_type == GameEvent.DWELLER_LEVEL_UP:
+            assert not async_session.in_transaction()
+            kinds = (await async_session.execute(select(ArenaMatchEvent.kind))).scalars().all()
+            announced.append(sorted({"finish", "reward"} & set(kinds)))
+
+    monkeypatch.setattr(event_bus, "emit", announce)
+    result = await ArenaService().process_arena_ticks(async_session, 3600)
+    assert result["arena"]["rounds"][0]["status"] == "finished"
+    assert announced == [["finish", "reward"]]
 
 
 async def test_arena_tick_respects_countdown_and_understaffed_room(async_session, arena_room, fighter_a, fighter_b):

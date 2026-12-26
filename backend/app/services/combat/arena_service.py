@@ -724,6 +724,7 @@ class ArenaService:
             # Drain deferred notifications only after the commit: they describe committed state.
             await db_session.commit()
             await NotificationService.deliver_deferred_notifications(db_session)
+            await leveling_service.deliver_deferred_level_ups(db_session)
             return result
 
     async def _process_rooms(
@@ -933,13 +934,13 @@ class ArenaService:
         }
 
     async def _award_combat_xp(self, db_session: AsyncSession, dweller: Dweller, xp: int) -> None:
-        """Award a participant's XP share and settle any resulting level-ups."""
+        """Award a participant's XP share; a level-up saves with the match result and is announced after it."""
         dweller.experience = max(0, dweller.experience + xp)
         db_session.add(dweller)
-        leveled_up, levels_gained = await leveling_service.check_level_up(db_session, dweller)
+        leveled_up, levels_gained = await leveling_service.check_level_up(db_session, dweller, commit=False)
         if leveled_up:
             await leveling_service.settle_level_up(
-                db_session, dweller, old_level=dweller.level - levels_gained, levels_gained=levels_gained
+                db_session, dweller, old_level=dweller.level - levels_gained, levels_gained=levels_gained, commit=False
             )
 
     async def _grant_arena_morale(self, db_session: AsyncSession, room: Room) -> bool:

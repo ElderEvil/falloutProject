@@ -75,13 +75,12 @@ const roomStore = useRoomStore()
 const liveAftermath = computed(() =>
   props.room ? (incidentStore.aftermathForRoom(props.room.id) ?? null) : null
 )
-const completedPlayback = ref<string | null>(null)
 const liveIncident = computed(() => {
   const active = incidentStore.activeIncidents.find((inc) => inc.room_id === props.room?.id)
   if (active) return active
   const aftermath = liveAftermath.value
   const scene = aftermath?.scene
-  if (!scene || completedPlayback.value === scene.id) return null
+  if (!scene || incidentStore.playbackOwner(scene.id) !== 'window') return null
   // The existing aftermath request brings the final journal. Keep the scene
   // mounted until it arrives and the final resolved actions have played.
   return aftermath.sceneLoading || ['resolved', 'failed'].includes(scene.status) ? scene : null
@@ -282,7 +281,6 @@ onUnmounted(() => {
           :fallback-image-url="roomGridImageUrl ?? null"
           :room-image-url="roomImageUrl ?? null"
           :finishing="liveAftermath?.incidentId === liveIncident.id"
-          @playback-complete="completedPlayback = $event"
         />
 
         <IncidentAftermath

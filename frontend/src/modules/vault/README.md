@@ -1,6 +1,6 @@
 # Vault
 
-Vault management module. Handles vault CRUD operations, home dashboard, resource monitoring, and happiness tracking. Includes the eagerly-loaded HomeView for fastest initial page load.
+Vault management module. Handles vault CRUD operations, home dashboard, resource monitoring, and happiness tracking.
 
 ## Routes
 
@@ -10,7 +10,7 @@ Vault management module. Handles vault CRUD operations, home dashboard, resource
 
 ## Key Files
 
-- `views/HomeView.vue` — home dashboard (eager loaded)
+- `views/HomeView.vue` — home dashboard, loaded on demand at `/`
 - `views/VaultView.vue` — main vault management view
 - `views/HappinessView.vue` — happiness tracking view
 - `stores/vault.ts` — vault state management

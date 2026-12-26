@@ -4,6 +4,8 @@ import { flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
 import { useVaultStore } from '@/modules/vault/stores/vault'
+import { useNotificationInboxStore } from '@/modules/vault/stores/notificationInbox'
+import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
 import { incidentApi } from '@/modules/combat/api/incident'
 import axios from '@/core/plugins/axios'
@@ -251,7 +253,6 @@ describe('Incident Store', () => {
   let store: Store
 
   beforeEach(() => {
-    localStorage.setItem('token', 'test-token')
     setActivePinia(createPinia())
     vi.clearAllMocks()
     vi.useFakeTimers()
@@ -263,6 +264,7 @@ describe('Incident Store', () => {
       stopReconnect: vi.fn(),
     }
     store = useIncidentStore()
+    useAuthStore().token = 'test-token'
   })
 
   afterEach(() => {
@@ -625,6 +627,7 @@ describe('Incident Store', () => {
       await vi.advanceTimersByTimeAsync(1)
       expect(listApi).toHaveBeenCalledTimes(2)
       listApi.mockResolvedValue(emptyList)
+      detailApi.mockResolvedValueOnce({ ...mockIncident, status: IncidentStatus.RESOLVED })
       await vi.advanceTimersByTimeAsync(2000)
       expect(store.hasActiveIncidents).toBe(false)
       const calls = listApi.mock.calls.length
@@ -853,17 +856,91 @@ describe('Incident Store', () => {
       })
     })
 
-    it('skips the global cue when the open scene owns the resolution', async () => {
-      const marker = document.createElement('div')
-      marker.dataset.incidentSceneId = 'incident-1'
-      document.body.appendChild(marker)
-      sseMock.playSound.mockClear()
-      try {
-        await resolveViaSse(resolvedEvent())
+    it.each(['bell', 'stream', 'poll', 'journal'] as const)(
+      'holds one result when %s arrives first',
+      async (first) => {
+        await startStream()
+        await flushPromises()
+        const inbox = useNotificationInboxStore()
+        const close = store.registerPlayback('incident-1', 'window')
+        const bell = () => {
+          inbox.receiveNotification({
+            id: 'note',
+            vault_id: 'vault-1',
+            notification_type: 'combat_victory',
+            meta_data: { incident_id: 'incident-1' },
+            is_read: false,
+          } as never)
+          inbox.noteUnreadArrival()
+        }
+        detailApi.mockResolvedValueOnce({ ...mockIncident, status: IncidentStatus.RESOLVED })
+        if (first === 'journal') {
+          listApi.mockResolvedValueOnce(mockIncidentList)
+          await poll()
+        }
+        if (first === 'poll') {
+          listApi.mockResolvedValueOnce(emptyList)
+          await poll()
+        }
+        if (first === 'bell') bell()
+        await deliver(resolvedEvent())
+        if (first !== 'bell') bell()
+        await flushPromises()
+        expect(inbox.unreadCount).toBe(0)
+        expect(inbox.recentNotifications).toHaveLength(0)
+        expect(sseMock.toast.success).not.toHaveBeenCalled()
         expect(sseMock.playSound).not.toHaveBeenCalledWith('incidentVictory', 'sfx')
-      } finally {
-        marker.remove()
+        expect(sseMock.stopAlarm).not.toHaveBeenCalled()
+        expect(store.hasActiveIncidents).toBe(true)
+        store.finishPlayback('incident-1')
+        close()
+        await deliver(resolvedEvent())
+        expect(inbox.unreadCount).toBe(1)
+        expect(inbox.recentNotifications).toHaveLength(1)
+        expect(sseMock.toast.success).toHaveBeenCalledTimes(1)
+        expect(sseMock.playSound).toHaveBeenCalledExactlyOnceWith('incidentVictory', 'sfx')
+        expect(sseMock.restoreMusic).toHaveBeenCalledTimes(1)
       }
+    )
+
+    it.each(['cap', 'close', 'hidden', 'account', 'vault', 'leave'])(
+      'releases a held defeat on %s',
+      async (reason) => {
+        useVaultStore().activeVaultId = 'vault-1'
+        const close = store.registerPlayback('incident-1', 'grid')
+        await resolveDefeat()
+        expect(sseMock.toast.error).not.toHaveBeenCalled()
+        if (reason === 'close') close()
+        if (reason === 'leave') store.stopPolling()
+        if (reason === 'account') useAuthStore().sessionGeneration++
+        if (reason === 'vault') useVaultStore().activeVaultId = 'vault-2'
+        if (reason === 'hidden') {
+          const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+          document.dispatchEvent(new Event('visibilitychange'))
+          await nextTick()
+          state.mockRestore()
+        }
+        if (reason === 'cap') vi.advanceTimersByTime(8000)
+        expect(sseMock.toast.error).toHaveBeenCalledTimes(
+          ['account', 'vault'].includes(reason) ? 0 : 1
+        )
+        close()
+        vi.advanceTimersByTime(8000)
+        expect(sseMock.toast.error).toHaveBeenCalledTimes(
+          ['account', 'vault'].includes(reason) ? 0 : 1
+        )
+      }
+    )
+
+    it('keeps the alarm while the other fight is active', async () => {
+      store.registerPlayback('incident-1', 'window')
+      await resolveVictory()
+      store.activeIncidentIds = ['other']
+      store.finishPlayback('incident-1')
+      await nextTick()
+      expect(sseMock.stopAlarm).not.toHaveBeenCalled()
+      await deliver(resolvedEvent({ incident_id: 'other' }))
+      expect(sseMock.stopAlarm).toHaveBeenCalledTimes(1)
     })
 
     it('summarises a defeat so the room shows what was lost', async () => {
@@ -886,6 +963,58 @@ describe('Incident Store', () => {
         'Incident resolved — responders earned experience.'
       )
     })
+
+    it('ignores an older empty list that arrives after a newer active list', async () => {
+      const stale = Promise.withResolvers<IncidentListResponse>()
+      listApi.mockReturnValueOnce(stale.promise)
+      const older = poll()
+      await fetchActive()
+      detailApi.mockClear()
+      stale.resolve(emptyList)
+      await older
+      expect(detailApi).not.toHaveBeenCalled()
+      expect(store.activeIncidentIds).toEqual(['incident-1'])
+      expect(store.aftermaths.size).toBe(0)
+    })
+
+    it.each(['detail', 'list', 'return'])(
+      'silently restores a provisional ending from %s',
+      async (source) => {
+        useVaultStore().activeVaultId = 'vault-1'
+        storeWithIncident()
+        store.registerPlayback('incident-1', 'grid')
+        const detail = Promise.withResolvers<Incident>()
+        listApi.mockResolvedValueOnce(emptyList)
+        detailApi.mockReturnValueOnce(detail.promise)
+        await poll()
+        expect(store.playbackOwner('incident-1')).toBe('grid')
+        expect(store.aftermathForRoom('room-1')?.outcome).toBe('unknown')
+        const notify = vi.fn()
+        store.afterPlayback('incident-1', notify)
+        if (source === 'return') {
+          useVaultStore().activeVaultId = 'vault-2'
+          useVaultStore().activeVaultId = 'vault-1'
+        }
+        if (source === 'detail')
+          detail.resolve({ ...mockIncident, status: IncidentStatus.SPREADING })
+        else {
+          pollActive()
+          await poll()
+          detail.resolve({ ...mockIncident, status: IncidentStatus.RESOLVED })
+        }
+        await flushPromises()
+        vi.advanceTimersByTime(8000)
+        expect(store.activeIncidentIds).toEqual(['incident-1'])
+        expect(store.activeIncidents[0]?.status).toBe(
+          source === 'detail' ? IncidentStatus.SPREADING : IncidentStatus.ACTIVE
+        )
+        expect(store.aftermaths.size).toBe(0)
+        expect(store.playbackOwner('incident-1')).toBeUndefined()
+        expect(notify).not.toHaveBeenCalled()
+        expect(sseMock.toast.error).not.toHaveBeenCalled()
+        expect(sseMock.playSound).not.toHaveBeenCalled()
+      }
+    )
 
     it('records an unknown outcome when only the poll sees the incident end', async () => {
       await fetchResolved(new Error('Incident not found'))
@@ -1183,6 +1312,57 @@ describe('Incident Store', () => {
   describe('Overflow claims', () => {
     const heldLoot = [{ item_type: 'weapon', rarity: 'common', name: 'Raider Pistol' }]
     const resolved = { type: 'incident_resolved', incident_id: 'incident-1', success: true }
+
+    it.each(['finished', 'playing', 'poll'])(
+      'keeps held loot across vault switches when the fight is %s',
+      async (phase) => {
+        const vault = useVaultStore()
+        vault.activeVaultId = 'vault-1'
+        await startStream()
+        await flushPromises()
+        const close = store.registerPlayback('incident-1', 'window')
+        const journal = Promise.withResolvers<Incident>()
+        detailApi.mockReturnValueOnce(journal.promise)
+        if (phase === 'poll') {
+          listApi.mockResolvedValueOnce(emptyList)
+          await poll()
+        } else await deliver(resolved)
+        expect(store.aftermathForRoom('room-1')?.sceneLoading).toBe(true)
+        const final = { ...mockIncident, status: IncidentStatus.RESOLVED, unclaimed_loot: heldLoot }
+        if (phase === 'finished') {
+          journal.resolve(final)
+          await flushPromises()
+          store.finishPlayback('incident-1')
+        }
+        vi.clearAllMocks()
+        if (phase === 'finished') {
+          listApi.mockResolvedValueOnce(emptyList)
+          store.startPolling('vault-2', 'token')
+        }
+        if (phase === 'playing') store.stopPolling(true)
+        vault.activeVaultId = 'vault-2'
+        expect(store.playbackOwner('incident-1')).toBeUndefined()
+        close()
+        if (phase !== 'finished') journal.resolve(final)
+        await flushPromises()
+        vi.advanceTimersByTime(8000)
+        expect(sseMock.toast.success).not.toHaveBeenCalled()
+        expect(sseMock.playSound).not.toHaveBeenCalledWith('incidentVictory', 'sfx')
+
+        vault.activeVaultId = 'vault-1'
+        expect(store.playbackOwner('incident-1')).toBeUndefined()
+        expect(store.aftermathForRoom('room-1')).toMatchObject({
+          outcome: 'victory',
+          sceneLoading: false,
+          scene: final,
+          unclaimed: heldLoot,
+        })
+        store.observeResult('incident-1', 'victory', 0, 0, 'vault-1')
+        expect(sseMock.toast.success).not.toHaveBeenCalled()
+        useAuthStore().sessionGeneration++
+        expect(store.aftermaths.size).toBe(0)
+      }
+    )
 
     it('reloads held loot once the incident is resolved', async () => {
       listApi.mockResolvedValueOnce(mockIncidentList)

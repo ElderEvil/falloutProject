@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import { createPinia, setActivePinia } from 'pinia'
+import { createPinia, getActivePinia, setActivePinia } from 'pinia'
 import { defineComponent, nextTick } from 'vue'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { TooltipProvider } from '@/core/components/ui/tooltip'
 import RoomDwellers from '@/modules/dwellers/components/RoomDwellers.vue'
+import { useIncidentStore } from '@/modules/combat/stores/incident'
+import { incidentApi } from '@/modules/combat/api/incident'
 import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
 import { makeDweller } from '../../helpers/dwellerFixtures'
 
@@ -45,16 +47,16 @@ function mountRoom(covered = false) {
   return mount(
     defineComponent({
       components: { RoomDwellers, TooltipProvider },
-      setup: () => ({ covered, incident: raid }),
+      setup: () => ({ covered, incident: raid, store: useIncidentStore() }),
       template: `
         <TooltipProvider :delay-duration="0">
           <div class="room-grid" :class="{ 'room-grid--covered': covered }">
-            <RoomDwellers room-id="r1" :incident="incident" :room-x="0" :shaft-x="6" />
+            <RoomDwellers room-id="r1" :incident="store.aftermathForRoom('r1') ? null : incident" :aftermath="store.aftermathForRoom('r1')" :room-x="0" :shaft-x="6" />
           </div>
         </TooltipProvider>
       `,
     }),
-    { attachTo: document.body }
+    { attachTo: document.body, global: { plugins: [getActivePinia()!] } }
   )
 }
 
@@ -67,11 +69,49 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.useRealTimers()
   localStorage.removeItem('visual-effects:living-vault-choice')
 })
 
 describe('RoomDwellers incident audio', () => {
+  it.each(['finish', 'unmount'])('keeps the grid fight until %s', async (end) => {
+    vi.useFakeTimers()
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private callback: IntersectionObserverCallback) {}
+        observe(target: Element) {
+          this.callback(
+            [{ target, time: 0, isIntersecting: true } as IntersectionObserverEntry],
+            this as never
+          )
+        }
+        disconnect() {}
+        unobserve() {}
+      }
+    )
+    const store = useIncidentStore()
+    const fight = { ...raid, events: [], vault_id: 'vault' }
+    store.incidents.set(raid.id, fight as never)
+    store.activeIncidentIds = [raid.id]
+    vi.spyOn(incidentApi, 'getIncident').mockResolvedValueOnce({
+      ...fight,
+      status: 'resolved',
+    } as never)
+    const room = mountRoom()
+    await nextTick()
+    await nextTick()
+    store.observeResult(raid.id, 'victory', 0, 0)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(room.findAll('.invader.down')).toHaveLength(2)
+    expect(store.hasActiveIncidents).toBe(true)
+    if (end === 'unmount') room.unmount()
+    else await vi.advanceTimersByTimeAsync(800)
+    expect(store.hasActiveIncidents).toBe(false)
+    expect(document.querySelector('.invader')).toBeNull()
+  })
+
   it('plays the impact cue once when a visible grid skirmish lands', async () => {
     vi.useFakeTimers()
     const room = mountRoom()

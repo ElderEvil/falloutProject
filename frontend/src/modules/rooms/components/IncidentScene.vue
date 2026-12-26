@@ -65,6 +65,7 @@ const props = defineProps<{
   fallbackImageUrl?: string | null
   team?: IncidentTeamMember[]
   careVaultId?: string
+  showEnding?: boolean
   /** The wall the attackers came through. Everything below is laid out for the right and mirrored. */
   threatSide?: 'left' | 'right'
 }>()
@@ -129,22 +130,24 @@ const threatNumbers = computed(() => damageNumbers.value.filter((n) => n.fighter
 const displayedHealth = (dweller: DwellerShort) =>
   playback.health.value[dweller.id] ?? dweller.health
 const displayedProgress = shallowRef(props.incident.progress)
+const lastStanding = ref(0)
 watch(
   () => [props.incident.progress, playback.isPlaying.value] as const,
   ([progress, playing]) => {
-    if (!playing) displayedProgress.value = progress
+    if (playing) return
+    if (props.showEnding && props.incident.status === 'resolved')
+      lastStanding.value = remainingEnemies.value
+    displayedProgress.value = progress
   }
 )
-const cuePending = ref(!['resolved', 'failed'].includes(props.incident.status))
 watch(
-  () => [props.incident.status, playback.isPlaying.value] as const,
-  ([status, playing]) => {
+  () => [props.incident.status, playback.isPlaying.value, props.showEnding] as const,
+  ([status, playing, showEnding], _, cleanup) => {
     if (playing || !['resolved', 'failed'].includes(status)) return
-    if (cuePending.value) {
-      cuePending.value = false
-      playSound(status === 'resolved' ? 'incidentVictory' : 'incidentDefeat', 'sfx')
-    }
-    emit('playbackComplete', props.incident.id)
+    const complete = () => emit('playbackComplete', props.incident.id)
+    if (!showEnding) return complete()
+    const timer = setTimeout(complete, 750)
+    cleanup(() => clearTimeout(timer))
   },
   { immediate: true }
 )
@@ -239,7 +242,7 @@ const raiders = computed(() => {
     .slice(0, count)
     .map((slot) => slot.value)
     .sort((a, b) => Number(a.ranged) - Number(b.ranged))
-    .slice(Math.max(0, count - remainingEnemies.value))
+    .slice(Math.max(0, count - (lastStanding.value || remainingEnemies.value)))
 })
 const actingRaider = computed(() => {
   const event = playback.active.value
@@ -542,6 +545,7 @@ const actorStyle = (responder: SceneResident) => ({
 })
 function responderClip(responder: SceneResident) {
   if (responder.dweller && displayedHealth(responder.dweller) <= 0) return 'deathWasteland'
+  if (props.showEnding && finished.value && props.incident.status === 'failed') return 'defeat'
   const panic = incidentPanicClip(responder.dweller)
   if (isFire.value) return panic ?? 'incidentExtinguish'
   if (panic === 'incidentChildRun') return panic
@@ -772,7 +776,11 @@ function responderWeapon(responder: SceneResident) {
         >
         <div
           class="threat-row relative flex w-full max-w-full items-end justify-center"
-          :class="{ 'flex-row-reverse': mirrored }"
+          :class="{
+            'flex-row-reverse': mirrored,
+            'translate-y-3 opacity-0 transition duration-700':
+              showEnding && finished && incident.status === 'resolved',
+          }"
         >
           <div
             v-if="isFire"
@@ -817,12 +825,14 @@ function responderWeapon(responder: SceneResident) {
                 :model="look"
                 :weapon="RAIDER_WEAPONS[look.variant]"
                 :clip="
-                  raiderCombatClip(
-                    index === actingRaider ? activeAction : null,
-                    combatPhase,
-                    'threat',
-                    RAIDER_WEAPONS[look.variant]
-                  )
+                  showEnding && finished && incident.status === 'resolved'
+                    ? 'deathWasteland'
+                    : raiderCombatClip(
+                        index === actingRaider ? activeAction : null,
+                        combatPhase,
+                        'threat',
+                        RAIDER_WEAPONS[look.variant]
+                      )
                 "
                 :facing="facing.threat"
                 :label="creatureName"

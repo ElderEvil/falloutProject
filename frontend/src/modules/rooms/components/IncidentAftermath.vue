@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue/offline'
+import type { RoomMainAction } from '../models/roomParts'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
@@ -84,7 +85,13 @@ const act = async (index: number, action: 'take' | 'sell') => {
   }
 }
 
-const dismiss = () => incidentStore.clearAftermath(props.aftermath.roomId)
+const mainAction: RoomMainAction = {
+  label: 'Dismiss',
+  icon: 'mdi:check',
+  disabled: false,
+  run: () => incidentStore.clearAftermath(props.aftermath.roomId),
+}
+defineExpose({ mainAction })
 </script>
 
 <template>
@@ -229,7 +236,5 @@ const dismiss = () => incidentStore.clearAftermath(props.aftermath.roomId)
       <Icon icon="mdi:help-circle-outline" class="mt-0.5 h-4 w-4 shrink-0" />
       The outcome was not reported — the vault was out of contact when this incident ended.
     </p>
-
-    <Button variant="secondary" size="sm" class="w-full" @click="dismiss">Dismiss</Button>
   </section>
 </template>

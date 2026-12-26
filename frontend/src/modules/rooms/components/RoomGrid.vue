@@ -483,6 +483,7 @@ const closeDetailModal = () => {
         @close="closeDetailModal"
         @room-updated="handleRoomUpdated"
         @review-incidents="emit('reviewIncidents')"
+        @open-room="openRoomOverlay"
       />
 
       <div v-if="selectedDweller" class="touch-move-banner">

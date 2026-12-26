@@ -7,6 +7,7 @@ import { useDoorHold } from '@/modules/combat/composables/useDoorHold'
 import { getIncidentIcon, type Incident } from '@/modules/combat/models/incident'
 import type { Room } from '../models/room'
 import { UNITS_PER_ROOM } from '../models/grid'
+import type { RoomMainAction } from '../models/roomParts'
 import { useRoomStore } from '../stores/room'
 import { entrySide } from '@/modules/dwellers/models/roomIncident'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
@@ -21,6 +22,7 @@ import { Button } from '@/core/components/ui/button'
 import { threatName } from '@/core/utils/format'
 import IncidentScene from './IncidentScene.vue'
 import IncidentBattleLog from './IncidentBattleLog.vue'
+import RoomTabs from './RoomTabs.vue'
 
 interface Props {
   incident: Incident
@@ -164,14 +166,18 @@ const isSelected = (dwellerId: string) => selectedResponderIds.value.includes(dw
 const isSelectionFull = computed(
   () => selectedResponderIds.value.length >= remainingRosterSlots.value
 )
-const rosterDetails = ref<HTMLDetailsElement | null>(null)
+const tab = ref<string | number>('helpers')
+const tabs = computed(() => [
+  { value: 'helpers', label: `Helpers · ${availableResponders.value.length} free` },
+  { value: 'log', label: `Battle log ${props.incident.events.length}` },
+])
 const clearSelection = () => {
   selectedResponderIds.value = []
 }
 const suggestSquad = () => {
   if (isAssigning.value || !responderTeamsLoaded.value || !remainingRosterSlots.value) return
   selectedResponderIds.value = bestResponders.value.map((dweller) => dweller.id)
-  if (rosterDetails.value) rosterDetails.value.open = true
+  tab.value = 'helpers'
 }
 const toggleResponder = (dwellerId: string) => {
   if (isAssigning.value || !responderTeamsLoaded.value) return
@@ -206,7 +212,7 @@ const awaitingLabel = computed(() => {
   )
   if (fought) return null
   return roomResidentCount.value > 0 || currentTeamIds.value.length > 0
-    ? 'First round runs on the next vault tick.'
+    ? 'Waiting for the first round.'
     : 'No responders in the room — send help to start the fight.'
 })
 
@@ -281,16 +287,39 @@ const sendSelected = async () => {
     isSendingSquad.value = false
   }
 }
+
+const mainAction = computed<RoomMainAction | null>(() => {
+  if (!availableResponders.value.length) return null
+  const blocked = isAssigning.value || !responderTeamsLoaded.value
+  return selectedResponders.value.length
+    ? {
+        label: `Send ${selectedResponders.value.length} selected`,
+        icon: 'mdi:account-arrow-right',
+        disabled: blocked,
+        run: sendSelected,
+      }
+    : {
+        label: 'Suggest squad',
+        icon: 'mdi:account-group',
+        disabled: blocked || !remainingRosterSlots.value,
+        run: suggestSquad,
+      }
+})
+defineExpose({ mainAction })
 </script>
 
 <template>
-  <section class="flex flex-col gap-2 sm:gap-3">
-    <header class="flex flex-wrap items-center gap-2">
+  <!-- The scene and its tabs lay out straight in the window, like any other room. -->
+  <section class="contents">
+    <header class="flex shrink-0 flex-wrap items-center gap-2">
       <Icon :icon="icon" class="h-6 w-6 shrink-0 text-danger" />
       <h3 class="text-base font-semibold text-terminal-green">{{ threatLabel }}</h3>
+      <p v-if="awaitingLabel && !doorHold" class="ml-auto text-xs text-terminal-green-dim">
+        {{ awaitingLabel }}
+      </p>
     </header>
 
-    <div v-if="doorHold" class="relative overflow-hidden rounded border border-danger">
+    <div v-if="doorHold" class="relative shrink-0 overflow-hidden rounded border border-danger">
       <img
         v-if="roomImageUrl ?? fallbackImageUrl"
         :src="roomImageUrl ?? fallbackImageUrl ?? undefined"
@@ -304,6 +333,7 @@ const sendSelected = async () => {
     </div>
     <IncidentScene
       v-else
+      class="shrink-0"
       :threat-side="threatSide"
       :care-vault-id="finishing ? undefined : vaultId"
       :incident="incident"
@@ -315,119 +345,99 @@ const sendSelected = async () => {
       @playback-complete="emit('playbackComplete', $event)"
     />
 
-    <IncidentBattleLog :events="incident.events" />
-    <p v-if="awaitingLabel && !doorHold" class="text-xs text-terminal-green-dim">
-      {{ awaitingLabel }}
-    </p>
-
-    <div v-if="availableResponders.length" class="flex flex-wrap items-center gap-2">
-      <Button
-        variant="outline"
-        size="sm"
-        :disabled="isAssigning || !responderTeamsLoaded || !remainingRosterSlots"
-        title="Picks the highest-power available helpers. Review and adjust before sending."
-        @click="suggestSquad"
-      >
-        Suggest squad
-      </Button>
-      <Button
-        v-if="selectedResponders.length"
-        variant="default"
-        size="sm"
-        :disabled="isAssigning || !responderTeamsLoaded"
-        @click="sendSelected"
-      >
-        <Icon v-if="isSendingSquad" icon="mdi:loading" class="mr-1 animate-spin" />
-        Send {{ selectedResponders.length }} selected
-      </Button>
-      <Button
-        v-if="selectedResponders.length"
-        variant="ghost"
-        size="sm"
-        :disabled="isAssigning"
-        @click="clearSelection"
-      >
-        Clear
-      </Button>
-      <span class="hidden text-xs text-muted-foreground sm:inline"
-        >{{ remainingRosterSlots }} helper slots available</span
-      >
-    </div>
-
-    <p v-if="selectedResponders.length" class="flex flex-wrap items-center gap-x-3 text-xs">
-      <strong class="text-theme-primary">+{{ squadPower }} POW</strong>
-      <span>{{ selectedResponders.map((d) => d.first_name).join(', ') }}</span>
-      <span v-if="trainingNames" class="font-bold text-warning"
-        >Training stops for {{ trainingNames }}</span
-      >
-    </p>
-    <details
-      v-if="availableResponders.length"
-      ref="rosterDetails"
-      class="border-t border-border pt-2"
-    >
-      <summary class="cursor-pointer text-xs text-muted-foreground">
-        Add helper · {{ availableResponders.length }} available
-      </summary>
-      <ul class="mt-2 flex flex-col gap-2">
-        <DwellerListRow
-          v-for="dweller in availableResponders"
-          :key="dweller.id"
-          :dweller="dweller"
-          :clickable="false"
-          class="flex-wrap gap-2 [&_.dweller-identity]:w-auto [&_.dweller-identity]:flex-1"
-          :class="{ 'border-theme-primary/60': isSelected(dweller.id) }"
+    <RoomTabs v-model="tab" :tabs="tabs" class="incident-tabs">
+      <template #log><IncidentBattleLog :events="incident.events" /></template>
+      <template #helpers>
+        <p
+          v-if="selectedResponders.length"
+          class="sticky top-0 z-10 bg-surface flex flex-wrap items-center gap-x-3 text-xs"
         >
-          <template #middle>
-            <div
-              class="order-last flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+          <strong class="text-theme-primary">+{{ squadPower }} POW</strong>
+          <span>{{ selectedResponders.map((d) => d.first_name).join(', ') }}</span>
+          <span v-if="trainingNames" class="font-bold text-warning"
+            >Training stops for {{ trainingNames }}</span
+          >
+          <Button variant="ghost" size="xs" :disabled="isAssigning" @click="clearSelection">
+            Clear
+          </Button>
+        </p>
+        <template v-if="availableResponders.length">
+          <p v-if="!selectedResponders.length" class="text-xs text-muted-foreground">
+            {{ remainingRosterSlots }} {{ remainingRosterSlots === 1 ? 'place' : 'places' }} free.
+            The nearest come first.
+          </p>
+          <ul class="flex flex-col gap-2">
+            <DwellerListRow
+              v-for="dweller in availableResponders"
+              :key="dweller.id"
+              :dweller="dweller"
+              :clickable="false"
+              class="flex-wrap gap-2 [&_.dweller-identity]:w-auto [&_.dweller-identity]:flex-1"
+              :class="{ 'border-theme-primary/60': isSelected(dweller.id) }"
             >
-              <span class="flex items-center gap-1" :class="getStatusConfig(dweller.status).color">
-                <Icon :icon="getStatusConfig(dweller.status).icon" class="size-3.5" />
-                {{ getStatusConfig(dweller.status).label }}
-              </span>
-              <span>{{ posting(dweller) }}</span>
-              <span v-if="proximity(dweller)">{{ proximity(dweller) }}</span>
-              <span class="flex items-center gap-1">
-                <Icon icon="mdi:heart" class="h-3.5 w-3.5 text-danger" />
-                {{ dweller.health }}/{{ dweller.max_health }}
-              </span>
-              <span class="flex items-center gap-1">
-                <Icon icon="mdi:sword" class="h-3.5 w-3.5" />
-                POW {{ getCombatPower(dweller) }}
-              </span>
-              <span class="tabular-nums">· Lv {{ dweller.level }}</span>
-            </div>
-          </template>
-          <template #actions>
-            <Button
-              variant="secondary"
-              size="sm"
-              :disabled="
-                isAssigning || !responderTeamsLoaded || (!isSelected(dweller.id) && isSelectionFull)
-              "
-              :aria-pressed="isSelected(dweller.id)"
-              @click="toggleResponder(dweller.id)"
-            >
-              <Icon v-if="isSelected(dweller.id)" icon="mdi:check" class="mr-1" />
-              {{ isSelected(dweller.id) ? 'Selected' : 'Select' }}
-            </Button>
-          </template>
-        </DwellerListRow>
-      </ul>
-    </details>
-    <p v-else-if="!responderTeamsLoaded" role="status" class="text-xs text-terminal-green-dim">
-      Waiting for incident teams to load before choosing responders.
-      <Button
-        v-if="teamFetchSettled && !finishing"
-        size="sm"
-        variant="secondary"
-        @click="retryTeams"
-        >Retry</Button
-      >
-    </p>
-    <p v-else class="text-xs text-terminal-green-dim">
-      All available adults are already defending or away.
-    </p>
+              <template #middle>
+                <div
+                  class="order-last flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+                >
+                  <span
+                    class="flex items-center gap-1"
+                    :class="getStatusConfig(dweller.status).color"
+                  >
+                    <Icon :icon="getStatusConfig(dweller.status).icon" class="size-3.5" />
+                    {{ getStatusConfig(dweller.status).label }}
+                  </span>
+                  <span>{{ posting(dweller) }}</span>
+                  <span v-if="proximity(dweller)">{{ proximity(dweller) }}</span>
+                  <span class="flex items-center gap-1">
+                    <Icon icon="mdi:heart" class="h-3.5 w-3.5 text-danger" />
+                    {{ dweller.health }}/{{ dweller.max_health }}
+                  </span>
+                  <span class="flex items-center gap-1">
+                    <Icon icon="mdi:sword" class="h-3.5 w-3.5" />
+                    POW {{ getCombatPower(dweller) }}
+                  </span>
+                  <span class="tabular-nums">· Lv {{ dweller.level }}</span>
+                </div>
+              </template>
+              <template #actions>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  :disabled="
+                    isAssigning ||
+                    !responderTeamsLoaded ||
+                    (!isSelected(dweller.id) && isSelectionFull)
+                  "
+                  :aria-pressed="isSelected(dweller.id)"
+                  @click="toggleResponder(dweller.id)"
+                >
+                  <Icon v-if="isSelected(dweller.id)" icon="mdi:check" class="mr-1" />
+                  {{ isSelected(dweller.id) ? 'Selected' : 'Select' }}
+                </Button>
+              </template>
+            </DwellerListRow>
+          </ul>
+        </template>
+        <p v-else-if="!responderTeamsLoaded" role="status" class="text-xs text-terminal-green-dim">
+          Waiting for incident teams to load before choosing responders.
+          <Button
+            v-if="teamFetchSettled && !finishing"
+            size="sm"
+            variant="secondary"
+            @click="retryTeams"
+            >Retry</Button
+          >
+        </p>
+        <p v-else class="text-xs text-terminal-green-dim">
+          All available adults are already defending or away.
+        </p>
+      </template>
+    </RoomTabs>
   </section>
 </template>
+
+<style scoped>
+.incident-tabs {
+  min-height: 9rem;
+}
+</style>

@@ -25,7 +25,6 @@ for (const width of [390, 1280]) {
     await expect(
       page.locator('[data-slot="tooltip-content"] [data-skill-icon="gun-rifle"]')
     ).toBeVisible()
-    await page.getByLabel('Battle journal').locator('summary').click()
     await expect(page.getByLabel('Battle log').locator('[data-skill-icon]')).toHaveCount(12)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: testInfo.outputPath(`skill-icons-${width}.png`), fullPage: true })

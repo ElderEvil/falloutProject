@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import {
@@ -17,9 +16,6 @@ import {
   TooltipTrigger,
 } from '@/core/components/ui/tooltip'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
-import BattleLog from './BattleLog.vue'
-import { parseUtcMs } from '@/core/utils/time'
-import { battleLogKindLabel, type BattleLogEntry } from '../models/battleLog'
 import type { ArenaRosterEntry } from '../api/arena'
 import type { ArenaMatchDraft } from '../composables/useArenaMatchDraft'
 
@@ -28,42 +24,6 @@ interface Props {
 }
 
 const props = defineProps<Props>()
-
-const JOURNAL_KIND_LABELS: Record<string, string> = {
-  turn: 'TURN',
-  skill: 'SKILL',
-  hit: 'HIT',
-  finish: 'FINISH',
-  reward: 'REWARD',
-}
-
-// Persisted timestamps preserve chronology across worker reloads and localize in the log.
-const journalEntries = computed<BattleLogEntry[]>(() =>
-  [...(props.match.roomState?.events ?? [])]
-    .sort((a, b) =>
-      a.created_at && b.created_at
-        ? parseUtcMs(a.created_at) - parseUtcMs(b.created_at)
-        : a.round_seq - b.round_seq
-    )
-    .map((event) => ({
-      id: event.id,
-      kind: battleLogKindLabel(event.kind, JOURNAL_KIND_LABELS),
-      message: event.message,
-      timestamp: event.created_at,
-      // Area skills keep several journal rows but carry one resolved action.
-      skillIcon:
-        event.kind === 'skill'
-          ? (event.action?.skill_icon ??
-            props.match.roomState?.events.find(
-              (source) =>
-                source.kind === 'skill' &&
-                source.round_seq === event.round_seq &&
-                source.actor_id === event.actor_id &&
-                source.action?.skill_icon
-            )?.action?.skill_icon)
-          : null,
-    }))
-)
 
 const hpPercent = (entry: ArenaRosterEntry) =>
   entry.max_health > 0 ? Math.round((entry.health / entry.max_health) * 100) : 0
@@ -132,25 +92,6 @@ const hpTone = (entry: ArenaRosterEntry) => {
             />
           </CardContent>
         </Card>
-      </div>
-    </details>
-
-    <details aria-label="Battle journal" class="border-t border-border pt-2">
-      <summary
-        class="cursor-pointer py-1 text-xs text-muted-foreground focus-visible:outline focus-visible:outline-ring"
-      >
-        Battle journal · {{ match.roomState?.events.length ?? 0 }} entries
-      </summary>
-      <div class="flex flex-col gap-2 pt-2">
-        <Button
-          v-if="match.roomState?.events.length"
-          variant="ghost"
-          size="xs"
-          class="self-end"
-          @click="match.clearJournal()"
-          >CLEAR</Button
-        >
-        <BattleLog :entries="journalEntries" empty-text="No attacks yet." />
       </div>
     </details>
 

@@ -54,12 +54,5 @@ const entries = computed<BattleLogEntry[]>(() =>
 </script>
 
 <template>
-  <details aria-label="Battle journal" class="border-t border-border pt-2">
-    <summary
-      class="cursor-pointer py-1 text-xs text-muted-foreground focus-visible:outline focus-visible:outline-ring"
-    >
-      Battle log · {{ entries.length }} entries
-    </summary>
-    <BattleLog class="pt-2" :entries="entries" empty-text="No rounds fought yet." />
-  </details>
+  <BattleLog :entries="entries" empty-text="No rounds fought yet." fill />
 </template>

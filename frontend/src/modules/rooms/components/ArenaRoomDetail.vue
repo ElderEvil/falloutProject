@@ -12,14 +12,8 @@ import { Button } from '@/core/components/ui/button'
 import { Alert, AlertDescription, AlertTitle } from '@/core/components/ui/alert'
 import ComponentLoader from '@/core/components/common/ComponentLoader.vue'
 import TerminalConfirmation from '@/core/components/common/TerminalConfirmation.vue'
-import RoomActions from './RoomActions.vue'
-
-interface UpgradeInfo {
-  canUpgrade: boolean
-  upgradeCost: number
-  nextTier: number
-  maxTier: number
-}
+import ArenaJournal from './ArenaJournal.vue'
+import type { RoomMainAction, RoomPanel } from '../models/roomParts'
 
 interface Props {
   room: Room
@@ -27,21 +21,12 @@ interface Props {
   assignedDwellers: DwellerShort[]
   dwellerCapacity: number
   roomImageUrl: string | null
-  upgradeInfo: UpgradeInfo | null
-  isUpgrading: boolean
-  isDestroying: boolean
-  isVaultDoor: boolean
 }
 
 const props = defineProps<Props>()
 
 const emit = defineEmits<{
   changed: []
-  upgrade: []
-  destroy: []
-  unassignAll: []
-  assignDweller: [dwellerId: string]
-  unassignDweller: [dwellerId: string]
   viewDweller: [dwellerId: string]
 }>()
 
@@ -59,7 +44,6 @@ const match = useArenaMatchDraft(
   () => props.dwellerCapacity
 )
 const roomState = controller.roomState
-const managementLocked = computed(() => !roomState.value || match.isFighting)
 // The parent already owns refreshing room/dweller data after a room mutation.
 watch(
   () => match.isFighting,
@@ -71,10 +55,34 @@ const confirmStop = async () => {
   stopConfirmOpen.value = false
   await match.stopFight()
 }
+
+const mainAction = computed<RoomMainAction | null>(() => {
+  if (!roomState.value) return null
+  if (match.isFighting)
+    return {
+      label: 'Stop fight',
+      icon: 'mdi:stop',
+      disabled: false,
+      destructive: true,
+      run: () => (stopConfirmOpen.value = true),
+    }
+  // Still choosing a fighter: the list comes first.
+  if (match.openPicker || match.creaturePickerOpen) return null
+  const rematch = match.stage === 'fight' && match.isDone
+  return {
+    label: match.isStarting ? 'Starting…' : rematch ? 'Fight again' : 'Start fight',
+    icon: 'mdi:sword-cross',
+    disabled: match.isStarting || !match.canStart,
+    run: () => (rematch ? match.rematch() : match.startFight()),
+  }
+})
+const locked = computed(() => !roomState.value || match.isFighting)
+defineExpose({ mainAction, locked } satisfies Record<keyof RoomPanel, unknown>)
 </script>
 
 <template>
-  <div class="arena-room-detail flex flex-col gap-3">
+  <!-- Scene and tabs lay out straight in the window, like any other room. -->
+  <div class="arena-room-detail contents">
     <ComponentLoader v-if="!roomState && controller.isLoading.value" label="Loading Arena…" />
     <Alert v-else-if="!roomState && controller.loadFailed.value" variant="destructive">
       <AlertTitle>Arena unavailable</AlertTitle>
@@ -98,8 +106,10 @@ const confirmStop = async () => {
       :combat-phase="controller.combatPhase?.value"
       @skill="controller.queueSkill"
       @view-dweller="emit('viewDweller', $event)"
-      @stop="stopConfirmOpen = true"
-    />
+    >
+      <ArenaSupportPanel :match="match" />
+      <template #journal><ArenaJournal :match="match" /></template>
+    </ArenaPreview>
     <TerminalConfirmation
       :open="stopConfirmOpen"
       title="Stop Arena Fight"
@@ -107,23 +117,6 @@ const confirmStop = async () => {
       confirm-label="Stop Fight"
       @confirm="confirmStop"
       @cancel="stopConfirmOpen = false"
-    />
-    <p v-if="!roomState" class="text-xs text-muted-foreground">
-      Room management is unavailable until match state loads.
-    </p>
-    <ArenaSupportPanel :match="match" />
-    <RoomActions
-      v-show="!match.isFighting"
-      :disabled="managementLocked"
-      :room="room"
-      :upgrade-info="upgradeInfo"
-      :is-upgrading="isUpgrading"
-      :is-destroying="isDestroying"
-      :is-vault-door="isVaultDoor"
-      :assigned-dweller-count="assignedDwellers.length"
-      @upgrade="emit('upgrade')"
-      @destroy="emit('destroy')"
-      @unassign-all="emit('unassignAll')"
     />
   </div>
 </template>

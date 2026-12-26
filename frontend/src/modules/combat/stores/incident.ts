@@ -75,6 +75,9 @@ export const useIncidentStore = defineStore('incident', () => {
 
   const clearAftermath = (roomId: string): void => {
     aftermaths.value.delete(roomId)
+    // The helpers went back to their own rooms when the fight ended.
+    const { activeVaultId } = useVaultStore()
+    if (activeVaultId) refreshDwellers(activeVaultId)
   }
 
   // The rolling journal contains separate hit, assignment and reward entries.

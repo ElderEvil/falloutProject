@@ -34,6 +34,7 @@ import type { ArenaMatchDraft } from '../composables/useArenaMatchDraft'
 import { useFallbackImage } from '../composables/useFallbackImage'
 import ArenaRing from './ArenaRing.vue'
 import CombatantMeters from './CombatantMeters.vue'
+import RoomTabs from './RoomTabs.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -62,13 +63,20 @@ const props = withDefaults(
 const emit = defineEmits<{
   skill: [fighterId: string]
   viewDweller: [dwellerId: string]
-  stop: []
-  assignDwellers: []
 }>()
 const state = computed(() => props.match.roomState)
 const showingResult = computed(() => props.match.stage === 'fight' && props.match.isDone)
 const { url: scene, onError: imageFailed } = useFallbackImage(() => [props.sceneImageUrl])
 const search = ref('')
+const tab = ref<string | number>('work')
+const picking = computed(() => !!props.match.openPicker || props.match.creaturePickerOpen)
+const tabs = computed(() => [
+  { value: 'work', label: 'Match' },
+  // The list of fighters needs the room more than a tab bar does.
+  ...(picking.value
+    ? []
+    : [{ value: 'journal', label: `Journal ${state.value?.events.length ?? 0}` }]),
+])
 const fighterPicker = ref<HTMLElement | null>(null)
 const opponentPicker = ref<HTMLElement | null>(null)
 let pickerTriggerId: string | null = null
@@ -98,6 +106,7 @@ const slotLabel = (side: ArenaTeamSide, index: number) =>
     : `Select fighter ${index + 1} for Team ${side}`
 const activateSlot = async (side: ArenaTeamSide, index: number) => {
   if (!props.match.canChangeFighters) return
+  tab.value = 'work'
   search.value = ''
   pickerTriggerId = slotId(side, index)
   if (isOpponent(side)) props.match.toggleCreaturePicker(index)
@@ -230,33 +239,7 @@ const modeLabel = computed(
 </script>
 
 <template>
-  <div class="arena-preview-shell relative w-full">
-    <nav
-      v-if="state && !match.isFighting && !showingResult"
-      aria-label="Match mode"
-      class="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4"
-    >
-      <Button
-        variant="ghost"
-        v-for="option in match.modeOptions"
-        :key="option.value"
-        type="button"
-        class="h-auto min-w-0 flex-col items-start gap-1 whitespace-normal rounded-md border p-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary"
-        :class="
-          match.mode === option.value
-            ? 'border-theme-primary bg-theme-primary/10 text-theme-primary'
-            : 'border-theme-primary/20 text-muted-foreground hover:border-theme-primary hover:text-theme-primary'
-        "
-        :disabled="!match.canChangeFighters || !match.modeUnlocked(option.value)"
-        :aria-pressed="match.mode === option.value"
-        @click="match.selectMode(option.value)"
-      >
-        <span class="text-xs font-semibold">{{ option.label }}</span
-        ><span class="text-[10px] leading-snug">{{
-          match.modeUnlocked(option.value) ? option.description : `Unlocks at Tier ${option.tier}`
-        }}</span>
-      </Button>
-    </nav>
+  <div class="arena-preview-shell contents">
     <ArenaRing
       v-if="state && (match.isFighting || showingResult)"
       fixed-controls
@@ -324,7 +307,7 @@ const modeLabel = computed(
               <Button
                 variant="ghost"
                 type="button"
-                class="actor-ground-shadow relative flex h-32 w-full shrink-0 items-end justify-center rounded p-0 hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary sm:h-44"
+                class="actor-ground-shadow relative flex h-32 w-full shrink-0 items-end justify-center rounded p-0 hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary sm:h-(--fighter-height)"
                 :class="isPerson(fighter) ? `arena-body--${bodySizeFor(fighter)}` : undefined"
                 :disabled="!isPerson(fighter) && !match.canChangeFighters"
                 :id="slotId(team.side, index)"
@@ -475,7 +458,8 @@ const modeLabel = computed(
               :aria-label="slotLabel(team.side, index)"
               @click="activateSlot(team.side, index)"
             >
-              <span class="relative flex h-32 w-full items-center justify-center sm:h-44"
+              <span
+                class="relative flex h-32 w-full items-center justify-center sm:h-(--fighter-height)"
                 ><Icon
                   icon="lucide:bot"
                   v-if="isOpponent(team.side) && match.mode === 'training'"
@@ -504,196 +488,243 @@ const modeLabel = computed(
         </div>
       </div>
     </section>
-    <div
-      v-if="showingResult"
-      class="result-banner mt-2 flex flex-col items-center gap-2 text-center"
-    >
-      <p role="status" class="text-sm font-bold text-theme-primary">
-        {{ match.winnerName ? `${match.winnerName} wins!` : 'Match complete' }}
-      </p>
-      <p v-if="match.matchReward" class="max-w-md text-xs text-muted-foreground">
-        {{ match.matchReward }}
-      </p>
-      <div class="flex flex-wrap justify-center gap-2">
-        <Button :disabled="match.isStarting || !match.canStart" @click="match.rematch()">{{
-          match.isStarting ? 'Starting…' : 'FIGHT AGAIN'
-        }}</Button
-        ><Button
-          v-if="match.injuredFighters.length"
-          variant="secondary"
-          :disabled="match.isHealing"
-          @click="match.healInjured()"
-          >HEAL INJURED ({{ match.injuredFighters.length }})</Button
-        ><Button variant="outline" @click="match.setStage('fighters')">CHANGE FIGHTERS</Button>
-      </div>
-    </div>
-    <section
-      v-if="match.openPicker"
-      ref="fighterPicker"
-      class="mt-3 rounded-lg border border-theme-primary/30 bg-surface-sunken p-3"
-      aria-label="Choose fighter"
-      @keydown.esc.prevent.stop="closePickers()"
-    >
-      <div class="mb-2 flex items-center justify-between gap-2">
-        <label class="flex flex-1 flex-col gap-1 text-xs text-muted-foreground"
-          >Team {{ match.slotKeysA.includes(match.openPicker) ? 'A' : 'B' }} · Choose a
-          dweller<Input
-            v-model="search"
-            type="search"
-            placeholder="Search dwellers…"
-            class="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" /></label
-        ><Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Close fighter picker"
-          @click="closePickers()"
-          ><Icon icon="lucide:x"
-        /></Button>
-      </div>
-      <div class="grid max-h-64 gap-1 overflow-y-auto sm:grid-cols-2">
-        <Button
-          variant="ghost"
-          v-for="entry in pickerOptions"
-          :key="entry.id"
-          type="button"
-          class="picker-option flex h-auto justify-start whitespace-normal items-center gap-2 rounded border border-transparent p-2 text-left transition-colors hover:border-theme-primary/40 hover:bg-theme-primary/10 focus-visible:outline-2 focus-visible:outline-theme-primary"
-          @click="selectDweller(entry)"
+    <RoomTabs v-model="tab" :tabs="tabs">
+      <template #work>
+        <nav
+          v-if="state && !match.isFighting && !showingResult && !picking"
+          aria-label="Match mode"
+          class="grid grid-cols-2 gap-2 sm:grid-cols-4"
         >
-          <DwellerPortrait
-            :image-url="entry.image_url"
-            :thumbnail-url="entry.thumbnail_url"
-            :alt="entry.name"
-            prefer-thumbnail
-            image-class="size-9 shrink-0 rounded object-cover"
-            fallback-class="size-9 shrink-0 text-theme-primary"
-          /><span class="flex min-w-0 flex-col"
-            ><span class="truncate text-xs">{{ entry.name }}</span
-            ><span class="text-[10px] text-muted-foreground"
-              >Lv {{ entry.level }} · {{ entry.health }} / {{ entry.max_health }} HP{{
-                entry.active_skill ? ` · ${entry.active_skill.name}` : ''
-              }}</span
-            ><span class="text-[10px] text-theme-primary/80">{{
-              assignmentLabel(entry)
-            }}</span></span
+          <Button
+            variant="ghost"
+            v-for="option in match.modeOptions"
+            :key="option.value"
+            type="button"
+            class="h-auto min-w-0 flex-col items-start gap-1 whitespace-normal rounded-md border p-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary"
+            :class="
+              match.mode === option.value
+                ? 'border-theme-primary bg-theme-primary/10 text-theme-primary'
+                : 'border-theme-primary/20 text-muted-foreground hover:border-theme-primary hover:text-theme-primary'
+            "
+            :disabled="!match.canChangeFighters || !match.modeUnlocked(option.value)"
+            :aria-pressed="match.mode === option.value"
+            @click="match.selectMode(option.value)"
           >
-        </Button>
-      </div>
-      <p v-if="!pickerOptions.length" class="py-2 text-xs text-muted-foreground">
-        No available adult dwellers match this selection.
-      </p>
-    </section>
-    <section
-      v-if="match.creaturePickerOpen"
-      ref="opponentPicker"
-      @keydown.esc.prevent.stop="closePickers()"
-      class="mt-3 rounded-lg border border-theme-primary/30 bg-surface-sunken p-3"
-      :aria-label="match.mode === 'training' ? 'Choose bot' : 'Choose creature'"
-    >
-      <div class="mb-2 flex items-center justify-between text-xs text-theme-primary">
-        <span>{{ match.mode === 'training' ? 'Choose a training bot' : 'Choose a creature' }}</span
-        ><Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Close creature picker"
-          @click="closePickers()"
-          ><Icon icon="lucide:x"
-        /></Button>
-      </div>
-      <div class="grid max-h-64 gap-1 overflow-y-auto sm:grid-cols-2">
-        <Button
-          variant="ghost"
-          v-for="creature in match.creaturePickerOptions"
-          :key="creature.key"
-          type="button"
-          class="picker-option flex h-auto justify-start whitespace-normal items-center gap-2 rounded border border-transparent p-2 text-left hover:border-theme-primary/40 hover:bg-theme-primary/10 focus-visible:outline-2 focus-visible:outline-theme-primary"
-          @click="selectOpponent(creature)"
+            <span class="text-xs font-semibold">{{ option.label }}</span
+            ><span class="text-[10px] leading-snug">{{
+              match.modeUnlocked(option.value)
+                ? option.description
+                : `Unlocks at Tier ${option.tier}`
+            }}</span>
+          </Button>
+        </nav>
+        <div
+          v-if="showingResult"
+          class="result-banner flex flex-col items-center gap-2 text-center"
         >
-          <img
-            v-if="getCreatureImagePath(creature.key)"
-            :src="getStaticImageUrl(getCreatureImagePath(creature.key)) ?? undefined"
-            alt=""
-            class="size-9 shrink-0 object-contain"
-            :class="{ '-scale-x-100': creature.is_robot }"
-          /><span class="flex flex-col text-xs"
-            ><span>{{ creature.name }}</span
-            ><span class="text-[10px] text-muted-foreground"
-              >POW {{ Math.round(creature.power) }} · {{ creature.max_hp }} HP</span
-            ></span
-          >
-        </Button>
-      </div>
-      <p v-if="!match.creaturePickerOptions.length" class="py-2 text-xs text-muted-foreground">
-        No opponents available.
-      </p>
-    </section>
-    <div
-      v-if="state && !match.isFighting && match.stage === 'fighters'"
-      class="mt-3 flex flex-col gap-3 rounded-lg border border-theme-primary/20 bg-surface-sunken p-3"
-    >
-      <div
-        v-if="match.mode === 'hunt' && match.huntPresets.length"
-        class="flex flex-wrap gap-2"
-        aria-label="Hunt preset"
-      >
-        <Button
-          v-for="preset in match.huntPresets"
-          :key="preset.name"
-          size="xs"
-          variant="outline"
-          :aria-pressed="match.selectedHuntPreset === preset.name"
-          @click="match.selectHuntPreset(preset.name)"
-          >{{ preset.name }}</Button
-        >
-      </div>
-      <div class="flex items-start justify-between gap-3">
-        <div role="status" class="min-w-0 flex-1 text-xs text-muted-foreground wrap-anywhere">
-          <span v-if="!match.canStart" class="block">{{ match.needsLabel }}</span>
-          <details v-if="transferNames && !match.overCapacity" class="text-warning">
-            <summary class="cursor-pointer py-1">
-              {{ match.newcomers.length }}
-              {{ match.newcomers.length === 1 ? 'dweller' : 'dwellers' }} will move to the Arena on
-              start
-            </summary>
-            {{ transferNames }}
-          </details>
-          <span v-else-if="match.canStart">{{ modeLabel }} · Teams ready</span>
+          <p role="status" class="text-sm font-bold text-theme-primary">
+            {{ match.winnerName ? `${match.winnerName} wins!` : 'Match complete' }}
+          </p>
+          <p v-if="match.matchReward" class="max-w-md text-xs text-muted-foreground">
+            {{ match.matchReward }}
+          </p>
+          <div class="flex flex-wrap justify-center gap-2">
+            <Button
+              v-if="match.injuredFighters.length"
+              variant="secondary"
+              :disabled="match.isHealing"
+              @click="match.healInjured()"
+              >Heal injured ({{ match.injuredFighters.length }})</Button
+            ><Button variant="outline" @click="match.setStage('fighters')">Change fighters</Button>
+          </div>
         </div>
-        <Button :disabled="!match.canStart || match.isStarting" @click="match.startFight()">{{
-          match.isStarting ? 'Starting…' : 'START FIGHT'
-        }}</Button>
-      </div>
-    </div>
-    <div v-if="match.isFighting" class="mt-2 flex min-h-12 items-start justify-between gap-2">
-      <div
-        role="status"
-        class="flex min-h-12 min-w-0 items-center gap-2 text-xs"
-        :class="{ 'text-warning': skillBurst }"
-      >
-        <CombatSkillIcon v-if="skillBurst" :icon="skillBurst.icon" class="size-5" />
-        <details v-if="areaHit" :key="lastImpact?.id" class="group min-w-0">
-          <summary class="cursor-pointer">
-            <span
-              class="inline-block max-w-[calc(100%-1.25rem)] truncate align-top group-open:whitespace-normal"
-              >{{ feedback }}</span
+        <section
+          v-if="match.openPicker"
+          ref="fighterPicker"
+          class="rounded-lg border border-theme-primary/30 bg-surface-sunken px-3 pb-3"
+          aria-label="Choose fighter"
+          @keydown.esc.prevent.stop="closePickers()"
+        >
+          <div
+            class="sticky top-0 z-10 flex items-center justify-between gap-2 bg-surface-sunken py-2"
+          >
+            <label class="flex flex-1 flex-col gap-1 text-xs text-muted-foreground"
+              >Team {{ match.slotKeysA.includes(match.openPicker) ? 'A' : 'B' }} · Choose a
+              dweller<Input
+                v-model="search"
+                type="search"
+                placeholder="Search dwellers…"
+                class="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" /></label
+            ><Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Close fighter picker"
+              @click="closePickers()"
+              ><Icon icon="lucide:x"
+            /></Button>
+          </div>
+          <div class="grid gap-1 sm:grid-cols-2">
+            <Button
+              variant="ghost"
+              v-for="entry in pickerOptions"
+              :key="entry.id"
+              type="button"
+              class="picker-option flex h-auto justify-start whitespace-normal items-center gap-2 rounded border border-transparent p-2 text-left transition-colors hover:border-theme-primary/40 hover:bg-theme-primary/10 focus-visible:outline-2 focus-visible:outline-theme-primary"
+              @click="selectDweller(entry)"
             >
-            <span v-for="hit in areaHit.targets" :key="hit.target_id" class="flex gap-1">
-              <span class="truncate group-open:whitespace-normal">{{
-                fighterName(hit.target_id) ?? 'Opponent'
-              }}</span>
-              <span class="shrink-0 tabular-nums"> −{{ hit.damage }}</span>
-            </span>
-          </summary>
-        </details>
-        <span v-else class="max-h-[3lh] overflow-y-auto wrap-anywhere">{{ feedback }}</span>
-      </div>
-      <Button variant="destructive" size="sm" @click="emit('stop')">STOP FIGHT</Button>
-    </div>
+              <DwellerPortrait
+                :image-url="entry.image_url"
+                :thumbnail-url="entry.thumbnail_url"
+                :alt="entry.name"
+                prefer-thumbnail
+                image-class="size-9 shrink-0 rounded object-cover"
+                fallback-class="size-9 shrink-0 text-theme-primary"
+              /><span class="flex min-w-0 flex-col"
+                ><span class="truncate text-xs">{{ entry.name }}</span
+                ><span class="text-[10px] text-muted-foreground"
+                  >Lv {{ entry.level }} · {{ entry.health }} / {{ entry.max_health }} HP{{
+                    entry.active_skill ? ` · ${entry.active_skill.name}` : ''
+                  }}</span
+                ><span class="text-[10px] text-theme-primary/80">{{
+                  assignmentLabel(entry)
+                }}</span></span
+              >
+            </Button>
+          </div>
+          <p v-if="!pickerOptions.length" class="py-2 text-xs text-muted-foreground">
+            No available adult dwellers match this selection.
+          </p>
+        </section>
+        <section
+          v-if="match.creaturePickerOpen"
+          ref="opponentPicker"
+          @keydown.esc.prevent.stop="closePickers()"
+          class="rounded-lg border border-theme-primary/30 bg-surface-sunken px-3 pb-3"
+          :aria-label="match.mode === 'training' ? 'Choose bot' : 'Choose creature'"
+        >
+          <div
+            class="sticky top-0 z-10 flex items-center justify-between bg-surface-sunken py-2 text-xs text-theme-primary"
+          >
+            <span>{{
+              match.mode === 'training' ? 'Choose a training bot' : 'Choose a creature'
+            }}</span
+            ><Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Close creature picker"
+              @click="closePickers()"
+              ><Icon icon="lucide:x"
+            /></Button>
+          </div>
+          <div class="grid gap-1 sm:grid-cols-2">
+            <Button
+              variant="ghost"
+              v-for="creature in match.creaturePickerOptions"
+              :key="creature.key"
+              type="button"
+              class="picker-option flex h-auto justify-start whitespace-normal items-center gap-2 rounded border border-transparent p-2 text-left hover:border-theme-primary/40 hover:bg-theme-primary/10 focus-visible:outline-2 focus-visible:outline-theme-primary"
+              @click="selectOpponent(creature)"
+            >
+              <img
+                v-if="getCreatureImagePath(creature.key)"
+                :src="getStaticImageUrl(getCreatureImagePath(creature.key)) ?? undefined"
+                alt=""
+                class="size-9 shrink-0 object-contain"
+                :class="{ '-scale-x-100': creature.is_robot }"
+              /><span class="flex flex-col text-xs"
+                ><span>{{ creature.name }}</span
+                ><span class="text-[10px] text-muted-foreground"
+                  >POW {{ Math.round(creature.power) }} · {{ creature.max_hp }} HP</span
+                ></span
+              >
+            </Button>
+          </div>
+          <p v-if="!match.creaturePickerOptions.length" class="py-2 text-xs text-muted-foreground">
+            No opponents available.
+          </p>
+        </section>
+        <div
+          v-if="state && !match.isFighting && match.stage === 'fighters' && !picking"
+          class="flex flex-col gap-3 rounded-lg border border-theme-primary/20 bg-surface-sunken p-3"
+        >
+          <div
+            v-if="match.mode === 'hunt' && match.huntPresets.length"
+            class="flex flex-wrap gap-2"
+            aria-label="Hunt preset"
+          >
+            <Button
+              v-for="preset in match.huntPresets"
+              :key="preset.name"
+              size="xs"
+              variant="outline"
+              :aria-pressed="match.selectedHuntPreset === preset.name"
+              @click="match.selectHuntPreset(preset.name)"
+              >{{ preset.name }}</Button
+            >
+          </div>
+          <div>
+            <div role="status" class="text-xs text-muted-foreground wrap-anywhere">
+              <span v-if="!match.canStart" class="block">{{ match.needsLabel }}</span>
+              <details v-if="transferNames && !match.overCapacity" class="text-warning">
+                <summary class="cursor-pointer py-1">
+                  {{ match.newcomers.length }}
+                  {{ match.newcomers.length === 1 ? 'dweller' : 'dwellers' }} will move to the Arena
+                  on start
+                </summary>
+                {{ transferNames }}
+              </details>
+              <span v-else-if="match.canStart">{{ modeLabel }} · Teams ready</span>
+            </div>
+          </div>
+        </div>
+        <div v-if="match.isFighting">
+          <div
+            role="status"
+            class="flex min-h-12 min-w-0 items-center gap-2 text-xs"
+            :class="{ 'text-warning': skillBurst }"
+          >
+            <CombatSkillIcon v-if="skillBurst" :icon="skillBurst.icon" class="size-5" />
+            <details v-if="areaHit" :key="lastImpact?.id" class="group min-w-0">
+              <summary class="cursor-pointer">
+                <span
+                  class="inline-block max-w-[calc(100%-1.25rem)] truncate align-top group-open:whitespace-normal"
+                  >{{ feedback }}</span
+                >
+                <span v-for="hit in areaHit.targets" :key="hit.target_id" class="flex gap-1">
+                  <span class="truncate group-open:whitespace-normal">{{
+                    fighterName(hit.target_id) ?? 'Opponent'
+                  }}</span>
+                  <span class="shrink-0 tabular-nums"> −{{ hit.damage }}</span>
+                </span>
+              </summary>
+            </details>
+            <span v-else class="max-h-[3lh] overflow-y-auto wrap-anywhere">{{ feedback }}</span>
+          </div>
+        </div>
+        <slot />
+      </template>
+      <template #journal><slot name="journal" /></template>
+    </RoomTabs>
   </div>
 </template>
 
 <style scoped>
 .arena-preview {
-  min-height: 300px;
+  --fighter-height: 11rem;
+}
+@media (max-height: 800px) {
+  .arena-preview {
+    --fighter-height: 9rem;
+  }
+}
+.arena-preview-shell > :deep(.room-tabs) {
+  min-height: 10rem;
+}
+/* Tall enough for two dwellers with their meters, and no taller than the tabs need. */
+.arena-preview-shell > :deep(:is(.arena-preview, .arena-ring)) {
+  flex-shrink: 0;
+  min-height: 280px;
+  max-height: 40dvh;
   aspect-ratio: 2 / 1;
 }
 .arena-dweller-silhouette {
@@ -715,13 +746,13 @@ const modeLabel = computed(
 }
 @media (min-width: 640px) {
   .arena-dweller-silhouette {
-    height: 11rem;
+    height: var(--fighter-height);
   }
   .arena-body--large {
-    height: 13rem;
+    height: calc(var(--fighter-height) * 1.18);
   }
   .arena-body--small {
-    height: 9rem;
+    height: calc(var(--fighter-height) * 0.82);
   }
 }
 </style>

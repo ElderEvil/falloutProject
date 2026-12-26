@@ -1,7 +1,23 @@
-import { describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import RoomCrew from '@/modules/rooms/components/RoomCrew.vue'
+
+vi.mock('@/core/composables/useGameBalance', async () => {
+  const { ref } = await import('vue')
+  return {
+    useGameBalance: () => ({
+      juniorWorkerOutput: ref(0.4),
+      training: ref({
+        base_duration_seconds: 3600,
+        per_level_increase_seconds: 1800,
+        tier_1_multiplier: 1,
+        tier_2_multiplier: 0.75,
+        tier_3_multiplier: 0.6,
+      }),
+    }),
+  }
+})
 
 const person = (id: string, first_name: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -69,8 +85,8 @@ describe('RoomCrew', () => {
 
     await wrapper.setProps({ dwellers: [kid] as never })
     expect(wrapper.text()).toContain('Billy is learning Strength')
-    expect(wrapper.text()).toContain('half a worker’s output')
-    expect(wrapper.text()).toMatch(/3 → 4 · 3h 30m left/)
+    expect(wrapper.text()).toContain('and adds 40% of a worker’s output.')
+    expect(wrapper.text()).toMatch(/3 → 4 · 2h 30m left/)
 
     await wrapper.setProps({ takesApprentice: false, dwellers: [] })
     expect(wrapper.text()).not.toContain('Apprentice spot')

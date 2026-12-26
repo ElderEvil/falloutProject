@@ -2,7 +2,17 @@ import { computed, ref } from 'vue'
 import { ApiError, apiGet } from '@/core/utils/api'
 import { handleStoreError } from '@/core/utils/errorHandler'
 
+/** What a SPECIAL point takes to learn, in seconds. */
+export interface TrainingSettings {
+  base_duration_seconds: number
+  per_level_increase_seconds: number
+  tier_1_multiplier: number
+  tier_2_multiplier: number
+  tier_3_multiplier: number
+}
+
 interface GameBalanceResponse {
+  training?: TrainingSettings
   resource?: {
     base_production_rate?: number
     happiness_output_per_point?: number
@@ -26,6 +36,7 @@ const juniorWorkerOutputSetting = ref<number>(0)
 const rushHappinessDeltaSetting = ref<number | null>(null)
 const rushXpPerWorkerSetting = ref<number | null>(null)
 const childGrowthHours = ref<number | null>(null)
+const trainingSettings = ref<TrainingSettings | null>(null)
 let loadPromise: Promise<void> | null = null
 
 async function fetchGameBalance(): Promise<void> {
@@ -39,6 +50,7 @@ async function fetchGameBalance(): Promise<void> {
       const xpPerWorker = settings?.rush?.xp_per_worker
       const happinessPerPoint = settings?.resource?.happiness_output_per_point
       childGrowthHours.value = settings.breeding?.child_growth_duration_hours ?? null
+      trainingSettings.value = settings.training ?? null
       baseProductionRateSetting.value = rate
       happinessOutputPerPointSetting.value =
         typeof happinessPerPoint === 'number' ? happinessPerPoint : 0
@@ -72,6 +84,7 @@ function loadGameBalance(): void {
 export function useGameBalance() {
   loadGameBalance()
   return {
+    training: computed(() => trainingSettings.value),
     childGrowthHours: computed(() => childGrowthHours.value),
     baseProductionRate: computed(() => baseProductionRateSetting.value),
     happinessOutputPerPoint: computed(() => happinessOutputPerPointSetting.value),

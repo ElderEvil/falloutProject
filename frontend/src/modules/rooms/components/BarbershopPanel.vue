@@ -403,7 +403,7 @@ async function handleSave(): Promise<void> {
     )
     status.value = { ...current, vault_caps: response.remaining_caps }
     emit('changed')
-    toast.success(`${getDwellerDisplayName(dweller)} leaves the chair looking sharp.`)
+    toast.success(`${getDwellerDisplayName(dweller)} has a new look.`)
     if (!response.portrait_updated) {
       toast.info('Custom portrait kept. Only skin tone and hair color changed.')
     }
@@ -446,10 +446,15 @@ async function handleRegenerate(): Promise<void> {
 
 defineExpose({
   mainAction: computed<RoomMainAction | null>(() => {
+    // Choosing someone else: saving now would charge for the client still in the chair.
+    if (picking.value) return null
     if (!selectedDweller.value)
-      return picking.value
-        ? null
-        : { label: 'Choose a client', icon: 'mdi:account-plus', disabled: false, run: openPicker }
+      return {
+        label: 'Choose a client',
+        icon: 'mdi:account-plus',
+        disabled: false,
+        run: openPicker,
+      }
     return {
       label: saving.value
         ? 'Saving…'
@@ -479,14 +484,15 @@ defineExpose({
       :dweller-capacity="0"
       :assigned-dwellers="[]"
       :client-slot="previewClient"
-      selection-mode
       :assign-enabled="!busy"
-      :slot-id-prefix="`barbershop-${room.id}`"
+      :client-slot-id="chairId"
       @activate="emit('viewDweller', $event)"
       @assign-client="openPicker()"
       @unassign="clearChair()"
     />
-    <div class="flex min-h-48 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain">
+    <div
+      class="flex min-h-48 flex-1 basis-[clamp(20rem,38dvh,30rem)] flex-col gap-3 overflow-y-auto overscroll-contain"
+    >
       <section
         v-if="picking"
         ref="picker"
@@ -543,7 +549,13 @@ defineExpose({
           }}<Button variant="outline" size="xs" @click="openPicker()">Retry dwellers</Button>
         </div>
         <p v-else-if="!options.length" role="status" class="text-xs text-muted-foreground">
-          {{ pickerLoading ? 'Loading dwellers…' : 'Nobody in the vault can take the chair now.' }}
+          {{
+            pickerLoading
+              ? 'Loading dwellers…'
+              : search.trim()
+                ? 'No clients match this search.'
+                : 'Nobody in the vault can take the chair now.'
+          }}
         </p>
       </section>
 

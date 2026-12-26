@@ -281,6 +281,11 @@ const assignDwellerToRoom = async (data: DwellerDropPayload, roomId: string): Pr
 
   const targetRoom = rooms.value.find((r) => r.id === roomId)
 
+  if (targetRoom && isBarbershop(targetRoom)) {
+    toast.info('Nobody works in the Barbershop. Open it to change someone’s look.')
+    return false
+  }
+
   // Check room capacity. Youth apprentices sit outside worker capacity
   // (backend policy: one per production room) — gate adults on staffed
   // slots only; apprentices never count toward them.
@@ -292,10 +297,6 @@ const assignDwellerToRoom = async (data: DwellerDropPayload, roomId: string): Pr
       toast.warning(`${firstName} ${lastName} cannot be moved: ${blocked.toLowerCase()}`)
       return false
     }
-  }
-  if (targetRoom && isBarbershop(targetRoom)) {
-    toast.info('Nobody works in the Barbershop. Open it to change someone’s look.')
-    return false
   }
   if (targetRoom && (!dweller || ADULT_AGE_GROUPS.has(dweller.age_group))) {
     const capacity = getTrainingRoomCapacity(targetRoom)

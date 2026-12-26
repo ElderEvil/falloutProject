@@ -77,12 +77,11 @@ for (const width of [390, 1280]) {
     ).toBe(true)
 
     // A person opens their details; the small button at their feet chooses someone else.
-    await chair.hover()
     await scene.getByRole('button', { name: 'Choose client: Lucy' }).click()
+    await expect(bar.getByRole('button', { name: /Save/ })).toHaveCount(0)
     await picker.getByRole('searchbox').press('Escape')
     await expect(picker).toBeHidden()
-    await chair.hover()
-    await scene.getByRole('button', { name: 'Unassign Lucy from Barbershop' }).click()
+    await scene.getByRole('button', { name: 'Clear the chair: Lucy' }).click()
     await expect(chair).toContainText('Add client')
     expect(writes).toEqual([])
   })

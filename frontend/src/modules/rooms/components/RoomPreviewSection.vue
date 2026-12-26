@@ -33,8 +33,7 @@ interface Props {
   assignedDwellers: DwellerShort[]
   showApprenticeSlot?: boolean
   clientSlot?: DwellerShort | null
-  selectionMode?: boolean
-  slotIdPrefix?: string
+  clientSlotId?: string
   assignEnabled?: boolean
   roomStyle?: RoomStyleValue | null
   availableThemes?: RoomStyleValue[]
@@ -93,7 +92,7 @@ const slotClip = (dweller: DwellerShort | null | undefined, fallback: string) =>
   (dweller && reactionClip(dweller.id)) || fallback
 const motion = inject(vaultMotion, null)
 function poseFor(resident?: DwellerShort) {
-  if (props.selectionMode || !resident?.room_id) return
+  if (!resident?.room_id) return
   return motion?.roomPoses?.get(resident.room_id)?.(resident.id)
 }
 const sceneFrame = ref<HTMLElement | null>(null)
@@ -118,7 +117,7 @@ function slotMotion(resident?: DwellerShort, slot?: number) {
       roomSize: props.roomUnits,
       clip: reactionClip(resident.id) || pose.clip,
     }
-  const resting = slot === undefined || (resident?.status === 'idle' && !props.selectionMode)
+  const resting = slot === undefined || resident?.status === 'idle'
   const clip = resting
     ? 'idle'
     : roomWorkClip(props.roomName, 'idle', {
@@ -228,10 +227,8 @@ onMounted(() => {
                 :key="`worker-${slot}`"
                 :dweller="workerDwellers[slot - 1] ?? null"
                 :assign-enabled="assignEnabled"
-                :selection-mode="selectionMode"
                 :room-name="roomName"
                 v-bind="slotMotion(workerDwellers[slot - 1], slot - 1)"
-                :slot-id="slotIdPrefix ? `${slotIdPrefix}-worker-${slot}` : undefined"
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"
                 @assign="emit('assignWorker')"
@@ -251,10 +248,9 @@ onMounted(() => {
                 kind="client"
                 :dweller="clientSlot"
                 :assign-enabled="assignEnabled"
-                :selection-mode="selectionMode"
                 :room-name="roomName"
                 :clip="slotClip(clientSlot, 'sit')"
-                :slot-id="slotIdPrefix ? `${slotIdPrefix}-client` : undefined"
+                :slot-id="clientSlotId"
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"
                 @assign="emit('assignClient')"

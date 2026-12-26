@@ -102,7 +102,7 @@ describe('RoomPreviewSection pets', () => {
 
 describe('RoomPreviewSection client slot', () => {
   it('keeps the client separate from workers and apprentice assignment', async () => {
-    const wrapper = mountPreview({ dwellerCapacity: 1, clientSlot: null, selectionMode: true })
+    const wrapper = mountPreview({ dwellerCapacity: 1, clientSlot: null })
     expect(wrapper.findAll('.dweller-sprite-slot')).toHaveLength(2)
     expect(wrapper.find('.client-slot').exists()).toBe(true)
     expect(wrapper.find('.apprentice-slot').exists()).toBe(false)
@@ -116,32 +116,27 @@ describe('RoomPreviewSection client slot', () => {
     const wrapper = mountPreview({
       dwellerCapacity: 1,
       clientSlot: dweller('client', 'Lucy'),
-      selectionMode: true,
       roomName: 'Barbershop',
     })
     expect(wrapper.get('.client-slot .dweller-name-badge').text()).toBe('Lucy')
     expect(wrapper.get('.client-marker').text()).toBe('Client')
-    await wrapper.get('button[aria-label="Unassign Lucy from Barbershop"]').trigger('click')
+    await wrapper.get('button[aria-label="Clear the chair: Lucy"]').trigger('click')
     expect(wrapper.emitted('unassign')).toEqual([['client']])
     expect(wrapper.emitted('activate')).toBeUndefined()
   })
 })
 
-describe('RoomPreviewSection people in a choosing room', () => {
+describe('RoomPreviewSection client in the chair', () => {
   it('opens the person, and swaps them from their own small button', async () => {
     const wrapper = mountPreview({
       dwellerCapacity: 1,
-      assignedDwellers: [dweller('barber', 'Ada')],
       clientSlot: dweller('client', 'Lucy'),
-      selectionMode: true,
     })
     await wrapper.get('.client-slot .scene-dweller').trigger('click')
     expect(wrapper.emitted('activate')).toEqual([['client']])
     expect(wrapper.emitted('assignClient')).toBeUndefined()
     await wrapper.get('button[aria-label="Choose client: Lucy"]').trigger('click')
     expect(wrapper.emitted('assignClient')).toEqual([[]])
-    await wrapper.get('button[aria-label="Choose worker: Ada"]').trigger('click')
-    expect(wrapper.emitted('assignWorker')).toEqual([[]])
   })
 })
 

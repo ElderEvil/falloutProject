@@ -186,10 +186,22 @@ describe('BarbershopPanel', () => {
 
     expect(chair(wrapper)).toContain('Ada')
     expect(store.filter.allDwellers[0]!.room_id).toBe('diner')
-    await wrapper.get('button[aria-label="Unassign Ada Adult from Barbershop"]').trigger('click')
+    await wrapper.get('button[aria-label="Clear the chair: Ada Adult"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('button[aria-label="Choose client"]').text()).toContain('Add client')
     expect(store.filter.allDwellers[0]!.room_id).toBe('diner')
+  })
+
+  it('offers no save while someone else is being chosen', async () => {
+    const wrapper = await mountPanel()
+    await wrapper.get('[data-value="Tan"]').trigger('click')
+    expect(mainAction(wrapper).label).toContain('Save appearance')
+
+    await openPicker(wrapper)
+    expect(mainAction(wrapper)).toBeNull()
+    await wrapper.get('button[aria-label="Close client list"]').trigger('click')
+    await flushPromises()
+    expect(mainAction(wrapper).label).toContain('Save appearance')
   })
 
   it('offers only human-looking adults who are in the vault', async () => {
@@ -209,6 +221,8 @@ describe('BarbershopPanel', () => {
 
     await wrapper.get('input[type="search"]').setValue('eve')
     expect(offered(wrapper)).toEqual([ELDER_ID])
+    await wrapper.get('input[type="search"]').setValue('nobody')
+    expect(wrapper.text()).toContain('No clients match this search.')
   })
 
   it('ignores old status and empties the chair after switching rooms', async () => {

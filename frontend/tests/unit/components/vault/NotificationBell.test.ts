@@ -3,6 +3,7 @@ import { createAxiosMock, createIconifyMock, createRouterMock } from '../../help
 import { enableAutoUnmount, mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import NotificationBell from '@/modules/vault/components/shell/NotificationBell.vue'
+import { useIncidentStore } from '@/modules/combat/stores/incident'
 import { useEnvoyStore } from '@/modules/envoy/stores/envoy'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useNotificationInboxStore } from '@/modules/vault/stores/notificationInbox'
@@ -312,6 +313,52 @@ describe('NotificationBell SSE watcher null-safety', () => {
     expect(matching).toHaveLength(1)
     expect(matching[0].count).toBe(1)
   })
+  it('announces a live incident away from the vault without a second generic cue', async () => {
+    useVaultStore().activeVaultId = 'vault-1'
+    const play = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
+    await deliver(
+      notification({
+        vault_id: 'vault-1',
+        notification_type: 'combat_defeat',
+        meta_data: { incident_id: 'fight' },
+      }),
+      { times: 2 }
+    )
+    expect(play).toHaveBeenCalledExactlyOnceWith('incidentDefeat', 'sfx')
+    expect(useToast().toasts.value).toHaveLength(1)
+  })
+
+  it('masks the result across a bell reload without delaying Combat Zone', async () => {
+    const store = useIncidentStore()
+    const release = store.registerPlayback('fight', 'window')
+    store.activeIncidentIds = ['fight']
+    store.incidents.set('fight', {
+      id: 'fight',
+      vault_id: 'vault-1',
+      type: 'fire',
+      room_id: 'room',
+      events: [],
+    } as never)
+    const win = notification({
+      vault_id: 'vault-1',
+      notification_type: 'combat_victory',
+      meta_data: { incident_id: 'fight' },
+    })
+    const zone = notification({
+      id: 'zone',
+      notification_type: 'combat_defeat',
+      meta_data: { incident_id: 'fight', combat_zone_match_id: 'match' },
+    })
+    const wrapper = await mountAndOpen([win, zone])
+    expect(inBell(wrapper, 'zone')).toBe(true)
+    expect(inBell(wrapper, 'n1')).toBe(false)
+    expect(useNotificationInboxStore().unreadCount).toBe(1)
+    release()
+    await flushPromises()
+    expect(inBell(wrapper, 'n1')).toBe(true)
+    expect(useNotificationInboxStore().unreadCount).toBe(2)
+  })
+
   it('announces a raid defeat away from the relay once across SSE and polling', async () => {
     const payload = notification({
       vault_id: 'vault-1',

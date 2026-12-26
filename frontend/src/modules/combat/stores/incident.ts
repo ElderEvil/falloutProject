@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, shallowReactive, onScopeDispose } from 'vue'
+import { useDocumentVisibility } from '@vueuse/core'
+import { useAuthStore } from '@/modules/auth/stores/auth'
 import { incidentApi } from '../api/incident'
 import { getVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import { IncidentStatus, getIncidentSound, getIncidentParticipants } from '../models/incident'
@@ -50,7 +52,73 @@ export const useIncidentStore = defineStore('incident', () => {
       .filter((inc): inc is Incident => inc !== undefined)
   })
 
-  const hasActiveIncidents = computed(() => activeIncidentIds.value.length > 0)
+  type Surface = 'grid' | 'window'
+  const players = new Map<string, Surface>()
+  type Ending = {
+    surface: Surface
+    timer: ReturnType<typeof setTimeout>
+    announce?: () => void
+    notify?: () => void
+  }
+  const endings = shallowReactive(new Map<string, Ending>())
+  const visibility = useDocumentVisibility()
+  const hasActiveIncidents = computed(() => activeIncidentIds.value.length > 0 || endings.size > 0)
+  const playbackOwner = (id: string) => endings.get(id)?.surface
+
+  function finishPlayback(id: string) {
+    const ending = endings.get(id)
+    if (!ending) return
+    clearTimeout(ending.timer)
+    endings.delete(id)
+    ending.announce?.()
+    ending.notify?.()
+  }
+
+  function registerPlayback(id: string, surface: Surface) {
+    players.set(id, surface)
+    return () => {
+      if (players.get(id) !== surface) return
+      players.delete(id)
+      if (playbackOwner(id) === surface) finishPlayback(id)
+    }
+  }
+
+  function holdPlayback(id: string) {
+    const surface = players.get(id)
+    if (!surface || visibility.value === 'hidden' || endings.has(id)) return
+    // Allow the playback queue's 6 s ceiling plus journal latency and a final fall.
+    endings.set(id, { surface, timer: setTimeout(() => finishPlayback(id), 8000) })
+  }
+
+  function releaseAll(discard = false) {
+    for (const [id, ending] of endings) {
+      if (discard) clearTimeout(ending.timer)
+      else finishPlayback(id)
+    }
+    endings.clear()
+  }
+  watch(
+    visibility,
+    (state) => {
+      if (state === 'hidden') releaseAll()
+    },
+    { flush: 'sync' }
+  )
+  const vault = useVaultStore()
+  watch(
+    () => vault.currentVaultId,
+    (id, previous) => {
+      if (previous && id !== previous) stopPolling(true)
+    },
+    { flush: 'sync' }
+  )
+  const auth = useAuthStore()
+  watch(
+    () => auth.sessionGeneration,
+    () => stopPolling(true),
+    { flush: 'sync' }
+  )
+  onScopeDispose(() => releaseAll(true))
 
   watch(hasActiveIncidents, (active) => {
     if (active) {
@@ -85,7 +153,8 @@ export const useIncidentStore = defineStore('incident', () => {
     incident: Incident,
     outcome: IncidentOutcome,
     capsEarned: number,
-    experienceEarned: number
+    experienceEarned: number,
+    sceneLoading: boolean
   ): void => {
     aftermaths.value.set(incident.room_id, {
       incidentId: incident.id,
@@ -104,19 +173,87 @@ export const useIncidentStore = defineStore('incident', () => {
         .filter((member) => ['assigned', 'dispatched'].includes(member.status))
         .map((member) => member.dweller_id),
       scene: incident,
-      sceneLoading: true,
+      sceneLoading,
     })
   }
 
   const findAftermath = (incidentId: string): IncidentAftermath | undefined =>
     [...aftermaths.value.values()].find((entry) => entry.incidentId === incidentId)
 
-  const playResolutionCue = (
-    incidentId: string | undefined,
-    outcome: Exclude<IncidentOutcome, 'unknown'>
-  ): void => {
-    if (incidentId && document.querySelector(`[data-incident-scene-id="${incidentId}"]`)) return
+  type Result = Exclude<IncidentOutcome, 'unknown'>
+
+  function announce(outcome: Result, caps: number, xp: number, incident?: Incident) {
     audioManager.play(outcome === 'victory' ? 'incidentVictory' : 'incidentDefeat', 'sfx')
+    if (outcome === 'defeat') {
+      showError(
+        incident
+          ? `Incident lost — ${incident.type.replace(/_/g, ' ')} overran ${incident.room_name ?? 'the vault'}.`
+          : 'Incident lost — the threat was not contained.'
+      )
+    } else {
+      showSuccess(
+        caps > 0
+          ? `Incident victory — recovered ${caps} caps.`
+          : xp > 0
+            ? `Incident victory — responders earned ${xp} XP.`
+            : 'Incident resolved — responders earned experience.'
+      )
+    }
+  }
+
+  function resolveIncident(
+    id: string,
+    outcome: IncidentOutcome,
+    caps = 0,
+    xp = 0,
+    final?: Incident
+  ) {
+    if (announcedResolutions.has(id)) return
+    const incident = final ?? incidents.value.get(id)
+    if (incident) {
+      holdPlayback(id)
+      recordAftermath(incident, outcome, caps, xp, !final)
+      incidents.value.delete(id)
+      if (!final) void refreshAftermathOverflow(incident.vault_id, id)
+    }
+    activeIncidentIds.value = activeIncidentIds.value.filter((active) => active !== id)
+    appliedDetailOrders.delete(id)
+    incidentTeams.value.delete(id)
+    if (outcome === 'unknown') return
+    announcedResolutions.add(id)
+    const entry = findAftermath(id)
+    if (entry?.outcome === 'unknown') {
+      entry.outcome = outcome
+      entry.capsEarned = caps
+      entry.experienceEarned = xp
+    }
+    const deliver = () => announce(outcome, caps, xp, incident ?? entry?.scene)
+    const ending = endings.get(id)
+    if (ending) ending.announce = deliver
+    else deliver()
+  }
+
+  function observeResult(
+    id: string,
+    outcome: Result,
+    caps: number,
+    xp: number,
+    liveVaultId?: string | null
+  ) {
+    // Only replay a historical inbox result for a fight still being tracked.
+    if (liveVaultId && vault.currentVaultId && liveVaultId !== vault.currentVaultId) return
+    if (
+      liveVaultId ||
+      activeIncidentIds.value.includes(id) ||
+      findAftermath(id)?.outcome === 'unknown'
+    )
+      resolveIncident(id, outcome, caps, xp)
+  }
+
+  function afterPlayback(id: string, notify: () => void) {
+    const ending = endings.get(id)
+    if (ending) ending.notify = notify
+    else notify()
   }
 
   const applyOverflow = (incidentId: string, unclaimed: IncidentLootItem[]): void => {
@@ -160,9 +297,7 @@ export const useIncidentStore = defineStore('incident', () => {
       // A resolution frame that never arrived leaves the outcome unknown, but the record still knows it.
       const settled = outcomeForStatus(incident.status)
       if (entry.outcome === 'unknown' && settled) {
-        entry.outcome = settled
-        entry.capsEarned = incident.loot?.caps ?? 0
-        playResolutionCue(incidentId, settled)
+        resolveIncident(incidentId, settled, incident.loot?.caps, incident.loot?.experience)
       }
     } catch (error) {
       handleStoreError(error, 'Failed to load held incident loot')
@@ -219,9 +354,8 @@ export const useIncidentStore = defineStore('incident', () => {
       }
 
       // Update active incidents list
-      const newIds = response.incidents
-        .map((inc) => inc.id)
-        .filter((id) => !announcedResolutions.has(id))
+      const stillActive = (id: string) => !announcedResolutions.has(id) && !findAftermath(id)
+      const newIds = response.incidents.map((inc) => inc.id).filter(stillActive)
       const previousIds = [...activeIncidentIds.value]
 
       // A resolution the SSE stream never delivered: the incident is simply gone
@@ -229,15 +363,7 @@ export const useIncidentStore = defineStore('incident', () => {
       // without claiming a result we cannot know.
       previousIds
         .filter((id) => !newIds.includes(id))
-        .forEach((id) => {
-          const vanished = incidents.value.get(id)
-          if (vanished) {
-            recordAftermath(vanished, 'unknown', 0, 0)
-            void refreshAftermathOverflow(vaultId, id)
-          }
-          incidentTeams.value.delete(id)
-          appliedDetailOrders.delete(id)
-        })
+        .forEach((id) => resolveIncident(id, 'unknown'))
 
       // Check for new incidents (spawn notifications)
       const spawned = newIds.filter((id) => !previousIds.includes(id))
@@ -263,7 +389,7 @@ export const useIncidentStore = defineStore('incident', () => {
       if (request !== contextGeneration) return
 
       // Update store
-      activeIncidentIds.value = newIds.filter((id) => !announcedResolutions.has(id))
+      activeIncidentIds.value = newIds.filter(stillActive)
 
       // Fetch full details for each incident; one failed detail must not discard the confirmed list.
       await Promise.all(
@@ -272,10 +398,15 @@ export const useIncidentStore = defineStore('incident', () => {
             const requestOrder = ++detailRequestOrder
             const incident = await incidentApi.getIncident(vaultId, id)
             // The stream may have closed it while this was in flight.
-            if (request !== contextGeneration || announcedResolutions.has(id)) return
+            if (request !== contextGeneration || !stillActive(id)) return
             // Overlapping polls can resolve out of order; the newer request wins so
             // an older full window cannot replay the hit or lower the marker.
             if (requestOrder < (appliedDetailOrders.get(id) ?? 0)) return
+            const settled = outcomeForStatus(incident.status)
+            if (settled) {
+              resolveIncident(id, settled, incident.loot?.caps, incident.loot?.experience, incident)
+              return
+            }
             appliedDetailOrders.set(id, requestOrder)
             const previous = seenEventMarkers.get(id)
             const count = incident.events.length
@@ -461,49 +592,11 @@ export const useIncidentStore = defineStore('incident', () => {
 
           case 'incident_resolved': {
             const resolvedId = data.incident_id as string | undefined
-            const resolved = resolvedId ? incidents.value.get(resolvedId) : undefined
-            const isFirstNotice = resolvedId === undefined || !announcedResolutions.has(resolvedId)
-            if (resolvedId) {
-              announcedResolutions.add(resolvedId)
-              activeIncidentIds.value = activeIncidentIds.value.filter((id) => id !== resolvedId)
-              incidents.value.delete(resolvedId)
-              appliedDetailOrders.delete(resolvedId)
-            }
-            if (!isFirstNotice) {
-              if (resolvedId) incidentTeams.value.delete(resolvedId)
-              break
-            }
-            const capsEarned = typeof data.caps_earned === 'number' ? data.caps_earned : 0
-            const experienceEarned =
-              typeof data.experience_earned === 'number' ? data.experience_earned : 0
-            if (resolved && resolvedId) {
-              recordAftermath(
-                resolved,
-                data.success === true ? 'victory' : 'defeat',
-                capsEarned,
-                experienceEarned
-              )
-              void refreshAftermathOverflow(vaultId, resolvedId)
-            }
-            if (resolvedId) incidentTeams.value.delete(resolvedId)
-            if (data.success === true) {
-              playResolutionCue(resolvedId, 'victory')
-              showSuccess(
-                capsEarned > 0
-                  ? `Incident victory — recovered ${capsEarned} caps.`
-                  : experienceEarned > 0
-                    ? `Incident victory — responders earned ${experienceEarned} XP.`
-                    : 'Incident resolved — responders earned experience.'
-              )
-            } else if (resolved) {
-              playResolutionCue(resolvedId, 'defeat')
-              showError(
-                `Incident lost — ${resolved.type.replace(/_/g, ' ')} overran ${resolved.room_name ?? 'the vault'}.`
-              )
-            } else {
-              playResolutionCue(resolvedId, 'defeat')
-              showError('Incident lost — the threat was not contained.')
-            }
+            const outcome = data.success === true ? 'victory' : 'defeat'
+            const caps = Number(data.caps_earned ?? 0)
+            const xp = Number(data.experience_earned ?? 0)
+            if (resolvedId) resolveIncident(resolvedId, outcome, caps, xp)
+            else announce(outcome, caps, xp)
             break
           }
 
@@ -544,7 +637,7 @@ export const useIncidentStore = defineStore('incident', () => {
   function startPolling(vaultId: string, token: string, intervalMs: number = 10000): void {
     contextGeneration += 1
     if (isPolling.value) {
-      stopPolling()
+      stopPolling(pollingVaultId !== vaultId)
     }
 
     isPolling.value = true
@@ -557,8 +650,12 @@ export const useIncidentStore = defineStore('incident', () => {
     startIncidentPolling(vaultId, token, intervalMs)
   }
 
-  function stopPolling(): void {
-    contextGeneration += 1
+  function stopPolling(discard = false): void {
+    if (discard) clearIncidents()
+    else {
+      releaseAll()
+      contextGeneration += 1
+    }
     pendingStartPolling?.stop()
     pendingStartPolling = null
     pollingVaultId = null
@@ -570,13 +667,14 @@ export const useIncidentStore = defineStore('incident', () => {
     isPolling.value = false
     // Clearing the active set unwinds the alarm and music through the watcher.
     activeIncidentIds.value = []
-    audioManager.stopAlarmLoop()
-    audioManager.restoreMusic()
     seenEventMarkers.clear()
     appliedDetailOrders.clear()
   }
 
   function clearIncidents(): void {
+    releaseAll(true)
+    players.clear()
+    announcedResolutions.clear()
     contextGeneration += 1
     incidents.value.clear()
     activeIncidentIds.value = []
@@ -628,6 +726,11 @@ export const useIncidentStore = defineStore('incident', () => {
     totalResponderCount,
 
     // Actions
+    registerPlayback,
+    finishPlayback,
+    playbackOwner,
+    observeResult,
+    afterPlayback,
     fetchIncidents,
     watchPendingIncident,
     assignResponders,

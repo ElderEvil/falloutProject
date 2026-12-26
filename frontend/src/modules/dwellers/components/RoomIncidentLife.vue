@@ -35,6 +35,7 @@ const props = defineProps<{
   nearby: boolean
   step: number
   defenders?: number
+  fallen?: boolean
 }>()
 const motion = inject(vaultMotion, null)
 const creature = computed(() => invaderKeys[props.incident.type])
@@ -64,7 +65,11 @@ const invaders = computed(() => {
   // The open room lines up three and keeps the back ones; a smaller squad here shows those.
   return pack.sort((a, b) => ranged(a) - ranged(b)).slice(-invaderCount(props.incident.difficulty))
 })
-const down = computed(() => invadersDown(props.incident.progress, invaders.value.length))
+const down = computed(() =>
+  props.fallen
+    ? invaders.value.length
+    : invadersDown(props.incident.progress, invaders.value.length)
+)
 function action(i: number) {
   return i < down.value
     ? { clip: 'hit' }

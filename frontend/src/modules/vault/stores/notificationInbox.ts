@@ -3,12 +3,22 @@ import { defineStore } from 'pinia'
 import { useAsyncAction } from '@/core/composables/useAsyncAction'
 import { handleStoreError, notifyErrorOnce } from '@/core/utils/errorHandler'
 import { getErrorMessage } from '@/core/types/utils'
+import { useIncidentStore } from '@/modules/combat/stores/incident'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import {
   notificationService,
   type InboxNotification,
   type ReadFilter,
 } from '@/modules/vault/services/notificationService'
+
+export function incidentResultId(item: InboxNotification) {
+  const meta = item.meta_data
+  const combat =
+    item.notification_type === 'combat_victory' || item.notification_type === 'combat_defeat'
+  return combat && !meta?.combat_zone_match_id && typeof meta?.incident_id === 'string'
+    ? meta.incident_id
+    : undefined
+}
 
 const PAGE_SIZE = 50
 const RECENT_PAGE_SIZE = 20
@@ -23,6 +33,19 @@ const RECENT_PAGE_SIZE = 20
  */
 export const useNotificationInboxStore = defineStore('notificationInbox', () => {
   const auth = useAuthStore()
+  const incidents = useIncidentStore()
+  function observeResult(item: InboxNotification, live = false) {
+    const id = incidentResultId(item)
+    if (id)
+      incidents.observeResult(
+        id,
+        item.notification_type === 'combat_victory' ? 'victory' : 'defeat',
+        Number(item.meta_data?.caps_earned ?? 0),
+        Number(item.meta_data?.experience_earned ?? 0),
+        live ? item.vault_id : undefined
+      )
+  }
+
   const pageNotifications = ref<InboxNotification[]>([])
   type ReadState = Pick<InboxNotification, 'id' | 'vault_id' | 'is_read'>
   const readStates = ref(new Map<string, ReadState>())
@@ -36,15 +59,23 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
     }
   }
   const isRead = (item: ReadState) => readStates.value.get(item.id)?.is_read ?? item.is_read
+  const held = (item: InboxNotification) => {
+    const id = incidentResultId(item)
+    return !!id && !!incidents.playbackOwner(id)
+  }
   const notifications = computed(() =>
-    pageNotifications.value.map((item) => ({ ...item, is_read: isRead(item) }))
+    pageNotifications.value
+      .filter((item) => !held(item))
+      .map((item) => ({ ...item, is_read: isRead(item) }))
   )
   // The bell popup is a separate, capped-at-load window that may grow past
   // RECENT_PAGE_SIZE as live notifications arrive; the page list stays paged.
   const recentRows = ref<InboxNotification[]>([])
   // The bell lists only what is new: a read row leaves it (the full history lives on /notifications).
   const recentNotifications = computed(() =>
-    recentRows.value.filter((item) => !isRead(item)).map((item) => ({ ...item, is_read: false }))
+    recentRows.value
+      .filter((item) => !isRead(item) && !held(item))
+      .map((item) => ({ ...item, is_read: false }))
   )
   const hasLoadedRecent = ref(false)
   const hasMore = ref(false)
@@ -115,6 +146,7 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
     try {
       const page = await notificationService.list(null, 'unread', 0, RECENT_PAGE_SIZE)
       if (requestGeneration !== recentGeneration || !ownsSession(capturedSession)) return []
+      page.forEach((item) => observeResult(item))
       rememberNotifications(page)
       const loadedIds = new Set(page.map((item) => item.id))
       recentRows.value = [...recentRows.value.filter((item) => !loadedIds.has(item.id)), ...page]
@@ -135,6 +167,7 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
   }
 
   const receiveNotification = (notification: InboxNotification) => {
+    observeResult(notification, true)
     rememberNotifications([notification])
     if (recentRows.value.some((item) => item.id === notification.id)) return
     recentRows.value = [notification, ...recentRows.value]
@@ -255,7 +288,12 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
     receiveNotification,
     supersede,
     hasMore,
-    unreadCount,
+    unreadCount: computed(() =>
+      Math.max(
+        0,
+        unreadCount.value - recentRows.value.filter((item) => !isRead(item) && held(item)).length
+      )
+    ),
     isLoading,
     error,
     isSaving,

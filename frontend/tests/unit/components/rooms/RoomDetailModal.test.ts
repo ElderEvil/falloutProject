@@ -8,6 +8,7 @@ import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useArenaStore } from '@/modules/rooms/stores/arena'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useTrainingStore } from '@/modules/progression/stores/training'
+import { incidentApi } from '@/modules/combat/api/incident'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
 import axios from '@/core/plugins/axios'
 import { audioManager } from '@/core/audio/audioManager'
@@ -1136,28 +1137,14 @@ describe('RoomDetailModal', () => {
       const store = useIncidentStore()
       const wrapper = mountRoom({}, { vaultId: 'vault-1' })
       try {
-        store.aftermaths.set('room-1', {
-          incidentId: liveIncident.id,
-          roomId: 'room-1',
-          type: 'raider_attack',
-          outcome: 'victory',
-          capsEarned: 0,
-          experienceEarned: 0,
-          roomName: 'Generator',
-          loot: null,
-          unclaimed: [],
-          enemiesDefeated: 8,
-          damageDealt: 0,
-          rounds: 1,
-          scene: liveIncident,
-          sceneLoading: true,
-        } as never)
-        store.activeIncidentIds = []
+        store.registerPlayback(liveIncident.id, 'window')
+        const journal = Promise.withResolvers<Awaited<ReturnType<typeof incidentApi.getIncident>>>()
+        vi.spyOn(incidentApi, 'getIncident').mockReturnValueOnce(journal.promise)
+        store.observeResult(liveIncident.id, 'victory', 0, 0)
         await flushPromises()
         expect(wrapper.find('.incident-scene').exists()).toBe(true)
 
-        const aftermath = store.aftermaths.get('room-1')!
-        aftermath.scene = {
+        journal.resolve({
           ...liveIncident,
           status: 'resolved',
           events: [
@@ -1169,12 +1156,13 @@ describe('RoomDetailModal', () => {
               action: { actor_id: 'd1', targets: [{ target_id: 'threat', damage: 1 }] },
             },
           ],
-        } as never
-        aftermath.sceneLoading = false
+        } as never)
         await flushPromises()
         expect(wrapper.find('.incident-scene').exists()).toBe(true)
 
         await vi.advanceTimersByTimeAsync(350)
+        expect(wrapper.find('.incident-scene').exists()).toBe(true)
+        await vi.advanceTimersByTimeAsync(750)
         expect(wrapper.find('.incident-scene').exists()).toBe(false)
         expect(wrapper.text()).toContain('Incident contained')
       } finally {

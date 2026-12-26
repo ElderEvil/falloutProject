@@ -28,7 +28,11 @@ import {
 } from '@/modules/vault/utils/notificationRouting'
 import { formatRelativeTime } from '@/core/utils/time'
 import { Button } from '@/core/components/ui/button'
-import { useNotificationInboxStore } from '@/modules/vault/stores/notificationInbox'
+import { useIncidentStore } from '@/modules/combat/stores/incident'
+import {
+  incidentResultId,
+  useNotificationInboxStore,
+} from '@/modules/vault/stores/notificationInbox'
 import type { InboxNotification } from '@/modules/vault/services/notificationService'
 import { useStorageStore } from '@/modules/storage/stores/storage'
 import { isDesktop } from '@/core/utils/desktop'
@@ -123,7 +127,8 @@ function processNotification(notificationData: InboxNotification, supersedes?: s
   const sessionKey = inboxStore.sessionKey
   const token = authStore.token
   const currentVaultId = vaultStore.currentVaultId
-  if (!notificationData.vault_id || notificationData.vault_id === currentVaultId) {
+  function sendNative() {
+    if (notificationData.vault_id && notificationData.vault_id !== currentVaultId) return
     void notifyNative(
       notificationData,
       () =>
@@ -140,6 +145,8 @@ function processNotification(notificationData: InboxNotification, supersedes?: s
     is_read: false,
   }
   inboxStore.rememberNotifications([newNotif])
+  const incidentId = incidentResultId(newNotif)
+  if (!incidentId) sendNative()
   const isRushResult =
     notificationData.notification_type === 'rush_succeeded' ||
     notificationData.notification_type === 'rush_failed'
@@ -162,26 +169,37 @@ function processNotification(notificationData: InboxNotification, supersedes?: s
   if (supersedes) inboxStore.supersede(supersedes)
   inboxStore.receiveNotification(newNotif)
   if (!supersedes) inboxStore.noteUnreadArrival()
+  function showAnimation() {
+    const animation = getNotificationAnimation(notificationData.notification_type)
+    if (
+      animation &&
+      notificationData.vault_id &&
+      notificationData.vault_id === vaultStore.activeVaultId
+    ) {
+      feedback.show({
+        animation,
+        title: notificationData.title,
+        message: notificationData.message,
+        vaultId: notificationData.vault_id,
+        key: animation === 'baby' ? `birth:${notificationData.id}` : 'celebration',
+      })
+    }
+  }
+  if (incidentId) {
+    useIncidentStore().afterPlayback(incidentId, () => {
+      if (inboxStore.sessionKey !== sessionKey) return
+      sendNative()
+      showAnimation()
+    })
+    return
+  }
   playSound(getNotificationSound(notificationData.notification_type))
   const raidId = raidRewardId(notificationData)
   if (raidId && notificationData.vault_id) {
     useEnvoyStore().announceRaid(notificationData.vault_id, raidId, notificationData.message)
     return
   }
-  const animation = getNotificationAnimation(notificationData.notification_type)
-  if (
-    animation &&
-    notificationData.vault_id &&
-    notificationData.vault_id === vaultStore.activeVaultId
-  ) {
-    feedback.show({
-      animation,
-      title: notificationData.title,
-      message: notificationData.message,
-      vaultId: notificationData.vault_id,
-      key: animation === 'baby' ? `birth:${notificationData.id}` : 'celebration',
-    })
-  }
+  showAnimation()
   if (notificationData.notification_type === 'baby_born') toast.success(notificationData.message)
   if (
     notificationData.notification_type === 'exploration_update' &&

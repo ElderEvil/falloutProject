@@ -34,6 +34,8 @@ withDefaults(defineProps<Props>(), { description: null, completed: false, border
       <slot name="badges" />
     </div>
 
+    <slot name="media" />
+
     <p v-if="description" class="progression-description">{{ description }}</p>
 
     <slot name="note" />

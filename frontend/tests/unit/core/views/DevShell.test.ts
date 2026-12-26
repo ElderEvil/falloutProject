@@ -50,6 +50,7 @@ it('lists every preview once, grouped, and says the backend is down', async () =
     'UI catalog',
     'Animation gallery',
     'Production rooms',
+    'Quest places',
     'Dweller studio',
     'Dweller motion lab',
     'Living vault',

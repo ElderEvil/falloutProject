@@ -7,6 +7,7 @@ Dweller progression module covering training queues, quest management, and vault
 - `/vault/:id/training` — TrainingView
 - `/vault/:id/quests` — QuestsView (reward claims can open via `?claimQuest=<id>`)
 - `/vault/:id/objectives` — ObjectivesView
+- `/dev/quest-places` — quest-place plate artwork preview (dev only)
 
 ## Key Files
 
@@ -17,8 +18,20 @@ Dweller progression module covering training queues, quest management, and vault
 - `stores/quest.ts` — quest state management
 - `stores/objectives.ts` — objectives state management
 - `components/ObjectiveCard.vue` — objective display card
-- `components/QuestCard.vue` — quest summary card
+- `components/QuestCard.vue` — quest summary card (shows an authored place plate when mapped)
+- `models/questPlaces.ts` — explicit APK quest-place catalog and quest mapping
+- `views/QuestPlacesPreview.vue` — dev preview for the six original quest-place plates
 - `components/QuestRewardsModal.vue` — quest reward claim dialog
 - `components/PartySelectionModal.vue` — quest party selection dialog
 - `components/training/TrainingQueuePanel.vue` — training queue display
 - `components/training/TrainingRoomModal.vue` — training room assignment modal
+
+## Quest place plates
+
+`scripts/extract_quest_places.py` extracts the six original 283×160 RGBA `Quest_*` textures
+from the APK into `frontend/public/assets/quest-places/` as lossless WebP and regenerates
+`models/questPlacePlates.json`. `models/questPlaces.ts` owns the explicit place mapping:
+`chain_id:chain_order` steps and exact single-stage titles. Map a quest only
+when its text names one of the six places. Unmapped
+quests keep the existing category icon and card layout; matching never infers a place from a
+quest title or description.

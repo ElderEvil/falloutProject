@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.215.1 (2026-12-26)
+
+### Bug Fixes
+
+* **briefing:** keep every warning reachable and open production rooms ([#2126](https://github.com/ElderEvil/falloutProject/issues/2126)) f4398ad, closes #1112
+
 ## 3.215.0 (2026-12-26)
 
 ### Features

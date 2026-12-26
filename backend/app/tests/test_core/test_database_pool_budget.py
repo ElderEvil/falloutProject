@@ -48,9 +48,9 @@ def test_default_connection_budget_keeps_headroom() -> None:
     settings = _settings_with_documented_defaults()
 
     assert settings.api_pool_connections == 15
-    assert settings.task_pool_connections == 32
-    assert settings.peak_database_connections == 50
-    assert settings.POSTGRES_MAX_CONNECTIONS - settings.peak_database_connections == 50
+    assert settings.task_pool_connections == 48
+    assert settings.peak_database_connections == 66
+    assert settings.POSTGRES_MAX_CONNECTIONS - settings.peak_database_connections == 34
 
 
 def test_production_worker_pool_size_keeps_headroom() -> None:
@@ -78,13 +78,13 @@ def test_api_process_increase_is_rejected() -> None:
 
 def test_peak_equal_to_limit_is_rejected() -> None:
     with pytest.raises(ValidationError, match="connection budget"):
-        _settings_with_documented_defaults(POSTGRES_MAX_CONNECTIONS=50)
+        _settings_with_documented_defaults(POSTGRES_MAX_CONNECTIONS=66)
 
 
 def test_peak_one_below_limit_is_accepted() -> None:
-    settings = _settings_with_documented_defaults(POSTGRES_MAX_CONNECTIONS=51)
+    settings = _settings_with_documented_defaults(POSTGRES_MAX_CONNECTIONS=67)
 
-    assert settings.peak_database_connections == 50
+    assert settings.peak_database_connections == 66
 
 
 def test_unread_notification_retention_cannot_be_shorter_than_read() -> None:

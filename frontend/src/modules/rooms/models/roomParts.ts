@@ -83,6 +83,14 @@ const RESOURCE_ABILITIES: Record<ResourceName, Room['ability'][]> = {
   water: ['perception', 'endurance'],
 }
 
+/** Maps a backend warning type (`critical_food`, `critical_dehydration`, …) to its resource. */
+export function resourceFromWarning(type: string): ResourceName | null {
+  if (type.includes('power')) return 'power'
+  if (type.includes('food')) return 'food'
+  if (type.includes('water') || type === 'critical_dehydration') return 'water'
+  return null
+}
+
 /** The production room a player would open to fix a resource shortfall, or null if none exists. */
 export function findProductionRoom(rooms: Room[], resource: ResourceName): Room | null {
   for (const ability of RESOURCE_ABILITIES[resource]) {

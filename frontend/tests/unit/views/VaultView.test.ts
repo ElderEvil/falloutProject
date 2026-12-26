@@ -207,6 +207,24 @@ describe('VaultView', () => {
     expect(briefing.unassignedCount).toBe(2)
   })
 
+  it('only links dehydration to a water producer in the current vault', async () => {
+    const { wrapper, roomStore, vaultStore } = await mountLoadedVault()
+    vaultStore.loadedVaults['vault-1'] = {
+      ...vaultStore.loadedVaults['vault-1'],
+      resource_warnings: [{ type: 'critical_dehydration', message: 'Water depleted' }],
+    }
+    roomStore.roomsLoadedVaultId = 'vault-2'
+    roomStore.rooms = [{ id: 'purifier', category: 'production', ability: 'perception' }] as never
+    const grid = wrapper.findComponent({ name: 'RoomGrid' })
+    await flushPromises()
+    expect(grid.props('overseerBriefing').resourceWarnings[0].to).toBeUndefined()
+    roomStore.roomsLoadedVaultId = 'vault-1'
+    await flushPromises()
+    expect(grid.props('overseerBriefing').resourceWarnings[0].to).toBe(
+      '/vault/vault-1?roomId=purifier'
+    )
+  })
+
   it('counts trainers and questers from the unfiltered roster too', async () => {
     const { wrapper, filter } = await mountLoadedVault()
     const questing = makeDweller({ id: 'questing-1', status: 'questing' })

@@ -22,7 +22,11 @@ import { happinessService } from '@/modules/dwellers/services/happinessService'
 import { useActivateRadio } from '@/modules/vault/composables/useActivateRadio'
 import { useHappinessDashboard } from '@/modules/vault/composables/useHappinessDashboard'
 import type { Room } from '@/modules/rooms/models/room'
-import { findProductionRoom, type ResourceName } from '@/modules/rooms/models/roomParts'
+import {
+  findProductionRoom,
+  resourceFromWarning,
+  type ResourceName,
+} from '@/modules/rooms/models/roomParts'
 import SidePanel from '@/core/components/common/SidePanel.vue'
 import PageContentRail from '@/core/components/common/PageContentRail.vue'
 import PageHeader from '@/core/components/common/PageHeader.vue'
@@ -279,14 +283,6 @@ interface CriticalResource {
   name: ResourceName
   label: string
   message: string
-}
-
-/** Maps a backend warning type (`critical_food`, `critical_dehydration`, …) to its resource. */
-function resourceFromWarning(type: string): ResourceName | null {
-  if (type.includes('power')) return 'power'
-  if (type.includes('food')) return 'food'
-  if (type.includes('water')) return 'water'
-  return null
 }
 
 /** The server's critical warning when present, else the live tick rate draining toward empty. */

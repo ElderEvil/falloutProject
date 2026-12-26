@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import {
+  getOverseerAttentionCount,
+  type OverseerBriefingData,
+} from '@/modules/vault/models/overseerBriefing'
 import OverseerBriefing from '@/modules/vault/components/shell/OverseerBriefing.vue'
 
-const defaultProps = {
+const defaultProps: OverseerBriefingData = {
   vaultNumber: 42,
   isPaused: false,
   activeIncidentCount: 0,
@@ -89,6 +93,33 @@ describe('OverseerBriefing', () => {
     await wrapper.get('.briefing-respond button').trigger('click')
 
     expect(wrapper.emitted('reviewIncidents')).toHaveLength(1)
+  })
+
+  it('keeps urgent resource warnings visible and lets the player review every lower priority', async () => {
+    const resourceWarnings = [
+      { type: 'low_power', message: 'Power low' },
+      { type: 'critical_food', message: 'Food critical' },
+      { type: 'critical_dehydration', message: 'Water depleted' },
+    ]
+    expect(getOverseerAttentionCount({ ...defaultProps, resourceWarnings })).toBe(3)
+    const wrapper = await mountBriefing({
+      activeIncidentCount: 1,
+      resourceWarnings,
+      unassignedCount: 2,
+    })
+    expect(wrapper.text()).toContain('1 INCIDENT REQUIRES RESPONSE')
+    expect(wrapper.text()).toContain('Food critical')
+    expect(wrapper.text()).toContain('Water depleted')
+    expect(wrapper.text()).not.toContain('Power low')
+    const toggle = wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'View all 5 alerts')!
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.text()).toContain('Power low')
+    expect(wrapper.text()).toContain('2 DWELLERS AWAIT ASSIGNMENT')
+    await toggle.trigger('click')
+    expect(wrapper.text()).not.toContain('Power low')
   })
 
   it('links unassigned dwellers to the dweller roster', async () => {

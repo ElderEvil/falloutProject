@@ -1,6 +1,7 @@
 export interface OverseerResourceWarning {
   type: string
   message: string
+  to?: string
 }
 
 export interface OverseerBriefingData {
@@ -22,11 +23,13 @@ export interface OverseerBriefingData {
   questsPath: string
 }
 
+export const ATTENTION_LIMIT = 3
+
 export const getOverseerAttentionCount = (briefing: OverseerBriefingData): number =>
   Math.min(
-    3,
+    ATTENTION_LIMIT,
     Number(briefing.activeIncidentCount > 0) +
-      Math.min(briefing.resourceWarnings.length, 2) +
+      briefing.resourceWarnings.length +
       Number(briefing.unassignedCount > 0) +
       Number(briefing.populationUtilization >= 90) +
       Number(briefing.happiness < 50)

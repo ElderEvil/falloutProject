@@ -156,8 +156,8 @@ function processNotification(
   const incidentId = incidentResultId(newNotif)
   if (!incidentId) sendNative()
   if (supersedes) inboxStore.supersede(supersedes)
-  inboxStore.receiveNotification(newNotif)
-  if (!supersedes) inboxStore.noteUnreadArrival()
+  const { added, handled } = inboxStore.receiveNotification(newNotif)
+  if (added && !supersedes) inboxStore.noteUnreadArrival()
 
   // Keep inventory, objectives and reward reports current even for summarized rows.
   if (type === 'exploration_complete') enqueuePendingReport(newNotif)
@@ -211,7 +211,7 @@ function processNotification(
       })
     }
   }
-  if (incidentId) {
+  if (incidentId && handled) {
     useIncidentStore().afterPlayback(incidentId, () => {
       if (disposed || inboxStore.sessionKey !== sessionKey) return
       sendNative()

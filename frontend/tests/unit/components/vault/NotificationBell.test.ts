@@ -296,6 +296,17 @@ describe('Gradual notification feedback', () => {
     expect(toastsWith('Update 3')).toHaveLength(1)
   })
 
+  it('queues the other vault’s generic alert behind a live notice', async () => {
+    const sound = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
+    const other = { ...update(2, 'combat_defeat', { incident_id: 'other' }), vault_id: 'vault-2' }
+    await burst([update(1), other, other])
+    expect(sound).toHaveBeenCalledExactlyOnceWith('trainingComplete', 'ui')
+    await vi.advanceTimersByTimeAsync(2400)
+    expect(sound).toHaveBeenCalledTimes(2)
+    expect(sound).toHaveBeenLastCalledWith('notification', 'ui')
+    expect(toastsWith(other.message)).toHaveLength(0)
+  })
+
   it('paces off-page incident results alongside other live notices', async () => {
     const sound = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
     await burst([update(1), update(2, 'combat_defeat', { incident_id: 'fight' })])
@@ -432,6 +443,21 @@ describe('NotificationBell SSE watcher null-safety', () => {
     expect(matching).toHaveLength(1)
     expect(matching[0].count).toBe(1)
   })
+  it('plays only the generic alert for a duplicated result from another vault', async () => {
+    useVaultStore().activeVaultId = 'vault-1'
+    const play = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
+    await deliver(
+      notification({
+        vault_id: 'vault-2',
+        notification_type: 'combat_victory',
+        meta_data: { incident_id: 'other' },
+      }),
+      { times: 2 }
+    )
+    expect(play).toHaveBeenCalledExactlyOnceWith('notification', 'ui')
+    expect(useToast().toasts.value).toHaveLength(0)
+  })
+
   it('announces a live incident away from the vault without a second generic cue', async () => {
     useVaultStore().activeVaultId = 'vault-1'
     const play = vi.spyOn(audioManager, 'play').mockImplementation(() => {})

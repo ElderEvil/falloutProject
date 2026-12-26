@@ -36,7 +36,8 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
   const incidents = useIncidentStore()
   function observeResult(item: InboxNotification, live = false) {
     const id = incidentResultId(item)
-    if (id)
+    return (
+      !!id &&
       incidents.observeResult(
         id,
         item.notification_type === 'combat_victory' ? 'victory' : 'defeat',
@@ -44,6 +45,7 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
         Number(item.meta_data?.experience_earned ?? 0),
         live ? item.vault_id : undefined
       )
+    )
   }
 
   const pageNotifications = ref<InboxNotification[]>([])
@@ -148,6 +150,15 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
       if (requestGeneration !== recentGeneration || !ownsSession(capturedSession)) return []
       page.forEach((item) => observeResult(item))
       rememberNotifications(page)
+      // The old count predates these rows. Offset their mask until the server
+      // confirms the new total, keeping the visible badge steady meanwhile.
+      const newHeld = page.filter(
+        (item) => held(item) && !isRead(item) && !recentRows.value.some((row) => row.id === item.id)
+      )
+      if (newHeld.length) {
+        unreadCount.value += newHeld.length
+        void refreshUnreadCount()
+      }
       const loadedIds = new Set(page.map((item) => item.id))
       recentRows.value = [...recentRows.value.filter((item) => !loadedIds.has(item.id)), ...page]
       return page
@@ -169,10 +180,11 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
   }
 
   const receiveNotification = (notification: InboxNotification) => {
-    observeResult(notification, true)
+    const handled = observeResult(notification, true)
     rememberNotifications([notification])
-    if (recentRows.value.some((item) => item.id === notification.id)) return
-    recentRows.value = [notification, ...recentRows.value]
+    const added = !recentRows.value.some((item) => item.id === notification.id)
+    if (added) recentRows.value = [notification, ...recentRows.value]
+    return { added, handled }
   }
 
   const { run: refreshUnreadCount } = useAsyncAction(

@@ -4,6 +4,7 @@ import { createPinia, disposePinia, getActivePinia, setActivePinia } from 'pinia
 import { flushPromises } from '@vue/test-utils'
 import axios from '@/core/plugins/axios'
 import { useNotificationInboxStore } from '@/modules/vault/stores/notificationInbox'
+import { useIncidentStore } from '@/modules/combat/stores/incident'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 
 vi.mock('@/core/plugins/axios', () => createAxiosMock())
@@ -51,6 +52,52 @@ afterEach(() => {
 })
 
 describe('notification inbox', () => {
+  it('does not subtract a newly loaded held result from an older unread count', async () => {
+    const store = useNotificationInboxStore()
+    const incidents = useIncidentStore()
+    incidents.registerPlayback('fight', 'grid')
+    incidents.activeIncidentIds = ['fight']
+    incidents.incidents.set('fight', {
+      id: 'fight',
+      vault_id: 'vault-a',
+      room_id: 'room',
+      events: [],
+    } as never)
+    const count = deferred<{ data: { count: number } }>()
+    vi.mocked(axios.get)
+      .mockResolvedValueOnce({ data: { count: 4 } })
+      .mockResolvedValueOnce({
+        data: [
+          {
+            ...notification('won'),
+            notification_type: 'combat_victory',
+            meta_data: { incident_id: 'fight' },
+          },
+        ],
+      })
+      .mockImplementation((url) =>
+        String(url).includes('unread-count')
+          ? count.promise
+          : Promise.resolve({
+              data: { id: 'fight', room_id: 'room', events: [], status: 'resolved' },
+            })
+      )
+    await store.refreshUnreadCount()
+    const page = store.loadRecent()
+
+    await flushPromises()
+    expect(store.unreadCount).toBe(4)
+    expect(
+      vi.mocked(axios.get).mock.calls.filter(([url]) => url.includes('unread-count'))
+    ).toHaveLength(2)
+    count.resolve({ data: { count: 5 } })
+    await page
+    await flushPromises()
+    expect(store.unreadCount).toBe(4)
+    incidents.finishPlayback('fight')
+    expect(store.unreadCount).toBe(5)
+  })
+
   it('keeps vault and read status when loading older pages', async () => {
     const store = useNotificationInboxStore()
     vi.mocked(axios.get)

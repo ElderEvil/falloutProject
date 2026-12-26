@@ -29,7 +29,7 @@ export function useRoomProduction(
 
   // Live backend value from /balance; null until loaded, so no production
   // numbers render rather than stale ones.
-  const { baseProductionRate, happinessOutputPerPoint } = useGameBalance()
+  const { baseProductionRate, happinessOutputPerPoint, juniorWorkerOutput } = useGameBalance()
 
   const productionInfo = computed(() => {
     if (!room.value || !producesResources(room.value)) {
@@ -45,11 +45,15 @@ export function useRoomProduction(
     const abilityKey = r.ability!.toLowerCase() as SpecialKey
     // Contentment scales the worker's own contribution, so each dweller is priced
     // separately: one miserable worker must not drag the room's quote down twice.
-    const abilitySum = workers.reduce((sum, dweller) => {
+    // An apprentice helps at the junior rate, as the server counts them.
+    const abilitySum = assignedDwellers.value.reduce((sum, dweller) => {
       const value = dweller[abilityKey]
       if (typeof value !== 'number') return sum
       return (
-        sum + value * happinessOutputEfficiency(dweller.happiness, happinessOutputPerPoint.value)
+        sum +
+        value *
+          happinessOutputEfficiency(dweller.happiness, happinessOutputPerPoint.value) *
+          (dweller.apprentice_stat ? juniorWorkerOutput.value : 1)
       )
     }, 0)
 

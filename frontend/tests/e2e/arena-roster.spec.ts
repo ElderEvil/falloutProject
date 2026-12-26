@@ -93,7 +93,7 @@ for (const width of [1280, 390]) {
     const bench = dialog.locator('details[aria-label="Arena bench"]')
     await expect(
       dialog
-        .getByRole('button', { name: 'Select fighter 1 for Team A', exact: true })
+        .getByRole('button', { name: 'Open Cooper Howard', exact: true })
         .getByRole('img', { name: 'Cooper Howard' })
     ).toBeVisible()
     await expect(dialog.locator('.combat-pet canvas[data-pet="dog"]')).toBeVisible()
@@ -103,7 +103,10 @@ for (const width of [1280, 390]) {
       ['B', names[1]],
     ]) {
       await dialog
-        .getByRole('button', { name: `Select fighter 1 for Team ${side}`, exact: true })
+        .getByRole('button', {
+          name: side === 'A' ? 'Change Cooper Howard' : 'Select fighter 1 for Team B',
+          exact: true,
+        })
         .click()
       const picker = dialog.getByRole('region', { name: 'Choose fighter' })
       await expect(picker.getByRole('searchbox')).toBeFocused()

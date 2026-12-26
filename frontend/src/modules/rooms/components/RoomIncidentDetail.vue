@@ -33,7 +33,7 @@ interface Props {
 }
 
 const props = defineProps<Props>()
-const emit = defineEmits<{ playbackComplete: [incidentId: string] }>()
+const emit = defineEmits<{ playbackComplete: [incidentId: string]; viewDweller: [id: string] }>()
 
 const authStore = useAuthStore()
 const incidentStore = useIncidentStore()
@@ -311,6 +311,7 @@ const sendSelected = async () => {
       :room-image-url="roomImageUrl ?? null"
       :fallback-image-url="fallbackImageUrl ?? null"
       :team="teamLoaded ? incidentStore.getIncidentTeam(incident.id) : undefined"
+      @view-dweller="emit('viewDweller', $event)"
       @playback-complete="emit('playbackComplete', $event)"
     />
 

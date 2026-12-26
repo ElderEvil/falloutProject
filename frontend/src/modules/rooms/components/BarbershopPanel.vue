@@ -45,9 +45,7 @@ const props = defineProps<{
   roomImageUrl?: string | null
 }>()
 
-const emit = defineEmits<{
-  changed: []
-}>()
+const emit = defineEmits<{ changed: []; viewDweller: [dwellerId: string] }>()
 
 const authStore = useAuthStore()
 const { filter: filterStore, generation, management } = useDwellerStore()
@@ -614,6 +612,7 @@ async function handleRegenerate(): Promise<void> {
       :selection-mode="true"
       :assign-enabled="!busy"
       :slot-id-prefix="`barbershop-${room.id}`"
+      @activate="emit('viewDweller', $event)"
       @assign-worker="openSlot('worker')"
       @assign-client="openSlot('client')"
       @unassign="removeOccupant"

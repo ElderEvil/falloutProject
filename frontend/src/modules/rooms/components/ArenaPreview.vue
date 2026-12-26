@@ -59,7 +59,12 @@ const props = withDefaults(
     skillBurst: null,
   }
 )
-const emit = defineEmits<{ skill: [fighterId: string]; stop: []; assignDwellers: [] }>()
+const emit = defineEmits<{
+  skill: [fighterId: string]
+  viewDweller: [dwellerId: string]
+  stop: []
+  assignDwellers: []
+}>()
 const state = computed(() => props.match.roomState)
 const showingResult = computed(() => props.match.stage === 'fight' && props.match.isDone)
 const { url: scene, onError: imageFailed } = useFallbackImage(() => [props.sceneImageUrl])
@@ -79,6 +84,7 @@ const teams = computed(() => [
   { side: 'A' as const, fighters: props.match.teamA, slots: props.match.slotKeysA },
   { side: 'B' as const, fighters: props.match.teamB, slots: props.match.slotKeysB },
 ])
+const isPerson = (fighter: ArenaSlotFighter) => !fighter.is_creature && !fighter.is_robot
 const bodySizeFor = (fighter: ArenaSlotFighter) =>
   getDwellerBodySize({
     age_group: fighter.age_group,
@@ -254,6 +260,7 @@ const modeLabel = computed(
     <ArenaRing
       v-if="state && (match.isFighting || showingResult)"
       fixed-controls
+      viewable
       :state="state"
       :appearances="appearances"
       :scene-image-url="sceneImageUrl"
@@ -266,6 +273,7 @@ const modeLabel = computed(
       :active-action="activeAction"
       :combat-phase="combatPhase"
       @skill="emit('skill', $event)"
+      @view-dweller="emit('viewDweller', $event)"
     />
     <section
       v-else
@@ -280,7 +288,7 @@ const modeLabel = computed(
         @error="imageFailed"
       />
       <div
-        class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/30"
+        class="pointer-events-none absolute inset-0 bg-linear-to-t from-black/70 via-transparent to-black/30"
       />
       <div
         class="absolute inset-x-4 top-3 flex justify-between text-xs font-semibold text-theme-primary"
@@ -317,15 +325,17 @@ const modeLabel = computed(
                 variant="ghost"
                 type="button"
                 class="actor-ground-shadow relative flex h-32 w-full shrink-0 items-end justify-center rounded p-0 hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary sm:h-44"
-                :class="
-                  !fighter.is_creature && !fighter.is_robot
-                    ? `arena-body--${bodySizeFor(fighter)}`
-                    : undefined
-                "
-                :disabled="!match.canChangeFighters"
+                :class="isPerson(fighter) ? `arena-body--${bodySizeFor(fighter)}` : undefined"
+                :disabled="!isPerson(fighter) && !match.canChangeFighters"
                 :id="slotId(team.side, index)"
-                :aria-label="slotLabel(team.side, index)"
-                @click="activateSlot(team.side, index)"
+                :aria-label="
+                  isPerson(fighter) ? `Open ${fighter.name}` : slotLabel(team.side, index)
+                "
+                @click="
+                  isPerson(fighter)
+                    ? emit('viewDweller', fighter.id)
+                    : activateSlot(team.side, index)
+                "
               >
                 <VaultActor
                   v-if="raiderLook(fighter)"
@@ -383,7 +393,7 @@ const modeLabel = computed(
                   ]"
                 />
                 <VaultActor
-                  v-else-if="!fighter.is_creature && !fighter.is_robot"
+                  v-else-if="isPerson(fighter)"
                   :model="arenaRigModel(fighter, appearances?.get(fighter.id))"
                   :appearance="appearances?.get(fighter.id)"
                   :portrait-url="fighter.thumbnail_url ?? fighter.image_url"
@@ -422,7 +432,7 @@ const modeLabel = computed(
                 </VaultActor>
                 <Icon icon="lucide:paw-print" v-else class="size-12 text-theme-primary" />
                 <CombatPet
-                  v-if="fighter.pet && !fighter.is_creature && !fighter.is_robot"
+                  v-if="fighter.pet && isPerson(fighter)"
                   arena
                   :pet="fighter.pet"
                   :owner-name="fighter.name"

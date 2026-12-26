@@ -74,8 +74,8 @@ for (const width of [390, 1280]) {
     const dialog = page.getByRole('dialog')
     const scene = dialog.getByRole('region', { name: 'Barbershop room preview' })
     await expect(dialog.locator('.room-preview-section')).toHaveCount(1)
-    const worker = scene.getByRole('button', { name: /^Choose worker/ })
-    const client = scene.getByRole('button', { name: /^Choose client/ })
+    const worker = scene.locator('[id$="-worker-1"]')
+    const client = scene.locator('[id$="-client"]')
     await expect(worker).toContainText('Add worker')
     await expect(client).toContainText('Add client')
     await expect(
@@ -138,6 +138,12 @@ for (const width of [390, 1280]) {
         .evaluate((node) => node.scrollWidth <= node.clientWidth)
     ).toBe(true)
 
+    // A person opens their details; the small button at their feet chooses someone else.
+    await expect(client).toHaveAccessibleName('Open Lucy')
+    await client.hover()
+    await scene.getByRole('button', { name: 'Choose client: Lucy' }).click()
+    await expect(clientPicker).toBeVisible()
+    await clientPicker.getByRole('searchbox').press('Escape')
     await client.hover()
     await scene.getByRole('button', { name: 'Unassign Lucy from Barbershop' }).click()
     await expect(client).toContainText('Add client')

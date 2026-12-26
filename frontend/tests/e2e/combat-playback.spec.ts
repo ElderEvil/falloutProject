@@ -75,7 +75,7 @@ for (const width of [390, 1280]) {
     await page.clock.runFor(1)
     await expect(scene).toContainText('Alice: 90 of 100 HP')
     await expect(actors.nth(1).locator('.damage-number')).toHaveCount(0)
-    await expect(scene.getByRole('button')).toHaveCount(0)
+    await expect(scene.getByRole('button', { name: /^Use / })).toHaveCount(0)
   })
 }
 

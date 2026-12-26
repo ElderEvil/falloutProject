@@ -150,7 +150,9 @@ onMounted(() => {
         <Button
           variant="ghost"
           size="sm"
-          :disabled="!hasUnread || inbox.isSaving || inbox.isLoading"
+          :disabled="
+            !hasUnread || inbox.isSaving || inbox.isLoading || inbox.hasPendingResult(vaultId)
+          "
           @click="inbox.markAllRead(vaultId)"
         >
           <!-- @vue-ignore -->

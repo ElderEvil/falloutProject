@@ -537,7 +537,7 @@ onBeforeUnmount(() => {
           <button
             v-if="inboxStore.recentNotifications.length > 0"
             @click="markAllAsRead"
-            :disabled="inboxStore.isSaving"
+            :disabled="inboxStore.isSaving || inboxStore.hasPendingResult(null)"
             class="text-xs text-muted-foreground hover:text-white transition-colors"
           >
             Mark all read

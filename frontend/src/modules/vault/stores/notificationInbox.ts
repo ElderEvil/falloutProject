@@ -140,7 +140,9 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
    * Load the bell popup page and return it so the caller can run reconnect
    * catch-up effects for events that arrived while the stream was paused.
    */
-  const loadRecent = async (): Promise<InboxNotification[]> => {
+  const loadRecent = async (
+    onMissed?: (item: InboxNotification) => void
+  ): Promise<InboxNotification[]> => {
     hasLoadedRecent.value = true
     const requestGeneration = ++recentGeneration
     const capturedSession = currentSession()
@@ -148,19 +150,24 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
     try {
       const page = await notificationService.list(null, 'unread', 0, RECENT_PAGE_SIZE)
       if (requestGeneration !== recentGeneration || !ownsSession(capturedSession)) return []
-      page.forEach((item) => observeResult(item))
+      const previous = recentRows.value
       rememberNotifications(page)
+      const loadedIds = new Set(page.map((item) => item.id))
+      recentRows.value = [...previous.filter((item) => !loadedIds.has(item.id)), ...page]
+      // Register the page first so replay never increments the server count twice.
+      for (const item of [...page].reverse()) {
+        if (!isRead(item)) onMissed?.(item)
+        observeResult(item)
+      }
       // The old count predates these rows. Offset their mask until the server
       // confirms the new total, keeping the visible badge steady meanwhile.
       const newHeld = page.filter(
-        (item) => held(item) && !isRead(item) && !recentRows.value.some((row) => row.id === item.id)
+        (item) => held(item) && !isRead(item) && !previous.some((row) => row.id === item.id)
       )
       if (newHeld.length) {
         unreadCount.value += newHeld.length
         void refreshUnreadCount()
       }
-      const loadedIds = new Set(page.map((item) => item.id))
-      recentRows.value = [...recentRows.value.filter((item) => !loadedIds.has(item.id)), ...page]
       return page
     } catch (caught: unknown) {
       handleStoreError(caught, 'Failed to fetch notifications', false)
@@ -173,6 +180,8 @@ export const useNotificationInboxStore = defineStore('notificationInbox', () => 
 
   /** Drop a row the server folded into a newer one (a level-up digest, a fresh objectives refresh). */
   const supersede = (id: string) => {
+    const replaced = readStates.value.get(id)
+    if (replaced) replaced.is_read = true
     recentRows.value = recentRows.value.filter((item) => item.id !== id)
     pageNotifications.value = pageNotifications.value.filter((item) => item.id !== id)
   }

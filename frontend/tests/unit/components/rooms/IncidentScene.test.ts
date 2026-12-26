@@ -472,11 +472,11 @@ describe('IncidentScene', () => {
     }
   )
 
-  it('plays the resolution cue when an active scene finishes', async () => {
+  it('leaves the resolution cue to the incident store', async () => {
     const wrapper = mountScene({ incident: incident({ status: 'active' }), dwellers: [dweller()] })
     await wrapper.setProps({ incident: incident({ status: 'resolved' }) })
 
-    expect(playSound).toHaveBeenCalledWith('incidentVictory', 'sfx')
+    expect(playSound).not.toHaveBeenCalledWith('incidentVictory', 'sfx')
     wrapper.unmount()
   })
 

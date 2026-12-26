@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useElementVisibility } from '@vueuse/core'
+import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { Icon } from '@iconify/vue/offline'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
@@ -35,11 +37,20 @@ interface Props {
 }
 
 const props = defineProps<Props>()
-const emit = defineEmits<{ playbackComplete: [incidentId: string]; viewDweller: [id: string] }>()
+const emit = defineEmits<{ viewDweller: [id: string] }>()
 
 const authStore = useAuthStore()
 const incidentStore = useIncidentStore()
 const roomStore = useRoomStore()
+const scene = ref<InstanceType<typeof IncidentScene>>()
+const inView = useElementVisibility(() => scene.value?.$el)
+const { livingVault } = useVisualEffects()
+watch(
+  () => (inView.value && livingVault.value ? props.incident.id : undefined),
+  (id, _, cleanup) => {
+    if (id) cleanup(incidentStore.registerPlayback(id, 'window'))
+  }
+)
 // Fire has no wall to come through. Everyone else enters as the vault grid shows it.
 const threatSide = computed(() => {
   const room = props.rooms?.find(({ id }) => id === props.incident.room_id)
@@ -333,6 +344,8 @@ defineExpose({ mainAction })
     </div>
     <IncidentScene
       v-else
+      ref="scene"
+      :show-ending="finishing"
       class="shrink-0"
       :threat-side="threatSide"
       :care-vault-id="finishing ? undefined : vaultId"
@@ -342,7 +355,7 @@ defineExpose({ mainAction })
       :fallback-image-url="fallbackImageUrl ?? null"
       :team="teamLoaded ? incidentStore.getIncidentTeam(incident.id) : undefined"
       @view-dweller="emit('viewDweller', $event)"
-      @playback-complete="emit('playbackComplete', $event)"
+      @playback-complete="incidentStore.finishPlayback"
     />
 
     <RoomTabs v-model="tab" :tabs="tabs" class="incident-tabs">

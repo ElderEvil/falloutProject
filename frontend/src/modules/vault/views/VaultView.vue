@@ -151,8 +151,10 @@ const petitionBoardStore = usePetitionBoardStore()
 
 const activeIncidents = computed(() => incidentStore.activeIncidents)
 const pendingIncidentReports = computed(() =>
-  [...incidentStore.aftermaths.values()].filter((report) =>
-    roomStore.rooms.some((room) => room.id === report.roomId)
+  [...incidentStore.aftermaths.values()].filter(
+    (report) =>
+      !incidentStore.playbackOwner(report.incidentId) &&
+      roomStore.rooms.some((room) => room.id === report.roomId)
   )
 )
 
@@ -280,9 +282,9 @@ watch(
 // Watch for vault ID changes in the URL
 watch(
   () => vaultId.value,
-  (newId) => {
+  (newId, previous) => {
     if (newId) {
-      incidentStore.stopPolling()
+      if (incidentStore.isPolling) incidentStore.stopPolling(!!previous)
       loadVaultData(newId)
     }
   },

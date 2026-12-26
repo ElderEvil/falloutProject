@@ -1,8 +1,6 @@
 import type { RouteRecordRaw } from 'vue-router'
 
-// Eager load home view for fastest initial load
-import HomeView from '../views/HomeView.vue'
-
+const HomeView = () => import('../views/HomeView.vue')
 const VaultView = () => import('../views/VaultView.vue')
 const HappinessView = () => import('../views/HappinessView.vue')
 

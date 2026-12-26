@@ -1,3 +1,4 @@
+import type { IncidentOutcome } from '@/modules/combat/models/incident'
 import { flightMs, roomStrike } from '../utils/roomEffects'
 import { ENTRANCE_RUN_MS, exchangeStepMs } from '../models/roomIncident'
 import { inject, onScopeDispose, ref, watch, type Ref } from 'vue'
@@ -10,7 +11,9 @@ export function useRoomExchange(
   effects?: Ref<HTMLCanvasElement | null>,
   onImpact?: () => void,
   /** The threat still on its way in from the entrance, if it came that way. */
-  approaching: () => string | undefined = () => undefined
+  approaching: () => string | undefined = () => undefined,
+  ending: () => IncidentOutcome | undefined = () => undefined,
+  complete?: () => void
 ) {
   const motion = inject(vaultMotion, null)
   const step = ref(-1)
@@ -29,10 +32,20 @@ export function useRoomExchange(
     ({ delta }) => {
       const passed = Math.min(delta, 100) * (motion?.speed.value ?? 1)
       approachLeft.value = Math.max(0, approachLeft.value - passed)
-      if (!exchange()) return
+      const end = ending()
+      if ((!exchange() && !end) || end === 'unknown') return
       elapsed += passed
-      step.value = Math.floor(elapsed / exchangeStepMs)
-      const tick = Math.floor((elapsed + flightMs) / exchangeStepMs)
+      // Steps 3 and 7 are the first defender and invader impacts. Hold that pose through the 700 ms fall.
+      const last = end === 'victory' ? 3 : 7
+      if (end && elapsed >= last * exchangeStepMs + 800) {
+        complete?.()
+        return
+      }
+      step.value = Math.min(end ? last : Infinity, Math.floor(elapsed / exchangeStepMs))
+      const tick = Math.min(
+        end ? last : Infinity,
+        Math.floor((elapsed + flightMs) / exchangeStepMs)
+      )
       if (effects?.value && tick !== impact) {
         clearStrike()
         impact = tick
@@ -52,17 +65,17 @@ export function useRoomExchange(
   // The threat walks in once, however often the defenders change meanwhile.
   watch(approaching, (id) => (approachLeft.value = id ? ENTRANCE_RUN_MS : 0), { immediate: true })
   watch(
-    exchange,
-    (id) => {
+    [exchange, ending],
+    ([id, end]) => {
       clearStrike()
-      elapsed = 0 - approachLeft.value
+      elapsed = end ? (end === 'victory' ? 2 : 6) * exchangeStepMs : 0 - approachLeft.value
       impact = -1
-      step.value = id ? Math.floor(elapsed / exchangeStepMs) : -1
+      step.value = id || end ? Math.floor(elapsed / exchangeStepMs) : -1
     },
     { immediate: true }
   )
   watch(
-    () => (!!exchange() || approachLeft.value > 0) && !motion?.paused.value,
+    () => (!!exchange() || !!ending() || approachLeft.value > 0) && !motion?.paused.value,
     (running) => {
       if (running) clock.resume()
       else clock.pause()

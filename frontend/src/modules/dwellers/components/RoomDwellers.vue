@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onMounted, onScopeDispose, reactive, ref, watch } from 'vue'
+import { useElementVisibility } from '@vueuse/core'
+import { isOverlayBlocking } from '@/core/composables/useBlockingOverlay'
+import { useIncidentStore } from '@/modules/combat/stores/incident'
 import { useRoomExchange } from '../composables/useRoomExchange'
 import { useSound } from '@/core/composables/useSound'
 import { Icon } from '@iconify/vue/offline'
@@ -162,7 +165,13 @@ watch(
 // re-render never restarts or reshuffles the walk.
 const motion = inject(vaultMotion, null)
 const livingVault = motion?.enabled ?? useVisualEffects().livingVault
-const scene = computed(() => (livingVault.value ? props.incident : null))
+const incidents = useIncidentStore()
+const owner = computed(() => props.aftermath && incidents.playbackOwner(props.aftermath.incidentId))
+const scene = computed<RoomIncident | null | undefined>((previous) => {
+  if (!livingVault.value) return null
+  if (owner.value === 'grid' && previous?.id === props.aftermath?.incidentId) return previous
+  return props.incident
+})
 const showDoor = computed(
   () => livingVault.value && props.room?.name.trim().toLowerCase() === 'vault door'
 )
@@ -207,7 +216,11 @@ const step = useRoomExchange(
     if (bottom <= 0 || right <= 0 || top >= window.innerHeight || left >= window.innerWidth) return
     playSound('incidentHit', 'sfx')
   },
-  () => (throughDoor.value ? scene.value?.id : undefined)
+  () => (throughDoor.value ? scene.value?.id : undefined),
+  () => (owner.value === 'grid' ? props.aftermath?.outcome : undefined),
+  () => {
+    if (props.aftermath) incidents.finishPlayback(props.aftermath.incidentId)
+  }
 )
 function defenderRank(dweller: DwellerShort) {
   const rank = defenders.value.indexOf(dweller)
@@ -256,7 +269,10 @@ function petClip(index: number) {
 const outcome = ref<'victory' | 'defeat' | null>(null)
 let outcomeTimer: ReturnType<typeof setTimeout> | undefined
 watch(
-  () => (livingVault.value ? props.aftermath?.incidentId : undefined),
+  () =>
+    livingVault.value && !owner.value && props.aftermath?.outcome !== 'unknown'
+      ? props.aftermath?.incidentId
+      : undefined,
   (incidentId) => {
     const ended = props.aftermath?.outcome
     if (!incidentId || (ended !== 'victory' && ended !== 'defeat')) return
@@ -266,7 +282,9 @@ watch(
   }
 )
 onScopeDispose(() => clearTimeout(outcomeTimer))
-const lootWaiting = computed(() => livingVault.value && !!props.aftermath?.unclaimed.length)
+const lootWaiting = computed(
+  () => livingVault.value && !owner.value && !!props.aftermath?.unclaimed.length
+)
 const explorers = computed(() =>
   (props.residents ?? roster.value).filter(
     (d) => d.status === 'exploring' || (!d.room_id && d.id === motion?.grantedExitId?.value)
@@ -367,6 +385,16 @@ type WanderBounds = {
   station?: { left: string; width: string; height: string }
 }
 const band = ref<Element | null>(null)
+const inView = useElementVisibility(() => (fighting.value ? bandElement() : null))
+watch(
+  () =>
+    inView.value && !isOverlayBlocking.value && !motion?.paused.value && fighting.value
+      ? scene.value?.id
+      : undefined,
+  (id, _, cleanup) => {
+    if (id) cleanup(incidents.registerPlayback(id, 'grid'))
+  }
+)
 const wanderBounds = reactive<Record<string, WanderBounds>>({})
 let bandObserver: ResizeObserver | undefined
 
@@ -617,6 +645,7 @@ const handleDragEnd = () => {
       :key="scene.id"
       :incident="scene"
       :step="step"
+      :fallen="owner === 'grid' && aftermath?.outcome === 'victory' && step === 3"
       :defenders="defenders.length"
       :side="side"
       :nearby="scene.room_id !== roomId"

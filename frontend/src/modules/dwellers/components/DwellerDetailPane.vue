@@ -371,6 +371,11 @@ function retryBoard(): void {
     left: calc((100vw - 34rem) / 2);
     max-width: min(64rem, calc(100vw - 36rem));
   }
+
+  /* Messages would cover the person's name. */
+  body:has(.dweller-side-panel) .toast-container {
+    right: 35rem;
+  }
 }
 
 [data-slot='dialog-overlay']:has(+ .dweller-side-panel) {

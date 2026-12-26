@@ -1,21 +1,15 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import { Icon } from '@iconify/vue/offline'
-import { Badge } from '@/core/components/ui/badge'
-import { Card, CardContent, CardHeader, CardTitle } from '@/core/components/ui/card'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { HAZARD_TEAM_SIZE } from '@/modules/contamination-team/models/contaminationTeam'
 import type { HazardTeam } from '@/modules/contamination-team/models/contaminationTeam'
 import ResponseTeamsPanel from '@/modules/contamination-team/components/ResponseTeamsPanel.vue'
-import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import type { Room } from '../models/room'
 import { useResponseStationStore } from '../stores/responseStation'
 
 const props = defineProps<{
   room: Room
   vaultId: string
-  assignedDwellers: DwellerShort[]
-  dwellerCapacity: number
 }>()
 
 const emit = defineEmits<{
@@ -59,63 +53,11 @@ function handleSetPlace(team: HazardTeam, dwellerId: string, active: boolean): v
 
 <template>
   <section class="response-station flex flex-col gap-4" aria-label="Response Station management">
-    <Card class="border border-theme-primary/30">
-      <CardHeader class="gap-2">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle class="flex items-center gap-2 text-base text-theme-primary">
-            <Icon icon="mdi:shield-account" class="h-4 w-4" :ariaHidden="true" />
-            Station Management
-          </CardTitle>
-          <Badge variant="outline" class="border-theme-primary/40 text-theme-primary/80">
-            {{ assignedDwellers.length }} / {{ dwellerCapacity }} stationed
-          </Badge>
-        </div>
-        <p class="text-xs leading-relaxed text-theme-primary/65">
-          Dwellers earn a place by fighting three matching incidents, and teams only form while the
-          station stands. Active members answer matching hazards automatically; reserves wait for a
-          free place.
-        </p>
-      </CardHeader>
-
-      <CardContent class="flex flex-col gap-4">
-        <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div
-            class="flex flex-col gap-0.5 rounded border border-theme-primary/20 bg-terminal-background px-3 py-2"
-          >
-            <dt class="text-[0.65rem] tracking-wider text-theme-primary/60 uppercase">Stationed</dt>
-            <dd class="text-lg font-bold text-theme-primary">
-              {{ assignedDwellers.length }} / {{ dwellerCapacity }}
-            </dd>
-          </div>
-          <div
-            class="flex flex-col gap-0.5 rounded border border-theme-primary/20 bg-terminal-background px-3 py-2"
-          >
-            <dt class="text-[0.65rem] tracking-wider text-theme-primary/60 uppercase">
-              Gear ready
-            </dt>
-            <dd class="text-lg font-bold text-theme-primary">
-              {{ gearReadyTotal }} / {{ activeTotal }}
-            </dd>
-          </div>
-          <div
-            class="flex flex-col gap-0.5 rounded border border-theme-primary/20 bg-terminal-background px-3 py-2"
-          >
-            <dt class="text-[0.65rem] tracking-wider text-theme-primary/60 uppercase">
-              Active crew
-            </dt>
-            <dd class="text-lg font-bold text-theme-primary">
-              {{ activeTotal }} / {{ HAZARD_TEAM_SIZE * 2 }}
-            </dd>
-          </div>
-          <div
-            class="flex flex-col gap-0.5 rounded border border-theme-primary/20 bg-terminal-background px-3 py-2"
-          >
-            <dt class="text-[0.65rem] tracking-wider text-theme-primary/60 uppercase">Reserve</dt>
-            <dd class="text-lg font-bold text-theme-primary">{{ reserveTotal }}</dd>
-          </div>
-        </dl>
-      </CardContent>
-    </Card>
+    <p class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-theme-primary">
+      <span>Ready to answer: {{ activeTotal }} / {{ HAZARD_TEAM_SIZE * 2 }}</span>
+      <span>With the right suit: {{ gearReadyTotal }} / {{ activeTotal }}</span>
+      <span>Reserve: {{ reserveTotal }}</span>
+    </p>
 
     <ResponseTeamsPanel
       :roster="stationStore.roster"
@@ -126,5 +68,11 @@ function handleSetPlace(team: HazardTeam, dwellerId: string, active: boolean): v
       @refresh="loadRoster"
       @view-dweller="emit('viewDweller', $event)"
     />
+
+    <p class="text-xs leading-relaxed text-theme-primary/65">
+      Dwellers earn a place by fighting three matching incidents, and teams only form while the
+      station stands. Active members answer matching hazards automatically; reserves wait for a free
+      place.
+    </p>
   </section>
 </template>

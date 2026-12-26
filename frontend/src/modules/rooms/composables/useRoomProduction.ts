@@ -1,6 +1,6 @@
 import { computed, type Ref } from 'vue'
 import type { Room } from '../models/room'
-import { producesResources } from '../models/roomParts'
+import { producesResources, roomProduct } from '../models/roomParts'
 import type { DwellerShort, SpecialKey } from '@/modules/dwellers/models/dweller'
 import { getAbilityConfig } from '@/modules/dwellers/models/dweller'
 import { getRoomDetailScene, gridSceneForSource } from '../models/roomScenes'
@@ -15,10 +15,6 @@ export function useRoomProduction(
 ) {
   const resourceIcon = computed(() => {
     return getAbilityConfig(room.value?.ability)?.icon ?? 'mdi:home'
-  })
-
-  const resourceName = computed(() => {
-    return getAbilityConfig(room.value?.ability)?.resourceName ?? 'Resources'
   })
 
   const roomGridImageUrl = computed(() => {
@@ -62,7 +58,7 @@ export function useRoomProduction(
     const productionPerSecond = (r.output || 0) * abilitySum * baseProductionRate.value * tierMult
     const productionPerMinute = productionPerSecond * 60
 
-    const resourceType = getAbilityConfig(r.ability)?.resourceName ?? 'Resources'
+    const resourceType = roomProduct(r)
 
     const capacity = dwellerCapacity.value || 1
     const efficiency = Math.round((workers.length / capacity) * 100)
@@ -79,7 +75,6 @@ export function useRoomProduction(
 
   return {
     resourceIcon,
-    resourceName,
     roomImageUrl,
     roomGridImageUrl,
     productionInfo,

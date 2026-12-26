@@ -4,12 +4,9 @@ import { Icon } from '@iconify/vue/offline'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import type { RecruitOddsCopy } from '@/modules/rooms/models/radioRecruitOdds'
 import { Alert } from '@/core/components/ui/alert'
-import { Button } from '@/core/components/ui/button'
 
 interface Props {
   localRadioMode: string
-  isRecruiting: boolean
-  manualRecruitCost: number | null
   assignedDwellers: DwellerShort[]
   raidRiskPerHour: number
   /** What this studio can attract, from the server's tier odds; null without a radio. */
@@ -33,7 +30,6 @@ const beaconWarning = computed(() => {
 
 const emit = defineEmits<{
   switchMode: [mode: 'recruitment' | 'happiness']
-  recruit: []
 }>()
 </script>
 
@@ -104,27 +100,6 @@ const emit = defineEmits<{
       </p>
       <p class="recruit-odds-note">{{ recruitOdds.note }}</p>
     </div>
-
-    <!-- Recruit Dweller Button -->
-    <Button
-      @click="emit('recruit')"
-      :disabled="
-        isRecruiting ||
-        manualRecruitCost === null ||
-        assignedDwellers.length === 0 ||
-        localRadioMode !== 'recruitment'
-      "
-      variant="secondary"
-      size="sm"
-      class="recruit-btn"
-    >
-      <Icon icon="mdi:account-plus" class="h-4 w-4" />
-      <span>
-        Recruit Dweller<template v-if="manualRecruitCost !== null">
-          ({{ manualRecruitCost }} caps)</template
-        >
-      </span>
-    </Button>
   </div>
 </template>
 
@@ -247,9 +222,5 @@ const emit = defineEmits<{
   border-color: var(--color-theme-primary);
   color: var(--color-theme-primary);
   font-weight: bold;
-}
-
-.recruit-btn {
-  width: 100%;
 }
 </style>

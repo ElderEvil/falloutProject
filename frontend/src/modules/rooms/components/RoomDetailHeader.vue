@@ -3,8 +3,16 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import type { Room } from '../models/room'
 import { roomStyle, roomStyleLabel } from '../models/room'
-import { getRoomSegmentCount, getTrainingRoomCapacity } from '../utils/room'
-import { isOverseersOffice, isResponseStation, isTrainingRoom } from '../models/roomParts'
+import { getRoomSegmentCount } from '../utils/room'
+import {
+  isOverseersOffice,
+  isStorageRoom,
+  isTrainingRoom,
+  isVaultDoor,
+  producesResources,
+  roomProduct,
+} from '../models/roomParts'
+import { getAbilityConfig } from '@/modules/dwellers/models/dweller'
 import { officeSpeedPercent } from '@/modules/progression/models/quest'
 
 interface Props {
@@ -12,25 +20,34 @@ interface Props {
   resourceIcon: string
   workerSlots?: number
   workers?: number
+  hasApprentice?: boolean
 }
 
 const props = defineProps<Props>()
 const roomSegments = computed(() => getRoomSegmentCount(props.room))
-const activeTheme = computed(() => {
-  const style = roomStyle(props.room)
-  return style === 'default' ? null : `${roomStyleLabel(style)} theme`
+// Only facts a player can act on: an empty value or a room's own coordinates say nothing.
+const facts = computed(() => {
+  const { room, workerSlots } = props
+  const style = roomStyle(room)
+  const skill = getAbilityConfig(room.ability)?.label
+  const crew = workerSlots
+    ? `Crew: ${props.workers ?? '…'} / ${workerSlots}${props.hasApprentice ? ' + apprentice' : ''}`
+    : null
+  return [
+    `${room.category.replace(/\.$/, '')} Room`,
+    `Tier ${room.tier}`,
+    style !== 'default' && `${roomStyleLabel(style)} theme`,
+    crew,
+    skill && !isVaultDoor(room) && skillFact(skill),
+    producesResources(room) && room.capacity && `Stores ${room.capacity} ${roomProduct(room)}`,
+    isStorageRoom(room) && room.capacity && `Holds ${room.capacity} items`,
+    roomSegments.value > 1 && `${roomSegments.value}× merged`,
+  ].filter((fact) => typeof fact === 'string')
 })
-const roomSizeText = computed(() =>
-  roomSegments.value > 1 ? `${roomSegments.value}× merged` : `${roomSegments.value}×`
-)
-const abilityLabel = computed(() => (isTrainingRoom(props.room) ? 'Trains' : 'Requires'))
-// Training rooms store no resource capacity — show trainee spots instead, and
-// the Response Station stores none either; its posts scale with the footprint.
-const displayCapacity = computed(() =>
-  isTrainingRoom(props.room) || isResponseStation(props.room)
-    ? getTrainingRoomCapacity(props.room)
-    : props.room.capacity || 0
-)
+function skillFact(skill: string): string {
+  if (isTrainingRoom(props.room)) return `Trains ${skill}`
+  return producesResources(props.room) ? `${skill} improves output` : `Best skill: ${skill}`
+}
 // The Office buys quests, so its perk reads as information up here — never among the
 // management actions, where it looked like a button that could be pressed.
 const officePerk = computed(() => {
@@ -49,22 +66,9 @@ const officePerk = computed(() => {
         {{ room.name }}
       </h2>
       <div class="header-metadata" aria-label="Room information">
-        <span class="metadata-item">{{ room.category }} Room</span>
-        <span class="metadata-divider">&middot;</span>
-        <span class="metadata-item">Tier {{ room.tier }}</span>
-        <span v-if="activeTheme" class="metadata-divider">&middot;</span>
-        <span v-if="activeTheme" class="metadata-item">{{ activeTheme }}</span>
-        <span v-if="room.ability" class="metadata-divider">&middot;</span>
-        <span v-if="room.ability" class="metadata-item"
-          >{{ abilityLabel }}: {{ room.ability.charAt(0) }}</span
-        >
-        <span class="metadata-divider">&middot;</span>
-        <span class="metadata-item">Capacity: {{ displayCapacity }}</span>
-        <span class="metadata-divider">&middot;</span>
-        <span class="metadata-item">Size: {{ roomSizeText }}</span>
-        <template v-if="workerSlots">
-          <span class="metadata-divider">&middot;</span>
-          <span class="metadata-item">Crew: {{ workers ?? '…' }} / {{ workerSlots }}</span>
+        <template v-for="(fact, index) in facts" :key="fact">
+          <span v-if="index" class="metadata-divider">&middot;</span>
+          <span class="metadata-item">{{ fact }}</span>
         </template>
       </div>
       <p v-if="officePerk" class="header-perk">

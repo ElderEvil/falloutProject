@@ -75,10 +75,6 @@ const mountStation = (overrides: Partial<Room> = {}) =>
     props: {
       room: station(overrides),
       vaultId: 'vault-1',
-      assignedDwellers: [
-        { id: 'd1', first_name: 'Ash', last_name: 'Fall', apprentice_stat: null },
-      ] as never,
-      dwellerCapacity: 2,
     },
   })
 
@@ -91,15 +87,13 @@ describe('ResponseStationDetail', () => {
     vi.mocked(fetchResponseRoster).mockResolvedValue(roster())
   })
 
-  it('renders stationed capacity, gear readiness and crew totals', async () => {
+  it('says how many can answer and how many have the right suit', async () => {
     const wrapper = mountStation()
     await flushPromises()
 
     expect(fetchResponseRoster).toHaveBeenCalledWith('vault-1')
-    expect(wrapper.text()).toContain('1 / 2 stationed')
-    expect(wrapper.text()).toContain('Gear ready')
-    expect(wrapper.text()).toContain('1 / 1')
-    expect(wrapper.text()).toContain('1 / 6')
+    expect(wrapper.text()).toContain('Ready to answer: 1 / 6')
+    expect(wrapper.text()).toContain('With the right suit: 1 / 1')
     expect(wrapper.text()).toContain('earn a place by fighting three matching incidents')
   })
 

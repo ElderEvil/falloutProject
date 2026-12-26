@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.213.0 (2026-12-26)
+
+### Features
+
+* **barbershop:** open to clients without a worker a12a366
+* **barbershop:** open to clients without a worker ([#2120](https://github.com/ElderEvil/falloutProject/issues/2120)) e52443e, closes #2100
+* **rooms:** one shared window for every working room b5ba24e
+* **rooms:** one shared window for every working room ([#2119](https://github.com/ElderEvil/falloutProject/issues/2119)) 3c37e9d
+* **rooms:** open anyone's details from every room scene 4003023
+* **rooms:** open anyone's details from every room scene ([#2118](https://github.com/ElderEvil/falloutProject/issues/2118)) b9879e9
+
+### Bug Fixes
+
+* **barbershop:** no saving while choosing someone else ece7566
+
 ## 3.212.2 (2026-12-26)
 
 ### Bug Fixes

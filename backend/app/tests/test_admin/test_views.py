@@ -10,8 +10,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient, Response
-from sqlalchemy.ext.asyncio import AsyncConnection
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import AsyncConnection, async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
@@ -25,6 +24,7 @@ from app.admin.views import (
     MergeAccountsAdmin,
     PromptAdmin,
     QuestAdmin,
+    StorageAdmin,
     TeamAdmin,
     TeamMemberAdmin,
     UserAdmin,
@@ -58,7 +58,7 @@ from app.models.vault import Vault
 from app.schemas.dweller import DwellerCreate
 from app.schemas.quest import QuestCreate
 from app.schemas.user import UserCreate, UserRead, UserUpdate
-from app.schemas.vault import VaultCreateWithUserID
+from app.schemas.vault import VaultCreate
 from app.services.exploration_service import exploration_service
 from app.services.training_service import training_service
 from app.tests.factory.dwellers import create_fake_adult_dweller
@@ -139,6 +139,13 @@ def test_operational_and_quest_data_views_are_read_only() -> None:
         assert view.can_delete is False
 
 
+def test_storage_admin_hides_stale_usage() -> None:
+    view = StorageAdmin()
+    for columns in (view.get_list_columns(), view.get_details_columns()):
+        assert "used_space" not in columns
+        assert "max_space" in columns
+
+
 def test_generic_item_admin_exposes_inventory_location() -> None:
     assert {Item.name, Item.item_type, Item.storage} <= set(ItemAdmin.column_list)
 
@@ -173,7 +180,7 @@ async def admin_client(
 ) -> AsyncGenerator[AsyncClient]:
     from app.admin import auth as admin_auth
 
-    test_session_maker = sessionmaker(bind=db_connection, class_=AsyncSession, expire_on_commit=False)
+    test_session_maker = async_sessionmaker(bind=db_connection, class_=AsyncSession, expire_on_commit=False)
     monkeypatch.setattr(admin_auth, "async_engine", db_connection)
     for view in admin._views:
         monkeypatch.setattr(type(view), "session_maker", test_session_maker)
@@ -278,9 +285,10 @@ async def test_incident_toggle_all_scope_flips_every_vault(
     number = random_vault_number()
     while number == vault.number:
         number = random_vault_number()
-    vault2 = await crud.vault.create(
+    vault2 = await crud.vault.create_with_user_id(
         db_session=async_session,
-        obj_in=VaultCreateWithUserID(
+        user_id=user2.id,
+        obj_in=VaultCreate(
             number=number,
             bottle_caps=100,
             happiness=50,
@@ -288,7 +296,6 @@ async def test_incident_toggle_all_scope_flips_every_vault(
             food=50,
             water=50,
             population_max=50,
-            user_id=user2.id,
         ),
     )
     vault2.incidents_disabled = True
@@ -490,7 +497,9 @@ async def test_dweller_list_filters_and_sorting_affect_results(
     async_session.add(dweller)
     other = await crud.dweller.create(
         async_session,
-        DwellerCreate(**{**create_fake_adult_dweller(), "first_name": "ZuluHidden", "vault_id": dweller.vault_id}),
+        DwellerCreate.model_validate(
+            create_fake_adult_dweller() | {"first_name": "ZuluHidden", "vault_id": dweller.vault_id}
+        ),
     )
     other.is_dead = True
     async_session.add(other)

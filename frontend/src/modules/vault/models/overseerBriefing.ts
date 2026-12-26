@@ -24,13 +24,3 @@ export interface OverseerBriefingData {
 }
 
 export const ATTENTION_LIMIT = 3
-
-export const getOverseerAttentionCount = (briefing: OverseerBriefingData): number =>
-  Math.min(
-    ATTENTION_LIMIT,
-    Number(briefing.activeIncidentCount > 0) +
-      briefing.resourceWarnings.length +
-      Number(briefing.unassignedCount > 0) +
-      Number(briefing.populationUtilization >= 90) +
-      Number(briefing.happiness < 50)
-  )

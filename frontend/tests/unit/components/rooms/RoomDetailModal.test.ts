@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
+import { reactive } from 'vue'
 import { createIconifyMock, createRouterMock } from '../../helpers/mocks'
 import { config, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -16,11 +17,20 @@ vi.mock('@iconify/vue/offline', () =>
   createIconifyMock({ template: '<div class="mock-icon" :data-icon="icon"></div>' })
 )
 
+const runBarbershop = vi.fn()
+const barbershopAction = reactive({
+  label: 'Choose a client',
+  icon: 'x',
+  disabled: false,
+  run: runBarbershop,
+})
 vi.mock('@/modules/rooms/components/BarbershopPanel.vue', () => ({
   default: {
     name: 'BarbershopPanel',
-    props: ['room', 'assignedDwellers'],
+    props: ['room'],
     emits: ['changed'],
+    setup: (_: unknown, { expose }: { expose: (value: object) => void }) =>
+      expose({ mainAction: barbershopAction }),
     template: '<div class="mock-barbershop-panel"></div>',
   },
 }))
@@ -29,7 +39,7 @@ vi.mock('@/modules/rooms/components/BarbershopPanel.vue', () => ({
 // this suite selects on and keep Dialog/DialogContent context-free.
 config.global.stubs = {
   Dialog: { props: ['open'], template: '<div v-if="open" class="mock-modal"><slot /></div>' },
-  DialogContent: { template: '<div><slot /></div>' },
+  DialogContent: { name: 'DialogContent', template: '<div><slot /></div>' },
   DialogHeader: { template: '<div><slot /></div>' },
   DialogTitle: { template: '<div><slot /></div>' },
   DialogDescription: { template: '<p><slot /></p>' },
@@ -62,6 +72,9 @@ vi.mock('@/core/composables/useToast', () => ({
 vi.mock('@/core/plugins/axios', () => ({
   default: {
     get: vi.fn((url: string) => {
+      if (url.endsWith('/candidates')) return Promise.resolve({ data: [] })
+      if (url.includes('/petition/'))
+        return Promise.resolve({ data: { capacity: 1, overseer: null, cases: [], orders: {} } })
       if (url.includes('/arena/') && url.endsWith('/state')) {
         return Promise.resolve({
           data: {
@@ -100,6 +113,7 @@ vi.mock('@/core/plugins/axios', () => ({
           data: {
             resource: {
               base_production_rate: 0.0003,
+              junior_worker_output_multiplier: 0.5,
               tier_1_multiplier: 1.0,
               tier_2_multiplier: 1.5,
               tier_3_multiplier: 2.0,
@@ -386,7 +400,32 @@ describe('RoomDetailModal', () => {
       expect(diner.find('.overseer-oversight').exists()).toBe(false)
     })
 
+    it('steps back when Escape reaches the dialog outside the Office body', async () => {
+      const office = mountRoom({ name: "Overseer's Office", ability: null, capacity: 2 })
+      await flushPromises()
+      await click(office, 'Choose an Overseer')
+      expect(office.find('.overseer-picker').exists()).toBe(true)
+      const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+      office.getComponent({ name: 'DialogContent' }).vm.$emit('escapeKeyDown', event)
+      await flushPromises()
+      expect(event.defaultPrevented).toBe(true)
+      expect(office.find('.overseer-picker').exists()).toBe(false)
+    })
+
+    it('opens the Office on its desk and puts the desk’s action in the bottom bar', async () => {
+      const office = mountRoom({ name: "Overseer's Office", ability: null, capacity: 2 })
+      await flushPromises()
+      const tabs = office.findAll('[role="tab"]').map((tab) => tab.text())
+      expect(tabs.slice(0, 3)).toEqual(['Daily order', 'Complaints', 'Vault briefing'])
+
+      await click(office, 'Choose an Overseer')
+      expect(office.find('.overseer-picker').exists()).toBe(true)
+      await click(office, 'Back')
+      expect(office.find('.overseer-picker').exists()).toBe(false)
+    })
+
     it.each([true, false])('renders the dialog body only while open=%s', (open) => {
+      seedDwellers()
       const wrapper = mountRoom({}, { modelValue: open })
 
       expect(wrapper.find('.mock-modal').exists()).toBe(open)
@@ -396,8 +435,32 @@ describe('RoomDetailModal', () => {
       expect(button(wrapper, 'Rush Production')).toBeDefined()
     })
 
-    it('renders the Barbershop panel only for the Barbershop room', () => {
+    it('swaps the bottom action cleanly when the panel behind it goes away', async () => {
+      const wrapper = mountRoom({ name: 'Barbershop', category: 'misc.', ability: 'charisma' })
+      await flushPromises()
+      const { errorHandler } = wrapper.vm.$.appContext.config
+      const errors: unknown[] = []
+      wrapper.vm.$.appContext.config.errorHandler = (error) => errors.push(error)
+      // The action changes in the very tick its panel leaves, as when a fight ends.
+      barbershopAction.disabled = true
+      await wrapper.setProps({
+        room: { ...mockRoom, id: 'r2', name: 'Elevator', category: 'misc.' },
+      })
+      barbershopAction.disabled = false
+      await flushPromises()
+      wrapper.vm.$.appContext.config.errorHandler = errorHandler
+      expect(errors).toEqual([])
+      expect(button(wrapper, 'Choose a client')).toBeUndefined()
+    })
+
+    it('runs the Barbershop without a crew and puts its action in the bottom bar', async () => {
       const barbershop = mountRoom({ name: 'Barbershop', category: 'misc.', ability: 'charisma' })
+      await flushPromises()
+      expect(barbershop.findAll('[role="tab"]')).toHaveLength(0)
+      expect(barbershop.get('.header-metadata').text()).not.toMatch(/Crew|Charisma/)
+      expect(button(barbershop, 'Unassign All')).toBeUndefined()
+      await click(barbershop, 'Choose a client')
+      expect(runBarbershop).toHaveBeenCalledOnce()
       expect(barbershop.find('.mock-barbershop-panel').exists()).toBe(true)
       expect(barbershop.find('.room-preview-section').exists()).toBe(false)
 
@@ -418,7 +481,7 @@ describe('RoomDetailModal', () => {
       )
       expect(wrapper.findAll('.slot-filled')).toHaveLength(2)
       expect(wrapper.find('.staffing-summary').exists()).toBe(false)
-      expect(wrapper.find('.header-metadata').text()).toContain('Capacity: 4')
+      expect(wrapper.find('.header-metadata').text()).not.toContain('Capacity')
     })
 
     it.each([
@@ -441,7 +504,7 @@ describe('RoomDetailModal', () => {
     })
 
     it.each([
-      [3, ['1×'], false],
+      [3, ['Tier 1'], false],
       [6, ['2× merged'], true],
     ])('describes a %iu room footprint', (size, expected, merged) => {
       const text = mountRoom({ size, size_min: 3 }).text()
@@ -454,9 +517,9 @@ describe('RoomDetailModal', () => {
       const wrapper = mountRoom({ name: 'Weight room', category: 'training', capacity: 0 })
       const header = wrapper.find('.header-metadata').text()
 
-      expect(header).toContain('Trains: S')
+      expect(header).toContain('Trains Strength')
       expect(header).not.toContain('Requires')
-      expect(header).toContain('Capacity: 2')
+      expect(header).toContain('/ 2')
     })
 
     it('shows training progress with cancel and start actions for training rooms', async () => {
@@ -537,9 +600,9 @@ describe('RoomDetailModal', () => {
     })
 
     // Rate comes live from /balance: output 10 × room stat × 0.0003 × tier
-    // multiplier. Apprentices learn in their own slot and add no production.
+    // multiplier. An apprentice adds half their stat, as the server counts them.
     it.each([
-      [1, mockDwellers, '1.62'],
+      [1, mockDwellers, '2.34'],
       [2, workersOnly, '4.59'],
       [3, workersOnly, '6.12'],
     ])('applies the tier %i production multiplier', async (tier, dwellers, expected) => {
@@ -679,7 +742,7 @@ describe('RoomDetailModal', () => {
         expect(assign).not.toHaveBeenCalled()
         const post = vi.mocked(axios.post)
         if (rejected) post.mockRejectedValueOnce(new Error('Full'))
-        await click(wrapper, 'START FIGHT')
+        await click(wrapper, 'Start fight')
         expect(post).toHaveBeenCalledWith(
           expect.stringContaining('/arena/vault/vault-123/rooms/room-1/start'),
           expect.objectContaining({
@@ -693,7 +756,7 @@ describe('RoomDetailModal', () => {
         expect(arenaToastError).toHaveBeenCalled()
         expect(wrapper.text()).toContain('Lucy')
         expect(wrapper.text()).toContain('Maximus')
-        expect(button(wrapper, 'START FIGHT')!.attributes('disabled')).toBeUndefined()
+        expect(button(wrapper, 'Start fight')!.attributes('disabled')).toBeUndefined()
       }
     )
 
@@ -710,7 +773,7 @@ describe('RoomDetailModal', () => {
 
       const wrapper = mountRoom()
       await wrapper.get('.scene-empty-apprentice').trigger('click')
-      expect(wrapper.find('.picker-title').text()).toBe('Select Apprentice')
+      expect(wrapper.find('.picker-title').text()).toBe('Choose an apprentice')
       expect(wrapper.findAll('.dweller-picker .dweller-list-row')).toHaveLength(1)
       await wrapper.get('.dweller-picker .dweller-list-row').trigger('click')
 
@@ -734,6 +797,45 @@ describe('RoomDetailModal', () => {
       expect(cards[0].text()).toContain('Strong')
       expect(cards[0].get('.picker-room-stat').text()).toContain('Strength')
       expect(cards[0].get('.picker-room-stat').text()).toContain('10')
+    })
+  })
+
+  describe('Work and Crew tabs', () => {
+    const tabs = (wrapper: VueWrapper) => wrapper.findAll('[role="tab"]').map((tab) => tab.text())
+
+    it('sends an empty room straight to the picker on the Crew tab', async () => {
+      seedDwellers([], { allDwellersLoadedVaultId: 'vault-123' })
+      const wrapper = mountRoom()
+      expect(tabs(wrapper)).toEqual(['Work', 'Crew 0/2'])
+
+      await click(wrapper, 'Choose a worker')
+      expect(wrapper.get('[role="tab"][data-state="active"]').text()).toBe('Crew 0/2')
+      // Nothing left to start while the list is open.
+      expect(button(wrapper, 'Choose a worker')).toBeUndefined()
+      expect(wrapper.find('.picker-title').exists()).toBe(true)
+    })
+
+    it('goes back to Work when another room opens', async () => {
+      const wrapper = mountRoom()
+      await wrapper.get('.scene-empty-worker').trigger('click')
+      await wrapper.setProps({ room: { ...mockRoom, id: 'r2' } })
+      expect(wrapper.get('[role="tab"][data-state="active"]').text()).toBe('Work')
+    })
+
+    it.each([
+      ['Medbay', 'intelligence', 'Stimpaks'],
+      ['Science Lab', 'intelligence', 'RadAway'],
+      ['Nuka-Cola bottler', 'endurance', 'Power, food and water'],
+    ])('names what %s makes', async (name, ability, product) => {
+      const wrapper = mountRoom({ name, category: 'production', ability })
+      await flushPromises()
+      expect(wrapper.get('.production-readout').text()).toContain(product)
+    })
+
+    it('has no Crew tab where nobody can work', () => {
+      const wrapper = mountRoom({ name: 'Elevator', category: 'misc.', ability: null, size: 1 })
+      expect(tabs(wrapper)).toEqual([])
+      expect(wrapper.text()).toContain('Nobody works here.')
     })
   })
 
@@ -777,8 +879,9 @@ describe('RoomDetailModal', () => {
       ['training', { name: 'Weight Room', category: 'training', ability: 'strength' }, false],
       ['radio', { name: 'Radio Studio', category: 'misc.', ability: 'charisma' }, false],
     ])('pins every control of a %s room in one bar below the content', (_, room, rush) => {
+      seedDwellers([idleAdult({ room_id: 'room-1' })], { allDwellersLoadedVaultId: 'vault-123' })
       const wrapper = mountRoom(room)
-      const bar = wrapper.get('.room-management')
+      const bar = wrapper.get('.room-bar')
 
       expect(bar.element.closest('.room-modal-body')).toBeNull()
       expect(bar.text()).toContain('Unassign All')
@@ -932,14 +1035,14 @@ describe('RoomDetailModal', () => {
       expect(wrapper.text()).toContain('Recruiting')
     })
 
-    it('warns and locks recruitment while the room is unstaffed', () => {
+    it('asks for a worker instead of recruiting while the room is unstaffed', async () => {
       const wrapper = mountRoom(radioRoom)
-      const recruitBtn = wrapper.find('.recruit-btn')
 
       expect(wrapper.find('.mock-alert').exists()).toBe(true)
       expect(wrapper.text()).toContain('Assign at least one dweller')
-      expect(recruitBtn.exists()).toBe(true)
-      expect(recruitBtn.attributes('disabled')).toBeDefined()
+      expect(button(wrapper, 'Recruit Dweller')).toBeUndefined()
+      await click(wrapper, 'Choose a worker')
+      expect(wrapper.get('.picker-title').text()).toBe('Choose a worker')
     })
 
     it('enables recruitment with the cost once the room is staffed', async () => {
@@ -947,13 +1050,14 @@ describe('RoomDetailModal', () => {
       useAuthStore().token = 'test-token'
 
       const wrapper = mountRoom(radioRoom)
-      await flushPromises()
-      const recruitBtn = wrapper.find('.recruit-btn')
+      // The price comes with the balance numbers; until then there is nothing to agree to.
+      const recruit = () => button(wrapper, 'Recruit Dweller')!
+      expect(recruit().attributes('disabled')).toBeDefined()
+      expect(recruit().text()).not.toContain('caps')
 
-      expect(recruitBtn.exists()).toBe(true)
-      expect(recruitBtn.attributes('disabled')).toBeUndefined()
-      expect(wrapper.text()).toContain('Recruit Dweller')
-      expect(wrapper.text()).toContain('100 caps')
+      await flushPromises()
+      expect(recruit().attributes('disabled')).toBeUndefined()
+      expect(recruit().text()).toContain('100 caps')
       expect(wrapper.get('.beacon-warning').text()).toContain('every 7 h')
     })
   })
@@ -977,11 +1081,11 @@ describe('RoomDetailModal', () => {
       const wrapper = mountRoom()
 
       await wrapper.get('.scene-empty-worker').trigger('click')
-      expect(wrapper.get('.picker-title').text()).toBe('Select Worker')
+      expect(wrapper.get('.picker-title').text()).toBe('Choose a worker')
 
       await wrapper.get('.picker-close').trigger('click')
       await wrapper.get('.scene-empty-apprentice').trigger('click')
-      expect(wrapper.get('.picker-title').text()).toBe('Select Apprentice')
+      expect(wrapper.get('.picker-title').text()).toBe('Choose an apprentice')
     })
   })
 
@@ -1004,25 +1108,16 @@ describe('RoomDetailModal', () => {
       expect(best).not.toContain('Tier 4')
     })
 
-    it('keeps the vault door destroy action disabled inside its tooltip', async () => {
-      const wrapper = mountRoom(vaultDoor)
-      const tooltip = wrapper.find('.mock-tooltip')
+    it.each([
+      ['the vault door', vaultDoor, true],
+      ['an ordinary room', {}, false],
+    ])('says why %s can or cannot be destroyed', (_, room, vital) => {
+      const wrapper = mountRoom(room)
 
-      expect(wrapper.text()).toContain('Destroy Room')
-      expect(tooltip.exists()).toBe(true)
-      expect(tooltip.text()).toContain('The Vault Door is vital and cannot be destroyed.')
-      expect(tooltip.find('.mock-button').attributes('disabled')).toBeDefined()
-    })
-
-    it('leaves destroy enabled and un-tooltipped for ordinary rooms', async () => {
-      const wrapper = mountRoom()
-
-      expect(wrapper.find('.mock-tooltip').exists()).toBe(false)
-      const destroy = wrapper
-        .findAll('.mock-button')
-        .filter((btn) => btn.text().includes('Destroy Room'))
-      expect(destroy).toHaveLength(1)
-      expect(destroy[0].attributes('disabled')).toBeUndefined()
+      expect(button(wrapper, 'Destroy Room')!.attributes('disabled') !== undefined).toBe(vital)
+      expect(wrapper.text().includes('The Vault Door is vital and cannot be destroyed.')).toBe(
+        vital
+      )
     })
   })
 
@@ -1070,6 +1165,26 @@ describe('RoomDetailModal', () => {
         rounds: 4,
         ...overrides,
       } as never)
+
+    it('leaves a way to follow attackers who moved on to the next room', async () => {
+      useRoomStore().rooms = [{ ...mockRoom, id: 'room-2', name: 'Diner' }] as never
+      seedIncident()
+      const wrapper = mountRoom()
+      expect(wrapper.find('.moved-on').exists()).toBe(false)
+
+      useIncidentStore().incidents.set('incident-1', {
+        ...liveIncident,
+        room_id: 'room-2',
+      } as never)
+      await flushPromises()
+      expect(wrapper.find('.moved-on').text()).toContain('moved on to Diner')
+      await click(wrapper, 'Follow them')
+      expect(wrapper.emitted('openRoom')).toEqual([['room-2']])
+
+      // Another room never saw this attack.
+      await wrapper.setProps({ room: { ...mockRoom, id: 'room-3' } as never })
+      expect(wrapper.find('.moved-on').exists()).toBe(false)
+    })
 
     it('keeps raider defenders visible when a roster filter hides them', () => {
       seedIncident()
@@ -1264,9 +1379,8 @@ describe('Response Station surface', () => {
     await flushPromises()
 
     expect(wrapper.find('.response-station').exists()).toBe(true)
-    expect(wrapper.text()).toContain('Station Management')
-    expect(wrapper.text()).toContain('stationed')
+    expect(wrapper.text()).toContain('Ready to answer')
     expect(wrapper.text()).toContain('Destroy Room')
-    expect(wrapper.find('.header-metadata').text()).toContain('Capacity: 2')
+    expect(wrapper.find('.header-metadata').text()).toContain('/ 2')
   })
 })

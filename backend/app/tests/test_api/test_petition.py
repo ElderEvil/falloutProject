@@ -92,7 +92,11 @@ async def test_board_is_vacant_without_a_case(async_client, owner, vault) -> Non
     response = await async_client.get(f"/petition/vault/{vault.id}")
 
     assert response.status_code == 200
-    assert response.json() == {
+    body = response.json()
+    orders = body.pop("orders")
+    assert orders["active_key"] is None
+    assert {option["locked_reason"] for option in orders["options"]} == {"Appoint an Overseer first"}
+    assert body == {
         "capacity": 1,
         "grace_ticks": game_config.relationship.petition_grace_ticks,
         "souring_decays_affinity": True,

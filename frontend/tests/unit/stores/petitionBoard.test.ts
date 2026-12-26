@@ -3,11 +3,15 @@ import { createPinia, setActivePinia } from 'pinia'
 import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 import type { Overseer, PetitionBoard } from '@/modules/social/models/petition'
 
-const { getBoard, appoint } = vi.hoisted(() => ({ getBoard: vi.fn(), appoint: vi.fn() }))
+const { getBoard, appoint, issueOrder } = vi.hoisted(() => ({
+  issueOrder: vi.fn(),
+  getBoard: vi.fn(),
+  appoint: vi.fn(),
+}))
 
 vi.mock('@/modules/social/api/petition', () => ({ petitionApi: { getBoard, rule: vi.fn() } }))
 vi.mock('@/modules/social/api/overseer', () => ({
-  overseerApi: { appoint, recall: vi.fn() },
+  overseerApi: { appoint, issueOrder, recall: vi.fn() },
 }))
 
 function deferred<T>() {
@@ -35,6 +39,20 @@ describe('petition board store seat changes', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
+  })
+
+  it('discards a board read started before issuance', async () => {
+    const store = usePetitionBoardStore()
+    const late = deferred<PetitionBoard>()
+    getBoard.mockResolvedValueOnce(seated).mockReturnValueOnce(late.promise)
+    await store.fetchBoard('vault-1')
+    const reading = store.fetchBoard('vault-1')
+    const orders = { active_key: 'rest_day' }
+    issueOrder.mockResolvedValueOnce(orders)
+    await store.issueOrder('vault-1', 'rest_day', 'dweller-1')
+    late.resolve(seated)
+    await reading
+    expect(store.boardFor('vault-1')?.orders).toEqual(orders)
   })
 
   it('does not fetch or store the old vault board when an appoint resolves after a switch', async () => {
@@ -110,7 +128,6 @@ describe('petition board seat offers', () => {
     expect(store.seatOffer).toEqual({ vaultId: 'vault-1', dwellerId: 'dweller-2', name: 'Hank' })
   })
 })
-
 
 describe('petition board event refresh', () => {
   beforeEach(() => {

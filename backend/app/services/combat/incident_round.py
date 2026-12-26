@@ -404,17 +404,17 @@ async def process_incident(db_session: AsyncSession, incident: Incident, seconds
 
     # Track enemies defeated — accumulate fractional kills so weak defenders still make progress instead of stalling
     # at int() == 0 every tick.
+    expected_raider_count = incident.difficulty * 2  # Each difficulty = 2 raiders
     enemies_this_tick = 0
     if threat_power > 0:
         previous_kills = incident.enemies_defeated
         incident.combat_progress += response_progress
         if definition.objective != IncidentObjective.CONTAIN:
-            incident.enemies_defeated = int(incident.combat_progress)
+            # One hard round can be worth more than the enemies left.
+            incident.enemies_defeated = min(int(incident.combat_progress), expected_raider_count)
         enemies_this_tick = incident.enemies_defeated - previous_kills
 
     # Check victory condition (defeated enough raiders based on difficulty)
-    expected_raider_count = incident.difficulty * 2  # Each difficulty = 2 raiders
-
     resolved = (
         incident.combat_progress >= 1
         if definition.objective == IncidentObjective.CONTAIN

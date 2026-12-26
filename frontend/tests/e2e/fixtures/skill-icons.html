@@ -15,7 +15,7 @@
       import CombatSkillIcon from '../../../src/modules/combat/components/CombatSkillIcon.vue'
       import CombatantMeters from '../../../src/modules/rooms/components/CombatantMeters.vue'
       import ArenaRing from '../../../src/modules/rooms/components/ArenaRing.vue'
-      import ArenaSupportPanel from '../../../src/modules/rooms/components/ArenaSupportPanel.vue'
+      import ArenaJournal from '../../../src/modules/rooms/components/ArenaJournal.vue'
 
       await loadOfflineIcons()
 
@@ -121,7 +121,7 @@
               attackingTeam: null,
               damageNumbers: [],
             }),
-            h(ArenaSupportPanel, { match }),
+            h(ArenaJournal, { match }),
           ]),
       }).mount('#app')
     </script>

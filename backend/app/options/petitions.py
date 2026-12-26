@@ -38,21 +38,21 @@ PETITION_OPTIONS: tuple[PetitionOption, ...] = (
     PetitionOption(
         key="separate",
         label="Separate them",
-        detail="Pull the dweller out of the room. Free.",
+        detail="One of them leaves the room and needs a new job.",
         cost_caps=0,
     ),
     PetitionOption(
         key="reconcile",
-        label="Reconcile",
-        detail=f"Spend {RECONCILE_CAPS} caps to warm them to each other.",
+        label="Help them get along",
+        detail="They stay together and get along better.",
         cost_caps=RECONCILE_CAPS,
     ),
 )
 OPTIONS_BY_KEY: dict[str, PetitionOption] = {option.key: option for option in PETITION_OPTIONS}
 
-#: One line per tier; ``{name}`` is the requester's first name, so tests stay deterministic.
+#: One line per tier; ``{name}`` made the complaint about ``{other}``.
 QUOTES: dict[str, str] = {
-    "friction": "{name} is tired of sharing a room with them.",
-    "rivalry": "{name} can't work beside them any longer.",
-    "feud": "{name} refuses to stay in the same room as them.",
+    "friction": "{name} is tired of sharing a room with {other}.",
+    "rivalry": "{name} can't work beside {other} any longer.",
+    "feud": "{name} refuses to stay in the same room as {other}.",
 }

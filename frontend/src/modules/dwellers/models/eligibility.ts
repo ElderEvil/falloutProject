@@ -26,9 +26,7 @@ export type RosterFeature =
   | 'overseer'
   /** Leaving the vault — wasteland dispatch and raids — per `canDepartToWasteland`. */
   | 'departure'
-  /** Barbershop worker: mature and not dead — away statuses are allowed. */
-  | 'barbershop-barber'
-  /** Barbershop customer: as the barber, and must pass as human. */
+  /** Barbershop client: a mature human or Gen-3 synth inside the vault, whatever their job. */
   | 'barbershop-client'
   /** Combat zone contender: mature, idle or working. */
   | 'combat-zone'
@@ -136,12 +134,8 @@ export function exclusionReason(dweller: RosterSubject, feature: RosterFeature):
       if (away) return away
       return isMature(dweller) ? null : 'Only adults can hold the chair'
 
-    case 'barbershop-barber':
-      if (dweller.status === 'dead') return 'Dead'
-      return isMature(dweller) ? null : 'Only adults can be a barber'
-
     case 'barbershop-client':
-      if (dweller.status === 'dead') return 'Dead'
+      if (away && dweller.status !== 'training') return away
       if (!isMature(dweller)) return 'Only adults can be a customer'
       return passesAsHuman(dweller) ? null : 'Only humans can be a customer'
 

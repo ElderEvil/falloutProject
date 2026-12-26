@@ -93,7 +93,7 @@ for (const width of [1280, 390]) {
     const bench = dialog.locator('details[aria-label="Arena bench"]')
     await expect(
       dialog
-        .getByRole('button', { name: 'Select fighter 1 for Team A', exact: true })
+        .getByRole('button', { name: 'Open Cooper Howard', exact: true })
         .getByRole('img', { name: 'Cooper Howard' })
     ).toBeVisible()
     await expect(dialog.locator('.combat-pet canvas[data-pet="dog"]')).toBeVisible()
@@ -103,7 +103,10 @@ for (const width of [1280, 390]) {
       ['B', names[1]],
     ]) {
       await dialog
-        .getByRole('button', { name: `Select fighter 1 for Team ${side}`, exact: true })
+        .getByRole('button', {
+          name: side === 'A' ? 'Change Cooper Howard' : 'Select fighter 1 for Team B',
+          exact: true,
+        })
         .click()
       const picker = dialog.getByRole('region', { name: 'Choose fighter' })
       await expect(picker.getByRole('searchbox')).toBeFocused()
@@ -124,27 +127,27 @@ for (const width of [1280, 390]) {
     )
     await bench.screenshot({ path: testInfo.outputPath('arena-bench.png') })
     expect(mutations).toHaveLength(0)
-    await expect(dialog.getByRole('button', { name: 'START FIGHT', exact: true })).toBeEnabled()
+    await expect(dialog.getByRole('button', { name: 'Start fight', exact: true })).toBeEnabled()
     await expect(bench.getByText('Lucy MacLean', { exact: true })).toHaveCount(0)
     await expect(bench.getByText('Cooper Howard', { exact: true })).toHaveCount(1)
     await page.screenshot({ path: testInfo.outputPath('ready-arena.png'), fullPage: true })
     expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
       true
     )
-    await dialog.getByRole('button', { name: 'START FIGHT', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Start fight', exact: true }).click()
     await expect(dialog.getByRole('region', { name: 'Arena ring' })).toBeVisible()
     await expect(modes).toBeHidden()
     expect(mutations).toHaveLength(1)
     expect(mutations[0]).toMatch(/\/start$/)
     const management = dialog.locator('.room-management')
-    await expect(management).toBeHidden()
-    await expect(dialog.getByRole('button', { name: 'STOP FIGHT' })).toBeInViewport()
-    for (const button of await management.getByRole('button').all()) {
-      await expect(button).toBeDisabled()
-    }
+    await management.getByRole('button', { name: 'More room actions' }).click()
+    await expect(management.getByRole('menuitem', { name: 'Destroy Room' })).toBeDisabled()
+    await management.getByRole('button', { name: 'More room actions' }).click()
+    await expect(dialog.getByRole('button', { name: 'Stop fight' })).toBeInViewport()
     finished = true
-    await expect(management.getByRole('button', { name: 'Unassign All' })).toBeEnabled()
-    await expect(management.getByRole('button', { name: 'Destroy Room' })).toBeEnabled()
+    await management.getByRole('button', { name: 'More room actions' }).click()
+    await expect(management.getByRole('menuitem', { name: 'Unassign All' })).toBeEnabled()
+    await expect(management.getByRole('menuitem', { name: 'Destroy Room' })).toBeEnabled()
     await expect(
       dialog.locator('[data-arena-actor="dweller-0"] [data-outcome="victory"]')
     ).toBeVisible()
@@ -238,7 +241,7 @@ test('a queued area skill reports both targets without a second tap', async ({ p
     })
   })
   await page.goto('/tests/e2e/fixtures/arena-room.html')
-  const start = page.getByRole('button', { name: 'START FIGHT', exact: true })
+  const start = page.getByRole('button', { name: 'Start fight', exact: true })
   await expect(start).toBeInViewport({ ratio: 1 })
   const transfers = page
     .locator('.arena-preview-shell details')
@@ -264,6 +267,6 @@ test('a queued area skill reports both targets without a second tap', async ({ p
   expect((await ring.boundingBox())!.y).toBeCloseTo(initialTop, 0)
   await feedback.locator('summary').click()
   await expect(feedback.locator('details')).toHaveAttribute('open', '')
-  await expect(page.getByRole('button', { name: 'STOP FIGHT' })).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('button', { name: 'Stop fight' })).toBeInViewport({ ratio: 1 })
   expect(requests).toEqual([{ fighter_id: 'Lucy' }])
 })

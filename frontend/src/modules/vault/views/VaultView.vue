@@ -26,7 +26,6 @@ import GameControlPanel from '@/modules/vault/components/shell/GameControlPanel.
 import RaidTravelBanner from '@/modules/envoy/components/RaidTravelBanner.vue'
 import { useFeatureFlagsStore } from '@/core/stores/featureFlags'
 import WorldEventBanner from '@/modules/world-event/components/WorldEventBanner.vue'
-import { getOverseerAttentionCount } from '@/modules/vault/models/overseerBriefing'
 import { usePetitionBoardStore } from '@/modules/social/stores/petitionBoard'
 import UnassignedDwellers from '@/modules/dwellers/components/UnassignedDwellers.vue'
 import WastelandPanel from '@/modules/exploration/components/WastelandPanel.vue'
@@ -146,14 +145,9 @@ const overseerBriefing = computed(() => ({
   resourceWarnings: resourceWarnings.value,
   ...briefingPaths.value,
 }))
-const overseerAttentionCount = computed(() => getOverseerAttentionCount(overseerBriefing.value))
 
-// The Office tile announces the petitions waiting inside it; without this the desk is only
-// discoverable by opening the room.
+// The Office tile reads the board to mark the decision waiting inside.
 const petitionBoardStore = usePetitionBoardStore()
-const petitionCaseCount = computed(
-  () => petitionBoardStore.boardFor(vaultId.value)?.cases.length ?? 0
-)
 
 const activeIncidents = computed(() => incidentStore.activeIncidents)
 const pendingIncidentReports = computed(() =>
@@ -462,8 +456,6 @@ const retryLoad = () => {
               :highlightedRoomId="highlightedRoomId"
               :open-room-id="openRoomId"
               :overseer-briefing="overseerBriefing"
-              :overseer-attention-count="overseerAttentionCount"
-              :petition-case-count="petitionCaseCount"
               @room-opened="onRoomOpened"
               @show-waiting="toggleWaiting"
               @review-incidents="reviewActiveIncidents"

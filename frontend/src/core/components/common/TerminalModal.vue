@@ -53,6 +53,8 @@ const props = withDefaults(
     /** When set, a full-page button next to the close X navigates here. */
     fullscreenTo?: RouteLocationRaw | null
     fullscreenLabel?: string
+    /** Start focus on the window itself, when highlighting its first control would mislead. */
+    focusWindow?: boolean
   }>(),
   {
     size: 'md',
@@ -70,6 +72,7 @@ const emit = defineEmits<{
   'update:open': [open: boolean]
   close: []
   fullscreen: []
+  escapeKeyDown: [event: KeyboardEvent]
 }>()
 
 const router = useRouter()
@@ -137,6 +140,15 @@ function openFullscreen(): void {
   void router?.push(props.fullscreenTo)
 }
 
+function onOpenAutoFocus(event: Event): void {
+  if (!props.focusWindow) return
+  event.preventDefault()
+  const dialog = event.target as HTMLElement
+  // With tabs, start at the open one: its content is the next stop.
+  const tab = dialog.querySelector<HTMLElement>('[role=tab][aria-selected=true]')
+  ;(tab ?? dialog).focus()
+}
+
 const handleOpenChange = (open: boolean) => {
   emit('update:open', open)
   if (!open) emit('close')
@@ -145,7 +157,12 @@ const handleOpenChange = (open: boolean) => {
 
 <template>
   <Dialog :open="open" @update:open="handleOpenChange">
-    <DialogContent :show-close-button="showClose" :class="contentClasses">
+    <DialogContent
+      :show-close-button="showClose"
+      :class="contentClasses"
+      @escape-key-down="emit('escapeKeyDown', $event)"
+      @open-auto-focus="onOpenAutoFocus"
+    >
       <TooltipProvider v-if="fullscreenTo">
         <Tooltip>
           <TooltipTrigger as-child>

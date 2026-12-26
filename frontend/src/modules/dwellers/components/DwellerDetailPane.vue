@@ -62,7 +62,7 @@ async function recallOverseer() {
   if (!id || boardStore.acting) return
   try {
     await boardStore.recall(id)
-    toast.success('The chair is vacant. Petitions run at one case until someone is appointed.')
+    toast.success('Your vault has no Overseer now.')
   } catch (error) {
     toast.error(getErrorMessage(error))
   }
@@ -107,10 +107,9 @@ function retryBoard(): void {
               size="sm"
               class="overseer-recall"
               :disabled="boardStore.acting"
-              aria-label="Recall Overseer"
               @click="recallOverseer"
             >
-              Recall
+              Remove as Overseer
             </Button>
             <Button
               v-else-if="boardFailed"
@@ -342,5 +341,43 @@ function retryBoard(): void {
   .detail-layout {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+</style>
+
+<!-- DwellerDetailModal beside an open room. The dialog is drawn outside any component, so these
+     rules cannot be scoped; they live here to share this file's stylesheet. -->
+<style>
+.dweller-side-panel[data-slot='dialog-content'] {
+  inset: 0 0 0 auto;
+  width: 100%;
+  max-width: 34rem;
+  max-height: none;
+  translate: none;
+  border-radius: 0;
+}
+
+.dweller-side-panel .dweller-detail .detail-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.dweller-side-panel .dweller-detail .dweller-name {
+  font-size: 1.75rem;
+}
+
+/* The room makes way, so nobody in it ends up behind the panel. */
+@media (min-width: 1100px) {
+  body:has(.dweller-side-panel) .room-window[data-slot='dialog-content'] {
+    left: calc((100vw - 34rem) / 2);
+    max-width: min(64rem, calc(100vw - 36rem));
+  }
+
+  /* Messages would cover the person's name. */
+  body:has(.dweller-side-panel) .toast-container {
+    right: 35rem;
+  }
+}
+
+[data-slot='dialog-overlay']:has(+ .dweller-side-panel) {
+  backdrop-filter: none;
 }
 </style>

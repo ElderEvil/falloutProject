@@ -85,7 +85,7 @@ describe('RoomCrew', () => {
 
     await wrapper.setProps({ dwellers: [kid] as never })
     expect(wrapper.text()).toContain('Billy is learning Strength')
-    expect(wrapper.text()).toContain('and adds 40% of a worker’s output.')
+    expect(wrapper.text()).toContain('· adds 40% of a worker’s output.')
     expect(wrapper.text()).toMatch(/3 → 4 · 2h 30m left/)
 
     await wrapper.setProps({ takesApprentice: false, dwellers: [] })

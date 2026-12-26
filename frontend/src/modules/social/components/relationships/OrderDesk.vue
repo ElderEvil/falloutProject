@@ -278,7 +278,7 @@ defineExpose({ mainAction, back: computed(() => (step.value.name === 'desk' ? nu
           <li v-for="option in available" :key="option.key">
             <Button
               variant="outline"
-              class="order-option h-full w-full flex-col items-stretch justify-start gap-2 whitespace-normal p-3 text-left font-normal"
+              class="order-option h-full w-full flex-col items-stretch justify-start gap-1 whitespace-normal px-3 py-2 text-left font-normal"
               :aria-label="`Review ${option.label}`"
               @click="step = { name: 'confirm', order: option }"
             >

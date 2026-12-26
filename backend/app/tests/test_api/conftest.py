@@ -151,8 +151,8 @@ async def dweller_fixture(async_session: AsyncSession, vault: Vault, dweller_dat
     return await crud.dweller.create(db_session=async_session, obj_in=DwellerCreate(**dweller_data, vault_id=vault.id))
 
 
-@pytest_asyncio.fixture(name="staffed_barbershop")
-async def staffed_barbershop_fixture(async_session: AsyncSession, vault: Vault, dweller: Dweller) -> Room:
+@pytest_asyncio.fixture(name="barbershop")
+async def barbershop_fixture(async_session: AsyncSession, vault: Vault) -> Room:
     room_in = RoomCreate(
         name="Barbershop",
         category=RoomTypeEnum.MISC,
@@ -168,11 +168,7 @@ async def staffed_barbershop_fixture(async_session: AsyncSession, vault: Vault, 
         tier=1,
         vault_id=vault.id,
     )
-    room = await crud.room.create(db_session=async_session, obj_in=room_in)
-    dweller.room_id = room.id
-    async_session.add(dweller)
-    await async_session.commit()
-    return room
+    return await crud.room.create(db_session=async_session, obj_in=room_in)
 
 
 @pytest_asyncio.fixture(name="vault_with_caps")

@@ -49,7 +49,7 @@ import {
 } from '@/modules/rooms/utils/room'
 import { ADULT_AGE_GROUPS } from '@/modules/dwellers/models/dweller'
 import RoomGridCell from './RoomGridCell.vue'
-import { findProductionRoom } from '../models/roomParts'
+import { findProductionRoom, isBarbershop } from '../models/roomParts'
 
 // Lazy load heavy modal
 const RoomDetailModal = defineAsyncComponent({
@@ -292,6 +292,10 @@ const assignDwellerToRoom = async (data: DwellerDropPayload, roomId: string): Pr
       toast.warning(`${firstName} ${lastName} cannot be moved: ${blocked.toLowerCase()}`)
       return false
     }
+  }
+  if (targetRoom && isBarbershop(targetRoom)) {
+    toast.info('Nobody works in the Barbershop. Open it to change someone’s look.')
+    return false
   }
   if (targetRoom && (!dweller || ADULT_AGE_GROUPS.has(dweller.age_group))) {
     const capacity = getTrainingRoomCapacity(targetRoom)

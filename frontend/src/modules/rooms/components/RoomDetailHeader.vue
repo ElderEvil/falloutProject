@@ -11,6 +11,7 @@ import {
   isVaultDoor,
   producesResources,
   roomProduct,
+  takesCrew,
 } from '../models/roomParts'
 import { getAbilityConfig } from '@/modules/dwellers/models/dweller'
 import { officeSpeedPercent } from '@/modules/progression/models/quest'
@@ -38,7 +39,7 @@ const facts = computed(() => {
     `Tier ${room.tier}`,
     style !== 'default' && `${roomStyleLabel(style)} theme`,
     crew,
-    skill && !isVaultDoor(room) && skillFact(skill),
+    skill && !isVaultDoor(room) && takesCrew(room) && skillFact(skill),
     producesResources(room) && room.capacity && `Stores ${room.capacity} ${roomProduct(room)}`,
     isStorageRoom(room) && room.capacity && `Holds ${room.capacity} items`,
     roomSegments.value > 1 && `${roomSegments.value}× merged`,

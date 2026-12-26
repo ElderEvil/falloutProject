@@ -295,26 +295,7 @@ describe('eligibleDwellers', () => {
     const ghoul = { race: 'ghoul' }
     const synth = (state: string) => ({ race: 'synth', state_of_being: state })
 
-    it('offers adults, elders and non-humans to the barber chair but not the dead or the young', () => {
-      const roster = [
-        dweller({ id: '1', first_name: 'Adult' }),
-        dweller({ id: '2', first_name: 'Elder', age_group: 'elder' }),
-        dweller({ id: '3', first_name: 'Ghoul', visual_attributes: ghoul }),
-        dweller({ id: '4', first_name: 'Away', status: 'questing' }),
-        dweller({ id: '5', first_name: 'Dead', status: 'dead' }),
-        dweller({ id: '6', first_name: 'Child', age_group: 'child' }),
-      ]
-
-      const { candidates, blocked } = eligibleDwellers(roster, { feature: 'barbershop-barber' })
-
-      expect(candidates.map((d) => d.id)).toEqual(['1', '2', '3', '4'])
-      expect(blocked.map((b) => [b.dweller.first_name, b.reason])).toEqual([
-        ['Child', 'Only adults can be a barber'],
-        ['Dead', 'Dead'],
-      ])
-    })
-
-    it('keeps the chair human-passing while allowing quiet away statuses', () => {
+    it('keeps the chair human-passing and inside the vault', () => {
       const roster = [
         dweller({ id: '1', first_name: 'Human', visual_attributes: human }),
         dweller({ id: '2', first_name: 'Synth', visual_attributes: synth('gen_3') }),
@@ -322,12 +303,15 @@ describe('eligibleDwellers', () => {
         dweller({ id: '4', first_name: 'Ghoul', visual_attributes: ghoul }),
         dweller({ id: '5', first_name: 'Dead', status: 'dead' }),
         dweller({ id: '6', first_name: 'Child', age_group: 'child' }),
+        dweller({ id: '7', first_name: 'Trainee', status: 'training', visual_attributes: human }),
+        dweller({ id: '8', first_name: 'Away', status: 'questing', visual_attributes: human }),
       ]
 
       const { candidates, blocked } = eligibleDwellers(roster, { feature: 'barbershop-client' })
 
-      expect(candidates.map((d) => d.first_name)).toEqual(['Human', 'Synth'])
+      expect(candidates.map((d) => d.first_name)).toEqual(['Human', 'Synth', 'Trainee'])
       expect(blocked.map((b) => b.reason)).toEqual([
+        'On a quest',
         'Only adults can be a customer',
         'Dead',
         'Only humans can be a customer',

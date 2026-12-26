@@ -15,7 +15,6 @@ class BarbershopStatus(SQLModel):
 
     room_id: UUID | None = None
     built: bool
-    staffed: bool
     fee: int
     skin_fee: int
     hair_fee: int

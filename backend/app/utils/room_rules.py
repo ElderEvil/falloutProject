@@ -25,6 +25,7 @@ from app.utils.exceptions import VaultOperationException
 
 ELEVATOR = "elevator"
 CORRIDOR = "corridor"
+BARBERSHOP = "barbershop"
 RADIO_STUDIO = "Radio studio"
 
 
@@ -36,6 +37,11 @@ def is_elevator(room_name: str | None) -> bool:
 def is_corridor(room_name: str | None) -> bool:
     """Case-insensitive corridor name check."""
     return room_name is not None and room_name.strip().lower() == CORRIDOR
+
+
+def is_barbershop(room_name: str | None) -> bool:
+    """Case-insensitive Barbershop name check. Clients visit it; nobody is posted there."""
+    return room_name is not None and room_name.strip().lower() == BARBERSHOP
 
 
 async def validate_build_placement(

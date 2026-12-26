@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoomStore } from '../stores/room'
-import { isCorridor, isElevator } from '../models/roomParts'
+import { isCorridor, isElevator, takesCrew } from '../models/roomParts'
 import {
   isRoomAtRowEnd,
   canRemodelRoom,
@@ -129,7 +129,7 @@ const emit = defineEmits<{
 
     <OverflowMenu class="ml-auto" label="More room actions" up>
       <Button
-        v-if="!isCorridorRoom && !isElevator(room)"
+        v-if="takesCrew(room)"
         :disabled="busy || assignedDwellerCount === 0"
         variant="ghost"
         size="sm"

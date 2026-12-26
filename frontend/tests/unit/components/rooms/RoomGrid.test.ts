@@ -712,6 +712,19 @@ describe('RoomGrid', () => {
       expect(refresh).toHaveBeenCalled()
     })
 
+    it('explains that nobody works in the Barbershop instead of sending the move', async () => {
+      const { assign } = arrangeDrop({ ...productionRoom, name: 'Barbershop' })
+
+      await dropOn(render(), 'dweller-123')
+
+      expect(assign).not.toHaveBeenCalled()
+      expect(
+        useToast()
+          .toasts.value.map((toast) => toast.message)
+          .join()
+      ).toContain('Nobody works in the Barbershop')
+    })
+
     it('leaves training alone when the dweller lands in a non-training room', async () => {
       const { assign, startTraining, refresh } = arrangeDrop(productionRoom)
 

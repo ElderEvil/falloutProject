@@ -131,10 +131,12 @@ async def validate_room_assignment(db_session: AsyncSession, dweller: Dweller, r
     (at the reduced junior rate in the resource manager) and advances the room's SPECIAL while
     they are posted there.
     """
-    from app.utils.room_rules import is_corridor
+    from app.utils.room_rules import is_barbershop, is_corridor
 
     if is_corridor(room.name):
         raise ValidationException(detail="A corridor cannot house dwellers")
+    if is_barbershop(room.name):
+        raise ValidationException(detail="Nobody works in the Barbershop. Open it and choose a client instead.")
     if dweller.is_mature:
         if error := purposeful_action_error(dweller, room_assignment_action(room)):
             raise ValidationException(detail=error)

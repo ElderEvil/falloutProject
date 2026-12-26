@@ -32,10 +32,10 @@ class AccessDeniedException(DomainError):
 
 
 class BarbershopRequiredException(DomainError):
-    """Raised when a staffed Barbershop is required for an appearance change."""
+    """Raised when a Barbershop is required for an appearance change."""
 
     status_code = status.HTTP_403_FORBIDDEN
-    default_detail = "Build and staff a Barbershop to change appearance or regenerate portraits."
+    default_detail = "Build a Barbershop to change appearance or regenerate portraits."
 
 
 class ResourceNotFoundException(DomainError):

@@ -3,24 +3,38 @@
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import event
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.core.enums import AgeGroupEnum, GenderEnum, RaceEnum, RarityEnum, RoomTypeEnum, SPECIALEnum
+from app.core.enums import (
+    AgeGroupEnum,
+    CombatZonePartyStatus,
+    DwellerStatusEnum,
+    GenderEnum,
+    RaceEnum,
+    RarityEnum,
+    RoomTypeEnum,
+    SPECIALEnum,
+)
 from app.crud import game_state_crud
+from app.models.combat_zone import CombatZoneParty
 from app.models.dweller import Dweller
 from app.models.game_state import GameState
 from app.models.room import Room
 from app.models.vault import Vault
 from app.options.overseer_orders import OVERSEER_ORDERS
 from app.schemas.dweller import DwellerCreate
+from app.services import election_service
 from app.services import overseer_order_service as orders
+from app.services.family.death_service import death_service
 from app.services.game_loop_service import game_loop_service
 from app.services.happiness_service import HappinessService
 from app.services.overseer_service import appoint, recall
 from app.services.resource_manager_service import ResourceManager
+from app.services.room_service import room_service
 from app.tests.factory.rooms import create_overseers_office
-from app.utils.exceptions import ResourceConflictException, ValidationException
+from app.utils.exceptions import InsufficientResourcesException, ResourceConflictException, ValidationException
 from app.utils.time import utcnow
 
 
@@ -61,6 +75,7 @@ async def _seated(session: AsyncSession, vault: Vault, **attrs) -> Dweller:
 async def _age(session: AsyncSession, vault: Vault, hours: float) -> None:
     await session.refresh(vault)
     issued_at = utcnow() - timedelta(hours=hours)
+    assert vault.overseer_order
     vault.overseer_order = {**vault.overseer_order, "issued_at": issued_at.isoformat()}
     session.add(vault)
     await session.commit()
@@ -209,13 +224,17 @@ async def test_a_pause_freezes_the_order_and_refuses_a_new_one(async_session, va
     await async_session.commit()
 
     # Thirty hours by the wall clock, twenty by the vault's.
-    assert (await orders.orders_state(async_session, vault)).active_key == "rest_day"
+    desk = await orders.orders_state(async_session, vault)
+    assert desk
+    assert desk.active_key == "rest_day"
     with pytest.raises(ResourceConflictException, match="Resume"):
         await orders.issue(async_session, vault.id, "rest_day", ada.id)
 
     await game_loop_service.resume_vault(async_session, vault.id)
     await async_session.refresh(vault)
-    assert (await orders.current_order(async_session, vault)).key == "rest_day"
+    active = await orders.current_order(async_session, vault)
+    assert active
+    assert active.key == "rest_day"
 
 
 async def test_the_order_moves_the_happiness_target_and_names_itself(async_session, vault) -> None:
@@ -291,6 +310,7 @@ async def test_recall_ends_the_window_at_the_recall(async_session, vault) -> Non
 
     standing = await orders.standing_order(async_session, vault)
 
+    assert standing
     # The two hours before the recall still count for a catch-up; nothing after it does.
     assert standing.share(utcnow() - timedelta(hours=1), 1800) == 1.0
     assert not standing.covers(utcnow())
@@ -307,7 +327,9 @@ async def test_a_catch_up_never_backdates_happiness(async_session, vault) -> Non
         context = await HappinessService.load_contentment_context(async_session, vault.id, window=(start, seconds))
         return context.situations[ada.id].order_contentment
 
-    issued_at = (await orders.standing_order(async_session, vault)).issued_at
+    standing = await orders.standing_order(async_session, vault)
+    assert standing
+    issued_at = standing.issued_at
     assert await lift(issued_at - timedelta(hours=1), 3600) == 0
     assert await lift(issued_at - timedelta(minutes=30), 3600) == pytest.approx(4)
     assert await lift(issued_at, 3600) == 8
@@ -327,7 +349,9 @@ async def test_a_recall_during_a_pause_ends_the_order_at_the_pause(async_session
     await game_loop_service.resume_vault(async_session, vault.id)
     await async_session.refresh(vault)
 
-    assert not (await orders.standing_order(async_session, vault)).covers(utcnow())
+    standing = await orders.standing_order(async_session, vault)
+    assert standing
+    assert not standing.covers(utcnow())
 
 
 async def test_a_repeated_appointment_keeps_the_new_overseers_order(async_session, vault) -> None:
@@ -338,4 +362,131 @@ async def test_a_repeated_appointment_keeps_the_new_overseers_order(async_sessio
     await appoint(async_session, stale, ada.id)
 
     await async_session.refresh(vault)
-    assert (await orders.current_order(async_session, vault)).key == "rest_day"
+    active = await orders.current_order(async_session, vault)
+    assert active
+    assert active.key == "rest_day"
+
+
+async def test_only_fighters_at_home_get_order_contentment(async_session, vault) -> None:
+    ada = await _seated(async_session, vault)
+    home = await _dweller(async_session, vault, "Arena", status=DwellerStatusEnum.FIGHTING)
+    away = await _dweller(async_session, vault, "Away", status=DwellerStatusEnum.FIGHTING)
+    async_session.add(CombatZoneParty(vault_id=vault.id, dweller_id=away.id, status=CombatZonePartyStatus.TRAVELING))
+    await async_session.commit()
+    await orders.issue(async_session, vault.id, "rest_day", ada.id)
+    context = await HappinessService.load_contentment_context(async_session, vault.id)
+    assert context.situations[home.id].order_contentment == 8
+    assert context.situations[away.id].order_contentment == 0
+
+
+async def test_demolition_keeps_pre_destruction_hours_through_recall(async_session, vault) -> None:
+    ada = await _seated(async_session, vault)
+    await orders.issue(async_session, vault.id, "double_shifts", ada.id)
+    await _age(async_session, vault, 3)
+    (office,) = await crud.room.get_all_by_vault(async_session, vault.id)
+    await room_service.destroy_room(async_session, office.id)
+    await async_session.refresh(vault)
+    standing = await orders.standing_order(async_session, vault)
+    assert standing
+    assert standing.covers(utcnow() - timedelta(hours=1))
+    assert await orders.current_order(async_session, vault) is None
+    await recall(async_session, vault)
+    ended = await orders.standing_order(async_session, vault)
+    assert ended
+    assert ended.ends_at == standing.ends_at
+
+
+@pytest.mark.parametrize("elected", [False, True])
+async def test_death_then_seat_change_only_prices_the_living_interval(async_session, vault, elected) -> None:
+    ada = await _seated(async_session, vault)
+    await orders.issue(async_session, vault.id, "rest_day", ada.id)
+    await _age(async_session, vault, 3)
+    start = utcnow() - timedelta(hours=2)
+    ada.is_dead = True
+    ada.death_timestamp = start + timedelta(hours=1)
+    await async_session.commit()
+    await recall(async_session, vault)
+    await async_session.refresh(vault)
+    standing = await orders.standing_order(async_session, vault)
+    assert standing
+    assert standing.share(start, 7200) == pytest.approx(0.5)
+
+
+async def test_due_election_waits_while_paused(async_session, vault) -> None:
+    vault.scenario_key = "vault_99_elected_overseer"
+    await _office(async_session, vault)
+    await _dweller(async_session, vault, "Ada")
+    state = await game_state_crud.get_or_create(async_session, vault.id)
+    state.is_paused = True
+    state.paused_at = utcnow()
+    await async_session.commit()
+    assert not await election_service.hold_due_vote(async_session, vault.id)
+    await async_session.refresh(vault)
+    assert vault.overseer_id is None
+
+
+@pytest.mark.parametrize("failure", [None, "insufficient caps", "late write"])
+async def test_revival_restores_the_order_without_backdating_it(async_session, db_connection, vault, failure) -> None:
+    ada = await _seated(async_session, vault)
+    await orders.issue(async_session, vault.id, "rest_day", ada.id)
+    await _age(async_session, vault, 3)
+    caps = 0 if failure == "insufficient caps" else 10000
+    vault.bottle_caps = caps
+    ada.is_dead = True
+    ada.status = DwellerStatusEnum.DEAD
+    ada.death_timestamp = utcnow() - timedelta(hours=1)
+    await async_session.commit()
+    owner = await crud.user.get(async_session, vault.user_id)
+    if failure:
+
+        def fail_revival(_connection, _cursor, statement, _parameters, _context, _executemany):
+            if statement.startswith("UPDATE dweller "):
+                raise RuntimeError("late write")
+
+        event.listen(db_connection.sync_connection, "before_cursor_execute", fail_revival)
+        try:
+            with pytest.raises(RuntimeError if caps else InsufficientResourcesException):
+                await death_service.revive_dweller(async_session, ada.id, owner)
+        finally:
+            event.remove(db_connection.sync_connection, "before_cursor_execute", fail_revival)
+            await async_session.rollback()
+        await async_session.refresh(vault)
+        await async_session.refresh(ada)
+        assert ada.is_dead
+        assert vault.bottle_caps == caps
+        assert vault.overseer_order
+        assert "gaps" not in vault.overseer_order
+        assert not async_session.info.get("deferred_notification_deliveries")
+        return
+
+    await death_service.revive_dweller(async_session, ada.id, owner)
+    await async_session.refresh(vault)
+    order = await orders.standing_order(async_session, vault)
+    assert order
+    assert order.covers(utcnow())
+    assert not order.covers(utcnow() - timedelta(minutes=30))
+    assert order.share(utcnow() - timedelta(hours=2), 7200) == pytest.approx(0.5, abs=0.001)
+
+
+async def test_failed_demolition_keeps_order_office_and_balance(async_session, vault) -> None:
+    ada = await _seated(async_session, vault)
+    await orders.issue(async_session, vault.id, "rest_day", ada.id)
+    (office,) = await crud.room.get_all_by_vault(async_session, vault.id)
+    room_id, caps = office.id, vault.bottle_caps
+
+    def fail_commit(_session):
+        raise RuntimeError("late demolition failure")
+
+    event.listen(async_session.sync_session, "before_commit", fail_commit)
+    try:
+        with pytest.raises(RuntimeError, match="late demolition failure"):
+            await room_service.destroy_room(async_session, room_id)
+    finally:
+        event.remove(async_session.sync_session, "before_commit", fail_commit)
+        await async_session.rollback()
+
+    await async_session.refresh(vault)
+    assert vault.bottle_caps == caps
+    assert await crud.room.get_or_none(async_session, room_id)
+    assert await orders.current_order(async_session, vault)
+    assert not async_session.info.get("deferred_notification_deliveries")

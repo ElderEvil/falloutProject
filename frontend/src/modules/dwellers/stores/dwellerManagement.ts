@@ -159,6 +159,10 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     const vaultId = useVaultStore().activeVaultId
     if (!vaultId) return
     const identity = sessionIdentity()
+    const stale = () =>
+      sessionIdentity() !== identity ||
+      useVaultStore().activeVaultId !== vaultId ||
+      assignmentMovedOn(assigned.id, roomId)
     const rooms = useRoomStore()
     const find = () => rooms.rooms.find((candidate) => candidate.id === roomId) ?? null
     let room = find()
@@ -171,8 +175,7 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
         return
       }
       // The wait can outlive the assignment: a recall or a new session must not produce an offer.
-      if (sessionIdentity() !== identity || useVaultStore().activeVaultId !== vaultId) return
-      if (assignmentMovedOn(assigned.id, roomId)) return
+      if (stale()) return
       room = find()
     }
     if (!isOverseersOffice(room)) return
@@ -181,11 +184,12 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
       import('@/modules/social/stores/petitionBoard'),
       import('@/modules/social/models/petition'),
     ]).catch(() => null)
-    if (!office) return
+    if (!office || stale()) return
     const [{ usePetitionBoardStore }, { selfGoverned }] = office
     const boardStore = usePetitionBoardStore()
     // An unread board cannot tell the holder from a newcomer, so ask before offering.
     if (!boardStore.boardFor(vaultId) && !(await boardStore.fetchBoard(vaultId))) return
+    if (stale()) return
     const seatedBoard = boardStore.boardFor(vaultId)
     // No offer in a self-governed vault, nor to the holder already sitting there.
     if (selfGoverned(seatedBoard) || seatedBoard?.overseer?.dweller_id === assigned.id) return

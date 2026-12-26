@@ -1228,6 +1228,10 @@ and ghouls, super mutants and synths each have one of their own. Eligibility is 
 set when the chair changes hands, stops them for good. The wait for the next order runs on either way, so reseating
 someone never buys a second order. The clock stands still while the vault is paused, and no order can be given then.
 
+Catch-up counts only time in force. Demolition records `missing_at`. The issuer’s death timestamp supplies
+`dead_at`, which a seat change or clock shift preserves. Rebuilding or reviving closes the corresponding gap
+in the same transaction. Overlapping gaps count once. Resume shifts these boundaries along with the order.
+
 - **Production** scales the tick and rushes at the same place as the collectible set bonus.
 - **Food and water use** scales consumption, not output.
 - **Contentment** is a named part of the happiness target for dwellers inside the vault.

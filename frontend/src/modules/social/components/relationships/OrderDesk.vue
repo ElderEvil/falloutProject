@@ -100,7 +100,11 @@ function back(): void {
 }
 
 /** Run one change; a refusal stays on screen only for the vault and session that asked. */
-async function change(action: () => Promise<unknown>, done: string): Promise<void> {
+async function change(
+  action: () => Promise<unknown>,
+  done: string,
+  expectedOrder?: string
+): Promise<void> {
   const { vaultId } = props
   const session = authStore.sessionGeneration
   const stillHere = () => vaultId === props.vaultId && session === authStore.sessionGeneration
@@ -109,6 +113,10 @@ async function change(action: () => Promise<unknown>, done: string): Promise<voi
     await action()
     if (!stillHere()) return
     step.value = { name: 'desk' }
+    if (expectedOrder && boardStore.boardFor(vaultId)?.orders?.active_key !== expectedOrder) {
+      toast.warning('The order is no longer in force. Check the Office for the latest status.')
+      return
+    }
     toast.success(done)
   } catch (error) {
     if (stillHere()) toast.error(getErrorMessage(error))
@@ -125,7 +133,8 @@ const removeOverseer = () =>
 const give = (order: OrderOption) =>
   change(
     () => boardStore.issueOrder(props.vaultId, order.key, overseer.value!.dweller_id),
-    `${order.label} is in force.`
+    `${order.label} is in force.`,
+    order.key
   )
 
 const mainAction = computed(() => {

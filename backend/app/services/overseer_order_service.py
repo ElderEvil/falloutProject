@@ -31,6 +31,7 @@ from app.services.overseer_service import (
     authority,
     case_capacity,
     get_overseer,
+    order_record,
     refuse_when_self_governed,
     vault_clock,
 )
@@ -48,14 +49,22 @@ class StandingOrder:
     order: OverseerOrder
     issued_at: datetime
     ends_at: datetime
+    gaps: tuple[tuple[datetime, datetime], ...] = ()
 
     def covers(self, at: datetime) -> bool:
-        return self.issued_at <= at < self.ends_at
+        return self.issued_at <= at < self.ends_at and not any(a <= at < b for a, b in self.gaps)
 
     def share(self, start: datetime, seconds: float) -> float:
         """How much of the ``seconds`` after ``start`` the order covers, 0 to 1."""
         end = start + timedelta(seconds=seconds)
-        covered = (min(end, self.ends_at) - max(start, self.issued_at)).total_seconds()
+        # Death and demolition can overlap. Advance once through their union.
+        cursor = max(start, self.issued_at)
+        end = min(end, self.ends_at)
+        covered = 0.0
+        for left, right in self.gaps:
+            covered += max(0.0, (min(left, end) - cursor).total_seconds())
+            cursor = max(cursor, right)
+        covered += max(0.0, (end - cursor).total_seconds())
         return min(1.0, max(0.0, covered) / seconds) if seconds > 0 else 0.0
 
 
@@ -69,24 +78,19 @@ async def _has_office(db_session: AsyncSession, vault_id: UUID) -> bool:
 
 
 async def standing_order(db_session: AsyncSession, vault: Vault) -> StandingOrder | None:
-    """The vault's latest order with its window, or None once its issuer or the Office is gone.
-
-    The window may already be over: the resource catch-up still prices the hours the order covered.
-    """
-    record = vault.overseer_order
-    order = OVERSEER_ORDERS.get(record["key"]) if record else None
-    if not record or order is None:
+    """Keep the historical window even when the order is no longer active."""
+    record = await order_record(db_session, vault)
+    if not record or (order := OVERSEER_ORDERS.get(record["key"])) is None:
+        return None
+    if not ("ended_at" in record or "missing_at" in record or await _has_office(db_session, vault.id)):
         return None
     issued_at = _issued_at(record)
-    if ended_at := record.get("ended_at"):
-        # The chair changed hands: the hours before that still count for a catch-up that has yet to run.
-        return StandingOrder(order, issued_at, min(issued_at + TERM, datetime.fromisoformat(ended_at)))
-    overseer = await get_overseer(db_session, vault)
-    if overseer is None or str(overseer.id) != record["dweller_id"]:
-        return None
-    if not await _has_office(db_session, vault.id):
-        return None
-    return StandingOrder(order, issued_at, issued_at + TERM)
+    end = issued_at + TERM
+    for key in ("ended_at", "missing_at", "dead_at"):
+        if key in record:
+            end = min(end, datetime.fromisoformat(record[key]))
+    gaps = sorted((datetime.fromisoformat(a), datetime.fromisoformat(b)) for a, b in record.get("gaps", []))
+    return StandingOrder(order, issued_at, end, tuple(gaps))
 
 
 async def current_order(db_session: AsyncSession, vault: Vault) -> OverseerOrder | None:
@@ -207,8 +211,12 @@ async def shift_order_clock(db_session: AsyncSession, vault_id: UUID, paused_for
     vault = await vault_crud.get(db_session, vault_id)
     if vault is None or not vault.overseer_order:
         return
-    record = dict(vault.overseer_order)
-    for key in record.keys() & {"issued_at", "ended_at"}:
+    record = dict(await order_record(db_session, vault) or vault.overseer_order)
+    if "gaps" in record:
+        record["gaps"] = [
+            [(datetime.fromisoformat(t) + paused_for).isoformat() for t in pair] for pair in record["gaps"]
+        ]
+    for key in record.keys() & {"issued_at", "ended_at", "missing_at", "dead_at"}:
         record[key] = (datetime.fromisoformat(record[key]) + paused_for).isoformat()
     vault.overseer_order = record
     db_session.add(vault)

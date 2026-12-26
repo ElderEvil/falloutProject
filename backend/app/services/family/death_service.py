@@ -19,6 +19,7 @@ from app.schemas.dweller import DwellerRead, DwellerReviveResponse, DwellerUpdat
 from app.services.access_service import assert_vault_owner
 from app.services.bio_service import bio_service, compile_bio
 from app.services.notification_service import notification_service
+from app.services.overseer_service import resume_order
 from app.utils.dweller_lifecycle import is_dead, is_permanently_dead
 from app.utils.exceptions import (
     ContentNoChangeException,
@@ -185,6 +186,8 @@ class DeathService:
                 {"bottle_caps": remaining_caps},
                 commit=False,
             )
+            if vault.overseer_id == dweller.id:
+                await resume_order(db_session, vault, "dead_at")
             revived_dweller = await dweller_crud.update(
                 db_session,
                 dweller.id,

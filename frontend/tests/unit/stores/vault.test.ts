@@ -178,6 +178,14 @@ describe('Vault Store', () => {
   })
 
   describe('pauseVault Action', () => {
+    it('refreshes the Office board when pausing the active vault', async () => {
+      const refresh = vi.spyOn(usePetitionBoardStore(), 'refreshIfCurrent')
+      store.activeVaultId = 'vault-1'
+      http.post.mockResolvedValueOnce({ data: { paused_at: '2026-12-01T10:00:00Z' } })
+      await store.pauseVault('vault-1')
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalledWith('vault-1'))
+    })
+
     it('mirrors the runtime state into the selection list, not just the active vault', async () => {
       store.vaults = [vault({ id: 'vault-1' })]
       store.loadedVaults = { 'vault-1': vault({ id: 'vault-1' }) }

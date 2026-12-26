@@ -121,7 +121,7 @@ export const usePetitionBoardStore = defineStore('petitionBoard', () => {
   /** Give today's order and show the desk the server answered with. Failures propagate like `appoint`. */
   async function issueOrder(vaultId: string, orderKey: string, overseerId: string): Promise<void> {
     targetVaultId = vaultId
-    const version = loadVersion
+    const version = ++loadVersion
     const session = authStore.sessionGeneration
     const owner = ++changeSeq
     actingOwner = owner

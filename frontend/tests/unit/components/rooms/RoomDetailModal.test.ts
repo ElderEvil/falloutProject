@@ -39,7 +39,7 @@ vi.mock('@/modules/rooms/components/BarbershopPanel.vue', () => ({
 // this suite selects on and keep Dialog/DialogContent context-free.
 config.global.stubs = {
   Dialog: { props: ['open'], template: '<div v-if="open" class="mock-modal"><slot /></div>' },
-  DialogContent: { template: '<div><slot /></div>' },
+  DialogContent: { name: 'DialogContent', template: '<div><slot /></div>' },
   DialogHeader: { template: '<div><slot /></div>' },
   DialogTitle: { template: '<div><slot /></div>' },
   DialogDescription: { template: '<p><slot /></p>' },
@@ -398,6 +398,18 @@ describe('RoomDetailModal', () => {
       const diner = mountRoom({ name: 'Diner', category: 'production' })
       await flushPromises()
       expect(diner.find('.overseer-oversight').exists()).toBe(false)
+    })
+
+    it('steps back when Escape reaches the dialog outside the Office body', async () => {
+      const office = mountRoom({ name: "Overseer's Office", ability: null, capacity: 2 })
+      await flushPromises()
+      await click(office, 'Choose an Overseer')
+      expect(office.find('.overseer-picker').exists()).toBe(true)
+      const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+      office.getComponent({ name: 'DialogContent' }).vm.$emit('escapeKeyDown', event)
+      await flushPromises()
+      expect(event.defaultPrevented).toBe(true)
+      expect(office.find('.overseer-picker').exists()).toBe(false)
     })
 
     it('opens the Office on its desk and puts the desk’s action in the bottom bar', async () => {

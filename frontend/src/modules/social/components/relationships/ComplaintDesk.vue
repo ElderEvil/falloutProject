@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, useTemplateRef, watch } from 'vue'
 import { useToast } from '@/core/composables/useToast'
 import { ApiError } from '@/core/utils/api'
 import { getErrorMessage } from '@/core/utils/errorHandler'
+import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { petitionApi } from '../../api/petition'
@@ -38,12 +39,15 @@ const names = computed(() => {
 })
 const pair = computed(() => `${names.value.requester} and ${names.value.subject}`)
 
-watch(
-  () => props.vaultId,
-  () => {
-    review.value = null
-  }
-)
+const auth = useAuthStore()
+let context = 0
+function invalidate() {
+  context++
+  review.value = null
+  saving.value = false
+}
+watch([() => props.vaultId, () => auth.sessionGeneration], invalidate, { flush: 'sync' })
+onScopeDispose(invalidate)
 
 async function settle(): Promise<void> {
   if (!review.value || saving.value) return
@@ -52,9 +56,13 @@ async function settle(): Promise<void> {
   // A poll can swap the pair mid-request; name the people who were decided on.
   const { subject } = names.value
   const both = pair.value
+  const started = context
+  let saved = false
   saving.value = true
   try {
     const ruling = await petitionApi.rule(vaultId, petition.relationship_id, option.key)
+    if (started !== context) return
+    saved = true
     toast.success(
       ruling.option_key === 'separate'
         ? `${subject} needs a new job.`
@@ -62,17 +70,18 @@ async function settle(): Promise<void> {
     )
     if (ruling.caps_spent) void vaultStore.refreshVault(vaultId)
   } catch (error) {
+    if (started !== context) return
     if (!(error instanceof ApiError && error.status === 409)) {
       toast.error(getErrorMessage(error))
       return
     }
     toast.warning('Things changed. Review the latest choices.')
   } finally {
-    saving.value = false
+    if (started === context) saving.value = false
   }
   review.value = null
   // Reports failure by return value, not by throwing.
-  if (!(await boardStore.fetchBoard(vaultId)))
+  if (!(await boardStore.fetchBoard(vaultId)) && saved && started === context)
     toast.warning('Your decision is saved, but the Office did not refresh. Open it again.')
 }
 

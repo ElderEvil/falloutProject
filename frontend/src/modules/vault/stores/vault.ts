@@ -359,6 +359,12 @@ export const useVaultStore = defineStore('vault', () => {
     }
   }
 
+  function refreshOffice(vaultId: string) {
+    void import('@/modules/social/stores/petitionBoard').then(({ usePetitionBoardStore }) =>
+      usePetitionBoardStore().refreshIfCurrent(vaultId)
+    )
+  }
+
   async function pauseVault(vaultId: string) {
     try {
       const data = await vaultApi.pauseVault(vaultId)
@@ -375,6 +381,7 @@ export const useVaultStore = defineStore('vault', () => {
           paused_at: data.paused_at,
         }
         stopResourcePolling()
+        refreshOffice(vaultId)
       }
       return data
     } catch (error) {
@@ -396,6 +403,7 @@ export const useVaultStore = defineStore('vault', () => {
           resumed_at: data.resumed_at,
         }
         startResourcePolling(vaultId)
+        refreshOffice(vaultId)
       }
       return data
     } catch (error) {
@@ -433,10 +441,7 @@ export const useVaultStore = defineStore('vault', () => {
         if (!tickData) return
         if (tickData.vault_id && tickData.vault_id !== vaultId) return
         // A vote refreshes the board whatever the player's notification preferences.
-        if (tickData.updates?.election)
-          void import('@/modules/social/stores/petitionBoard').then(({ usePetitionBoardStore }) =>
-            usePetitionBoardStore().refreshIfCurrent(vaultId)
-          )
+        if (tickData.updates?.election) refreshOffice(vaultId)
         const resourceUpdate = tickData.updates?.resources
         const vault = loadedVaults.value[vaultId]
         if (resourceUpdate && vault) {

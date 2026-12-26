@@ -22,6 +22,7 @@ from app.models.vault import Vault
 from app.options.pet_modifiers import pet_modifiers_for
 from app.options.races import discomfort_between
 from app.services.overseer_order_service import current_order, standing_order
+from app.services.overseer_service import deployed_dweller_id
 from app.services.radio_service import RadioService
 from app.utils.exceptions import ResourceNotFoundException
 from app.utils.happiness import (
@@ -272,6 +273,7 @@ class HappinessService:
             "water_ratio": water_ratio,
             "radio_on_air": radio_on_air,
             "radio_happiness_rate": radio_happiness_rate,
+            "deployed": await deployed_dweller_id(db_session, vault.id) if vault.overseer_order else None,
             "order_contentment": order.contentment if order else 0.0,
         }
 
@@ -317,7 +319,9 @@ class HappinessService:
                 default=0,
             ),
             rival_count=sum(1 for coworker in coworkers if coworker.id in rival_ids),
-            order_contentment=vault_factors.get("order_contentment", 0.0) if dweller.is_in_vault else 0.0,
+            order_contentment=vault_factors.get("order_contentment", 0.0)
+            if dweller.is_in_vault and dweller.id != vault_factors.get("deployed")
+            else 0.0,
         )
 
     @staticmethod

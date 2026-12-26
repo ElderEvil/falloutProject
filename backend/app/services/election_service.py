@@ -12,11 +12,10 @@ from uuid import UUID
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.enums import AWAY_STATUSES, CombatZonePartyStatus, NotificationType
+from app.core.enums import AWAY_STATUSES, NotificationType
 from app.crud import dweller as dweller_crud
 from app.crud import room as room_crud
 from app.crud import vault as vault_crud
-from app.crud.combat_zone import combat_zone_crud
 from app.crud.relationship import relationship_crud
 from app.models.dweller import Dweller
 from app.models.vault import Vault
@@ -29,7 +28,7 @@ from app.options.petitions import (
 )
 from app.schemas.overseer import AssemblySessionRead, OverseerElectionRead
 from app.services.notification_service import NotificationService
-from app.services.overseer_service import authority, ended_order, get_overseer
+from app.services.overseer_service import authority, deployed_dweller_id, ended_order, get_overseer, vault_clock
 from app.services.petition_service import PetitionCase, petition_service
 from app.services.vault.scenario_service import vault_scenario_service
 from app.utils.objective_constants import OVERSEERS_OFFICE_ROOM_TYPE, normalize_room_type
@@ -127,7 +126,8 @@ async def hold_due_vote(db_session: AsyncSession, vault_id: UUID) -> bool:
     # The Office is checked under the lock, so a demolition that commits first stops the vote.
     rooms = await room_crud.get_names_by_vault(db_session, vault_id)
     office = any(normalize_room_type(name) == OVERSEERS_OFFICE_ROOM_TYPE for name in rooms)
-    held = locked is not None and office and _due(locked)
+    _, paused = await vault_clock(db_session, vault_id)
+    held = locked is not None and office and not paused and _due(locked)
     if held:
         held = await (_elect_transaction if government == "elected" else _assembly_transaction)(db_session, locked)
     if held:
@@ -144,8 +144,7 @@ async def _voters(db_session: AsyncSession, vault_id: UUID) -> tuple[list[Dwelle
     in-vault arena fighter still votes.
     """
     living = list(await dweller_crud.get_living_with_equipment(db_session, vault_id))
-    party = await combat_zone_crud.get_party_by_vault(db_session, vault_id)
-    deployed = party.dweller_id if party is not None and party.status != CombatZonePartyStatus.HOME else None
+    deployed = await deployed_dweller_id(db_session, vault_id)
     electorate = [d for d in living if d.is_mature and d.status not in AWAY_STATUSES and d.id != deployed]
     pairs = await relationship_crud.get_by_vault(db_session, vault_id)
     return living, electorate, {frozenset((p.dweller_1_id, p.dweller_2_id)): p.affinity for p in pairs}
@@ -161,7 +160,7 @@ async def _elect_transaction(db_session: AsyncSession, vault: Vault) -> bool:
     standings = sorted(votes.items(), key=lambda item: (-item[1], str(item[0])))[:TALLY_LIMIT]
     winner_id = None if winner is None else winner.id
     if winner_id != vault.overseer_id:
-        vault.overseer_order = ended_order(vault, utcnow())
+        vault.overseer_order = await ended_order(db_session, vault)
     vault.overseer_id = winner_id
     vault.overseer_ballot = {
         "held_at": utcnow().isoformat(),

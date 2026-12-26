@@ -10,9 +10,11 @@ from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.enums import CombatZonePartyStatus
 from app.crud import dweller as dweller_crud
 from app.crud import game_state_crud
 from app.crud import vault as vault_crud
+from app.crud.combat_zone import combat_zone_crud
 from app.models.dweller import Dweller
 from app.models.vault import Vault
 from app.options.petitions import (
@@ -34,6 +36,12 @@ def authority(dweller: Dweller) -> int:
 def case_capacity(charisma: int) -> int:
     """Cases a seated Overseer opens; 0 (vacancy) falls back to the base capacity."""
     return CASE_CAPACITY_WITH_OVERSEER if charisma > OVERSEER_AUTHORITY_THRESHOLD else CASE_CAPACITY_BASE
+
+
+async def deployed_dweller_id(db_session: AsyncSession, vault_id: UUID) -> UUID | None:
+    """Arena fighters are home for orders and votes. The Combat Zone party is away."""
+    party = await combat_zone_crud.get_party_by_vault(db_session, vault_id)
+    return party.dweller_id if party is not None and party.status != CombatZonePartyStatus.HOME else None
 
 
 async def seat(db_session: AsyncSession, vault: Vault) -> tuple[Dweller | None, int]:
@@ -66,14 +74,48 @@ async def vault_clock(db_session: AsyncSession, vault_id: UUID) -> tuple[datetim
     return utcnow(), False
 
 
-def ended_order(vault: Vault, at: datetime) -> dict[str, Any] | None:
-    """The order record once its issuer leaves the chair: it stops now, but the daily wait still runs."""
-    if not vault.overseer_order:
+async def order_record(db_session: AsyncSession, vault: Vault) -> dict[str, Any] | None:
+    """Capture the death boundary before a recall, election or clock shift loses it."""
+    record = vault.overseer_order
+    if not record or "ended_at" in record or "dead_at" in record:
+        return record
+    if str(vault.overseer_id) != record["dweller_id"]:
         return None
-    return {"ended_at": at.isoformat(), **vault.overseer_order}
+    issuer = await dweller_crud.get_or_none(db_session, UUID(record["dweller_id"]))
+    if issuer is None or issuer.vault_id != vault.id:
+        return None
+    if issuer.is_dead:
+        return {
+            **record,
+            "dead_at": (issuer.death_timestamp or datetime.fromisoformat(record["issued_at"])).isoformat(),
+        }
+    return record
 
 
-async def _change_seat(db_session: AsyncSession, vault_id: UUID, overseer_id: UUID | None, *, commit: bool) -> None:
+async def ended_order(db_session: AsyncSession, vault: Vault) -> dict[str, Any] | None:
+    """End once, without paying for a suspension or resetting the daily wait."""
+    record = await order_record(db_session, vault)
+    if record is None or "ended_at" in record:
+        return record or vault.overseer_order
+    now, _ = await vault_clock(db_session, vault.id)
+    return {**record, "ended_at": now.isoformat()}
+
+
+async def resume_order(db_session: AsyncSession, vault: Vault, boundary: str) -> None:
+    """Stage a closed suspension with the rebuild or revival, before its start is lost."""
+    record = await order_record(db_session, vault)
+    if not record or "ended_at" in record or boundary not in record:
+        return
+    now, _ = await vault_clock(db_session, vault.id)
+    updated = dict(record)
+    start = updated.pop(boundary)
+    updated["gaps"] = [*record.get("gaps", []), [start, now.isoformat()]]
+    vault.overseer_order = updated
+
+
+async def _change_seat_transaction(
+    db_session: AsyncSession, vault_id: UUID, overseer_id: UUID | None, *, commit: bool
+) -> None:
     """Move the chair and end the running order, read under the vault lock so a concurrent order survives."""
     vault = await vault_crud.get_for_update(db_session, vault_id)
     if vault is None:
@@ -81,8 +123,7 @@ async def _change_seat(db_session: AsyncSession, vault_id: UUID, overseer_id: UU
     if vault.overseer_id == overseer_id:
         await vault_crud.update(db_session, vault_id, {}, commit=commit)  # another request got here first
         return
-    now, _paused = await vault_clock(db_session, vault_id)
-    seat_change = {"overseer_id": overseer_id, "overseer_order": ended_order(vault, now)}
+    seat_change = {"overseer_id": overseer_id, "overseer_order": await ended_order(db_session, vault)}
     await vault_crud.update(db_session, vault_id, seat_change, commit=commit)
 
 
@@ -115,7 +156,7 @@ async def appoint(db_session: AsyncSession, vault: Vault, dweller_id: UUID, *, c
         msg = "Only an adult can oversee the vault"
         raise ValidationException(detail=msg)
     if vault.overseer_id != dweller.id:
-        await _change_seat(db_session, vault.id, dweller.id, commit=commit)
+        await _change_seat_transaction(db_session, vault.id, dweller.id, commit=commit)
     return dweller
 
 
@@ -124,4 +165,4 @@ async def recall(db_session: AsyncSession, vault: Vault, *, commit: bool = True)
     refuse_when_self_governed(vault)
     if vault.overseer_id is None:
         return
-    await _change_seat(db_session, vault.id, None, commit=commit)
+    await _change_seat_transaction(db_session, vault.id, None, commit=commit)

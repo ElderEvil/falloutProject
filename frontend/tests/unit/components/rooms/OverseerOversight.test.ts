@@ -204,6 +204,45 @@ describe('OverseerOversight', () => {
     expect(wrapper.find('.order-option').exists()).toBe(false)
   })
 
+  it('does not announce an order that already ended before the reply', async () => {
+    issueOrder.mockResolvedValue({ ...running(), active_key: null })
+    const wrapper = await mountOffice()
+    await press(wrapper, 'Review Rest day')
+    await press(wrapper, 'Give order')
+    expect(mockToast.success).not.toHaveBeenCalledWith('Rest day is in force.')
+    expect(mockToast.warning).toHaveBeenCalled()
+  })
+
+  it('never claims a rejected ruling was saved when refresh fails', async () => {
+    getBoard
+      .mockResolvedValueOnce(board({ cases: [petitionCase({ neglected_ticks: 4 })] }))
+      .mockRejectedValueOnce(new Error('offline'))
+    rule.mockRejectedValue(new ApiError({ status: 409, detail: 'Already settled' }))
+    const wrapper = await mountOffice()
+    await press(wrapper, 'Review Separate them')
+    await press(wrapper, 'Move Bob')
+    expect(getBoard).toHaveBeenCalledTimes(2)
+    expect(mockToast.warning).not.toHaveBeenCalledWith(expect.stringContaining('saved'))
+  })
+
+  it('ignores a ruling after leaving the complaint desk', async () => {
+    getBoard.mockResolvedValue(board({ cases: [petitionCase({ neglected_ticks: 4 })] }))
+    const wrapper = await mountOffice()
+    let finish!: () => void
+    rule.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ option_key: 'separate', caps_spent: 0 })
+      })
+    )
+    await press(wrapper, 'Review Separate them')
+    await press(wrapper, 'Move Bob')
+    wrapper.unmount()
+    finish()
+    await flushPromises()
+    expect(getBoard).toHaveBeenCalledTimes(1)
+    expect(mockToast.success).not.toHaveBeenCalled()
+  })
+
   it('re-reads the board and reports a refused order', async () => {
     issueOrder.mockRejectedValue(new Error('The Overseer has changed.'))
     const wrapper = await mountOffice()

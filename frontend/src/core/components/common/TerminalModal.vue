@@ -72,6 +72,7 @@ const emit = defineEmits<{
   'update:open': [open: boolean]
   close: []
   fullscreen: []
+  escapeKeyDown: [event: KeyboardEvent]
 }>()
 
 const router = useRouter()
@@ -159,6 +160,7 @@ const handleOpenChange = (open: boolean) => {
     <DialogContent
       :show-close-button="showClose"
       :class="contentClasses"
+      @escape-key-down="emit('escapeKeyDown', $event)"
       @open-auto-focus="onOpenAutoFocus"
     >
       <TooltipProvider v-if="fullscreenTo">

@@ -52,8 +52,8 @@ const teenSilhouette = getStaticImageUrl(
   '/static/dweller_images/variants/teen/FOS_Dw_Default_Human_Teen_Male_SkinBrown_HairBrown.webp'
 )
 const buttonLabel = computed(() => {
-  if (props.selectionMode) return `Choose ${props.kind}${props.dweller ? `: ${name.value}` : ''}`
-  if (props.dweller) return `Open ${props.dweller.first_name} ${props.dweller.last_name ?? ''}`
+  if (props.dweller) return `Open ${name.value}`
+  if (props.selectionMode) return `Choose ${props.kind}`
   return props.kind === 'apprentice'
     ? 'Assign child or teen apprentice to this slot'
     : `Assign ${props.kind}`
@@ -64,7 +64,7 @@ const unassignLabel = computed(() =>
     : `Unassign ${props.dweller?.first_name} ${props.dweller?.last_name ?? ''}`
 )
 const activate = () => {
-  if (props.dweller && !props.selectionMode) emit('activate', props.dweller.id)
+  if (props.dweller) emit('activate', props.dweller.id)
   else emit('assign')
 }
 </script>
@@ -109,7 +109,7 @@ const activate = () => {
             variant="ghost"
             :id="slotId"
             class="placeholder-dweller"
-            :disabled="selectionMode && !assignEnabled"
+            :disabled="selectionMode && !dweller && !assignEnabled"
             :class="dweller ? 'scene-dweller' : ['empty scene-empty-slot', `scene-empty-${kind}`]"
             :style="
               dweller ? { '--dweller-body-scale': getDwellerFigureScale(dweller) } : undefined
@@ -221,6 +221,15 @@ const activate = () => {
         :class="{ 'client-marker': kind === 'client' }"
         >{{ label }}</span
       >
+      <Button
+        v-if="dweller && assignEnabled && selectionMode"
+        type="button"
+        variant="ghost"
+        class="scene-unassign scene-swap"
+        :aria-label="`Choose ${kind}: ${name}`"
+        @click="emit('assign')"
+        ><Icon icon="lucide:arrow-left-right"
+      /></Button>
       <Button
         v-if="dweller && assignEnabled"
         type="button"
@@ -419,6 +428,15 @@ const activate = () => {
     box-shadow 150ms ease;
 }
 
+.scene-swap {
+  right: auto;
+  left: -0.45rem;
+  border-color: var(--color-theme-primary);
+  color: var(--color-theme-primary);
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .scene-occupant:hover .scene-unassign,
 .scene-unassign:focus-visible {
   opacity: 1;
@@ -432,8 +450,7 @@ const activate = () => {
   }
 }
 
-.scene-unassign:focus-visible,
-.scene-unassign:hover {
+.scene-unassign:not(.scene-swap):is(:focus-visible, :hover) {
   border-color: var(--color-danger);
   background: color-mix(in srgb, var(--color-danger) 18%, var(--color-surface-sunken));
   box-shadow:
@@ -441,6 +458,11 @@ const activate = () => {
     0 0 10px color-mix(in srgb, var(--color-danger) 45%, transparent);
   outline: 2px solid var(--color-theme-primary);
   outline-offset: 2px;
+}
+
+.scene-swap:is(:focus-visible, :hover) {
+  background: color-mix(in srgb, var(--color-theme-primary) 18%, var(--color-surface-sunken));
+  color: var(--color-theme-primary);
 }
 
 .scene-unassign :deep(svg) {

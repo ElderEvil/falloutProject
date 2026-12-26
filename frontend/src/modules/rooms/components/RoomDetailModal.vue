@@ -245,6 +245,8 @@ onUnmounted(() => {
     size="5xl"
     max-height="90"
     title-as-child
+    focus-window
+    content-class="room-window"
     @update:open="
       (open) => {
         if (!open) {
@@ -282,6 +284,7 @@ onUnmounted(() => {
           :fallback-image-url="roomGridImageUrl ?? null"
           :room-image-url="roomImageUrl ?? null"
           :finishing="liveAftermath?.incidentId === liveIncident.id"
+          @view-dweller="openDwellerDetails"
           @playback-complete="completedPlayback = $event"
         />
 
@@ -324,6 +327,7 @@ onUnmounted(() => {
             :assigned-dwellers="assignedDwellers"
             :show-apprentice-slot="producesResources(room) && !isElevatorRoom && !isCorridorRoom"
             :assign-enabled="!isElevatorRoom && !isCorridorRoom"
+            :ability="room.ability"
             :room-style="supportsRoomStyles(room) ? roomStyle(room) : null"
             :available-themes="availableThemes"
             :room-tier="room.tier"
@@ -349,6 +353,7 @@ onUnmounted(() => {
             :room="room"
             :room-image-url="roomImageUrl"
             :assigned-dwellers="assignedDwellers"
+            @view-dweller="openDwellerDetails"
             @changed="emit('roomUpdated')"
           />
 

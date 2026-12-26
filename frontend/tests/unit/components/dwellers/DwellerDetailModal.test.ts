@@ -103,7 +103,7 @@ async function openWorker() {
           emits: ['update:open'],
           template: '<div v-if="open"><slot /></div>',
         },
-        DialogContent: { template: '<div><slot /></div>' },
+        DialogContent: { template: '<div data-slot="dialog-content"><slot /></div>' },
         DialogHeader: { template: '<div><slot /></div>' },
         DialogTitle: { template: '<h2><slot /></h2>' },
         DialogFooter: { template: '<div><slot /></div>' },
@@ -134,6 +134,15 @@ it('opens worker details without leaving the room and closes back to the room', 
   expect(router.currentRoute.value.query.dweller).toBeUndefined()
   expect(router.currentRoute.value.query.roomId).toBe('room-1')
   expect(wrapper.findComponent(DwellerDetailModal).exists()).toBe(false)
+})
+
+it('sits beside an open room, and is a full window anywhere else', async () => {
+  const { wrapper, router } = await openWorker()
+  expect(wrapper.find('.dweller-side-panel').exists()).toBe(true)
+  await router.replace({ query: { dweller: dwellerId } })
+  await flushPromises()
+  expect(wrapper.findComponent(DwellerDetailModal).exists()).toBe(true)
+  expect(wrapper.find('.dweller-side-panel').exists()).toBe(false)
 })
 
 it('expands to the existing detail page and Back restores the room and dweller selection', async () => {

@@ -53,6 +53,8 @@ const props = withDefaults(
     /** When set, a full-page button next to the close X navigates here. */
     fullscreenTo?: RouteLocationRaw | null
     fullscreenLabel?: string
+    /** Start focus on the window itself, when highlighting its first control would mislead. */
+    focusWindow?: boolean
   }>(),
   {
     size: 'md',
@@ -137,6 +139,12 @@ function openFullscreen(): void {
   void router?.push(props.fullscreenTo)
 }
 
+function onOpenAutoFocus(event: Event): void {
+  if (!props.focusWindow) return
+  event.preventDefault()
+  ;(event.target as HTMLElement).focus()
+}
+
 const handleOpenChange = (open: boolean) => {
   emit('update:open', open)
   if (!open) emit('close')
@@ -145,7 +153,11 @@ const handleOpenChange = (open: boolean) => {
 
 <template>
   <Dialog :open="open" @update:open="handleOpenChange">
-    <DialogContent :show-close-button="showClose" :class="contentClasses">
+    <DialogContent
+      :show-close-button="showClose"
+      :class="contentClasses"
+      @open-auto-focus="onOpenAutoFocus"
+    >
       <TooltipProvider v-if="fullscreenTo">
         <Tooltip>
           <TooltipTrigger as-child>

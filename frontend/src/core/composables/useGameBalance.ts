@@ -6,6 +6,7 @@ interface GameBalanceResponse {
   resource?: {
     base_production_rate?: number
     happiness_output_per_point?: number
+    junior_worker_output_multiplier?: number
   }
   breeding?: { child_growth_duration_hours?: number }
   rush?: {
@@ -21,6 +22,7 @@ const BALANCE_LOAD_ATTEMPTS = 3
 const baseProductionRateSetting = ref<number | null>(null)
 // Absent on a backend that predates the mechanic, and absence means "off" there.
 const happinessOutputPerPointSetting = ref<number>(0)
+const juniorWorkerOutputSetting = ref<number>(0)
 const rushHappinessDeltaSetting = ref<number | null>(null)
 const rushXpPerWorkerSetting = ref<number | null>(null)
 const childGrowthHours = ref<number | null>(null)
@@ -40,6 +42,7 @@ async function fetchGameBalance(): Promise<void> {
       baseProductionRateSetting.value = rate
       happinessOutputPerPointSetting.value =
         typeof happinessPerPoint === 'number' ? happinessPerPoint : 0
+      juniorWorkerOutputSetting.value = settings.resource?.junior_worker_output_multiplier ?? 0
       rushHappinessDeltaSetting.value = typeof happinessDelta === 'number' ? happinessDelta : null
       rushXpPerWorkerSetting.value = typeof xpPerWorker === 'number' ? xpPerWorker : null
       return
@@ -72,6 +75,7 @@ export function useGameBalance() {
     childGrowthHours: computed(() => childGrowthHours.value),
     baseProductionRate: computed(() => baseProductionRateSetting.value),
     happinessOutputPerPoint: computed(() => happinessOutputPerPointSetting.value),
+    juniorWorkerOutput: computed(() => juniorWorkerOutputSetting.value),
     rushHappinessDelta: computed(() => rushHappinessDeltaSetting.value),
     rushXpPerWorker: computed(() => rushXpPerWorkerSetting.value),
   }

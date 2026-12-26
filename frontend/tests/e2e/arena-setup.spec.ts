@@ -99,10 +99,7 @@ for (const width of [390, 1280]) {
       await expect(modes.getByRole('button')).toHaveCount(4)
       await modes.getByRole('button', { name: new RegExp(`^${label}`) }).click()
       const preview = page.getByRole('region', { name: 'Arena preview' })
-      const slotA = preview.getByRole('button', {
-        name: 'Select fighter 1 for Team A',
-        exact: true,
-      })
+      const slotA = preview.locator('[id$="-A-0"]')
       const silhouette = slotA.locator('.arena-dweller-silhouette')
       const idleColor = await silhouette.evaluate((node) => getComputedStyle(node).backgroundColor)
       await slotA.hover()

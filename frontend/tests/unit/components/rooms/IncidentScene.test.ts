@@ -829,3 +829,11 @@ it('caps raiders at three and removes defeated enemies without replacing the sur
     expect(variants()).toEqual(initial.slice(current - 3))
   }
 })
+
+describe('IncidentScene people', () => {
+  it('opens the details of a dweller caught in the fight', async () => {
+    const wrapper = mountScene({ dwellers: [dweller()], team: [teamEntry('d1')] })
+    await wrapper.get('button[aria-label="Open Alice"]').trigger('click')
+    expect(wrapper.emitted('viewDweller')).toEqual([['d1']])
+  })
+})

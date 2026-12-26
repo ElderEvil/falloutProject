@@ -31,6 +31,7 @@ import CombatantMeters from './CombatantMeters.vue'
 import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import { arenaRigModel, type FighterAppearances } from '@/modules/dwellers/models/dwellerRig'
+import OpenDwellerButton from './OpenDwellerButton.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import {
   arenaWeapon,
@@ -63,6 +64,8 @@ const props = withDefaults(
     teamBLabel?: string
     statusLabel?: string
     fixedControls?: boolean
+    /** The dwellers belong to the player, so clicking one opens their details. */
+    viewable?: boolean
     skillEnabled: boolean
     pendingSkills?: Set<string>
     attackingTeam?: 'A' | 'B' | null
@@ -105,7 +108,7 @@ watchPostEffect((onCleanup) => {
   )
   if (cancel) onCleanup(cancel)
 })
-const emit = defineEmits<{ skill: [fighterId: string] }>()
+const emit = defineEmits<{ skill: [fighterId: string]; viewDweller: [fighterId: string] }>()
 const { url: scene, onError: imageFailed } = useFallbackImage(() => [props.sceneImageUrl])
 const teams = computed<Array<{ side: 'A' | 'B'; fighters: ArenaFighter[] }>>(() => [
   { side: 'A', fighters: props.state.team_a },
@@ -441,6 +444,11 @@ const actionFor = (fighter: ArenaFighter) => {
                   </TooltipContent>
                 </Tooltip>
               </div>
+              <OpenDwellerButton
+                v-if="viewable && isDweller(fighter)"
+                :name="fighter.name"
+                @click="emit('viewDweller', fighter.id)"
+              />
               <CombatantMotion
                 class="actor-ground-shadow"
                 v-bind="{ 'data-outcome': outcome(team.side) }"

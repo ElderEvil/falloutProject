@@ -41,6 +41,7 @@ import CombatantMotion from '@/modules/combat/components/CombatantMotion.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 import { invaderKeys } from '@/modules/dwellers/models/roomIncident'
 import { incidentPanicClip, isIncidentPanicClip } from '@/modules/dwellers/models/roomMotion'
+import OpenDwellerButton from './OpenDwellerButton.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
 import {
@@ -68,7 +69,7 @@ const props = defineProps<{
   /** The wall the attackers came through. Everything below is laid out for the right and mirrored. */
   threatSide?: 'left' | 'right'
 }>()
-const emit = defineEmits<{ playbackComplete: [incidentId: string] }>()
+const emit = defineEmits<{ playbackComplete: [incidentId: string]; viewDweller: [id: string] }>()
 const { playSound } = useSound()
 const motion = usePreferredReducedMotion()
 const mirrored = computed(() => props.threatSide === 'left')
@@ -725,6 +726,11 @@ function responderWeapon(responder: SceneResident) {
                 "
                 :phase="combatPhase"
                 :facing="facing.defender"
+              />
+              <OpenDwellerButton
+                v-if="responder.dweller"
+                :name="responder.name"
+                @click="emit('viewDweller', responder.id)"
               />
             </div>
           </div>

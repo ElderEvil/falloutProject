@@ -89,7 +89,7 @@ const explorations = ['dweller-1', 'dweller-2'].map((dwellerId, index) => ({
   vault_id: 'vault-1',
   dweller_id: dwellerId,
   status: 'active',
-  start_time: '2026-08-22T00:00:00Z',
+  start_time: new Date().toISOString(),
   end_time: null,
   duration: 8,
   events: [],
@@ -118,7 +118,7 @@ const incidents = ['incident-1', 'incident-2'].map((id, index) => ({
   type: index ? 'radroach_infestation' : 'raider_attack',
   status: 'active',
   difficulty: 3,
-  start_time: '2026-08-22T00:00:00Z',
+  start_time: new Date().toISOString(),
   end_time: null,
   duration: 600,
   elapsed_time: 90,
@@ -286,6 +286,7 @@ for (const width of [1280, 390]) {
     await mockVaultApi(page)
     await openAs(page, '/vault/vault-1', { token: 'deterministic-e2e-token' })
     await page.getByRole('button', { name: /Overseer's Office/i }).click()
+    await page.getByRole('tab', { name: 'Vault briefing' }).click()
     const briefing = page.locator('.overseer-briefing')
     await expect(briefing).toContainText('Water reserves are critical')
     await expect(briefing).not.toContainText('Food running low')

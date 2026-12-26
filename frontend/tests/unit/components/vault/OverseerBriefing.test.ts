@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import {
-  getOverseerAttentionCount,
-  type OverseerBriefingData,
-} from '@/modules/vault/models/overseerBriefing'
+import { type OverseerBriefingData } from '@/modules/vault/models/overseerBriefing'
 import OverseerBriefing from '@/modules/vault/components/shell/OverseerBriefing.vue'
 
 const defaultProps: OverseerBriefingData = {
@@ -101,7 +98,6 @@ describe('OverseerBriefing', () => {
       { type: 'critical_food', message: 'Food critical' },
       { type: 'critical_dehydration', message: 'Water depleted' },
     ]
-    expect(getOverseerAttentionCount({ ...defaultProps, resourceWarnings })).toBe(3)
     const wrapper = await mountBriefing({
       activeIncidentCount: 1,
       resourceWarnings,

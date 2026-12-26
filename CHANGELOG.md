@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.214.0 (2026-12-26)
+
+### Features
+
+* **rooms:** show the Arena and attacks in the shared window ([#2122](https://github.com/ElderEvil/falloutProject/issues/2122)) e8f4a4e
+* **rooms:** show the Arena, attacks and their results in the shared window 4e4d1a6
+
+### Bug Fixes
+
+* **rooms:** keep the fight in view and the attackers in reach e26bf48
+* **rooms:** show the real crew after a fight and the server's training times ba5706d
+
 ## 3.213.0 (2026-12-26)
 
 ### Features

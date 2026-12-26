@@ -1,3 +1,4 @@
+import { getAbilityConfig } from '@/modules/dwellers/models/dweller'
 import type { Room } from './room'
 import type { Incident, IncidentAftermath } from '@/modules/combat/models/incident'
 
@@ -56,6 +57,15 @@ export function isOverseersOffice(room: Room | null): boolean {
 /** A room contributes to resource production when it is a production room with an ability. */
 export function producesResources(room: Room | null): boolean {
   return room?.category.toLowerCase() === 'production' && !!room.ability
+}
+
+/** What a room makes, in the words the player uses. */
+export function roomProduct(room: Room): string {
+  const name = room.name.trim().toLowerCase()
+  if (name === 'medbay') return 'Stimpaks'
+  if (name === 'science lab') return 'RadAway'
+  if (room.ability?.toLowerCase() === 'endurance') return 'Power, food and water'
+  return getAbilityConfig(room.ability)?.resourceName ?? 'Resources'
 }
 
 export function isLivingQuarters(room: Room): boolean {
@@ -120,6 +130,36 @@ export function craftingItemType(room: Room | null): 'weapon' | 'outfit' | 'them
   return null
 }
 
+/** Whether anyone can be posted here at all. */
+export function takesCrew(room: Room): boolean {
+  return !isElevator(room) && !isCorridor(room) && !isBarbershop(room)
+}
+
+/** The one button a room puts first in its bottom bar. */
+export interface RoomMainAction {
+  label: string
+  icon: string
+  disabled: boolean
+  destructive?: boolean
+  run: () => void
+}
+
+/** What a panel that fills the whole window tells the bottom bar. */
+export interface RoomPanel {
+  mainAction: RoomMainAction | null
+  /** Nothing about the room can change now. */
+  locked?: boolean
+  /** Leaves the step the player is in, when there is one. */
+  back?: (() => void) | null
+}
+
+/** What the room calls the people posted to it. */
+export function crewNoun(room: Room | null): 'worker' | 'trainee' | 'resident' | 'guard' {
+  if (isTrainingRoom(room)) return 'trainee'
+  if (room && isLivingQuarters(room)) return 'resident'
+  return isVaultDoor(room) ? 'guard' : 'worker'
+}
+
 export function getRoomDetailParts(
   room: Room | null,
   incident?: Incident | null,
@@ -128,8 +168,8 @@ export function getRoomDetailParts(
   if (!room) return []
 
   // The arena detail renders its own preview + fight state instead of the
-  // generic sections, and always wins: an incident never overrides it.
-  if (room.category.toLowerCase() === 'arena') return ['arena']
+  // generic sections. Incidents never strike an Arena.
+  if (room.category.toLowerCase() === 'arena') return ['arena', 'actions']
 
   // A corridor has no crew or upgrades — only the convert action.
   if (isCorridor(room)) return ['preview', 'info', 'actions']
@@ -142,7 +182,8 @@ export function getRoomDetailParts(
   if (aftermath) return ['aftermath']
 
   const parts: RoomPart[] = ['preview', 'info']
-  if (isBarbershop(room)) parts.push('barbershop')
+  // Clients visit the Barbershop; nobody is posted there.
+  if (isBarbershop(room)) return [...parts, 'barbershop', 'actions']
   if (isOverseersOffice(room)) parts.push('overseerBriefing', 'overseerOversight')
   if (isStorageRoom(room)) parts.push('storageMaintenance')
   if (isRadioRoom(room)) parts.push('radioStats')

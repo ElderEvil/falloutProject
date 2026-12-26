@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch, ref, toRef, onUnmounted } from 'vue'
+import { computed, watch, ref, toRef, onUnmounted, useTemplateRef } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import type { Room } from '../models/room'
 import {
@@ -8,7 +8,10 @@ import {
   producesResources,
   craftingItemType,
   isCorridor,
+  crewNoun,
   isElevator,
+  type RoomMainAction,
+  type RoomPanel,
   type RoomPart,
 } from '../models/roomParts'
 import { roomStyle, supportsRoomStyles } from '../models/room'
@@ -29,6 +32,9 @@ import RoomPreviewSection from './RoomPreviewSection.vue'
 import RoomRelationships from '@/modules/social/components/RoomRelationships.vue'
 import BarbershopPanel from './BarbershopPanel.vue'
 import ProductionStats from './ProductionStats.vue'
+import RoomCrew from './RoomCrew.vue'
+import RoomTabs from './RoomTabs.vue'
+import RoomPurpose from './RoomPurpose.vue'
 import RoomRushDialog from './RoomRushDialog.vue'
 import DwellerList from './DwellerList.vue'
 import RadioControls from './RadioControls.vue'
@@ -60,11 +66,17 @@ const emit = defineEmits<{
   close: []
   roomUpdated: []
   reviewIncidents: []
+  openRoom: [roomId: string]
 }>()
 
 const actionError = ref<string | null>(null)
 const showUnassignConfirmation = ref(false)
 const assignmentMode = ref<'worker' | 'apprentice' | null>(null)
+
+const choose = (kind: 'worker' | 'apprentice') => {
+  tab.value = 'crew'
+  assignmentMode.value = kind
+}
 
 const roomRef = toRef(props, 'room')
 const modelValueRef = toRef(props, 'modelValue')
@@ -86,11 +98,35 @@ const liveIncident = computed(() => {
   return aftermath.sceneLoading || ['resolved', 'failed'].includes(scene.status) ? scene : null
 })
 
+// A raid that breaks through goes on to the next room; leave the player a way to follow it.
+const seenIncidentId = ref<string | null>(null)
+watch(
+  [() => props.modelValue && props.room?.id, () => liveIncident.value?.id],
+  ([roomId, incidentId], [previousRoomId]) => {
+    if (incidentId) seenIncidentId.value = incidentId
+    else if (roomId !== previousRoomId) seenIncidentId.value = null
+  },
+  { immediate: true }
+)
+const movedOn = computed(() => {
+  const id = seenIncidentId.value
+  if (!id || liveIncident.value) return null
+  const active = incidentStore.activeIncidents.find((incident) => incident.id === id)
+  const over = [...incidentStore.aftermaths.values()].find((report) => report.incidentId === id)
+  const roomId = active?.room_id ?? over?.roomId
+  if (!roomId || roomId === props.room?.id) return null
+  const name = roomStore.rooms.find((room) => room.id === roomId)?.name ?? 'the next room'
+  return { roomId, name, over: !active }
+})
+
 // Which sections this room renders — decided by the part registry, nowhere else.
 const parts = computed<RoomPart[]>(() =>
   getRoomDetailParts(props.room, liveIncident.value, liveAftermath.value)
 )
 const has = (part: RoomPart) => hasPart(parts.value, part)
+// The frame: one scene on top, then what the room does and who is in it.
+const firstTab = () => (has('overseerOversight') ? 'order' : 'work')
+const tab = ref<string | number>(firstTab())
 const craftingType = computed(() => craftingItemType(props.room))
 const roomUnits = computed(() => props.room?.size ?? props.room?.size_min ?? 3)
 const themeSelectorEnabled = computed(
@@ -123,6 +159,7 @@ watch([() => has('actions'), modelValueRef, () => props.room?.id], () => {
   cancelRemodel()
   cancelDestroy()
   assignmentMode.value = null
+  tab.value = firstTab()
 })
 
 const sceneCapacity = computed(() =>
@@ -134,6 +171,20 @@ const workerCount = computed(() => assignedDwellers.value.filter((d) => !d.appre
 const hasApprentice = computed(() => assignedDwellers.value.some((d) => d.apprentice_stat))
 // Only a whole-vault roster can tell whether a slot is free; a filtered page cannot.
 const rosterComplete = useVaultRosterComplete()
+const hasCrew = computed(() => has('dwellerList') && !isElevatorRoom.value)
+const tabs = computed(() => [
+  { value: 'work', label: has('overseerOversight') ? 'Vault briefing' : 'Work' },
+  ...(hasCrew.value
+    ? [
+        {
+          value: 'crew',
+          label: `Crew${rosterComplete.value ? ` ${workerCount.value}/${dwellerCapacity.value}` : ''}`,
+        },
+      ]
+    : []),
+])
+const takesApprentice = computed(() => producesResources(props.room) && hasCrew.value)
+const noun = computed(() => crewNoun(props.room))
 
 const { resourceIcon, roomImageUrl, roomGridImageUrl, productionInfo } = useRoomProduction(
   roomRef,
@@ -193,6 +244,46 @@ const {
   confirmRush,
 } = useRoomRush(roomRef, vaultIdRef, modelValueRef)
 
+/** The one thing to do here now, first in the bottom bar. */
+const panel = useTemplateRef<RoomPanel>('panel')
+const tabsView = useTemplateRef<Partial<RoomPanel>>('tabsView')
+const back = computed(() => tabsView.value?.back)
+/** Escape leaves the step first; only the next one closes the window. */
+const stepBack = (event: KeyboardEvent) => {
+  if (!back.value) return
+  event.preventDefault()
+  back.value()
+}
+const mainAction = computed<RoomMainAction | null>(() => {
+  if (panel.value) return panel.value.mainAction
+  if (tabsView.value?.mainAction !== undefined) return tabsView.value.mainAction
+  const add = {
+    label: `Choose a ${noun.value}`,
+    icon: 'mdi:account-plus',
+    disabled: false,
+    run: () => choose('worker'),
+  }
+  if (!has('actions')) return null
+  // Already choosing: a second button for it would do nothing.
+  const choosing = assignmentMode.value !== null
+  if (hasCrew.value && workerCount.value === 0) return choosing ? null : add
+  if (has('productionStats'))
+    return {
+      label: 'Rush Production',
+      icon: 'mdi:lightning-bolt',
+      disabled: isRushing.value,
+      run: requestRush,
+    }
+  if (has('radioControls') && localRadioMode.value === 'recruitment')
+    return {
+      label: `Recruit Dweller${manualRecruitCost.value === null ? '' : ` (${manualRecruitCost.value} caps)`}`,
+      icon: 'mdi:account-star-outline',
+      disabled: isRecruiting.value || manualRecruitCost.value === null,
+      run: handleRecruitDweller,
+    }
+  return hasCrew.value && !choosing && workerCount.value < dwellerCapacity.value ? add : null
+})
+
 const { playSound, playAmbience, stopAmbience, playThemedRoomMusic, stopThemedRoomMusic } =
   useSound()
 
@@ -244,6 +335,9 @@ onUnmounted(() => {
     size="5xl"
     max-height="90"
     title-as-child
+    focus-window
+    content-class="room-window"
+    @escape-key-down="stepBack"
     @update:open="
       (open) => {
         if (!open) {
@@ -260,200 +354,238 @@ onUnmounted(() => {
         :resource-icon="resourceIcon"
         :worker-slots="has('dwellerList') && !isElevatorRoom ? dwellerCapacity : undefined"
         :workers="rosterComplete ? workerCount : undefined"
+        :has-apprentice="hasApprentice"
       />
     </template>
 
-    <div class="room-modal-body flex-1 overflow-y-auto overscroll-contain p-5 compact-modal:p-3">
-      <div v-if="room" class="modal-content">
-        <!-- Error display -->
-        <div v-if="actionError && !has('incident') && !has('aftermath')" class="error-banner">
-          <Icon icon="mdi:alert-circle" class="h-5 w-5" />
-          {{ actionError }}
-        </div>
-
-        <RoomIncidentDetail
-          v-if="has('incident') && liveIncident"
-          :key="liveIncident.id"
-          :incident="liveIncident"
-          :rooms="roomStore.rooms"
-          :vault-id="props.vaultId"
-          :dwellers="vaultDwellers"
-          :fallback-image-url="roomGridImageUrl ?? null"
-          :room-image-url="roomImageUrl ?? null"
-          :finishing="liveAftermath?.incidentId === liveIncident.id"
-        />
-
-        <IncidentAftermath
-          v-else-if="has('aftermath') && liveAftermath"
-          :aftermath="liveAftermath"
-          :dwellers="vaultDwellers"
-          :vault-id="vaultId"
-        />
-
-        <ArenaRoomDetail
-          v-else-if="has('arena')"
-          :key="`${vaultId}:${room.id}`"
-          :room="room"
-          :vault-id="props.vaultId"
-          :assigned-dwellers="assignedDwellers"
-          :dweller-capacity="dwellerCapacity"
-          :room-image-url="roomImageUrl ?? null"
-          :upgrade-info="upgradeInfo"
-          :is-upgrading="isUpgrading"
-          :is-destroying="isDestroying"
-          :is-vault-door="isVaultDoor"
-          @changed="emit('roomUpdated')"
-          @upgrade="handleUpgrade"
-          @destroy="handleDestroy"
-          @unassign-all="showUnassignConfirmation = true"
-          @assign-dweller="handleAssignDweller"
-          @unassign-dweller="handleUnassignDweller"
-          @view-dweller="openDwellerDetails"
-        />
-
-        <template v-else>
-          <RoomPreviewSection
-            v-if="!has('barbershop')"
-            :room-name="room.name"
-            :image-url="room.image_url ?? null"
-            :room-image-url="roomImageUrl ?? null"
-            :room-units="roomUnits"
-            :dweller-capacity="sceneCapacity"
-            :assigned-dwellers="assignedDwellers"
-            :show-apprentice-slot="producesResources(room) && !isElevatorRoom && !isCorridorRoom"
-            :assign-enabled="!isElevatorRoom && !isCorridorRoom"
-            :room-style="supportsRoomStyles(room) ? roomStyle(room) : null"
-            :available-themes="availableThemes"
-            :room-tier="room.tier"
-            :is-applying-style="isApplyingStyle"
-            :rushed="roomStore.rushedRoomId === room.id"
-            :rush-outcome="roomStore.rushOutcome"
-            @activate="openDwellerDetails"
-            @unassign="handleUnassignDweller"
-            @assign-worker="assignmentMode = 'worker'"
-            @assign-apprentice="assignmentMode = 'apprentice'"
-            @apply-style="handleApplyStyle"
-          />
-
-          <RoomRelationships
-            v-if="!has('barbershop') && assignedDwellers.length > 1"
-            :vault-id="vaultId"
-            :dwellers="assignedDwellers"
-          />
-
-          <BarbershopPanel
-            v-if="has('barbershop')"
-            :vault-id="vaultId"
-            :room="room"
-            :room-image-url="roomImageUrl"
-            :assigned-dwellers="assignedDwellers"
-            @changed="emit('roomUpdated')"
-          />
-
-          <StorageMaintenancePanel
-            v-if="has('storageMaintenance')"
-            :vault-id="vaultId"
-            :workers="assignedDwellers.length"
-            :slots="dwellerCapacity"
-          />
-          <ResponseStationDetail
-            v-if="has('responseStation')"
-            :room="room"
-            :vault-id="vaultId"
-            :assigned-dwellers="assignedDwellers"
-            :dweller-capacity="dwellerCapacity"
-            @view-dweller="openDwellerDetails"
-          />
-
-          <DwellerList
-            v-if="has('dwellerList') && !has('barbershop')"
-            v-model:assignment-mode="assignmentMode"
-            :ability="room.ability"
-            :capacity="dwellerCapacity"
-            :staffed="workerCount"
-            :apprentice-taken="hasApprentice"
-            :occupancy-known="rosterComplete"
-            @assign-dweller="handleAssignDweller"
-          />
-
-          <OverseerOversight v-if="has('overseerOversight')" :vault-id="vaultId" />
-
-          <OverseerBriefing
-            v-if="has('overseerBriefing') && overseerBriefing"
-            v-bind="overseerBriefing"
-            @review-incidents="emit('reviewIncidents')"
-          />
-
-          <ProductionStats
-            v-if="has('radioStats') && radioStats"
-            :radio-stats="radioStats"
-            :radio-mode="localRadioMode"
-          />
-
-          <ProductionStats
-            v-else-if="has('productionStats') && productionInfo"
-            :ability="room.ability ?? undefined"
-            :production-info="productionInfo"
-          />
-
-          <RoomTrainingSection
-            v-if="has('training')"
-            :vault-id="vaultId"
-            :room="room"
-            :assigned-dwellers="assignedDwellers"
-          />
-
-          <CraftingPanel
-            v-if="has('crafting') && craftingType"
-            :vault-id="vaultId"
-            :item-type="craftingType"
-            :crew-key="assignedDwellers.map((dweller) => dweller.id).join(',')"
-            @crafted="emit('roomUpdated')"
-          />
-
-          <RadioControls
-            v-if="has('radioControls')"
-            :local-radio-mode="localRadioMode"
-            :is-recruiting="isRecruiting"
-            :manual-recruit-cost="manualRecruitCost"
-            :assigned-dwellers="assignedDwellers"
-            :raid-risk-per-hour="radioStats?.raidRiskPerHour ?? 0"
-            :recruit-odds="recruitOdds"
-            @switch-mode="handleSwitchRadioMode"
-            @recruit="handleRecruitDweller"
-          />
-        </template>
-      </div>
-    </div>
-    <RoomActions
-      v-if="room && has('actions')"
-      class="shrink-0 border-t border-theme-primary/30 px-5 py-3 compact-modal:px-3 compact-modal:py-2"
-      :room="room"
-      :upgrade-info="upgradeInfo"
-      :is-upgrading="isUpgrading"
-      :is-destroying="isDestroying"
-      :is-remodeling="isRemodeling"
-      :is-converting="isConverting"
-      :is-vault-door="isVaultDoor"
-      :assigned-dweller-count="assignedDwellers.length"
-      @upgrade="handleUpgrade"
-      @convert="handleConvert"
-      @destroy="handleDestroy"
-      @split="handleRemodel()"
-      @merge="handleRemodel"
-      @unassign-all="showUnassignConfirmation = true"
+    <div
+      v-if="room"
+      class="room-modal-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-3 compact-modal:p-3"
     >
-      <Button
-        v-if="has('productionStats')"
-        size="sm"
-        class="h-9 flex-[1_0_auto] justify-start"
-        :disabled="isRushing"
-        @click="requestRush"
+      <div v-if="actionError && !has('incident') && !has('aftermath')" class="error-banner">
+        <Icon icon="mdi:alert-circle" class="h-5 w-5" />
+        {{ actionError }}
+      </div>
+      <div
+        v-if="movedOn"
+        role="status"
+        class="moved-on flex shrink-0 items-center gap-3 rounded border border-warning/60 bg-warning/10 px-3 py-2 text-sm"
       >
-        <Icon icon="mdi:lightning-bolt" class="h-4 w-4" />
-        Rush Production
+        {{
+          movedOn.over
+            ? `The attack moved on and ended in ${movedOn.name}.`
+            : `The attackers moved on to ${movedOn.name}.`
+        }}
+        <Button size="sm" variant="outline" @click="emit('openRoom', movedOn.roomId)">
+          {{ movedOn.over ? 'See the result' : 'Follow them' }}
+        </Button>
+      </div>
+      <RoomIncidentDetail
+        v-if="has('incident') && liveIncident"
+        ref="panel"
+        :key="liveIncident.id"
+        :incident="liveIncident"
+        :rooms="roomStore.rooms"
+        :vault-id="vaultId"
+        :dwellers="vaultDwellers"
+        :fallback-image-url="roomGridImageUrl ?? null"
+        :room-image-url="roomImageUrl ?? null"
+        :finishing="liveAftermath?.incidentId === liveIncident.id"
+        @view-dweller="openDwellerDetails"
+      />
+      <IncidentAftermath
+        v-else-if="has('aftermath') && liveAftermath"
+        ref="panel"
+        :aftermath="liveAftermath"
+        :dwellers="vaultDwellers"
+        :vault-id="vaultId"
+      />
+      <ArenaRoomDetail
+        v-else-if="has('arena')"
+        ref="panel"
+        :key="`${vaultId}:${room.id}`"
+        :room="room"
+        :vault-id="vaultId"
+        :assigned-dwellers="assignedDwellers"
+        :dweller-capacity="dwellerCapacity"
+        :room-image-url="roomImageUrl ?? null"
+        @changed="emit('roomUpdated')"
+        @view-dweller="openDwellerDetails"
+      />
+      <BarbershopPanel
+        v-else-if="has('barbershop')"
+        ref="panel"
+        :vault-id="vaultId"
+        :room="room"
+        :room-image-url="roomImageUrl"
+        @view-dweller="openDwellerDetails"
+        @changed="emit('roomUpdated')"
+      />
+      <template v-else>
+        <!-- A decision needs the space more than the picture does. -->
+        <RoomPreviewSection
+          v-show="!back"
+          class="shrink-0"
+          :class="{ 'office-scene': has('overseerOversight') }"
+          :room-name="room.name"
+          :image-url="room.image_url ?? null"
+          :room-image-url="roomImageUrl ?? null"
+          :room-units="roomUnits"
+          :dweller-capacity="sceneCapacity"
+          :assigned-dwellers="assignedDwellers"
+          :show-apprentice-slot="takesApprentice"
+          :assign-enabled="hasCrew"
+          :room-style="supportsRoomStyles(room) ? roomStyle(room) : null"
+          :available-themes="availableThemes"
+          :room-tier="room.tier"
+          :is-applying-style="isApplyingStyle"
+          :rushed="roomStore.rushedRoomId === room.id"
+          :rush-outcome="roomStore.rushOutcome"
+          @activate="openDwellerDetails"
+          @unassign="handleUnassignDweller"
+          @assign-worker="choose('worker')"
+          @assign-apprentice="choose('apprentice')"
+          @apply-style="handleApplyStyle"
+        />
+        <component
+          :is="has('overseerOversight') ? OverseerOversight : RoomTabs"
+          ref="tabsView"
+          :class="{ 'room-tabs--deciding': back }"
+          v-model="tab"
+          :tabs="tabs"
+          v-bind="has('overseerOversight') ? { vaultId } : {}"
+        >
+          <template #work>
+            <RoomPurpose
+              :room="room"
+              :next-tier="upgradeInfo?.canUpgrade ? upgradeInfo.nextTier : undefined"
+            />
+
+            <StorageMaintenancePanel
+              v-if="has('storageMaintenance')"
+              :vault-id="vaultId"
+              :workers="assignedDwellers.length"
+              :slots="dwellerCapacity"
+            />
+            <ResponseStationDetail
+              v-if="has('responseStation')"
+              :room="room"
+              :vault-id="vaultId"
+              @view-dweller="openDwellerDetails"
+            />
+
+            <OverseerBriefing
+              v-if="has('overseerBriefing') && overseerBriefing"
+              v-bind="overseerBriefing"
+              @review-incidents="emit('reviewIncidents')"
+            />
+
+            <RadioControls
+              v-if="has('radioControls')"
+              :local-radio-mode="localRadioMode"
+              :assigned-dwellers="assignedDwellers"
+              :raid-risk-per-hour="radioStats?.raidRiskPerHour ?? 0"
+              :recruit-odds="recruitOdds"
+              @switch-mode="handleSwitchRadioMode"
+            />
+
+            <ProductionStats
+              v-if="has('radioStats') && radioStats"
+              :radio-stats="radioStats"
+              :radio-mode="localRadioMode"
+            />
+
+            <ProductionStats
+              v-else-if="has('productionStats') && productionInfo"
+              :ability="room.ability ?? undefined"
+              :production-info="productionInfo"
+            />
+
+            <RoomTrainingSection
+              v-if="has('training')"
+              :vault-id="vaultId"
+              :room="room"
+              :assigned-dwellers="assignedDwellers"
+            />
+
+            <CraftingPanel
+              v-if="has('crafting') && craftingType"
+              :vault-id="vaultId"
+              :item-type="craftingType"
+              :crew-key="assignedDwellers.map((dweller) => dweller.id).join(',')"
+              @crafted="emit('roomUpdated')"
+            />
+          </template>
+          <template #crew>
+            <DwellerList
+              v-model:assignment-mode="assignmentMode"
+              :title="assignmentMode === 'worker' ? `Choose a ${noun}` : 'Choose an apprentice'"
+              :ability="room.ability"
+              :capacity="dwellerCapacity"
+              :staffed="workerCount"
+              :apprentice-taken="hasApprentice"
+              :occupancy-known="rosterComplete"
+              @assign-dweller="handleAssignDweller"
+            />
+            <template v-if="!assignmentMode">
+              <RoomCrew
+                :room="room"
+                :dwellers="assignedDwellers"
+                :capacity="dwellerCapacity"
+                :noun="noun"
+                :takes-apprentice="takesApprentice"
+                @view="openDwellerDetails"
+                @unassign="handleUnassignDweller"
+                @assign="choose"
+              />
+              <RoomRelationships
+                v-if="assignedDwellers.length > 1"
+                :vault-id="vaultId"
+                :dwellers="assignedDwellers"
+              />
+            </template>
+          </template>
+        </component>
+      </template>
+    </div>
+    <div
+      v-if="room && (mainAction || has('actions'))"
+      class="room-bar flex shrink-0 flex-wrap items-center gap-2 border-t border-theme-primary/30 px-5 py-3 compact-modal:px-3 compact-modal:py-2"
+    >
+      <Button v-if="back" size="sm" variant="outline" @click="back()">Back</Button>
+      <!-- The loop pins one action per render: a panel leaving mid-update clears mainAction
+           before this button is redrawn. -->
+      <Button
+        v-for="action in mainAction ? [mainAction] : []"
+        key="main"
+        size="sm"
+        :variant="action.destructive ? 'destructive' : 'default'"
+        :disabled="action.disabled"
+        @click="action.run()"
+      >
+        <Icon :icon="action.icon" />
+        {{ action.label }}
       </Button>
-    </RoomActions>
+      <RoomActions
+        v-if="has('actions') && !back"
+        class="flex-1"
+        :disabled="panel?.locked"
+        :room="room"
+        :upgrade-info="upgradeInfo"
+        :is-upgrading="isUpgrading"
+        :is-destroying="isDestroying"
+        :is-remodeling="isRemodeling"
+        :is-converting="isConverting"
+        :is-vault-door="isVaultDoor"
+        :assigned-dweller-count="assignedDwellers.length"
+        @upgrade="handleUpgrade"
+        @convert="handleConvert"
+        @destroy="handleDestroy"
+        @split="handleRemodel()"
+        @merge="handleRemodel"
+        @unassign-all="showUnassignConfirmation = true"
+      />
+    </div>
   </TerminalModal>
   <RoomRushDialog
     :open="showRushDialog"
@@ -494,11 +626,15 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.modal-content {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.25rem 0;
+/* Messages wait over the empty side of the header, clear of the tabs and the close button. */
+:global(body:has(.room-window) .toast-container) {
+  top: 0.5rem;
+  right: max(5rem, calc(50vw - 27.5rem));
+}
+
+/* The Vault Boy tip would cover the bottom bar. */
+:global(body:has(.room-window) .vault-boy-feedback) {
+  z-index: 40;
 }
 
 .error-banner {
@@ -515,6 +651,21 @@ onUnmounted(() => {
 </style>
 
 <style scoped>
+/* The Office is read more than watched. */
+.office-scene {
+  --scene-max: min(20dvh, 21rem);
+}
+@media (max-height: 800px) {
+  .office-scene {
+    --scene-max: 14dvh;
+  }
+}
+
+/* Takes over the hidden scene's height, so the window does not jump. */
+.room-tabs--deciding {
+  flex-basis: calc(clamp(20rem, 38dvh, 30rem) + min(20dvh, 21rem) + 0.75rem);
+}
+
 /* Short landscape: keep the room record inside the dialog instead of letting
    the scene push the controls below the fold. */
 @media (min-width: 768px) and (max-height: 620px) {

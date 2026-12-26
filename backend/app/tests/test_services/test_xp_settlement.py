@@ -147,6 +147,10 @@ async def test_arena_path_surfaces_level_up(async_session: AsyncSession, vault: 
     await _pin_level_one(async_session, dweller)
     with _surfacing() as (emit, notify):
         await arena_service._award_combat_xp(async_session, dweller, 60)
+        # Announced only once the tick has saved the whole match.
+        assert _level_up_events(emit, vault.id) == []
+        await async_session.commit()
+        await leveling_service.deliver_deferred_level_ups(async_session)
     await async_session.refresh(dweller)
     assert dweller.level == 2
     _assert_surfaced_level_up(emit, notify, vault.id)

@@ -6,6 +6,7 @@ from faker import Faker
 from app.core.enums import RoomTypeEnum, SPECIALEnum
 from app.schemas.dweller import LETTER_TO_STAT
 from app.utils.room_assets import ROOM_NAME_TO_ASSET_KEY, get_room_image_url
+from app.utils.room_rules import is_barbershop
 
 fake = Faker()
 
@@ -41,8 +42,8 @@ def create_rush_room_payload(
 
 
 def create_fake_room() -> dict[str, Any]:
-    # Pick a real room name from our assets if possible
-    room_name = random.choice(list(ROOM_NAME_TO_ASSET_KEY.keys()))
+    # Pick a real room name that takes a crew: tests post dwellers into whatever this returns.
+    room_name = random.choice([name for name in ROOM_NAME_TO_ASSET_KEY if not is_barbershop(name)])
     tier = random.randint(1, 3)
 
     # Generate size_min and size_max first

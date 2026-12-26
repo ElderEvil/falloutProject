@@ -49,7 +49,7 @@ import {
 } from '@/modules/rooms/utils/room'
 import { ADULT_AGE_GROUPS } from '@/modules/dwellers/models/dweller'
 import RoomGridCell from './RoomGridCell.vue'
-import { findProductionRoom } from '../models/roomParts'
+import { findProductionRoom, isBarbershop } from '../models/roomParts'
 
 // Lazy load heavy modal
 const RoomDetailModal = defineAsyncComponent({
@@ -64,12 +64,9 @@ interface Props {
   highlightedRoomId?: string | null
   openRoomId?: string | null
   overseerBriefing?: OverseerBriefingData
-  overseerAttentionCount?: number
-  petitionCaseCount?: number
 }
 
-const { incidents, highlightedRoomId, openRoomId, overseerBriefing, overseerAttentionCount } =
-  defineProps<Props>()
+const { incidents, highlightedRoomId, openRoomId, overseerBriefing } = defineProps<Props>()
 
 const emit = defineEmits<{
   roomOpened: []
@@ -281,6 +278,11 @@ const assignDwellerToRoom = async (data: DwellerDropPayload, roomId: string): Pr
 
   const targetRoom = rooms.value.find((r) => r.id === roomId)
 
+  if (targetRoom && isBarbershop(targetRoom)) {
+    toast.info('Nobody works in the Barbershop. Open it to change someone’s look.')
+    return false
+  }
+
   // Check room capacity. Youth apprentices sit outside worker capacity
   // (backend policy: one per production room) — gate adults on staffed
   // slots only; apprentices never count toward them.
@@ -478,6 +480,7 @@ const closeDetailModal = () => {
         @close="closeDetailModal"
         @room-updated="handleRoomUpdated"
         @review-incidents="emit('reviewIncidents')"
+        @open-room="openRoomOverlay"
       />
 
       <div v-if="selectedDweller" class="touch-move-banner">
@@ -546,8 +549,6 @@ const closeDetailModal = () => {
               ? incidents?.find((i) => i.type === 'fire' && i.rooms_affected?.includes(room.id))
               : undefined
           "
-          :overseer-attention-count="overseerAttentionCount"
-          :petition-case-count="petitionCaseCount"
           :selected="selectedRoomId === room.id"
           :is-inner-room="room.name.toLowerCase() !== 'elevator' && !isRoomAtRowEnd(rooms, room)"
           :is-dragging-over="draggingOverRoomId === room.id"

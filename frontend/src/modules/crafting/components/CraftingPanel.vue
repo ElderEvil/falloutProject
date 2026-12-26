@@ -63,13 +63,6 @@ const RECHECK_MS = 5000
 const itemIcon = computed(() =>
   props.itemType === 'theme' ? 'mdi:palette-outline' : getItemIcon(props.itemType, {})
 )
-const workshopLabel = computed(() =>
-  props.itemType === 'weapon'
-    ? 'Weapon workshop'
-    : props.itemType === 'outfit'
-      ? 'Outfit workshop'
-      : 'Theme workshop'
-)
 const startLabel = computed(() => (props.itemType === 'theme' ? 'Craft' : 'Start'))
 
 const STAT_META: Record<string, { icon: string; label: string }> = {
@@ -313,13 +306,18 @@ watch(
 </script>
 
 <template>
-  <Card class="crafting-panel font-mono gap-0 p-4 rounded-lg ring-0 shadow-none">
-    <div class="mb-3 flex items-center gap-3 border-b border-theme-primary/30 pb-2">
+  <Card class="crafting-panel font-mono gap-0 overflow-visible p-3 rounded-lg ring-0 shadow-none">
+    <div class="mb-2 flex items-start gap-3 border-b border-theme-primary/30 pb-2">
       <Icon :icon="itemIcon" class="h-5 w-5 shrink-0 text-theme-primary" />
-      <span class="text-xs font-semibold uppercase tracking-wider text-theme-primary">
-        {{ workshopLabel }}
-      </span>
-      <span class="ml-auto flex items-center gap-1.5 text-xs text-theme-accent/80">
+      <details class="text-xs text-theme-primary">
+        <summary class="cursor-pointer">How crafting works</summary>
+        <p class="mt-1 text-muted-foreground">
+          Materials come from scrapping gear and wasteland salvage; higher-rarity junk also fills a
+          cheaper slot. Dwellers working the workshop finish orders faster. Legendary schematics are
+          learned by scrapping the matching item.
+        </p>
+      </details>
+      <span class="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-theme-accent/80">
         <span v-if="isRefreshing" role="status" class="flex items-center">
           <Icon icon="mdi:loading" class="h-3.5 w-3.5 animate-spin" />
           <span class="sr-only">Refreshing schematics</span>
@@ -405,7 +403,10 @@ watch(
         No craftable {{ itemType }}s are catalogued.
       </p>
 
-      <div v-else class="mb-2 flex flex-wrap items-center gap-2 text-xs">
+      <div
+        v-else
+        class="sticky top-0 z-10 mb-2 flex flex-wrap items-center gap-2 bg-card py-1 text-xs"
+      >
         <Input
           v-model="search"
           type="search"
@@ -434,7 +435,7 @@ watch(
         </Label>
       </div>
 
-      <ul v-if="filteredRecipes.length > 0" class="max-h-64 space-y-2 overflow-y-auto pr-1">
+      <ul v-if="filteredRecipes.length > 0" class="space-y-2">
         <li
           v-for="recipe in filteredRecipes"
           :key="recipe.name"
@@ -551,12 +552,6 @@ watch(
 
       <p v-else class="py-4 text-center text-sm text-theme-primary/70">
         No schematics match those filters.
-      </p>
-
-      <p class="mt-2 text-[0.7rem] text-theme-primary/50">
-        Materials come from scrapping gear and wasteland salvage; higher-rarity junk also fills a
-        cheaper slot. Dwellers working the workshop finish orders faster. Legendary schematics are
-        learned by scrapping the matching item.
       </p>
     </template>
   </Card>

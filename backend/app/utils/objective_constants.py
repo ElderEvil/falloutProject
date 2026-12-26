@@ -85,6 +85,8 @@ ROOM_TYPE_ALIASES: dict[str, str] = {
     "overseer's_office": "overseers_office",
 }
 
+OVERSEERS_OFFICE_ROOM_TYPE = "overseers_office"
+
 RESOURCE_ALIASES: dict[str, str] = {
     # Capitalization variants
     "caps": "caps",

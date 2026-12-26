@@ -143,7 +143,7 @@ async def test_insert_uses_human_variant_for_preset_colors(async_session, vault)
 
 
 async def test_color_update_swaps_human_variant(
-    async_client, async_session, superuser_token_headers, vault, staffed_barbershop
+    async_client, async_session, superuser_token_headers, vault, barbershop
 ):
     dweller = await _create_dweller(
         async_session, vault, age_group=AgeGroupEnum.ADULT, visual_attributes={"race": "human"}
@@ -158,7 +158,7 @@ async def test_color_update_swaps_human_variant(
 
 
 async def test_unsupported_color_update_falls_back_to_base(
-    async_client, async_session, superuser_token_headers, vault, staffed_barbershop
+    async_client, async_session, superuser_token_headers, vault, barbershop
 ):
     dweller = await _create_dweller(async_session, vault, age_group=AgeGroupEnum.ADULT, visual_attributes=HUMAN)
     response = await _put_visuals(
@@ -170,7 +170,7 @@ async def test_unsupported_color_update_falls_back_to_base(
 
 
 async def test_color_update_preserves_custom_portrait(
-    async_client, async_session, superuser_token_headers, vault, staffed_barbershop
+    async_client, async_session, superuser_token_headers, vault, barbershop
 ):
     dweller = await _create_dweller(
         async_session,
@@ -189,7 +189,7 @@ async def test_color_update_preserves_custom_portrait(
 
 
 async def test_identity_update_refreshes_default_portrait(
-    async_client, async_session, superuser_token_headers, vault, staffed_barbershop
+    async_client, async_session, superuser_token_headers, vault, barbershop
 ):
     dweller = await _create_dweller(async_session, vault, visual_attributes={"race": "human"})
     response = await _put_visuals(
@@ -205,7 +205,7 @@ async def test_identity_update_refreshes_default_portrait(
 
 
 async def test_identity_update_preserves_custom_portrait(
-    async_client, async_session, superuser_token_headers, vault, staffed_barbershop
+    async_client, async_session, superuser_token_headers, vault, barbershop
 ):
     dweller = await _create_dweller(
         async_session,

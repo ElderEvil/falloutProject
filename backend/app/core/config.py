@@ -78,12 +78,12 @@ class Settings(BaseSettings):
 
     # Dramatiq worker task engines. The worker manifest runs 3 processes with
     # Dramatiq's default 8 threads each; every thread keeps one event loop and
-    # therefore one task pool. A tick can hold one session while a nested
-    # objective handler opens a second, so production raises the pool to 3
+    # therefore one task pool. A combat tick holds its lock connection and
+    # its session while a nested objective handler opens a third connection
     # (3 reserved + 15 API + 3*8*3 task = 90 < POSTGRES_MAX_CONNECTIONS).
     DRAMATIQ_PROCESSES: int = Field(default=2, ge=1)
     DRAMATIQ_THREADS: int = Field(default=8, ge=1)
-    TASK_DB_POOL_SIZE: int = Field(default=2, ge=1)
+    TASK_DB_POOL_SIZE: int = Field(default=3, ge=1)
     TASK_DB_MAX_OVERFLOW: int = Field(default=0, ge=0)
 
     ASYNC_DATABASE_URI: PostgresDsn | str = ""

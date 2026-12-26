@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
+import { withBottomBar } from '../../helpers/roomPanel'
 import IncidentAftermath from '@/modules/rooms/components/IncidentAftermath.vue'
 import type { IncidentAftermath as Aftermath } from '@/modules/combat/models/incident'
 
@@ -33,7 +34,7 @@ const aftermath = (overrides: Partial<Aftermath> = {}): Aftermath =>
   }) as Aftermath
 
 const mountAftermath = (props: Record<string, unknown> = {}) =>
-  mount(IncidentAftermath, {
+  mount(withBottomBar(IncidentAftermath), {
     props: { aftermath: aftermath(), vaultId: 'vault-1', ...props },
     global: {
       stubs: {
@@ -144,6 +145,7 @@ describe('IncidentAftermath', () => {
 
   it('dismisses its own room summary', async () => {
     const wrapper = mountAftermath()
+    await wrapper.vm.$nextTick()
     await wrapper.find('button').trigger('click')
 
     expect(clearAftermath).toHaveBeenCalledWith('room-1')

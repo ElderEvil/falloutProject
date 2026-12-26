@@ -14,7 +14,7 @@ from app.schemas.petition import (
     PetitionRuleRequest,
     PetitionRulingRead,
 )
-from app.services import election_service
+from app.services import election_service, overseer_order_service
 from app.services.overseer_service import authority, seat
 from app.services.petition_service import PetitionCase, petition_service
 
@@ -61,6 +61,7 @@ async def get_petition_board(
         cases=[_case_read(case) for case in cases],
         election=election_service.election_state(vault),
         assembly=election_service.assembly_state(vault),
+        orders=await overseer_order_service.orders_state(db_session, vault),
     )
 
 

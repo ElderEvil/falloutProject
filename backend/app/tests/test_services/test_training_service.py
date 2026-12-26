@@ -640,7 +640,9 @@ async def test_the_tick_restarts_or_releases_a_trainee_without_a_session(async_s
     assert (maxed.room_id, maxed.status) == (None, DwellerStatusEnum.IDLE)
 
 
-@pytest.mark.parametrize(("elapsed", "paused", "expected"), [(2, False, 1.0), (0.5, False, 0.5), (2, True, 0.1)])
+@pytest.mark.parametrize(
+    ("elapsed", "paused", "expected"), [(-0.0001, False, 0.0), (2, False, 1.0), (0.5, False, 0.5), (2, True, 0.1)]
+)
 async def test_active_training_reads_project_progress_without_writes(
     async_session, vault, dweller, training_service, elapsed, paused, expected
 ):

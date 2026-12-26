@@ -317,7 +317,7 @@ class TrainingService:
     @staticmethod
     def _elapsed_progress(training: Training, now: datetime) -> float:
         total_duration = (training.estimated_completion_at - training.started_at).total_seconds()
-        return min(1.0, (now - training.started_at).total_seconds() / total_duration)
+        return max(0.0, min(1.0, (now - training.started_at).total_seconds() / total_duration))
 
     async def advance_progress(self, db_session: AsyncSession, trainings: Sequence[Training]) -> None:
         """Stage the elapsed progress of one vault's unfinished sessions as a single batched write.

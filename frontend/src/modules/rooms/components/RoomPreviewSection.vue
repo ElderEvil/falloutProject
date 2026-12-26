@@ -23,6 +23,7 @@ import {
 import type { RoomStyleValue } from '../models/room'
 import RoomThemeSelector from './RoomThemeSelector.vue'
 import RoomDwellerSlot from './RoomDwellerSlot.vue'
+import ApprenticeNote from './ApprenticeNote.vue'
 
 interface Props {
   roomName: string
@@ -36,6 +37,8 @@ interface Props {
   selectionMode?: boolean
   slotIdPrefix?: string
   assignEnabled?: boolean
+  /** The skill an apprentice learns here. */
+  ability?: string | null
   roomStyle?: RoomStyleValue | null
   availableThemes?: RoomStyleValue[]
   roomTier?: number
@@ -269,6 +272,12 @@ onMounted(() => {
         </div>
       </div>
     </div>
+    <ApprenticeNote
+      v-if="showApprenticeSlot"
+      :ability="ability"
+      :room-tier="roomTier"
+      :apprentice="apprentice"
+    />
   </section>
 </template>
 

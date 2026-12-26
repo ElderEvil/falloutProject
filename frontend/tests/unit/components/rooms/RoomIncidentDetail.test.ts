@@ -147,7 +147,9 @@ describe('RoomIncidentDetail', () => {
     const icons = wrapper
       .findAll('.incident-responder')
       .map((slot) =>
-        slot.findAll('button').map((button) => button.attributes('aria-label')?.split(' ')[1])
+        slot
+          .findAll('button:not([aria-label^="Open "])')
+          .map((button) => button.attributes('aria-label')?.split(' ')[1])
       )
     expect(icons).toEqual([['Stimpak'], [], ['RadAway'], ['Stimpak', 'RadAway'], []])
     expect(wrapper.find('header button').exists()).toBe(false)

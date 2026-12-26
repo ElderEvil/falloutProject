@@ -97,6 +97,7 @@ const confirmStop = async () => {
       :active-action="controller.activeAction?.value"
       :combat-phase="controller.combatPhase?.value"
       @skill="controller.queueSkill"
+      @view-dweller="emit('viewDweller', $event)"
       @stop="stopConfirmOpen = true"
     />
     <TerminalConfirmation

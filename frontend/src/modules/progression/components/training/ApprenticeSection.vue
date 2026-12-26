@@ -3,21 +3,15 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import LearningProgressCard from './LearningProgressCard.vue'
 import { useNow } from '@/core/composables/useNow'
-import { formatDuration } from '@/core/utils/time'
+import { apprenticeProgress } from '@/modules/dwellers/models/apprentice'
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
 import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
 import { useRoomStore } from '@/modules/rooms/stores/room'
-import { parseStartTimeMs } from '@/modules/exploration/composables/useExplorationProgress'
 
 const dwellerStore = useDwellerFilterStore()
 const roomStore = useRoomStore()
 
 const now = useNow(1000)
-
-// Mirrors backend TrainingService.calculate_training_duration (seconds).
-const TRAINING_BASE_SECONDS = 7200
-const TRAINING_PER_LEVEL_SECONDS = 1800
-const TIER_MULTIPLIERS: Record<number, number> = { 1: 1.0, 2: 0.75, 3: 0.6 }
 
 const apprentices = computed(() =>
   dwellerStore.dwellers.filter((dweller) => !!dweller.apprentice_stat)
@@ -31,58 +25,18 @@ const roomLookup = computed(() => {
   return lookup
 })
 
-interface ApprenticeProgress {
-  id: string
-  name: string
-  thumbnailUrl: string | null
-  roomName: string
-  statKey: string
-  currentStat: number
-  progressPercent: number
-  timeRemaining: string
-  ready: boolean
-}
-
-const apprenticeCards = computed<ApprenticeProgress[]>(() => {
-  return apprentices.value.map((dweller) => {
-    const statKey = (dweller.apprentice_stat ?? '').toLowerCase()
+const apprenticeCards = computed(() =>
+  apprentices.value.map((dweller) => {
     const room = dweller.room_id ? roomLookup.value.get(dweller.room_id) : undefined
-    const currentStat = (dweller[statKey as keyof typeof dweller] as number) ?? 1
-
-    const tierMultiplier = TIER_MULTIPLIERS[room?.tier ?? 1] ?? 1.0
-    const durationSeconds =
-      (TRAINING_BASE_SECONDS + currentStat * TRAINING_PER_LEVEL_SECONDS) * tierMultiplier
-
-    const startedAt = dweller.apprentice_started_at
-      ? parseStartTimeMs(dweller.apprentice_started_at)
-      : null
-    const elapsed = startedAt ? now.value - startedAt : 0
-    const progressPercent = startedAt
-      ? Math.min(100, Math.max(0, (elapsed / (durationSeconds * 1000)) * 100))
-      : 0
-
-    const remainingMs = durationSeconds * 1000 - elapsed
-    const timeRemaining =
-      remainingMs <= 0
-        ? 'Ready'
-        : formatDuration(Math.ceil(remainingMs / 60_000) * 60, {
-            omitZeroHours: true,
-            suffix: 'left',
-          })
-
     return {
       id: dweller.id,
       name: `${dweller.first_name} ${dweller.last_name ?? ''}`.trim(),
       thumbnailUrl: dweller.thumbnail_url ?? null,
       roomName: room?.name ?? 'Production Room',
-      statKey,
-      currentStat,
-      progressPercent,
-      timeRemaining,
-      ready: remainingMs <= 0,
+      ...apprenticeProgress(dweller, room?.tier ?? 1, now.value),
     }
   })
-})
+)
 </script>
 
 <template>
@@ -124,7 +78,7 @@ const apprenticeCards = computed<ApprenticeProgress[]>(() => {
         :room-name="apprentice.roomName"
         :stat="apprentice.statKey"
         :current-stat="apprentice.currentStat"
-        :target-stat="Math.min(apprentice.currentStat + 1, 10)"
+        :target-stat="apprentice.targetStat"
         :progress="apprentice.progressPercent"
         :time-remaining="apprentice.timeRemaining"
         :ready="apprentice.ready"

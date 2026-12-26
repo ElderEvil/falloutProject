@@ -127,6 +127,50 @@ describe('RoomPreviewSection client slot', () => {
   })
 })
 
+describe('RoomPreviewSection people in a choosing room', () => {
+  it('opens the person, and swaps them from their own small button', async () => {
+    const wrapper = mountPreview({
+      dwellerCapacity: 1,
+      assignedDwellers: [dweller('barber', 'Ada')],
+      clientSlot: dweller('client', 'Lucy'),
+      selectionMode: true,
+    })
+    await wrapper.get('.client-slot .scene-dweller').trigger('click')
+    expect(wrapper.emitted('activate')).toEqual([['client']])
+    expect(wrapper.emitted('assignClient')).toBeUndefined()
+    await wrapper.get('button[aria-label="Choose client: Lucy"]').trigger('click')
+    expect(wrapper.emitted('assignClient')).toEqual([[]])
+    await wrapper.get('button[aria-label="Choose worker: Ada"]').trigger('click')
+    expect(wrapper.emitted('assignWorker')).toEqual([[]])
+  })
+})
+
+describe('RoomPreviewSection apprentice note', () => {
+  it('explains the optional spot, then shows what its apprentice is learning', async () => {
+    const wrapper = mountPreview({ showApprenticeSlot: true, ability: 'STRENGTH' })
+    expect(wrapper.text()).toContain('Apprentice spot (optional)')
+    expect(wrapper.text()).toContain('learns Strength')
+    expect(wrapper.text()).toContain('take a worker spot')
+    await wrapper.setProps({
+      assignedDwellers: [
+        {
+          ...dweller('kid', 'Billy'),
+          strength: 3,
+          apprentice_stat: 'strength',
+          apprentice_started_at: new Date().toISOString(),
+        },
+      ],
+    })
+    expect(wrapper.text()).toContain('Billy is learning Strength')
+    expect(wrapper.text()).toContain('half a worker’s output')
+    expect(wrapper.text()).toMatch(/3 → 4 · 3h 30m left/)
+  })
+
+  it('says nothing in rooms without that spot', () => {
+    expect(mountPreview().text()).not.toContain('Apprentice spot')
+  })
+})
+
 describe('RoomPreviewSection unassign affordance (issue #1083)', () => {
   it.each([
     ['a worker', { assignedDwellers: [dweller('d1', 'Ada')] }, 'Ada', 'd1'],
@@ -161,7 +205,7 @@ describe('RoomPreviewSection unassign affordance (issue #1083)', () => {
     const openLabels = wrapper
       .findAll('button[aria-label^="Open"]')
       .map((button) => button.attributes('aria-label'))
-    expect(openLabels).toEqual(['Open Ada ', 'Open Ash '])
+    expect(openLabels).toEqual(['Open Ada', 'Open Ash'])
     expect(wrapper.find('.apprentice-ribbon').exists()).toBe(false)
     expect(wrapper.get('.apprentice-marker').text()).toContain('S')
     expect(wrapper.get('.apprentice-marker').attributes('aria-label')).toContain('strength')
@@ -201,7 +245,7 @@ describe('RoomPreviewSection unassign affordance (issue #1083)', () => {
       ],
     })
 
-    const button = wrapper.get('button[aria-label="Open Ada "]')
+    const button = wrapper.get('button[aria-label="Open Ada"]')
     expect(button.find('.portrait-clip-all').exists()).toBe(true)
     expect(button.get('img').attributes('class')).not.toContain('default-portrait-zoom')
   })
@@ -211,7 +255,7 @@ describe('RoomPreviewSection unassign affordance (issue #1083)', () => {
     expect(wrapper.find('button[aria-label^="Unassign"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Assign worker"]').exists()).toBe(false)
     expect(wrapper.find('.empty-dweller-plus').exists()).toBe(false)
-    expect(wrapper.get('button[aria-label="Open Ada "]').exists()).toBe(true)
+    expect(wrapper.get('button[aria-label="Open Ada"]').exists()).toBe(true)
   })
 
   it('labels workers and the apprentice above their portraits', () => {

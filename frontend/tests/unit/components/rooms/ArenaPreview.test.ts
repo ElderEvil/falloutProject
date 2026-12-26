@@ -130,6 +130,7 @@ const Host = defineComponent({
       h(ArenaPreview, {
         match: currentMatch,
         onSkill: (id: string) => emitted.push({ event: 'skill', args: [id] }),
+        onViewDweller: (id: string) => emitted.push({ event: 'viewDweller', args: [id] }),
         onStop: () => emitted.push({ event: 'stop', args: [] }),
         onAssignDwellers: () => emitted.push({ event: 'assignDwellers', args: [] }),
       })
@@ -302,7 +303,7 @@ describe('ArenaPreview', () => {
     )
     expect(wrapper.findAll('[data-outcome="victory"]')).toHaveLength(2)
     expect(wrapper.findAll('[data-outcome="defeat"]')).toHaveLength(1)
-    expect(wrapper.find('.arena-ring button').exists()).toBe(false)
+    expect(wrapper.find('.arena-ring button[aria-label^="Use "]').exists()).toBe(false)
     await wrapper.get('.result-banner').findAll('button').at(-1)!.trigger('click')
     expect(wrapper.find('.arena-ring').exists()).toBe(false)
     expect(wrapper.find('.arena-preview').exists()).toBe(true)
@@ -479,7 +480,7 @@ describe('ArenaPreview', () => {
     expect(modes).toHaveLength(4)
     await modes.find((button) => button.text().includes('Team fight'))!.trigger('click')
     expect(currentMatch.mode).toBe('brawl')
-    expect(wrapper.findAll('button[aria-label^="Select fighter"]')).toHaveLength(4)
+    expect(wrapper.findAll('button[id^="arena-slot-"]')).toHaveLength(4)
   })
 
   it('disables modes the server has not unlocked', async () => {
@@ -510,7 +511,7 @@ describe('ArenaPreview', () => {
     currentMatch.selectFighter('d', delta)
     expect(arenaStoreMock.setFighters).not.toHaveBeenCalled()
     await flushPromises()
-    expect(wrapper.findAll('button[aria-label^="Select fighter"]')).toHaveLength(4)
+    expect(wrapper.findAll('button[id^="arena-slot-"]')).toHaveLength(4)
     await currentMatch.startFight()
     expect(controller.startFight).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -616,7 +617,7 @@ describe('ArenaPreview', () => {
       room_name: 'Power Generator',
     }
     const wrapper = await mountPreview(state({ candidates: [candidate], roster: [] }))
-    await wrapper.get('button[aria-label="Select fighter 1 for Team A"]').trigger('click')
+    await wrapper.get('button[aria-label="Change a"]').trigger('click')
     expect(wrapper.get('[aria-label="Choose fighter"]').text()).toContain('Power Generator → Arena')
     await wrapper.get('.picker-option').trigger('click')
     expect(currentMatch.draft.a).toBe('new')
@@ -718,4 +719,21 @@ it('shows working service robots in setup and creature death poses after a knock
       .find((actor) => actor.props('model') === 'deathclaw')
       ?.props('clip')
   ).toEqual(expect.stringMatching(/^(death|death2|bossDeath)$/))
+})
+
+it('opens a fighter from the scene before and during a fight, but never an opponent', async () => {
+  emitted.length = 0
+  const setup = await mountPreview(state())
+  await setup.get('button[aria-label="Open a"]').trigger('click')
+  expect(emitted).toEqual([{ event: 'viewDweller', args: ['a'] }])
+  expect(setup.find('[aria-label="Choose fighter"]').exists()).toBe(false)
+
+  emitted.length = 0
+  const bot = fighter('bot:protectron', { is_robot: true, name: 'Protectron' })
+  const fighting = await mountPreview(
+    state({ fight_started: true, mode: 'training', team_b: [bot], fighters: [fighter('a'), bot] })
+  )
+  await fighting.get('button[aria-label="Open a"]').trigger('click')
+  expect(emitted).toEqual([{ event: 'viewDweller', args: ['a'] }])
+  expect(fighting.find('button[aria-label="Open Protectron"]').exists()).toBe(false)
 })

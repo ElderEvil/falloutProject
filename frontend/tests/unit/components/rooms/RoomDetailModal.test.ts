@@ -100,6 +100,7 @@ vi.mock('@/core/plugins/axios', () => ({
           data: {
             resource: {
               base_production_rate: 0.0003,
+              junior_worker_output_multiplier: 0.5,
               tier_1_multiplier: 1.0,
               tier_2_multiplier: 1.5,
               tier_3_multiplier: 2.0,
@@ -537,9 +538,9 @@ describe('RoomDetailModal', () => {
     })
 
     // Rate comes live from /balance: output 10 × room stat × 0.0003 × tier
-    // multiplier. Apprentices learn in their own slot and add no production.
+    // multiplier. An apprentice adds half their stat, as the server counts them.
     it.each([
-      [1, mockDwellers, '1.62'],
+      [1, mockDwellers, '2.34'],
       [2, workersOnly, '4.59'],
       [3, workersOnly, '6.12'],
     ])('applies the tier %i production multiplier', async (tier, dwellers, expected) => {

@@ -344,3 +344,7 @@ it('keeps a resident’s saved appearance in the ring without styling opponents'
   expect(actors[0]!.props()).toMatchObject({ model: 'soldier-female', appearance: traits })
   expect(actors[1]!.props('appearance')).toBeUndefined()
 })
+
+it('offers no person details where the fighters are not ours to open', () => {
+  expect(render().find('button[aria-label^="Open "]').exists()).toBe(false)
+})

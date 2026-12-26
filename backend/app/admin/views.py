@@ -353,10 +353,10 @@ class StorageAdmin(AdminModelView, model=Storage):
     column_list: ClassVar[str | Sequence] = [
         Storage.id,
         Storage.vault,
-        Storage.used_space,
         Storage.max_space,
     ]
 
+    column_details_exclude_list: ClassVar[Sequence] = [Storage.used_space]
     icon = "fa-solid fa-box"
 
 

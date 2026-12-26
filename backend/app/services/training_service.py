@@ -34,10 +34,26 @@ from app.utils.time import utcnow
 
 class TrainingService:
     async def get_active_training_for_dweller(self, db_session: AsyncSession, dweller_id: UUID) -> Training | None:
-        return await training_crud.training.get_active_by_dweller(db_session, dweller_id)
+        training = await training_crud.training.get_active_by_dweller(db_session, dweller_id)
+        if training is None:
+            return None
+        return (await self._progress_snapshots(db_session, [training]))[0]
 
     async def list_active_trainings_for_vault(self, db_session: AsyncSession, vault_id: UUID) -> Sequence[Training]:
-        return await training_crud.training.get_active_by_vault(db_session, vault_id)
+        trainings = await training_crud.training.get_active_by_vault(db_session, vault_id)
+        return await self._progress_snapshots(db_session, trainings)
+
+    async def _progress_snapshots(self, db_session: AsyncSession, trainings: Sequence[Training]) -> Sequence[Training]:
+        """Project elapsed time without changing tracked rows or completing a round."""
+        if not trainings:
+            return trainings
+        state = await game_state_crud.get_by_vault_id(db_session, trainings[0].vault_id)
+        if state is not None and state.is_paused:
+            return trainings
+        now = utcnow()
+        return [
+            Training.model_validate(row, update={"progress": self._elapsed_progress(row, now)}) for row in trainings
+        ]
 
     async def get_training(self, db_session: AsyncSession, training_id: UUID) -> Training:
         return await training_crud.training.get(db_session, training_id)
@@ -301,7 +317,7 @@ class TrainingService:
     @staticmethod
     def _elapsed_progress(training: Training, now: datetime) -> float:
         total_duration = (training.estimated_completion_at - training.started_at).total_seconds()
-        return min(1.0, (now - training.started_at).total_seconds() / total_duration)
+        return max(0.0, min(1.0, (now - training.started_at).total_seconds() / total_duration))
 
     async def advance_progress(self, db_session: AsyncSession, trainings: Sequence[Training]) -> None:
         """Stage the elapsed progress of one vault's unfinished sessions as a single batched write.

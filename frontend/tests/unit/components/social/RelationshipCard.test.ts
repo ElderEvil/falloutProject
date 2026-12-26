@@ -365,9 +365,18 @@ describe('RelationshipCard', () => {
       [85, true],
       [84, false],
     ])('offers Marry to partners at %i affinity: %s', (affinity, offered) => {
-      const wrapper = mountCard({ relationship: { relationship_type: 'partner', affinity } })
+      const wrapper = mountCard({
+        relationship: {
+          relationship_type: 'partner',
+          affinity,
+          can_make_partners: false,
+          social_blocker: null,
+        },
+      })
 
-      expect(Boolean(actionableButton(wrapper, 'Marry'))).toBe(offered)
+      const button = actionableButton(wrapper, 'Marry')
+      expect(Boolean(button)).toBe(offered)
+      expect(button?.attributes('disabled')).toBeUndefined()
     })
 
     it('offers romance to friends at the threshold', async () => {
@@ -377,19 +386,26 @@ describe('RelationshipCard', () => {
     })
 
     it('explains the remaining gap after a romantic pair loses affinity', () => {
-      const wrapper = mountCard({ relationship: { relationship_type: 'romantic', affinity: 65 } })
+      const wrapper = mountCard({
+        relationship: { relationship_type: 'romantic', affinity: 65, can_make_partners: false },
+      })
       expect(wrapper.text()).toContain('5 hearts until partnership')
       expect(actionableButton(wrapper, 'Partner')).toBeFalsy()
     })
 
     it.each([
-      [false, 'Check availability or existing partners'],
+      [false, 'Alice already has a partner'],
       [true, 'Ready to become partners'],
     ] as const)(
-      'sets the Partner action availability for can_make_partners=%s',
+      'sets the Partner action availability from the blocker (ready=%s)',
       (can_make_partners, hint) => {
         const wrapper = mountCard({
-          relationship: { relationship_type: 'romantic', affinity: 75, can_make_partners },
+          relationship: {
+            relationship_type: 'romantic',
+            affinity: 75,
+            can_make_partners,
+            social_blocker: can_make_partners ? null : hint,
+          },
         })
 
         const partnerButton = actionableButton(wrapper, 'Partner')

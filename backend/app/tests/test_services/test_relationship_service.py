@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -49,14 +50,14 @@ def _stub_dweller(
     happiness: int = 60,
     gender: GenderEnum = GenderEnum.MALE,
     **stat_overrides: int,
-) -> SimpleNamespace:
-    stats = dict.fromkeys(SPECIAL_STATS, 5)
+) -> Dweller:
+    stats: dict[str, Any] = dict.fromkeys(SPECIAL_STATS, 5)
     stats.update(stat_overrides)
     stats["charisma"] = charisma
     visual_attributes = {"race": race}
     if state is not None:
         visual_attributes["state_of_being"] = state
-    return SimpleNamespace(
+    return Dweller(
         id=uuid4(),
         first_name="Alex",
         is_dead=False,
@@ -72,6 +73,7 @@ def _stub_dweller(
 
 def _stub_progress(monkeypatch, relationships, living, *, by_ids=None, last_events=None) -> None:
     monkeypatch.setattr(relationship_crud, "get_by_vault", AsyncMock(return_value=relationships))
+    monkeypatch.setattr(relationship_crud, "get_involving_any", AsyncMock(return_value=relationships))
     monkeypatch.setattr(crud.dweller, "get_living_quarters_dwellers", AsyncMock(return_value=living))
     monkeypatch.setattr(
         crud.dweller, "get_by_ids_in_vault", AsyncMock(return_value=by_ids if by_ids is not None else living)
@@ -119,7 +121,7 @@ async def test_vault_relationship_progress_uses_living_quarters_and_charisma(mon
     assert progress[0].bond_change_per_tick == expected
     assert progress[0].same_race is True
     assert progress[0].average_charisma == 10
-    assert all(item.can_make_partners for item in progress)
+    assert [item.can_make_partners for item in progress] == [False, True, False, False, True]
     assert all(item.bond_tick_seconds == game_config.game_loop.tick_interval for item in progress)
     assert all(item.conception_potential == "possible" for item in progress)
     assert [item.shares_room for item in progress] == [True, True, False, True, True]
@@ -280,14 +282,14 @@ async def test_vault_relationship_progress_names_the_ambient_interaction(async_s
 
     async def room(name: str, category: RoomTypeEnum):
         data = create_fake_room() | {"name": name, "category": category, "size": 9}
-        return await crud.room.create(async_session, RoomCreate(**data, vault_id=vault.id))
+        return await crud.room.create(async_session, RoomCreate.model_validate(data | {"vault_id": vault.id}))
 
     async def member(room_id, *, race: str = "human", **fields) -> Dweller:
         # The _stub_dweller baseline: compatibility reads every stat, so random factory values could flip a pair.
         baseline = dict.fromkeys(SPECIAL_STATS, 5) | {"level": 5, "happiness": 60}
         data = create_fake_dweller() | {"age_group": AgeGroupEnum.ADULT, "gender": GenderEnum.MALE} | baseline | fields
         data["visual_attributes"] = {"race": race}
-        created = await crud.dweller.create(async_session, DwellerCreate(**data, vault_id=vault.id))
+        created = await crud.dweller.create(async_session, DwellerCreate.model_validate(data | {"vault_id": vault.id}))
         created.room_id = room_id
         async_session.add(created)
         return created
@@ -366,6 +368,7 @@ async def test_disabled_flag_skips_the_journal_read(monkeypatch):
     )
     progress = await RelationshipService.get_vault_relationships_with_progress(AsyncMock(), uuid4())
 
+    assert isinstance(social_event_crud.get_latest_by_vault, AsyncMock)
     social_event_crud.get_latest_by_vault.assert_not_called()
     assert [item.ambient_last_kind for item in progress] == [None]
 
@@ -492,7 +495,9 @@ DWELLER_STATS = {
 
 async def _create_dweller(async_session, vault, first_name, last_name, gender, **overrides) -> Dweller:
     data = {**DWELLER_STATS, **overrides, "first_name": first_name, "last_name": last_name, "gender": gender}
-    return await crud.dweller.create(db_session=async_session, obj_in=DwellerCreate(**data, vault_id=vault.id))
+    return await crud.dweller.create(
+        db_session=async_session, obj_in=DwellerCreate.model_validate(data | {"vault_id": vault.id})
+    )
 
 
 @pytest_asyncio.fixture(name="dweller_2")
@@ -538,9 +543,11 @@ async def test_calculate_compatibility_perfect_match(async_session, vault):
         "agility": 5,
         "luck": 5,
     }
-    dweller1 = await crud.dweller.create(async_session, obj_in=DwellerCreate(**stats, vault_id=vault.id))
+    dweller1 = await crud.dweller.create(
+        async_session, obj_in=DwellerCreate.model_validate(stats | {"vault_id": vault.id})
+    )
     dweller2 = await crud.dweller.create(
-        async_session, obj_in=DwellerCreate(**{**stats, "first_name": "Jane"}, vault_id=vault.id)
+        async_session, obj_in=DwellerCreate.model_validate(stats | {"first_name": "Jane", "vault_id": vault.id})
     )
     for member in (dweller1, dweller2):
         member.room_id = shared_room_id
@@ -853,6 +860,7 @@ async def test_increase_affinity_does_not_auto_marry_already_committed_dweller(
     rel = await _seed(async_session, dweller, dweller_3, PARTNER, CONFIG.marriage_threshold)
     await async_session.refresh(rel)
     first = await relationship_crud.get_by_dweller_pair(async_session, dweller.id, dweller_2.id)
+    assert first is not None
     first.affinity = CONFIG.marriage_threshold - 1
     await async_session.commit()
     await async_session.refresh(first)
@@ -946,7 +954,7 @@ async def test_move_together_commits_both_or_neither(async_session, vault, dwell
         size_min=3,
         size_max=9,
     )
-    room = await crud.room.create(async_session, RoomCreate(**data, vault_id=vault.id))
+    room = await crud.room.create(async_session, RoomCreate.model_validate(data | {"vault_id": vault.id}))
     if occupied:
         dweller_3.room_id = room.id
         await async_session.commit()
@@ -975,3 +983,54 @@ async def test_move_together_commits_both_or_neither(async_session, vault, dwell
         assert [(d.room_id, d.status) for d in members] == before
     else:
         assert all(d.room_id == room_id for d in members)
+
+
+@pytest.mark.parametrize("action", ["initiate_romance", "make_partners", "marry"])
+async def test_dead_dweller_cannot_advance_relationship(async_session, dweller, dweller_2, action):
+    stage = PARTNER if action == "marry" else FRIEND
+    pair = await _seed(async_session, dweller, dweller_2, stage, 90)
+    dweller_2.is_dead = True
+    await async_session.commit()
+    rows = (pair, dweller, dweller_2)
+    before = [row.model_dump() for row in rows]
+    args = (pair.id,) if action == "marry" else (dweller.id, dweller_2.id)
+    with pytest.raises(ValidationException, match="has died"):
+        await getattr(RelationshipService, action)(async_session, *args)
+    await async_session.rollback()
+    for row in rows:
+        await async_session.refresh(row)
+    assert [row.model_dump() for row in rows] == before
+
+
+@pytest.mark.parametrize(
+    ("stage", "affinity", "third", "allowed"),
+    [
+        (RIVAL, -1, None, False),
+        (MARRIED, 100, None, False),
+        (FRIEND, 70, None, True),
+        (FRIEND, 70, "deleted", False),
+        (ROMANTIC, 75, None, True),
+        (PARTNER, 90, None, True),
+        (PARTNER, 90, "foreign", False),
+    ],
+)
+async def test_partner_flag_matches_write(
+    async_session, vault, dweller, dweller_2, dweller_3, user_with_vault, stage, affinity, third, allowed
+):
+    pair = await _seed(async_session, dweller, dweller_2, stage, affinity)
+    if third:
+        await _seed(async_session, dweller_3, dweller_2, MARRIED, 90)
+        if third == "deleted":
+            dweller_3.is_deleted = True
+        else:
+            dweller_3.vault_id = user_with_vault[1].id
+        await async_session.commit()
+    listed = await RelationshipService.get_vault_relationships_with_progress(async_session, vault.id)
+    item = next(row for row in listed if row.id == pair.id)
+    assert item.social_blocker is None
+    if allowed:
+        await RelationshipService.make_partners(async_session, dweller.id, dweller_2.id)
+    else:
+        with pytest.raises(ValidationException):
+            await RelationshipService.make_partners(async_session, dweller.id, dweller_2.id)
+    assert item.can_make_partners is allowed

@@ -233,6 +233,136 @@ afterEach(() => {
 })
 
 enableAutoUnmount(afterEach)
+describe('Gradual notification feedback', () => {
+  const update = (id: number, notification_type = 'training_complete', meta_data = {}) =>
+    notification({
+      id: String(id),
+      notification_type,
+      message: 'Update ' + id,
+      meta_data,
+      vault_id: 'vault-1',
+    })
+
+  async function burst(rows: ReturnType<typeof update>[]) {
+    signedIn()
+    useVaultStore().activeVaultId = 'vault-1'
+    useToast().toasts.value = []
+    mockNotificationList([])
+    const chunks = rows.map((row) =>
+      encodeSse(JSON.stringify({ notification: row }), 'notification')
+    )
+    fetchMock.mockResolvedValue(createMockResponse([chunks.join('')], { hang: true }))
+    return settle()
+  }
+
+  it('keeps all 20 rows on reconnect and reserves slots for actions and defeats', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    const sound = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
+    await mountBell()
+    visibility.mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    const rows = Array.from({ length: 18 }, (_, i) => update(i))
+    rows.push(
+      update(18, 'exploration_update', { event: 'tollbooth' }),
+      update(19, 'combat_defeat', { combat_zone_match_id: 'match' })
+    )
+    mockNotificationList(rows.reverse())
+    fetchMock.mockResolvedValue(createMockResponse([], { hang: true }))
+    visibility.mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    const inbox = useNotificationInboxStore()
+    expect(inbox.unreadCount).toBe(20)
+    expect(inbox.recentNotifications).toHaveLength(20)
+    for (const id of [0, 1, 2, 18, 19]) {
+      expect(useToast().toasts.value.at(-1)?.message).toBe('Update ' + id)
+      await vi.advanceTimersByTimeAsync(1200)
+    }
+    expect(sound).toHaveBeenCalledTimes(5)
+    const summary = toastsWith('15 more updates')[0]
+    summary.action?.run()
+    expect(mockPush).toHaveBeenCalledWith('/notifications')
+  })
+
+  it('plays a live arrival immediately, skips a read row and spaces the rest', async () => {
+    await burst([update(1), update(2), update(3)])
+    expect(useToast().toasts.value.map((t) => t.message)).toEqual(['Update 1'])
+    useNotificationInboxStore().markReadOnOpen({ id: '2', vault_id: 'vault-1' })
+    useToast().error('Click failed')
+    expect(toastsWith('Click failed')).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(toastsWith('Update 2')).toHaveLength(0)
+    expect(toastsWith('Update 3')).toHaveLength(1)
+  })
+
+  it('queues the other vault’s generic alert behind a live notice', async () => {
+    const sound = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
+    const other = { ...update(2, 'combat_defeat', { incident_id: 'other' }), vault_id: 'vault-2' }
+    await burst([update(1), other, other])
+    expect(sound).toHaveBeenCalledExactlyOnceWith('trainingComplete', 'ui')
+    await vi.advanceTimersByTimeAsync(2400)
+    expect(sound).toHaveBeenCalledTimes(2)
+    expect(sound).toHaveBeenLastCalledWith('notification', 'ui')
+    expect(toastsWith(other.message)).toHaveLength(0)
+  })
+
+  it('paces off-page incident results alongside other live notices', async () => {
+    const sound = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
+    await burst([update(1), update(2, 'combat_defeat', { incident_id: 'fight' })])
+    expect(sound).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(sound).toHaveBeenLastCalledWith('incidentDefeat', 'sfx')
+    expect(sound).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps every action when more than five need answers', async () => {
+    const rows = Array.from({ length: 6 }, (_, i) =>
+      update(i, 'exploration_update', { event: 'tollbooth' })
+    )
+    await burst(rows)
+    for (const row of rows) {
+      expect(useToast().toasts.value.at(-1)).toMatchObject({
+        message: row.message,
+        action: { label: 'Answer' },
+      })
+      await vi.advanceTimersByTimeAsync(1200)
+    }
+  })
+
+  it('sends native alerts while hidden and holds in-app feedback including the incident', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    const sound = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
+    await burst([update(1), update(2, 'combat_victory', { incident_id: 'fight' })])
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(sendNotification).toHaveBeenCalledTimes(2)
+    expect(sound).not.toHaveBeenCalled()
+    expect(useToast().toasts.value).toHaveLength(0)
+    expect(useVaultBoyFeedback().current.value).toBeNull()
+    visibility.mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(toastsWith('Update 1')).toHaveLength(1)
+    expect(sound).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(sound).toHaveBeenCalledTimes(2)
+    expect(sound).toHaveBeenLastCalledWith('incidentVictory', 'sfx')
+  })
+
+  it.each(['logout', 'session', 'vault', 'unmount'])(
+    'drops queued feedback on %s',
+    async (reason) => {
+      const wrapper = await burst([update(1), update(2)])
+      if (reason === 'logout') useAuthStore().token = null
+      if (reason === 'session') useAuthStore().sessionGeneration++
+      if (reason === 'vault') useVaultStore().activeVaultId = 'vault-2'
+      if (reason === 'unmount') wrapper.unmount()
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(toastsWith('Update 2')).toHaveLength(0)
+    }
+  )
+})
 
 describe('NotificationBell SSE watcher null-safety', () => {
   let errorSpy: ReturnType<typeof vi.spyOn>
@@ -1054,13 +1184,15 @@ describe('NotificationBell popup accessibility', () => {
     ).toBe(false)
     expect(toastsWith(message)).toHaveLength(0)
   })
-  it('cancels a pending rush notification when the bell unmounts', async () => {
+  it('keeps the immediate rush row and cancels its delayed toast on unmount', async () => {
     mockNotificationList([])
+    useVaultStore().activeVaultId = 'vault-1'
     const wrapper = await deliver(rushNotification('rush-2'), { attachTo: document.body })
+    expect(useNotificationInboxStore().recentNotifications[0]?.id).toBe('rush-2')
     wrapper.unmount()
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
-    expect(useNotificationInboxStore().recentNotifications).toEqual([])
+    expect(toastsWith('Rush succeeded')).toHaveLength(0)
   })
 })
 

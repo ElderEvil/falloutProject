@@ -903,7 +903,24 @@ describe('Incident Store', () => {
       }
     )
 
-    it.each(['cap', 'close', 'hidden', 'account', 'vault', 'leave'])(
+    it('releases playback while hidden and announces the defeat once on return', async () => {
+      const close = store.registerPlayback('incident-1', 'grid')
+      await resolveDefeat()
+      const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      document.dispatchEvent(new Event('visibilitychange'))
+      await nextTick()
+      expect(store.playbackOwner('incident-1')).toBeUndefined()
+      expect(sseMock.toast.error).not.toHaveBeenCalled()
+      state.mockReturnValue('visible')
+      document.dispatchEvent(new Event('visibilitychange'))
+      await nextTick()
+      state.mockRestore()
+      close()
+      vi.advanceTimersByTime(8000)
+      expect(sseMock.toast.error).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(['cap', 'close', 'account', 'vault', 'leave'])(
       'releases a held defeat on %s',
       async (reason) => {
         useVaultStore().activeVaultId = 'vault-1'
@@ -914,12 +931,6 @@ describe('Incident Store', () => {
         if (reason === 'leave') store.stopPolling()
         if (reason === 'account') useAuthStore().sessionGeneration++
         if (reason === 'vault') useVaultStore().activeVaultId = 'vault-2'
-        if (reason === 'hidden') {
-          const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
-          document.dispatchEvent(new Event('visibilitychange'))
-          await nextTick()
-          state.mockRestore()
-        }
         if (reason === 'cap') vi.advanceTimersByTime(8000)
         expect(sseMock.toast.error).toHaveBeenCalledTimes(
           ['account', 'vault'].includes(reason) ? 0 : 1

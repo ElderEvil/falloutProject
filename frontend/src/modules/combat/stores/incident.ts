@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch, shallowReactive, onScopeDispose } from 'vue'
 import { useDocumentVisibility } from '@vueuse/core'
+import { useNotificationFeedbackStore } from '@/modules/vault/stores/notificationFeedback'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { incidentApi } from '../api/incident'
 import { getVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
@@ -222,7 +223,14 @@ export const useIncidentStore = defineStore('incident', () => {
     incidentTeams.value.delete(id)
     if (outcome === 'unknown') return
     announcedResolutions.add(id)
-    const deliver = () => announce(outcome, caps, xp, incident ?? entry?.scene)
+    const deliver = () => {
+      const run = () => announce(outcome, caps, xp, incident ?? entry?.scene)
+      // Visible fights keep their exact completion beat. Off-page results
+      // arrive in the same bursts as the rest of the notification stream.
+      if (visibility.value === 'hidden' || (!incident && !entry)) {
+        useNotificationFeedbackStore().enqueue({ incidentId: id, priority: true, run })
+      } else run()
+    }
     const ending = endings.get(id)
     if (ending) ending.announce = deliver
     else deliver()

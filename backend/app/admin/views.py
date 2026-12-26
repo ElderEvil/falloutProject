@@ -21,6 +21,7 @@ from app.core.enums import AgeGroupEnum, DwellerStatusEnum
 from app.db.session import async_session_maker
 from app.models import Item, LLMInteraction, Objective, Storage
 from app.models.account_merge import AccountMerge
+from app.models.bug_report import BugReport
 from app.models.chat_message import ChatMessage
 from app.models.crafting_order import CraftingOrder
 from app.models.dweller import Dweller
@@ -942,3 +943,10 @@ class QuestRewardAdmin(AdminModelView, model=QuestReward):
         AllUniqueStringValuesFilter("reward_type"),
     ]
     column_default_sort: ClassVar[SortColumns] = [(QuestReward.quest_id, False)]
+
+
+class BugReportAdmin(AdminModelView, model=BugReport):
+    can_export = False
+    category = "AI & diagnostics"
+    column_list: ClassVar[Sequence] = ["updated_at", "kind", "status", "occurrences", "description", "id"]
+    column_default_sort: ClassVar = ("updated_at", True)

@@ -1,0 +1,38 @@
+"""Bug intake and the unhandled HTTP error boundary."""
+
+import logging
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from app.api.bug_report_tasks import enqueue
+from app.api.deps import DBSession, OptionalUser
+from app.core.config import settings
+from app.db.session import async_session_maker
+from app.schemas.bug_report import BugReportCreate
+from app.schemas.responses import MessageResponse
+from app.services import bug_report_service
+
+router = APIRouter(tags=["Bug reports"])
+logger = logging.getLogger(__name__)
+
+
+@router.post("/bug-reports", status_code=202, openapi_extra={"security": [{}]})
+async def report_bug(data: BugReportCreate, db_session: DBSession, user: OptionalUser) -> MessageResponse:
+    """Accept anonymous reports or associate a valid bearer token with the report."""
+    await enqueue(await bug_report_service.submit(db_session, data, user.id if user else None))
+    return MessageResponse(msg="Report received")
+
+
+async def unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
+    """Capture on a fresh session and keep the original 500 independent of diagnostics."""
+    request_id = getattr(request.state, "request_id", "")
+    if settings.BUG_REPORT_CAPTURE:
+        route = getattr(request.scope.get("route"), "path", "unknown")
+        try:
+            async with async_session_maker() as session:
+                report_id = await bug_report_service.capture(session, exc, request.method, route, request_id)
+            await enqueue(report_id)
+        except Exception:
+            logger.exception("Failed to capture unhandled exception")
+    return JSONResponse({"detail": "Internal Server Error"}, status_code=500, headers={"X-Request-ID": request_id})

@@ -20,6 +20,7 @@ from starlette.responses import JSONResponse
 from app.admin.auth import AdminAuth
 from app.admin.views import (
     AccountMergeAdmin,
+    BugReportAdmin,
     ChatMessageAdmin,
     CraftingOrderAdmin,
     DwellerAdmin,
@@ -54,6 +55,7 @@ from app.admin.views import (
 )
 from app.api import deps
 from app.api.v1.api import api_router as api_router_v1
+from app.api.v1.endpoints.bug_reports import unhandled_exception
 from app.core.config import settings
 from app.core.health_check import HealthCheckResult, HealthCheckService, ServiceStatus
 from app.core.logfire_config import configure_logfire
@@ -185,6 +187,7 @@ def domain_exception_handler(_request: Request, exc: Exception) -> JSONResponse:
 
 # Single transport mapping point for transport-free domain exceptions (docs/backend/SERVICE_LAYER.md)
 app.add_exception_handler(DomainError, domain_exception_handler)
+app.add_exception_handler(Exception, unhandled_exception)
 
 # ProxyHeadersMiddleware adapts request.client and the URL scheme for the rest of the app. It is added before
 # SecurityMiddleware so the guard remains outside it and resolves the client from the trusted Traefik chain itself
@@ -329,6 +332,7 @@ admin.add_view(TeamMemberAdmin)
 admin.add_view(ObjectiveAdmin)
 admin.add_view(PromptAdmin)
 admin.add_view(LLInteractionAdmin)
+admin.add_view(BugReportAdmin)
 admin.add_view(GameStateAdmin)
 
 admin.add_view(CraftingOrderAdmin)

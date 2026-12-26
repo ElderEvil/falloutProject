@@ -110,6 +110,10 @@ class Settings(BaseSettings):
         "user-avatars",
     ]
 
+    BUG_REPORT_CAPTURE: bool = False
+    BUG_TRIAGE_ENABLED: bool = False
+    BUG_TRIAGE_DAILY_CAP: int = Field(default=50, ge=0)
+
     PYDANTIC_AI_GATEWAY_API_KEY: str | None = None
     PYDANTIC_AI_GATEWAY_ROUTE: str | None = None
     PYDANTIC_AI_GATEWAY_BASE_URL: str | None = None

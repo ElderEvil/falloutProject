@@ -17,6 +17,7 @@ from app import crud
 from app.admin import actions as admin_actions
 from app.admin.views import (
     AccountMergeAdmin,
+    BugReportAdmin,
     DwellerAdmin,
     GameStateAdmin,
     ItemAdmin,
@@ -44,6 +45,7 @@ from app.core.enums import (
 from app.core.security import create_access_token
 from app.crud.game_state import game_state_crud
 from app.models import Item
+from app.models.bug_report import BugReport
 from app.models.crafting_order import CraftingOrder
 from app.models.dweller import Dweller
 from app.models.llm_interaction import LLMInteraction
@@ -1212,3 +1214,24 @@ async def test_merge_accounts_rejects_oauth_provider_conflict(
 async def test_account_merge_audit_list_is_read_only(admin_client: AsyncClient) -> None:
     response = await admin_client.get("/admin/account-merge/list")
     assert response.status_code == 200
+
+
+async def test_report_diagnostics_are_escaped_and_detail_only(admin_client: AsyncClient, async_session: AsyncSession):
+    report = BugReport(
+        kind="user",
+        description="<script>report()</script>",
+        context={"route": "private-diagnostic"},
+        fingerprint="a" * 64,
+    )
+    async_session.add(report)
+    await async_session.commit()
+    assert not BugReportAdmin.can_export
+    listing = await admin_client.get("/admin/bug-report/list")
+    assert listing.status_code == 200
+    assert "private-diagnostic" not in listing.text
+    detail = await admin_client.get(f"/admin/bug-report/details/{report.id}")
+    assert detail.status_code == 200
+    assert "private-diagnostic" in detail.text
+    for page in (listing, detail):
+        assert "report()" in page.text
+        assert "<script>report()" not in page.text

@@ -33,6 +33,7 @@ _SECURITY_HEADERS = {
 }
 
 _AUTH_ENDPOINT_RATE_LIMITS = {
+    "/api/v1/bug-reports": (10, 60),
     "/api/v1/auth/login": (10, 60),
     "/api/v1/auth/refresh": (30, 60),
     "/api/v1/auth/forgot-password": (5, 60),

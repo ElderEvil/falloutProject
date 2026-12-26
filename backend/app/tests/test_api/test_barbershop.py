@@ -39,13 +39,6 @@ async def _make_room(
     )
 
 
-async def _staff(db_session: AsyncSession, room: Room, dweller: Dweller) -> None:
-    dweller.room_id = room.id
-    db_session.add(dweller)
-    await db_session.commit()
-    await db_session.refresh(dweller)
-
-
 async def _make_human(db_session: AsyncSession, dweller: Dweller) -> None:
     dweller.visual_attributes = {
         "race": "human",
@@ -65,7 +58,6 @@ async def test_read_barbershop_status(async_client, async_session, superuser_tok
     body = response.json()
     assert body["room_id"] == str(room.id)
     assert body["built"] is True
-    assert body["staffed"] is False
     assert body["fee"] == 450
     assert body["skin_fee"] == 200
     assert body["hair_fee"] == 250
@@ -86,7 +78,6 @@ async def test_read_barbershop_status_rejects_other_rooms(
 
 async def test_change_appearance_endpoint(async_client, async_session, superuser_token_headers, vault, dweller) -> None:
     room = await _make_room(async_session, vault)
-    await _staff(async_session, room, dweller)
     await _make_human(async_session, dweller)
     vault.bottle_caps = 500
     async_session.add(vault)
@@ -104,20 +95,6 @@ async def test_change_appearance_endpoint(async_client, async_session, superuser
     assert body["dweller"]["visual_attributes"]["skin_tone"] == "Tan"
     assert body["dweller"]["visual_attributes"]["hair_color"] == "black"
     assert "SkinTan_HairBlack" in body["dweller"]["image_url"]
-
-
-async def test_change_appearance_endpoint_requires_staffed_room(
-    async_client, async_session, superuser_token_headers, vault, dweller
-) -> None:
-    room = await _make_room(async_session, vault)
-    await _make_human(async_session, dweller)
-    response = await async_client.post(
-        f"/rooms/{room.id}/barbershop/dwellers/{dweller.id}",
-        json={"skin_tone": "Tan", "hair_color": "black"},
-        headers=superuser_token_headers,
-    )
-    assert response.status_code == 403
-    assert "Barbershop" in response.json()["detail"]
 
 
 APPEARANCE_CALLS = [

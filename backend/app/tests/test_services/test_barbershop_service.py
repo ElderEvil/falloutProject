@@ -1,16 +1,20 @@
 """Barbershop gate, fee, and appearance-change tests."""
 
+from typing import Any
+
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.core.enums import AgeGroupEnum, RoomTypeEnum, SPECIALEnum
+from app.core.enums import AgeGroupEnum, DwellerStatusEnum, RoomTypeEnum, SPECIALEnum
 from app.models.dweller import Dweller
 from app.models.room import Room
 from app.models.vault import Vault
 from app.schemas.barbershop import BarbershopChangeRequest
 from app.schemas.room import RoomCreate
 from app.services.barbershop_service import barbershop_service
+from app.services.dweller_assignment_service import dweller_assignment_service
+from app.services.room_assignment_policy import validate_room_assignment
 from app.utils.exceptions import (
     BarbershopRequiredException,
     ContentNoChangeException,
@@ -19,32 +23,28 @@ from app.utils.exceptions import (
 )
 
 
-async def _make_barbershop(db_session: AsyncSession, vault: Vault) -> Room:
+async def _make_barbershop(db_session: AsyncSession, vault: Vault, **overrides: Any) -> Room:
     return await crud.room.create(
         db_session,
         obj_in=RoomCreate(
-            name="Barbershop",
-            category=RoomTypeEnum.MISC,
-            ability=SPECIALEnum.CHARISMA,
-            population_required=50,
-            base_cost=10000,
-            incremental_cost=None,
-            t2_upgrade_cost=50000,
-            t3_upgrade_cost=None,
-            size_min=6,
-            size_max=6,
-            size=6,
-            tier=1,
-            vault_id=vault.id,
+            **{
+                "name": "Barbershop",
+                "category": RoomTypeEnum.MISC,
+                "ability": SPECIALEnum.CHARISMA,
+                "population_required": 50,
+                "base_cost": 10000,
+                "incremental_cost": None,
+                "t2_upgrade_cost": 50000,
+                "t3_upgrade_cost": None,
+                "size_min": 6,
+                "size_max": 6,
+                "size": 6,
+                "tier": 1,
+                "vault_id": vault.id,
+                **overrides,
+            }
         ),
     )
-
-
-async def _staff(db_session: AsyncSession, room: Room, dweller: Dweller) -> None:
-    dweller.room_id = room.id
-    db_session.add(dweller)
-    await db_session.commit()
-    await db_session.refresh(dweller)
 
 
 async def _set_human(
@@ -87,10 +87,8 @@ async def _fund(session: AsyncSession, vault: Vault, caps: int) -> Vault:
 
 
 @pytest.fixture
-async def shop(async_session: AsyncSession, vault: Vault, dweller: Dweller) -> Room:
-    room = await _make_barbershop(async_session, vault)
-    await _staff(async_session, room, dweller)
-    return room
+async def shop(async_session: AsyncSession, vault: Vault) -> Room:
+    return await _make_barbershop(async_session, vault)
 
 
 @pytest.fixture
@@ -104,11 +102,10 @@ async def funded(async_session: AsyncSession, vault: Vault) -> Vault:
     return await _fund(async_session, vault, 500)
 
 
-async def test_status_reports_built_unstaffed_barbershop(async_session: AsyncSession, vault: Vault) -> None:
+async def test_status_reports_a_built_barbershop(async_session: AsyncSession, vault: Vault) -> None:
     await _make_barbershop(async_session, vault)
     status = await barbershop_service.get_status(async_session, vault.id)
     assert status.built is True
-    assert status.staffed is False
     assert (status.fee, status.skin_fee) == (450, 200)
     assert (status.hair_fee, status.skin_tones) == (250, ["Pale", "Tan", "Brown", "Ebony"])
     assert status.hair_colors == ["blonde", "brunette", "black", "brown", "red", "gray", "violet", "aurora"]
@@ -119,10 +116,9 @@ async def test_require_available_rejects_missing_barbershop(async_session: Async
         await barbershop_service.require_available(async_session, vault.id)
 
 
-async def test_require_available_rejects_unstaffed_barbershop(async_session: AsyncSession, vault: Vault) -> None:
+async def test_a_built_barbershop_needs_no_worker(async_session: AsyncSession, vault: Vault) -> None:
     await _make_barbershop(async_session, vault)
-    with pytest.raises(BarbershopRequiredException, match="Assign at least one dweller"):
-        await barbershop_service.require_available(async_session, vault.id)
+    await barbershop_service.require_available(async_session, vault.id)
 
 
 async def test_change_appearance_deducts_fee_and_swaps_default_portrait(
@@ -227,13 +223,38 @@ async def test_change_appearance_rejects_no_change(
         await _change(async_session, shop, dweller, "Pale", "blonde")
 
 
-async def test_change_appearance_requires_the_room_to_be_staffed(
-    async_session: AsyncSession, vault: Vault, dweller: Dweller
+async def test_a_client_keeps_their_job(
+    async_session: AsyncSession, vault: Vault, dweller: Dweller, shop: Room, human: Dweller, funded: Vault
 ) -> None:
-    room = await _make_barbershop(async_session, vault)
-    await _set_human(async_session, dweller)
-    with pytest.raises(BarbershopRequiredException, match="this Barbershop"):
-        await _change(async_session, room, dweller, "Tan", "black")
+    diner = await _make_barbershop(async_session, vault, name="Diner", category=RoomTypeEnum.PRODUCTION)
+    dweller.room_id, dweller.status = diner.id, DwellerStatusEnum.WORKING
+    async_session.add(dweller)
+    await async_session.commit()
+    await _change(async_session, shop, dweller, "Tan", "black")
+    await async_session.refresh(dweller)
+    assert (dweller.room_id, dweller.status) == (diner.id, DwellerStatusEnum.WORKING)
+
+
+async def test_a_client_must_be_in_the_vault(
+    async_session: AsyncSession, dweller: Dweller, shop: Room, human: Dweller, funded: Vault
+) -> None:
+    dweller.status = DwellerStatusEnum.EXPLORING
+    async_session.add(dweller)
+    await async_session.commit()
+    with pytest.raises(ValidationException, match="outside the vault"):
+        await _change(async_session, shop, dweller, "Tan", "black")
+
+
+async def test_nobody_is_posted_to_the_barbershop(async_session: AsyncSession, vault: Vault, dweller: Dweller) -> None:
+    shop = await _make_barbershop(async_session, vault)
+    with pytest.raises(ValidationException, match="Nobody works in the Barbershop"):
+        await validate_room_assignment(async_session, dweller, shop)
+    dweller.age_group, dweller.room_id, dweller.status = AgeGroupEnum.ADULT, None, DwellerStatusEnum.IDLE
+    async_session.add(dweller)
+    await async_session.commit()
+    await _make_barbershop(async_session, vault, name="Overseer's Office", category=RoomTypeEnum.QUESTS)
+    await dweller_assignment_service.auto_assign_all_rooms(async_session, vault.id)
+    assert await crud.dweller.count_in_room(async_session, shop.id) == 0
 
 
 @pytest.mark.parametrize("name", ["Piper", "Lucy_MacLean"])

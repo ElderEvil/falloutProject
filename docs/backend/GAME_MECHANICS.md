@@ -815,6 +815,10 @@ Barbershop is separate: it admits humans and human-presenting synths (`passes_as
 ghoul and super mutant is rejected there. All synth generations remain explicitly non-breeding,
 including Gen-3: passing as human is a social/visual rule, not a reproduction rule.
 
+**The Barbershop has no worker.** A built Barbershop is always open. Nobody can be posted there
+(`validate_room_assignment` and auto-assignment both refuse it); a client only visits and keeps
+their room and status, but must be inside the vault.
+
 **Barbershop pricing.** A haircut or color change costs 250 caps by default. Violet and Aurora
 add 150 caps when applied. A skin change costs 200 caps independently, even when a gradient
 is already worn. The studio reads all three prices from room status. Raider cuts have fixed

@@ -86,7 +86,7 @@ async def quota_dweller_fixture(async_session: AsyncSession, quota_user: User) -
             luck=5,
         ),
     )
-    barbershop = await crud.room.create(
+    await crud.room.create(
         db_session=async_session,
         obj_in=RoomCreate(
             name="Barbershop",
@@ -104,9 +104,6 @@ async def quota_dweller_fixture(async_session: AsyncSession, quota_user: User) -
             vault_id=vault.id,
         ),
     )
-    dweller.room_id = barbershop.id
-    async_session.add(dweller)
-    await async_session.commit()
     return await crud.dweller.get_full_info(async_session, dweller.id)
 
 

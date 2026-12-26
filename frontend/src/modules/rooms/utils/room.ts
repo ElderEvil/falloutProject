@@ -13,7 +13,7 @@ export function getTrainingRoomCapacity(room: Pick<Room, 'size' | 'size_min'>): 
 }
 
 /**
- * Whether any room can take one more worker. Elevators hold no one, and an apprentice
+ * Whether any room can take one more worker. Elevators and the Barbershop hold no one, and an apprentice
  * does not take a worker slot. Needs the whole roster: a filtered page under-counts.
  */
 export function hasFreeWorkerSlot(
@@ -26,7 +26,7 @@ export function hasFreeWorkerSlot(
   }
   return rooms.some(
     (room) =>
-      room.name.toLowerCase() !== 'elevator' &&
+      !['elevator', 'barbershop'].includes(room.name.toLowerCase()) &&
       (workers.get(room.id) ?? 0) < getTrainingRoomCapacity(room)
   )
 }

@@ -1205,9 +1205,9 @@ whose worst-case peak reaches the limit).
 |---|---:|---:|
 | Reserved superuser slots | `POSTGRES_RESERVED_CONNECTIONS` | 3 |
 | API | `WEB_CONCURRENCY` 1 × (`API_DB_POOL_SIZE` 10 + `API_DB_MAX_OVERFLOW` 5) | 15 |
-| Dramatiq tasks | 2 processes × 8 threads × (`TASK_DB_POOL_SIZE` 2 + `TASK_DB_MAX_OVERFLOW` 0) | 32 |
-| **Worst-case database connections** | | **50** |
-| **Headroom below 100** | | **50** |
+| Dramatiq tasks | 2 processes × 8 threads × (`TASK_DB_POOL_SIZE` 3 + `TASK_DB_MAX_OVERFLOW` 0) | 48 |
+| **Worst-case database connections** | | **66** |
+| **Headroom below 100** | | **34** |
 
 The API deployment is one replica and pins `WEB_CONCURRENCY=1` (uvicorn reads it when
 `--workers` is absent), so a value inherited from the secret cannot spawn extra process
@@ -1215,9 +1215,9 @@ pools behind the budget. The old `POOL_SIZE` calculation from
 `DB_POOL_SIZE // WEB_CONCURRENCY` plus `max_overflow=64` (up to 73 connections for a
 single API process) was both misleading and over budget.
 The worker deployment keeps `replicas: 1`; Dramatiq's default thread count is 8, passed
-explicitly as `--threads "${DRAMATIQ_THREADS:-8}"`. A tick holds one session while a
-nested objective handler can open a second, which is why each loop keeps `pool_size=2`
-by default. Production overrides both in the worker manifest: `DRAMATIQ_PROCESSES=3`
+explicitly as `--threads "${DRAMATIQ_THREADS:-8}"`. A combat tick holds its lock
+connection and its session while a nested objective handler opens a third, which is why each
+loop needs `pool_size=3`. Production raises the process count in the worker manifest: `DRAMATIQ_PROCESSES=3`
 (the vault tick is CPU-bound with one GIL per process, and the pod's CPU limit is 3;
 see #1134) with `TASK_DB_POOL_SIZE=3`, for 3 + 15 + 3×8×3 = **90** worst-case
 connections. A pool of 4 with three processes would reach 114 and fail the startup check.

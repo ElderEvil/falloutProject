@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.217.0 (2026-12-27)
+
+### Features
+
+* capture and triage new bug reports and API exceptions 29c264a
+* capture and triage new bug reports and API exceptions ([#2127](https://github.com/ElderEvil/falloutProject/issues/2127)) ff7b1da
+
+### Bug Fixes
+
+* reject invalid PostgreSQL text and bound automatic error capture de59895
+
+### Code Refactoring
+
+* own exception capture sessions in the bug report service c720792
+
 ## 3.216.0 (2026-12-26)
 
 ### Features

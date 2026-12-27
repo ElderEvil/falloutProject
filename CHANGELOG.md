@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.219.1 (2026-12-27)
+
+### Bug Fixes
+
+* share request IDs across middleware and logging with evillab-kit ([#2133](https://github.com/ElderEvil/falloutProject/issues/2133)) 8de734c
+
 ## 3.219.0 (2026-12-27)
 
 ### Features

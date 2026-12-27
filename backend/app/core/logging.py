@@ -2,20 +2,17 @@
 
 import logging
 import sys
-from contextvars import ContextVar
 from typing import Any
 
+from evillab_kit import get_request_id
 from pythonjsonlogger import jsonlogger
-
-# Context var for request ID tracking across async operations
-request_id_ctx_var: ContextVar[str | None] = ContextVar("request_id", default=None)
 
 
 class RequestIdFilter(logging.Filter):
     """Add request ID to log records from context variable."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        record.request_id = request_id_ctx_var.get()  # type: ignore[attr-defined]
+        record.request_id = get_request_id()
         return True
 
 
@@ -110,8 +107,3 @@ def setup_logging(
     logging.getLogger("urllib3").setLevel(logging.WARNING)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
-
-
-def set_request_id(request_id: str) -> None:
-    """Set request ID in context for current async task."""
-    request_id_ctx_var.set(request_id)

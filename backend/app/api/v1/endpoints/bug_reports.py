@@ -1,5 +1,6 @@
 """Bug intake and the unhandled HTTP error boundary."""
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, Request
@@ -14,6 +15,8 @@ from app.services import bug_report_service
 
 router = APIRouter(tags=["Bug reports"])
 logger = logging.getLogger(__name__)
+CAPTURE_TIMEOUT = 1.0
+_capture_slot = asyncio.Lock()
 
 
 @router.post("/bug-reports", status_code=202, openapi_extra={"security": [{}]})
@@ -26,11 +29,13 @@ async def report_bug(data: BugReportCreate, db_session: DBSession, user: Optiona
 async def unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
     """Capture on a fresh session and keep the original 500 independent of diagnostics."""
     request_id = getattr(request.state, "request_id", "")
-    if settings.BUG_REPORT_CAPTURE:
+    # A failing database must not draw a second connection for every failed request.
+    if settings.BUG_REPORT_CAPTURE and not _capture_slot.locked():
         route = getattr(request.scope.get("route"), "path", "unknown")
         try:
-            report_id = await bug_report_service.capture(exc, request.method, route, request_id)
-            await enqueue(report_id)
+            async with _capture_slot, asyncio.timeout(CAPTURE_TIMEOUT):
+                report_id = await bug_report_service.capture(exc, request.method, route, request_id)
+                await enqueue(report_id)
         except Exception:
             logger.exception("Failed to capture unhandled exception")
     return JSONResponse({"detail": "Internal Server Error"}, status_code=500, headers={"X-Request-ID": request_id})

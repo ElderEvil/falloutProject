@@ -1,7 +1,8 @@
+import asyncio
 from unittest.mock import Mock
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
@@ -28,6 +29,9 @@ async def test_anonymous_reports_are_deduplicated(async_client, async_session):
     "payload",
     [
         {"description": "   "},
+        {"description": "bad\x00text"},
+        {"description": "test", "context": {"items": [{"text": "bad\x00value"}]}},
+        {"description": "test", "context": {"bad\x00key": 1}},
         {"description": "test", "context": {"text": "é" * 8192}},
         {"description": "test", "kind": "auto"},
     ],
@@ -108,3 +112,30 @@ async def test_commit_failure_never_queues_a_report(async_client, async_session,
     await async_session.rollback()
     assert not (await async_session.exec(select(BugReport))).all()
     send.assert_not_called()
+
+
+async def test_capture_sheds_concurrent_failures_and_times_out(monkeypatch):
+    from contextlib import asynccontextmanager
+
+    from app.api.v1.endpoints import bug_reports
+
+    started = asyncio.Event()
+    admissions = []
+
+    @asynccontextmanager
+    async def unavailable():
+        admissions.append(1)
+        started.set()
+        await asyncio.Event().wait()
+        yield
+
+    monkeypatch.setattr(settings, "BUG_REPORT_CAPTURE", True)
+    monkeypatch.setattr(bug_report_service, "async_session_maker", unavailable)
+    monkeypatch.setattr(bug_reports, "CAPTURE_TIMEOUT", 0.1, raising=False)
+    request = Request({"type": "http", "method": "GET"})
+    async with asyncio.timeout(1):
+        first = asyncio.create_task(bug_reports.unhandled_exception(request, RuntimeError()))
+        await started.wait()
+        second = await bug_reports.unhandled_exception(request, RuntimeError())
+        assert (await first).status_code == second.status_code == 500
+        assert len(admissions) == 1

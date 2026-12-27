@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.219.0 (2026-12-27)
+
+### Features
+
+* let players report bugs with screenshots and request diagnostics ([#2130](https://github.com/ElderEvil/falloutProject/issues/2130)) b6c8827, closes #2036
+
 ## 3.218.0 (2026-12-27)
 
 ### Features

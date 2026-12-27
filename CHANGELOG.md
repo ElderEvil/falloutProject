@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.218.0 (2026-12-27)
+
+### Features
+
+* accept private screenshots with authenticated bug reports ([#2128](https://github.com/ElderEvil/falloutProject/issues/2128)) 8ef4e10
+
 ## 3.217.0 (2026-12-27)
 
 ### Features

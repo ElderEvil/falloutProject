@@ -40,3 +40,12 @@ async def close_shared_redis() -> None:
     if client is not None:
         _holder.client = None
         await client.aclose()
+
+
+async def increment_expiring_counter(redis: Redis, key: str, ttl_seconds: int) -> int:
+    """Atomically count attempts without leaving a permanent key after a crash."""
+    async with redis.pipeline(transaction=True) as pipe:
+        pipe.incr(key)
+        pipe.expire(key, ttl_seconds)
+        count, _ = await pipe.execute()
+    return count

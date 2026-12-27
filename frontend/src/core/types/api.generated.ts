@@ -379,6 +379,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bug-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Bug
+         * @description Accept anonymous reports or associate a valid bearer token with the report.
+         */
+        post: operations["report_bug_api_v1_bug_reports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vaults/{vault_id}/caravan": {
         parameters: {
             query?: never;
@@ -6791,6 +6811,15 @@ export interface components {
              */
             created_at: string;
         };
+        /** BugReportCreate */
+        BugReportCreate: {
+            /** Description */
+            description: string;
+            /** Context */
+            context?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+        };
         /** CapsGranted */
         CapsGranted: {
             /**
@@ -10612,6 +10641,7 @@ export interface components {
             /** Timeout Seconds */
             timeout_seconds: number;
         };
+        JsonValue: unknown;
         /** JunkCreate */
         JunkCreate: {
             /** Name */
@@ -15606,6 +15636,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+        };
+    };
+    report_bug_api_v1_bug_reports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BugReportCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

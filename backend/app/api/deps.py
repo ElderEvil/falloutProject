@@ -98,6 +98,21 @@ async def get_current_active_user(current_user: CurrentUser) -> User:
 CurrentActiveUser = Annotated[User, Depends(get_current_active_user)]
 
 
+async def get_optional_user(
+    db_session: DBSession,
+    token: Annotated[
+        str | None, Depends(OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login", auto_error=False))
+    ],
+) -> User | None:
+    """Allow anonymous intake while applying normal checks to supplied bearer tokens."""
+    if token is None:
+        return None
+    return await get_current_active_user(await get_current_user(db_session, token))
+
+
+OptionalUser = Annotated[User | None, Depends(get_optional_user)]
+
+
 async def get_stream_active_user(user: StreamUser) -> User:
     """Apply the same active-user policy on the uncapped session."""
     return await get_current_active_user(user)

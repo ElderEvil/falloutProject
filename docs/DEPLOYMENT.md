@@ -626,6 +626,26 @@ For the complete provider, local verification, Logfire, and Hetzner procedure, s
   Configure the selected upstream provider/model in Pydantic AI Gateway before enabling the key. The backend will log
   `AI initialized via Gateway (<provider>/<model>)` after a successful rollout.
 
+### Bug reports and exception triage
+
+Apply Alembic revision `d4e5f6a7b8c9` before rolling out the API and worker. Players can submit a
+description and up to 16 KiB of JSON context to `POST /api/v1/bug-reports` with or without a bearer
+token. The production guard limits this endpoint to ten requests per IP per minute. Treat report
+content as private, untrusted input. Inspect reports in SQLAdmin under **AI & diagnostics → Bug Reports**.
+
+- Set `BUG_REPORT_CAPTURE=true` on the API to record unhandled HTTP errors. The stored stack contains
+  frame locations without exception messages, local variables or request bodies. During failure
+  bursts, each API process admits one automatic capture at a time with a one-second timeout.
+  Overlapping failures can therefore be missing from the occurrence count.
+- Set `BUG_TRIAGE_ENABLED=true` on both the API and worker to classify new fingerprints through the
+  configured Pydantic AI Gateway. The model receives the description and stack locations. Player text
+  can contain personal information. The context object and account ID stay out of the prompt.
+- `BUG_TRIAGE_DAILY_CAP` defaults to 50 attempts per UTC day across workers. Both switches default to
+  off. When the gateway is unavailable, dispatch fails or the cap is exhausted, reports stay `new`.
+  Repeats increment the occurrence count and do not schedule another attempt. Redis holds the daily
+  counter. Before rebuilding Redis from empty, disable triage on the worker until the next UTC day
+  to avoid spending the same allowance twice.
+
 ### Environment Files
 
 | File | Purpose |

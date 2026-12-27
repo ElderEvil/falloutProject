@@ -168,7 +168,7 @@ jobs:
             frontend/src-tauri/target/release/bundle/SHA256SUMS.linux
           if-no-files-found: error
           compression-level: 0
-          retention-days: 14
+          retention-days: 1
 
       - name: Attach packages to release
         if: inputs.release_tag != ''
@@ -294,7 +294,7 @@ jobs:
             frontend/src-tauri/target/release/bundle/SHA256SUMS.windows
           if-no-files-found: error
           compression-level: 0
-          retention-days: 14
+          retention-days: 1
 
       - name: Attach packages to release
         if: inputs.release_tag != ''

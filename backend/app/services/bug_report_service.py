@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.crud import bug_report
 from app.db.redis import increment_expiring_counter
+from app.db.session import async_session_maker
 from app.models.bug_report import BugReport
 from app.schemas.bug_report import BugReportCreate, BugTriage
 from app.services.ai_service import AIService
@@ -132,21 +133,21 @@ async def submit_screenshot(
     return report.id
 
 
-async def capture(session: AsyncSession, exc: Exception, method: str, route: str, request_id: str) -> UUID | None:
+async def capture(exc: Exception, method: str, route: str, request_id: str) -> UUID | None:
     # Don't persist raw URLs, request bodies, exception messages, source or local variables.
     frames = traceback.extract_tb(exc.__traceback__, limit=-30)
     stack = "\n".join(f"{Path(frame.filename).name}:{frame.lineno} in {frame.name}" for frame in frames)
     error = type(exc).__qualname__
-    return await _save_transaction(
-        session,
-        BugReport(
-            kind="auto",
-            description=f"{error} on {method} {route}",
-            context={"method": method, "route": route, "request_id": request_id[:128]},
-            traceback=stack,
-            fingerprint=_fingerprint("auto", error, method, route, stack),
-        ),
+    report = BugReport(
+        kind="auto",
+        description=f"{error} on {method} {route}",
+        context={"method": method, "route": route, "request_id": request_id[:128]},
+        traceback=stack,
+        fingerprint=_fingerprint("auto", error, method, route, stack),
     )
+    # The failed request may have left its transaction unusable.
+    async with async_session_maker() as session:
+        return await _save_transaction(session, report)
 
 
 async def triage(session: AsyncSession, redis: Redis, report_id: UUID) -> None:

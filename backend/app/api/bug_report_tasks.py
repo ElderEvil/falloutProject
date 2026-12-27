@@ -1,11 +1,11 @@
 """Dramatiq delivery for committed bug reports."""
 
+import asyncio
 import logging
 from uuid import UUID
 
 import dramatiq
 from redis.asyncio import Redis
-from starlette.concurrency import run_in_threadpool
 
 import app.core.dramatiq  # ruff: ignore[unused-import] - configure the broker before registering the actor
 from app.core.async_runtime import run_async
@@ -32,6 +32,6 @@ async def enqueue(report_id: UUID | None) -> None:
     if report_id is None or not settings.BUG_TRIAGE_ENABLED:
         return
     try:
-        await run_in_threadpool(triage_bug_report.send, str(report_id))
+        await asyncio.to_thread(triage_bug_report.send, str(report_id))
     except Exception:
         logger.exception("Could not queue committed bug report %s", report_id)

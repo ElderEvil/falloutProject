@@ -1,15 +1,10 @@
-"""Single clock source for the application.
+"""Application clock and game-specific deadline handling."""
 
-utcnow returns timezone-aware UTC (datetime.utcnow is deprecated since 3.12) for the
-timestamptz contract; UTCDateTime normalizes SQLite storage.
-"""
+from datetime import datetime, timedelta
 
-from datetime import UTC, datetime, timedelta
+from evillab_kit import as_naive_utc, as_utc, utcnow
 
-
-def utcnow() -> datetime:
-    """Return the current time as a timezone-aware UTC datetime."""
-    return datetime.now(UTC)
+__all__ = ["as_naive_utc", "as_utc", "shift_deadline_window", "utcnow"]
 
 
 def shift_deadline_window(
@@ -21,15 +16,3 @@ def shift_deadline_window(
     """
     shift = max(timedelta(0), min(paused, resumed_at - started_at))
     return started_at + shift, ends_at + shift
-
-
-def as_utc(value: datetime) -> datetime:
-    """Return value as timezone-aware UTC; naive values (legacy JSON/assigned) are interpreted
-    as UTC, aware values converted, not relabelled.
-    """
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
-
-
-def as_naive_utc(value: datetime) -> datetime:
-    """Return ``value`` as a naive UTC datetime for legacy JSON and identity boundaries."""
-    return as_utc(value).replace(tzinfo=None)

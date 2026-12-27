@@ -1,23 +1,9 @@
-"""Shared pagination bounds; retain the existing query names and page defaults."""
+"""Keep the game-specific page sizes alongside the shared query types."""
 
-from typing import Annotated
+from evillab_kit import OffsetPagination, PageLimit, Pagination
+from pydantic import Field
 
-from pydantic import BaseModel, Field
-
-PageLimit = Annotated[int, Field(ge=1, le=1000)]
-
-
-class Pagination(BaseModel):
-    """A page of rows; 1,000 supports complete-roster dashboard fetches."""
-
-    skip: int = Field(0, ge=0)
-    limit: PageLimit = 100
-
-
-class OffsetPagination(Pagination):
-    """Preserve the chat and notification APIs' public offset parameter."""
-
-    skip: int = Field(0, alias="offset", ge=0)
+__all__ = ["NotificationPagination", "OffsetPagination", "PageLimit", "Pagination", "PetPagination"]
 
 
 class NotificationPagination(OffsetPagination):

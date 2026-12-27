@@ -10,6 +10,9 @@ resolution-markers = [
 exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
 exclude-newer-span = "P3D"
 
+[options.exclude-newer-package]
+evillab-kit = "2026-12-27T16:51:14Z"
+
 [[package]]
 name = "agent-detector"
 version = "2.0.0"
@@ -719,6 +722,21 @@ wheels = [
 ]
 
 [[package]]
+name = "evillab-kit"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "sqlalchemy" },
+    { name = "sqlmodel" },
+    { name = "starlette" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c0/2b/1363782e39f0a4afd3846ff36b716aeaafb1d6db83408729e12fab64ce6f/evillab_kit-0.1.0.tar.gz", hash = "sha256:91ce3c7dec31afd93e21bc59b80824e4081449b2db1d322daa437d95effa54a3", size = 10870, upload-time = "2026-12-27T16:51:13.93Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d3/b1/37b2ee3b335e2429a1d95f9014e8488361cf45263545a6dd587067ff9403/evillab_kit-0.1.0-py3-none-any.whl", hash = "sha256:c7018daa4a446cfc83a0bd83e014648e417764c1fa7f4648af1da8fedad1ac08", size = 9464, upload-time = "2026-12-27T16:51:13.214Z" },
+]
+
+[[package]]
 name = "execnet"
 version = "2.1.2"
 source = { registry = "https://pypi.org/simple" }
@@ -792,6 +810,7 @@ dependencies = [
     { name = "boto3" },
     { name = "botocore" },
     { name = "dramatiq", extra = ["redis"] },
+    { name = "evillab-kit" },
     { name = "faker" },
     { name = "fastapi", extra = ["standard"] },
     { name = "fastapi-guard" },
@@ -849,6 +868,7 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.43.67,<2.0" },
     { name = "botocore", specifier = ">=1.34.0,<2.0" },
     { name = "dramatiq", extras = ["redis"], specifier = ">=2.2.0,<3" },
+    { name = "evillab-kit", specifier = ">=0.1.0,<0.2" },
     { name = "faker", specifier = ">=40.31.0" },
     { name = "fastapi", extras = ["standard"], specifier = ">=0.167.0,<0.169" },
     { name = "fastapi-guard", specifier = ">=7.7.0,<9" },

@@ -1,48 +1,8 @@
-from datetime import datetime
-from uuid import UUID, uuid7
-
+from evillab_kit import BaseUUIDModel, SoftDeleteMixin, TimeStampMixin
 from sqlmodel import Field, SQLModel
 from sqlmodel.main import SQLModelConfig
 
-from app.utils.time import utcnow
-from app.utils.types import UTCDateTime
-
-
-class TimeStampMixin(SQLModel):
-    """Timestamps as timezone-aware UTC: PostgreSQL timestamptz; SQLite stores naive UTC text
-    and UTCDateTime re-attaches UTC on read.
-    """
-
-    created_at: datetime | None = Field(sa_type=UTCDateTime, default_factory=utcnow)
-    updated_at: datetime | None = Field(
-        sa_type=UTCDateTime,
-        default_factory=utcnow,
-        sa_column_kwargs={"onupdate": utcnow},
-    )
-
-
-class BaseUUIDModel(SQLModel):
-    id: UUID = Field(
-        default_factory=uuid7,
-        primary_key=True,
-        index=True,
-        nullable=False,
-    )
-
-
-class SoftDeleteMixin(SQLModel):
-    is_deleted: bool = Field(default=False, index=True)
-    deleted_at: datetime | None = Field(sa_type=UTCDateTime, default=None)
-
-    def soft_delete(self):
-        """Marks the object as deleted."""
-        self.is_deleted = True
-        self.deleted_at = utcnow()
-
-    def restore(self):
-        """Restores the object if it was soft-deleted."""
-        self.is_deleted = False
-        self.deleted_at = None
+__all__ = ["BaseUUIDModel", "SPECIALModel", "SoftDeleteMixin", "TimeStampMixin"]
 
 
 class SPECIALModel(SQLModel):

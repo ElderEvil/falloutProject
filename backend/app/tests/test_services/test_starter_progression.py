@@ -3,7 +3,6 @@
 import random
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from importlib import import_module
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -181,7 +180,7 @@ async def test_starter_cohorts_reach_office_without_random_loot(
                     assert missing == len(couples)
                     clock = Mock(wraps=datetime)
                     clock.now.return_value = datetime.now(UTC)
-                    monkeypatch.setattr(import_module("app.utils.time"), "datetime", clock)
+                    monkeypatch.setattr("evillab_kit.time.datetime", clock)
                     pregnancies = [
                         await breeding_service.create_pregnancy(async_session, mother.id, father.id)
                         for mother, father in couples

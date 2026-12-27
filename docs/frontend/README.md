@@ -32,6 +32,8 @@ and cutting-edge JavaScript tooling.
 
 ### Design System
 
+Use the [OpenPencil workflow](../../scripts/openpencil/README.md) to draft editable screens, review state changes and prepare a Vue handoff.
+
 - **100+ Design Tokens** - Colors, typography, spacing, shadows
 - **Terminal Green/Amber/Tile Themes** - Fallout-inspired monochrome aesthetic
 - **CRT Effects** - Scanlines, flicker, phosphor glow

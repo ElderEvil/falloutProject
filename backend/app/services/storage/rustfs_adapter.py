@@ -127,6 +127,16 @@ class RustFSAdapter:
         except ClientError as e:
             logger.warning(f"Could not set bucket policy for {bucket_name}: {e}")
 
+    def _check_private_bucket(self, bucket: str) -> None:
+        # Reject even an unfamiliar policy rather than risk publishing private files.
+        try:
+            self.client.get_bucket_policy(Bucket=bucket)
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "NoSuchBucketPolicy":
+                return
+            raise FileUploadError("Cannot verify private bucket") from exc
+        raise FileUploadError("Private uploads require a bucket without a policy")
+
     def upload_file(
         self,
         file_data: bytes,
@@ -134,13 +144,18 @@ class RustFSAdapter:
         *,
         file_type: str = "image/png",
         bucket_name: str | None = None,
+        require_private: bool = False,
     ) -> str:
         if not self.enabled or not self.client:
             logger.warning(f"RustFS disabled, skipping upload for {file_name}")
             return ""
 
         bucket_name = bucket_name or self.default_bucket_name
+        if require_private and self._is_public_bucket(bucket_name):
+            raise FileUploadError("Cannot use a public bucket for private uploads")
         self._ensure_bucket_exists(bucket_name)
+        if require_private:
+            self._check_private_bucket(bucket_name)
 
         file_size = len(file_data)
         if file_size == 0:

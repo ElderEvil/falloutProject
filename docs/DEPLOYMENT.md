@@ -633,6 +633,12 @@ description and up to 16 KiB of JSON context to `POST /api/v1/bug-reports` with 
 token. The production guard limits this endpoint to ten requests per IP per minute. Treat report
 content as private, untrusted input. Inspect reports in SQLAdmin under **AI & diagnostics → Bug Reports**.
 
+Authenticated players can attach one PNG, JPEG or WebP image to `POST /api/v1/bug-reports/with-screenshot`.
+The source must be at most 12 megapixels. Both the upload and the re-encoded JPEG must fit in 3 MiB.
+Keep the RustFS `bug-reports` bucket private and free of bucket policies. SQLAdmin shows the object key
+in the report context. If storage cleanup fails or the process dies during an upload, check for an
+unreferenced object before removing it. Reconcile the key against committed reports first.
+
 - Set `BUG_REPORT_CAPTURE=true` on the API to record unhandled HTTP errors. The stored stack contains
   frame locations without exception messages, local variables or request bodies. During failure
   bursts, each API process admits one automatic capture at a time with a one-second timeout.

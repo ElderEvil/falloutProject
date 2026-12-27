@@ -399,6 +399,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bug-reports/with-screenshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report With Screenshot
+         * @description Attach a private screenshot of up to 3 MiB. Context is a JSON object encoded as text.
+         */
+        post: operations["report_with_screenshot_api_v1_bug_reports_with_screenshot_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vaults/{vault_id}/caravan": {
         parameters: {
             query?: never;
@@ -6747,6 +6767,21 @@ export interface components {
         Body_refresh_access_token_api_v1_auth_refresh_post: {
             /** Refresh Token */
             refresh_token: string;
+        };
+        /** Body_report_with_screenshot_api_v1_bug_reports_with_screenshot_post */
+        Body_report_with_screenshot_api_v1_bug_reports_with_screenshot_post: {
+            /**
+             * Screenshot
+             * Format: binary
+             */
+            screenshot: string;
+            /** Description */
+            description: string;
+            /**
+             * Context
+             * @default {}
+             */
+            context: string;
         };
         /** Body_reset_password_api_v1_auth_reset_password_post */
         Body_reset_password_api_v1_auth_reset_password_post: {
@@ -15650,6 +15685,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BugReportCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_with_screenshot_api_v1_bug_reports_with_screenshot_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_report_with_screenshot_api_v1_bug_reports_with_screenshot_post"];
             };
         };
         responses: {

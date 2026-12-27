@@ -8,7 +8,6 @@ from fastapi.responses import JSONResponse
 from app.api.bug_report_tasks import enqueue
 from app.api.deps import DBSession, OptionalUser
 from app.core.config import settings
-from app.db.session import async_session_maker
 from app.schemas.bug_report import BugReportCreate
 from app.schemas.responses import MessageResponse
 from app.services import bug_report_service
@@ -30,8 +29,7 @@ async def unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
     if settings.BUG_REPORT_CAPTURE:
         route = getattr(request.scope.get("route"), "path", "unknown")
         try:
-            async with async_session_maker() as session:
-                report_id = await bug_report_service.capture(session, exc, request.method, route, request_id)
+            report_id = await bug_report_service.capture(exc, request.method, route, request_id)
             await enqueue(report_id)
         except Exception:
             logger.exception("Failed to capture unhandled exception")

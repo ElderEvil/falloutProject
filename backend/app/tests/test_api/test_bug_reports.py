@@ -6,10 +6,10 @@ from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
 from app.api.bug_report_tasks import triage_bug_report
-from app.api.v1.endpoints import bug_reports
 from app.core.config import settings
 from app.middleware.request_id import RequestIdMiddleware
 from app.models.bug_report import BugReport
+from app.services import bug_report_service
 from main import app
 
 
@@ -58,7 +58,7 @@ async def test_capture_is_opt_in_and_groups_dynamic_routes(async_session, sessio
     application = FastAPI()
     application.add_middleware(RequestIdMiddleware)
     application.add_exception_handler(Exception, app.exception_handlers[Exception])
-    monkeypatch.setattr(bug_reports, "async_session_maker", session_factory)
+    monkeypatch.setattr(bug_report_service, "async_session_maker", session_factory)
     monkeypatch.setattr(settings, "BUG_TRIAGE_ENABLED", True)
     send = Mock()
     monkeypatch.setattr(triage_bug_report, "send", send)

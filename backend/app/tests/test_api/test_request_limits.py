@@ -1,12 +1,17 @@
 """The request body ceiling and multipart parse bounds wired from Settings."""
 
+import logging
+
 import pytest
+from evillab_kit import RequestIdMiddleware
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from httpx import ASGITransport, AsyncClient
 from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 
 from app.core.config import settings
-from app.middleware.request_id import RequestIdMiddleware
+from app.core.logging import RequestIdFilter
 from main import app
 
 
@@ -93,3 +98,33 @@ async def test_browser_can_read_failed_request_id(async_client) -> None:
     assert response.status_code == 404
     assert response.headers["x-request-id"]
     assert "x-request-id" in response.headers.get("access-control-expose-headers", "").lower()
+
+
+@pytest.mark.parametrize("fail", [False, True])
+async def test_request_logs_share_one_response_id_and_restore_the_previous_context(fail: bool) -> None:
+    def logged_id() -> str | None:
+        record = logging.makeLogRecord({})
+        RequestIdFilter().filter(record)
+        return getattr(record, "request_id", None)
+
+    previous = logged_id()
+    application = FastAPI()
+    application.add_middleware(RequestIdMiddleware)
+    seen = []
+
+    @application.get("/")
+    async def probe(request: Request) -> Response:
+        seen.append((request.state.request_id, logged_id()))
+        if fail:
+            raise RuntimeError("test failure")
+        return Response(headers={"X-Request-ID": "downstream"})
+
+    async with AsyncClient(transport=ASGITransport(app=application), base_url="http://test") as client:
+        if fail:
+            with pytest.raises(RuntimeError, match="test failure"):
+                await client.get("/", headers={"X-Request-ID": "proxy-id"})
+        else:
+            response = await client.get("/", headers={"X-Request-ID": "proxy-id"})
+            assert response.headers.get_list("x-request-id") == ["proxy-id"]
+    assert seen == [("proxy-id", "proxy-id")]
+    assert logged_id() == previous

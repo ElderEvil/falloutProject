@@ -2,13 +2,13 @@ import asyncio
 from unittest.mock import Mock
 
 import pytest
+from evillab_kit import RequestIdMiddleware, get_request_id, set_request_id
 from fastapi import FastAPI, Request
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
 from app.api.bug_report_tasks import triage_bug_report
 from app.core.config import settings
-from app.middleware.request_id import RequestIdMiddleware
 from app.models.bug_report import BugReport
 from app.services import bug_report_service
 from main import app
@@ -124,7 +124,7 @@ async def test_capture_sheds_concurrent_failures_and_times_out(monkeypatch):
 
     @asynccontextmanager
     async def unavailable():
-        admissions.append(1)
+        admissions.append(get_request_id())
         started.set()
         await asyncio.Event().wait()
         yield
@@ -132,10 +132,18 @@ async def test_capture_sheds_concurrent_failures_and_times_out(monkeypatch):
     monkeypatch.setattr(settings, "BUG_REPORT_CAPTURE", True)
     monkeypatch.setattr(bug_report_service, "async_session_maker", unavailable)
     monkeypatch.setattr(bug_reports, "CAPTURE_TIMEOUT", 0.1, raising=False)
-    request = Request({"type": "http", "method": "GET"})
+    request = Request({"type": "http", "method": "GET", "state": {"request_id": "failed-request"}})
+
+    async def capture_and_check_context():
+        set_request_id("outer-request")
+        response = await bug_reports.unhandled_exception(request, RuntimeError())
+        assert get_request_id() == "outer-request"
+        return response
+
     async with asyncio.timeout(1):
-        first = asyncio.create_task(bug_reports.unhandled_exception(request, RuntimeError()))
+        first = asyncio.create_task(capture_and_check_context())
         await started.wait()
         second = await bug_reports.unhandled_exception(request, RuntimeError())
         assert (await first).status_code == second.status_code == 500
-        assert len(admissions) == 1
+        assert admissions == ["failed-request"]
+        assert get_request_id() is None

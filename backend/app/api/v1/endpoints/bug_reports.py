@@ -4,6 +4,7 @@ import asyncio
 import logging
 from typing import Annotated
 
+from evillab_kit.request_id import request_id_ctx_var
 from fastapi import APIRouter, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
 
@@ -47,10 +48,12 @@ async def unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
     # A failing database must not draw a second connection for every failed request.
     if settings.BUG_REPORT_CAPTURE and not _capture_slot.locked():
         route = getattr(request.scope.get("route"), "path", "unknown")
-        try:
-            async with _capture_slot, asyncio.timeout(CAPTURE_TIMEOUT):
-                report_id = await bug_report_service.capture(exc, request.method, route, request_id)
-                await enqueue(report_id)
-        except Exception:
-            logger.exception("Failed to capture unhandled exception")
+        # Starlette runs this handler after the request middleware has restored its caller's context.
+        with request_id_ctx_var.set(request_id):
+            try:
+                async with _capture_slot, asyncio.timeout(CAPTURE_TIMEOUT):
+                    report_id = await bug_report_service.capture(exc, request.method, route, request_id)
+                    await enqueue(report_id)
+            except Exception:
+                logger.exception("Failed to capture unhandled exception")
     return JSONResponse({"detail": "Internal Server Error"}, status_code=500, headers={"X-Request-ID": request_id})

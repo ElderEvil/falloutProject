@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import cast
 
+from evillab_kit import RequestIdMiddleware
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqladmin import Admin
@@ -65,7 +66,6 @@ from app.core.stream_manager import sse_manager
 from app.core.websocket_manager import manager
 from app.db.redis import close_shared_redis
 from app.db.session import async_engine, get_async_session
-from app.middleware.request_id import RequestIdMiddleware
 from app.seeding.seed_objectives import seed_objectives_from_json
 from app.seeding.seed_quests import seed_quests_from_json
 from app.services.ai_settings_service import ai_settings_service

@@ -38,16 +38,18 @@ export function diagnostics(route: string, vaultId: string) {
 }
 
 // A stack location is useful for grouping without forwarding arbitrary player text or credentials.
-function signature(value: unknown) {
+function signature(value: unknown, skipFrames = 0) {
   if (!(value instanceof Error)) return 'Unknown error'
   const type = /^(Type|Range|Reference|Syntax|URI|Eval)?Error$/.test(value.name)
     ? value.name
     : 'Error'
   const frame =
     typeof value.stack === 'string'
-      ? value.stack.match(
-          /^(?:\s*at .*|[^\n]*@)https?:\/\/[^\s?]+\/([\w.-]+\.(?:js|ts|vue):\d+:\d+)/m
-        )?.[1]
+      ? Array.from(
+          value.stack.matchAll(
+            /^(?:\s*at .*|[^\n]*@)https?:\/\/[^\s?]+\/([\w.-]+\.(?:js|ts|vue):\d+:\d+)/gm
+          )
+        )[skipFrames]?.[1]
       : undefined
   return frame ? type + ' at ' + frame.slice(0, 100) : type
 }
@@ -56,7 +58,9 @@ export function listenForErrors(report: (description: string) => void) {
   const original = console.error
   const log: typeof console.error = (...args) => {
     original.apply(console, args)
-    errors.unshift(signature(args.find((value) => value instanceof Error)))
+    const cause = args.find((value) => value instanceof Error)
+    // For string-only logs, skip the wrapper frame and keep only the caller's location.
+    errors.unshift(cause ? signature(cause) : signature(new Error(), 1))
     errors.length = Math.min(errors.length, 5)
   }
   console.error = log

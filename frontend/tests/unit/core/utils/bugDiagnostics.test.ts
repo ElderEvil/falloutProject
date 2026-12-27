@@ -35,9 +35,11 @@ test('groups and limits automatic reports while preserving console behavior and 
   const emit = (lineno: number) =>
     window.dispatchEvent(new ErrorEvent('error', { error: failure, lineno }))
   try {
+    console.error('secret')
+    expect(diagnostics('/login', '').console_errors[0]).toMatch(/^Error/)
     console.error('secret', failure)
     expect(original).toHaveBeenCalledWith('secret', failure)
-    expect(diagnostics('/login', '').console_errors).toEqual(['TypeError at app.js:40:2'])
+    expect(diagnostics('/login', '').console_errors[0]).toBe('TypeError at app.js:40:2')
     for (const line of [1, 1, 2, 3, 4]) emit(line)
     expect(report).toHaveBeenCalledTimes(3)
     expect(JSON.stringify(report.mock.calls)).not.toMatch(/private|secret/)

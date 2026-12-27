@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
-import { useObjectUrl, useEventListener } from '@vueuse/core'
+import { useObjectUrl, useEventListener, useFileDialog } from '@vueuse/core'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import {
@@ -23,7 +23,12 @@ const context = props.snapshot()
 const description = ref('')
 const screenshot = ref<Blob>()
 const preview = useObjectUrl(screenshot)
-const input = ref<HTMLInputElement>()
+const { open: chooseScreenshot, onChange } = useFileDialog({
+  accept: 'image/jpeg,image/png,image/webp',
+  multiple: false,
+  reset: true,
+})
+onChange((files) => void attach(files?.[0]))
 const preparing = ref(false)
 const sending = ref(false)
 const error = ref('')
@@ -116,22 +121,11 @@ async function send() {
           />
         </div>
         <div v-if="auth.isAuthenticated" class="flex flex-wrap items-center gap-2">
-          <input
-            ref="input"
-            type="file"
-            hidden
-            accept="image/jpeg,image/png,image/webp"
-            aria-label="Screenshot"
-            @change="
-              attach(input?.files?.[0]);
-              if (input) input.value = ''
-            "
-          />
           <template v-if="preview">
             <img
               :src="preview"
               alt="Attached screenshot"
-              class="max-h-24 max-w-1/2 object-contain rounded border border-theme-primary/50"
+              class="h-20 w-28 object-contain rounded border border-theme-primary/50"
             />
             <Button
               type="button"
@@ -146,7 +140,7 @@ async function send() {
               type="button"
               variant="outline"
               :disabled="sending || preparing"
-              @click="input?.click()"
+              @click="chooseScreenshot()"
               ><Icon icon="mdi:image-outline" />{{
                 preparing ? 'Preparing…' : 'Attach screenshot'
               }}</Button

@@ -53,11 +53,14 @@ test('players can upload, remove and paste a resized screenshot', async ({ page 
   await page.getByRole('menuitem', { name: 'Report a bug' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('textbox').fill('Broken settings')
-  await dialog
-    .locator('input[type=file]')
-    .setInputFiles({ name: 'secret.png', mimeType: 'image/png', buffer: await page.screenshot() })
+  const chooser = page.waitForEvent('filechooser')
+  await dialog.getByRole('button', { name: 'Attach screenshot' }).click()
+  await (
+    await chooser
+  ).setFiles({ name: 'secret.png', mimeType: 'image/png', buffer: await page.screenshot() })
   const preview = dialog.getByRole('img', { name: 'Attached screenshot' })
   await expect(preview).toBeVisible()
+  const thumbnail = await preview.boundingBox()
   await dialog.getByText('Remove screenshot').click()
   await expect(preview).toHaveCount(0)
   await dialog.getByRole('textbox').evaluate(async (el) => {
@@ -72,6 +75,10 @@ test('players can upload, remove and paste a resized screenshot', async ({ page 
   await expect
     .poll(() => preview.evaluate((el) => (el as HTMLImageElement).naturalWidth))
     .toBe(1600)
+  expect(await preview.boundingBox()).toMatchObject({
+    width: thumbnail!.width,
+    height: thumbnail!.height,
+  })
   const request = page.waitForRequest('**/bug-reports/with-screenshot')
   await dialog.getByRole('button', { name: 'Send report' }).click()
   const body = (await request).postDataBuffer()!.toString('latin1')

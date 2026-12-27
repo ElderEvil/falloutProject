@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { bugReportOpen } from '@/core/utils/bugDiagnostics'
 import {
   ref,
   computed,
@@ -523,7 +524,7 @@ onUnmounted(() => {
               <!-- Raw role="menuitem" rows: a DropdownMenu primitive is not vendored (docs/frontend/RAW_NATIVE_CONTROLS.md). -->
               <div
                 v-if="isDropdownOpen"
-                class="absolute right-0 top-full mt-2 w-48 bg-black shadow-[0_0_20px_var(--color-theme-glow)] rounded border border-theme-primary z-50"
+                class="absolute right-0 top-full mt-2 max-h-[75dvh] overflow-y-auto w-48 bg-black shadow-[0_0_20px_var(--color-theme-glow)] rounded border border-theme-primary z-50"
                 role="menu"
                 aria-label="User menu"
               >
@@ -567,6 +568,18 @@ onUnmounted(() => {
                   <Icon icon="mdi:cog" class="inline h-4 w-4 mr-2" />
                   Settings
                 </router-link>
+                <Button
+                  variant="ghost"
+                  class="h-auto w-full justify-start rounded-none px-4 py-2 font-normal text-theme-primary hover:bg-theme-primary/10"
+                  role="menuitem"
+                  @click="
+                    closeDropdown();
+                    bugReportOpen = true
+                  "
+                >
+                  <Icon icon="mdi:bug-outline" class="size-4" />
+                  Report a bug
+                </Button>
                 <router-link
                   to="/about"
                   class="block px-4 py-2 text-theme-primary hover:bg-theme-primary/10 focus:outline-none focus:bg-theme-primary/15 transition-colors"

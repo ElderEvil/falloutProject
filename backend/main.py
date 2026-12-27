@@ -242,6 +242,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Request-ID"],
 )
 
 # Added last, so it is the outermost middleware: guard rejections (429/403 auto-ban), CORS and

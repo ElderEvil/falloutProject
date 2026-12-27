@@ -86,3 +86,10 @@ class TestFormLimits:
 @pytest.mark.parametrize("field", ["MAX_FORM_FIELDS", "MAX_FORM_FILES", "MAX_FORM_PART_SIZE"])
 def test_form_limits_are_positive(field: str) -> None:
     assert getattr(settings, field) > 0
+
+
+async def test_browser_can_read_failed_request_id(async_client) -> None:
+    response = await async_client.get("/missing-resource", headers={"Origin": settings.BACKEND_CORS_ORIGINS[0]})
+    assert response.status_code == 404
+    assert response.headers["x-request-id"]
+    assert "x-request-id" in response.headers.get("access-control-expose-headers", "").lower()

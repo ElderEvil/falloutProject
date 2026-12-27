@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Button } from '@/core/components/ui/button'
+import { bugReportOpen } from '@/core/utils/bugDiagnostics'
 import { Icon } from '@iconify/vue/offline'
 import { Alert } from '@/core/components/ui/alert'
 import { Card, CardContent, CardFooter, CardHeader } from '@/core/components/ui/card'
@@ -67,6 +69,13 @@ const appVersion = __APP_VERSION__
       >
         <nav class="flex flex-col gap-2 text-xs leading-5 text-theme-primary/80">
           <slot name="links" />
+          <Button
+            type="button"
+            variant="ghost"
+            class="h-auto p-0 text-xs underline underline-offset-4 hover:text-theme-primary"
+            @click="bugReportOpen = true"
+            >Report a bug</Button
+          >
         </nav>
         <p class="text-[0.65rem] uppercase tracking-[0.08em] text-theme-primary/60">
           VAULT-TEC © 2077 • PROTECTING AMERICA'S FUTURE

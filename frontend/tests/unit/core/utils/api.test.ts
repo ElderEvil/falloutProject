@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createAxiosMock } from '../../helpers/mocks'
 import type { AxiosResponse } from 'axios'
 import apiClient from '@/core/plugins/axios'
+import { diagnostics, clearDiagnostics } from '@/core/utils/bugDiagnostics'
 import { ApiError, apiGet, apiPost, apiRequest } from '@/core/utils/api'
 import { getErrorMessage } from '@/core/types/utils'
 
@@ -13,6 +14,7 @@ function respond(data: unknown): AxiosResponse {
 
 describe('api boundary', () => {
   beforeEach(() => {
+    clearDiagnostics()
     vi.clearAllMocks()
     localStorage.clear()
   })
@@ -64,7 +66,18 @@ describe('api boundary', () => {
     expect(apiError.status).toBe(422)
     expect(apiError.fields).toEqual({ 'body.email': 'invalid email' })
     expect(apiError.headers).toEqual({ 'x-request-id': 'abc' })
+    expect(diagnostics('/login', '').failed_requests).toEqual([
+      { method: 'get', resource: 'thing', status: 422, request_id: 'abc' },
+    ])
     expect(apiError.cause).toBeDefined()
+  })
+
+  it('ignores a late failure after changing accounts', async () => {
+    vi.mocked(apiClient.get).mockRejectedValueOnce(new Error('offline'))
+    const pending = apiGet('/api/v1/users/me')
+    clearDiagnostics()
+    await expect(pending).rejects.toThrow('offline')
+    expect(diagnostics('/login', '').failed_requests).toEqual([])
   })
 
   it('falls back to message when detail is empty', async () => {

@@ -20,7 +20,13 @@ import { isDesktopShell } from '@/core/utils/desktop'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useProfileStore } from '@/modules/profile/stores/profile'
 import { useSoundProfileSync } from '@/modules/profile/composables/useSoundProfileSync'
+import { bugReportOpen } from '@/core/utils/bugDiagnostics'
+import { useBugReports } from '@/modules/profile/composables/useBugReports'
 import { useSound } from '@/core/composables/useSound'
+
+const BugReporter = defineAsyncComponent(
+  () => import('@/modules/profile/components/BugReporter.vue')
+)
 
 // Kept out of the initial payload: the changelog only ever appears when a new
 // version is detected, so its chunk must not be preloaded on every boot.
@@ -98,6 +104,7 @@ useBadgeStyle()
 
 // Token refresh system (auto-refreshes tokens before expiry)
 const authStore = useAuthStore()
+const reportContext = useBugReports(dwellerVaultId)
 useTokenRefresh()
 
 // Load the profile on login, reload and account changes; clear on logout.
@@ -187,6 +194,7 @@ provide('availableThemes', availableThemes)
         </AppErrorBoundary>
       </router-view>
     </DefaultLayout>
+    <BugReporter v-if="bugReportOpen" :snapshot="reportContext" />
     <Toaster />
     <AdminTerminal v-if="authStore.isAuthenticated && authStore.isSuperuser" />
     <VaultBoyFeedback

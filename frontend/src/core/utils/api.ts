@@ -1,4 +1,5 @@
 import type { AxiosRequestConfig, AxiosResponse } from 'axios'
+import { diagnosticGeneration, recordFailure } from './bugDiagnostics'
 import apiClient from '@/core/plugins/axios'
 import { extractValidationFields, formatValidationDetail } from '@/core/types/utils'
 
@@ -118,6 +119,7 @@ export async function apiRequest<T = unknown>(
   body?: unknown,
   options: ApiRequestOptions = {}
 ): Promise<AxiosResponse<T>> {
+  const generation = diagnosticGeneration
   const config: AxiosRequestConfig = {}
   if (options.params) config.params = options.params
   if (options.signal) config.signal = options.signal
@@ -145,7 +147,10 @@ export async function apiRequest<T = unknown>(
     if (body !== undefined) return await apiClient.patch<T>(url, body)
     return await apiClient.patch<T>(url)
   } catch (error) {
-    throw toApiError(error)
+    const failure = toApiError(error)
+    if (generation === diagnosticGeneration && !options.signal?.aborted)
+      recordFailure(method, url, failure.status, failure.headers['x-request-id'])
+    throw failure
   }
 }
 

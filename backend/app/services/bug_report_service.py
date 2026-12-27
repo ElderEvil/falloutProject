@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import io
 import json
+import logging
 import re
 import traceback
 from pathlib import Path
@@ -27,6 +28,7 @@ from app.services.storage import get_storage_client
 from app.utils.exceptions import AIStorageException, BucketNotFoundError, FileUploadError, ValidationException
 from app.utils.time import utcnow
 
+logger = logging.getLogger(__name__)
 SCREENSHOT_LIMIT = 3 * 1024 * 1024
 BUCKET = "bug-reports"
 
@@ -94,8 +96,16 @@ async def submit_screenshot(
     if not await bug_report.record(session, report):
         await session.commit()
         return None
-    try:
-        uploaded = await asyncio.to_thread(
+
+    async def discard_upload() -> None:
+        try:
+            await asyncio.to_thread(storage.delete_file, bucket_name=BUCKET, file_name=key)
+        except Exception:
+            logger.exception("Could not remove uncommitted screenshot %s", key)
+
+    # Cancelling a thread await cannot stop the S3 write. Delete only once the write has settled.
+    upload = asyncio.create_task(
+        asyncio.to_thread(
             storage.upload_file,
             file_data=image,
             file_name=key,
@@ -103,14 +113,21 @@ async def submit_screenshot(
             bucket_name=BUCKET,
             require_private=True,
         )
+    )
+    try:
+        uploaded = await asyncio.shield(upload)
+    except asyncio.CancelledError:
+        await asyncio.gather(upload, return_exceptions=True)
+        await discard_upload()
+        raise
     except (BucketNotFoundError, FileUploadError, BotoCoreError) as exc:
         raise AIStorageException("Private screenshot storage is unavailable") from exc
     if not uploaded:
         raise AIStorageException
     try:
         await session.commit()
-    except Exception:
-        await asyncio.to_thread(storage.delete_file, bucket_name=BUCKET, file_name=key)
+    except Exception, asyncio.CancelledError:
+        await discard_upload()
         raise
     return report.id
 

@@ -1,4 +1,6 @@
+import asyncio
 import io
+import threading
 from unittest.mock import Mock
 
 import pytest
@@ -75,3 +77,33 @@ async def test_rollback_removes_uploaded_file(async_client, async_session, stora
     storage.delete_file.assert_called_once_with(
         bucket_name="bug-reports", file_name=storage.upload_file.call_args.kwargs["file_name"]
     )
+
+
+async def test_cancel_during_upload_waits_for_storage_before_cleanup(async_session, storage, form, superuser):
+    loop = asyncio.get_running_loop()
+    started = asyncio.Event()
+    finish = threading.Event()
+    events = []
+
+    def upload(**kwargs):
+        loop.call_soon_threadsafe(started.set)
+        assert finish.wait(5)
+        events.append("uploaded")
+        return kwargs["file_name"]
+
+    storage.upload_file.side_effect = upload
+    storage.delete_file.side_effect = lambda **kwargs: events.append("deleted") or True
+    task = asyncio.create_task(
+        bug_report_service.submit_screenshot(
+            async_session, superuser.id, "Cancelled", "{}", form["files"]["screenshot"][1]
+        )
+    )
+    await asyncio.wait_for(started.wait(), 5)
+    task.cancel()
+    await asyncio.sleep(0)
+    finish.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await async_session.rollback()
+    assert not (await async_session.exec(select(BugReport))).all()
+    assert events == ["uploaded", "deleted"]

@@ -1,6 +1,9 @@
 from datetime import UTC, datetime, timedelta, timezone
 
+from sqlalchemy.dialects.postgresql import dialect
+
 from app.utils.time import as_naive_utc, as_utc, utcnow
+from app.utils.types import UTCDateTime
 
 
 class TestAsUtc:
@@ -36,3 +39,10 @@ class TestUtcNow:
         later = utcnow()
         assert later >= earlier
         assert (later - earlier) < timedelta(seconds=5)
+
+
+def test_driver_timestamp_is_normalized_to_utc():
+    local = datetime(2026, 1, 2, 7, tzinfo=timezone(-timedelta(hours=5)))
+    result = UTCDateTime().process_result_value(local, dialect())
+    assert result == datetime(2026, 1, 2, 12, tzinfo=UTC)
+    assert result.tzinfo is UTC

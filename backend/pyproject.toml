@@ -33,6 +33,7 @@ dependencies = [
     "fastapi-guard>=7.7.0,<9",
     "beautifulsoup4>=4.15.0",
     "guard-core>=3.12.0,<5",
+    "evillab-kit>=0.1.0,<0.2",
 ]
 
 [dependency-groups]
@@ -68,6 +69,8 @@ default-groups = ["test", "lint"]
 # Dependency cooldown: ignore files published in the last 3 days so scanners can
 # catch malicious releases first (PyPI pulls most malware within 24h).
 exclude-newer = "3d"
+# Admit only the verified v0.1.0 release. Remove at the next kit upgrade after the cooldown.
+exclude-newer-package = { evillab-kit = "2026-12-27T16:51:14Z" }
 # Refuse source-distribution builds: building an sdist runs untrusted build
 # backends. Every dependency ships a wheel; the project itself is the one
 # exemption because an editable install builds it.

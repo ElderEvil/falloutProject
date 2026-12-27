@@ -2,6 +2,8 @@
 
 from enum import StrEnum
 
+from evillab_kit import CaseInsensitiveEnum
+
 
 class ExpeditionSceneId(StrEnum):
     DESERT_HIGHWAY = "desert_highway"
@@ -15,17 +17,6 @@ class ExpeditionSceneId(StrEnum):
     RED_ROCKET = "red_rocket"
     RAIDER_TOLLBOOTH = "raider_tollbooth"
     CAMP_SITE = "campsite"
-
-
-class CaseInsensitiveEnum(StrEnum):
-    @classmethod
-    def _missing_(cls, value: object):
-        if not isinstance(value, str):
-            return None
-        for member in cls:
-            if member.lower() == value.lower():
-                return member
-        return None
 
 
 class RadioModeEnum(StrEnum):

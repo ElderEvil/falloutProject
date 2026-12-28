@@ -2,10 +2,12 @@ import random
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
+from typing import cast as type_cast
 from uuid import UUID
 
 from sqlalchemy import Float, Row, String, case, cast, exists, func, literal, union_all, update
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.ext.asyncio import AsyncSession as SAAsyncSession
+from sqlalchemy.orm import InstrumentedAttribute, joinedload, selectinload
 from sqlmodel import and_, col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -728,21 +730,23 @@ class CRUDDweller(CRUDBase[Dweller, DwellerCreate, DwellerUpdate]):
         )
         return (await db_session.execute(query)).scalars().all()
 
-    async def get_living_quarters_dwellers(self, db_session: AsyncSession, vault_id: UUID) -> Sequence[Dweller]:
-        """Dwellers assigned to living-quarter (capacity) rooms of a vault."""
+    async def get_living_quarters_dwellers(self, db_session: SAAsyncSession, vault_id: UUID) -> Sequence[Dweller]:
+        """Load residents and their charisma modifiers together for the affinity tick."""
         query = (
             select(self.model)
-            .options(selectinload(self.model.outfit), selectinload(self.model.pet))
-            .join(Room, self.model.room_id == Room.id)
+            .options(
+                joinedload(type_cast("InstrumentedAttribute", self.model.outfit)),
+                joinedload(type_cast("InstrumentedAttribute", self.model.pet)),
+            )
+            .join(Room, col(self.model.room_id) == Room.id)
             .where(
                 self.model.vault_id == vault_id,
-                self.model.room_id.is_not(None),
-                ~self.model.is_deleted,
-                Room.name.ilike("%living%"),
+                ~col(self.model.is_deleted),
+                col(Room.name).ilike("%living%"),
                 Room.category == RoomTypeEnum.CAPACITY,
             )
         )
-        return (await db_session.execute(query)).scalars().all()
+        return (await db_session.execute(query)).unique().scalars().all()
 
     @staticmethod
     def _healthy_adult_conditions() -> list[Any]:

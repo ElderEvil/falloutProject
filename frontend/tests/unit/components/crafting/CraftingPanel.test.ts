@@ -482,6 +482,24 @@ describe('CraftingPanel', () => {
     expect(findButton(wrapper, 'Start').attributes('disabled')).toBeDefined()
   })
 
+  it('explains a missing workshop even for a learned recipe with enough junk', async () => {
+    const hint = 'Build the Theme workshop to craft themes'
+    vi.mocked(craftingService.listRecipes).mockResolvedValue([
+      recipe({
+        item_type: 'theme',
+        unlocked: true,
+        has_junk: true,
+        can_craft: false,
+        unlock_hint: hint,
+      }),
+    ])
+    const wrapper = await mountLoaded({ itemType: 'theme' })
+
+    expect(wrapper.text()).toContain('0/1 craftable')
+    expect(wrapper.find('.locked-recipe [title]').attributes('title')).toBe(hint)
+    expect(findButton(wrapper, 'Craft').attributes('disabled')).toBeDefined()
+  })
+
   it('reloads recipe estimates when the room crew changes', async () => {
     const wrapper = await mountLoaded({ crewKey: 'dweller-1' })
     expect(craftingService.listRecipes).toHaveBeenCalledTimes(1)

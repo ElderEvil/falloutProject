@@ -113,7 +113,8 @@ const filteredRecipes = computed(() =>
   })
 )
 
-const isLocked = (recipe: CraftingRecipe) => recipe.unlocked === false
+// A learned recipe can still require a workshop.
+const isLocked = (recipe: CraftingRecipe) => recipe.unlocked === false || !!recipe.unlock_hint
 const isOwned = (recipe: CraftingRecipe) => recipe.owned === true
 
 /** "3 common · 3 rare" — what the recipe consumes, by material rarity. */

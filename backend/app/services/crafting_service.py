@@ -203,7 +203,9 @@ class CraftingService:
 
         # The recipe view reports what the crew would achieve, so the panel never has to infer timing or stock from
         # other endpoints.
-        room = await self._workshop_room(db_session, vault_id, self.workshop_name(item_type))
+        workshop = self.workshop_name(item_type)
+        room = await self._workshop_room(db_session, vault_id, workshop)
+        workshop_hint = None if room else self._workshop_hint(workshop, item_type)
         crew = await crud.dweller.get_by_room(db_session, room.id) if room else []
 
         if item_type == "theme":
@@ -251,11 +253,15 @@ class CraftingService:
                     duration_seconds=self.order_duration_seconds(rarity, ability_sum),
                     junk_cost=junk_cost,
                     caps_cost=caps_cost,
-                    can_craft=missing == 0 and vault.bottle_caps >= caps_cost and not owned,
+                    can_craft=room is not None
+                    and unlocked
+                    and not owned
+                    and missing == 0
+                    and vault.bottle_caps >= caps_cost,
                     has_junk=missing == 0,
                     missing_junk=missing,
                     unlocked=unlocked,
-                    unlock_hint=hint,
+                    unlock_hint=None if owned else hint or workshop_hint,
                     style=self._theme_style(entry) if item_type == "theme" else None,
                     owned=owned,
                     damage_min=entry.get("damage_min"),
@@ -289,6 +295,10 @@ class CraftingService:
         return max(floor, int(base / (1 + speedup)))
 
     @staticmethod
+    def _workshop_hint(workshop: str, item_type: str) -> str:
+        return f"Build the {workshop} to craft {item_type}s"
+
+    @staticmethod
     async def _workshop_room(db_session: AsyncSession, vault_id: UUID, workshop: str) -> Room | None:
         rooms = await crud.room.get_by_name_pattern(db_session, vault_id, f"%{workshop}%")
         return rooms[0] if rooms else None
@@ -311,7 +321,7 @@ class CraftingService:
         workshop = self.workshop_name(item_type)
         room = await self._workshop_room(db_session, vault_id, workshop)
         if room is None:
-            raise ValidationException(f"Build the {workshop} to craft {item_type}s")
+            raise ValidationException(self._workshop_hint(workshop, item_type))
 
         entry = await self._find_craftable(item_type, item_name)
         recipe_name = str(entry["name"])

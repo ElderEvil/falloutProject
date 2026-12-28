@@ -198,8 +198,12 @@ async def test_list_recipes_reports_costs_shortfall_and_craftability(async_sessi
     await _add_junk(async_session, storage, RarityEnum.COMMON, COMMON_JUNK)
     recipes = await crafting_service.list_recipes(async_session, vault.id, "weapon")
     pipe_pistol = next(recipe for recipe in recipes if recipe.name == COMMON_WEAPON)
-    assert pipe_pistol.can_craft is True
     assert pipe_pistol.missing_junk == 0
+    assert pipe_pistol.can_craft is False
+    assert pipe_pistol.unlock_hint == "Build the Weapon workshop to craft weapons"
+    await _add_workshop(async_session, vault, WEAPON_SHOP)
+    recipes = await crafting_service.list_recipes(async_session, vault.id, "weapon")
+    assert next(recipe for recipe in recipes if recipe.name == COMMON_WEAPON).can_craft is True
 
 
 @pytest.mark.parametrize(
@@ -369,6 +373,7 @@ async def test_legendary_recipe_needs_the_scrapped_item(async_session, vault) ->
     recipes = await crafting_service.list_recipes(async_session, vault.id, "weapon")
     power_fist = next(recipe for recipe in recipes if recipe.name == LEGENDARY_WEAPON)
     assert power_fist.unlocked is False
+    assert power_fist.can_craft is False
     with pytest.raises(ValidationException, match="learn"):
         await crafting_service.start_order(async_session, vault.id, LEGENDARY_WEAPON, "weapon")
     await _unlock_weapon(async_session, vault, LEGENDARY_WEAPON)
@@ -570,13 +575,22 @@ async def test_crafting_tick_detects_completion_only_on_a_cadence_boundary(async
 
 
 async def test_theme_recipes_are_listed_unowned_until_crafted(async_session, vault) -> None:
-    await _make_storage(async_session, vault)
+    await _ready(async_session, vault, [(RarityEnum.COMMON, COMMON_JUNK, JunkTypeEnum.CLOTH)], caps=1_000)
     recipes = await crafting_service.list_recipes(async_session, vault.id, "theme")
     assert len(recipes) == 8
     party = next(recipe for recipe in recipes if recipe.name == PARTY_THEME)
     assert party.style == "party"
     assert party.unlocked is True
     assert party.owned is False
+    assert party.has_junk is True
+    assert party.can_craft is False
+    assert party.unlock_hint == "Build the Theme workshop to craft themes"
+    await _add_workshop(async_session, vault, THEME_WORKSHOP, RoomTypeEnum.THEME)
+    available = await crafting_service.list_recipes(async_session, vault.id, "theme")
+    party = next(recipe for recipe in available if recipe.name == PARTY_THEME)
+    assert party.can_craft is True
+    assert party.unlock_hint is None
+    await crafting_service.start_order(async_session, vault.id, PARTY_THEME, "theme")
 
 
 async def test_collecting_a_theme_order_grants_vault_ownership(async_session, vault) -> None:

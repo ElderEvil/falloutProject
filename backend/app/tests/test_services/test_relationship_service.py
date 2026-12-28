@@ -8,6 +8,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy.ext.asyncio import AsyncSession as SAAsyncSession
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
@@ -27,6 +28,7 @@ from app.models.vault import Vault
 from app.schemas.dweller import DwellerCreate
 from app.services.bio_service import bio_service
 from app.services.relationship_service import RelationshipService, affinity_change, affinity_chemistry
+from app.tests.utils.query_counter import count_sql_statements
 from app.utils.exceptions import ValidationException
 from app.utils.happiness import HAPPINESS_FLOOR
 
@@ -130,7 +132,7 @@ async def test_vault_relationship_progress_uses_living_quarters_and_charisma(mon
     assert all(item.tension_next_at is None for item in progress)
 
 
-async def test_affinity_queries_include_equipped_charisma(async_session, vault, dweller, dweller_2):
+async def test_affinity_queries_include_equipped_charisma(async_session, db_connection, vault, dweller, dweller_2):
     from app.core.enums import RoomTypeEnum
     from app.models.pet import Pet
     from app.options.identity_modifiers import identity_modifiers_for
@@ -155,7 +157,12 @@ async def test_affinity_queries_include_equipped_charisma(async_session, vault, 
     async_session.add(Pet(name="Mr. Pebbles", rarity=RarityEnum.LEGENDARY, dweller_id=dweller_ids[0]))
     await async_session.commit()
     async_session.expire_all()
-    living = {m.id: m for m in await crud.dweller.get_living_quarters_dwellers(async_session, vault_id)}
+    async with SAAsyncSession(db_connection, join_transaction_mode="create_savepoint") as worker:
+        with count_sql_statements(async_session, only="SELECT") as reads:
+            residents = await crud.dweller.get_living_quarters_dwellers(worker, vault_id)
+    assert reads.value == 1
+    assert len(residents) == 2
+    living = {m.id: m for m in residents}
     equipped = living[dweller_ids[0]]
     assert equipped.__dict__.get("outfit") is not None
     assert equipped.__dict__.get("pet") is not None

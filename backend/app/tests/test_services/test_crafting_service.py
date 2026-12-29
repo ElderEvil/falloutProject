@@ -824,3 +824,80 @@ async def test_failed_cancellation_leaves_caps_junk_and_the_queue_untouched(asyn
     assert junk_after == junk_before
     assert first_id in orders
     assert (orders[second_id].started_at, orders[second_id].estimated_completion_at) == second_window
+
+
+async def test_queue_progress_between_ticks_is_read_only(async_session, vault, monkeypatch) -> None:
+    await _weapon(async_session, vault, count=20)
+    first = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    second = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    now = first.started_at + (first.estimated_completion_at - first.started_at) / 2
+    monkeypatch.setattr("app.services.crafting_service.utcnow", lambda: now)
+    waiting, running = await crafting_service.list_orders(async_session, vault.id)
+    assert (waiting.progress, running.progress) == (0, 0.5)
+    now = second.started_at + (second.estimated_completion_at - second.started_at) / 2
+    running, ready = await crafting_service.list_orders(async_session, vault.id)
+    assert (running.progress, ready.progress, ready.completed_at) == (0.5, 1, first.estimated_completion_at)
+    assert ready.is_completed()
+    assert first.is_active()
+    assert first.progress == second.progress == 0
+    assert not async_session.dirty
+
+
+async def test_overdue_order_between_ticks_can_only_be_collected_once(async_session, vault, monkeypatch) -> None:
+    await _weapon(async_session, vault)
+    order = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    eta = order.estimated_completion_at
+    monkeypatch.setattr("app.services.crafting_service.utcnow", lambda: eta)
+    with pytest.raises(ValidationException, match="completed"):
+        await crafting_service.cancel_order(async_session, vault.id, order.id)
+    result = await crafting_service.collect_order(async_session, vault.id, order.id)
+    assert result.name == COMMON_WEAPON
+    assert (order.progress, order.completed_at) == (1, eta)
+    with pytest.raises(ValidationException, match="not ready"):
+        await crafting_service.collect_order(async_session, vault.id, order.id)
+    assert await crafting_service.advance_orders(async_session, vault.id) == 0
+
+
+async def test_paused_queue_does_not_finish_between_ticks(async_session, vault, monkeypatch) -> None:
+    await _weapon(async_session, vault)
+    order = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    await crud.game_state_crud.pause(async_session, vault.id)
+    monkeypatch.setattr("app.services.crafting_service.utcnow", lambda: order.estimated_completion_at)
+    (listed,) = await crafting_service.list_orders(async_session, vault.id)
+    assert listed.is_active()
+    assert listed.progress == 0
+    with pytest.raises(ValidationException, match="not ready"):
+        await crafting_service.collect_order(async_session, vault.id, order.id)
+
+
+async def test_failed_overdue_collection_rolls_back_between_ticks(async_session, vault) -> None:
+    from sqlalchemy import event
+
+    await _weapon(async_session, vault)
+    order = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
+    vault_id, order_id = vault.id, order.id
+    order.estimated_completion_at = utcnow() - timedelta(hours=1)
+    await async_session.commit()
+    observed = []
+
+    async def on_item(kind, event_vault_id, data):
+        observed.append(event_vault_id)
+
+    def fail_after_flush(*args):
+        raise RuntimeError("Collection failed")
+
+    event_bus.subscribe(GameEvent.ITEM_COLLECTED, on_item)
+    event.listen(async_session.sync_session, "after_flush_postexec", fail_after_flush)
+    try:
+        with pytest.raises(RuntimeError, match="Collection failed"):
+            await crafting_service.collect_order(async_session, vault_id, order_id)
+    finally:
+        event.remove(async_session.sync_session, "after_flush_postexec", fail_after_flush)
+        event_bus.unsubscribe(GameEvent.ITEM_COLLECTED, on_item)
+        await async_session.rollback()
+    await async_session.refresh(order)
+    assert order.is_active()
+    assert order.progress == 0
+    assert order.completed_at is None
+    assert not (await async_session.execute(select(Weapon))).scalars().all()
+    assert not observed

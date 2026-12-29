@@ -92,6 +92,26 @@ async def _start_training(async_client, headers, dweller, room):
     )
 
 
+@pytest.mark.parametrize("scope", ["vault", "dweller"])
+async def test_active_training_reads_in_a_fresh_session(
+    async_client, superuser_token_headers, async_session, vault, dweller, scope
+):
+    room = await _training_room(async_session, vault)
+    dweller.status = DwellerStatusEnum.IDLE
+    dweller.strength = 5
+    await async_session.commit()
+    started = await _start_training(async_client, superuser_token_headers, dweller, room)
+    assert started.status_code == 201
+    target = vault.id if scope == "vault" else dweller.id
+    # A new HTTP request cannot rely on the start request's cached relationships.
+    async_session.expunge_all()
+    response = await async_client.get(f"/training/{scope}/{target}", headers=superuser_token_headers)
+    assert response.status_code == 200
+    session = response.json()[0] if scope == "vault" else response.json()
+    assert session["id"] == started.json()["id"]
+    assert session["status"] == TrainingStatus.ACTIVE.value
+
+
 async def test_continuous_training_setting_round_trips(async_client, superuser_token_headers, async_session, vault):
     assert vault.continuous_training is False
     for enabled in (True, False):

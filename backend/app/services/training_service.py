@@ -51,8 +51,10 @@ class TrainingService:
         if state is not None and state.is_paused:
             return trainings
         now = utcnow()
+        # Validating an ORM instance also reads its lazy relationships. Only copy the scalar columns.
         return [
-            Training.model_validate(row, update={"progress": self._elapsed_progress(row, now)}) for row in trainings
+            Training.model_validate(row.model_dump(), update={"progress": self._elapsed_progress(row, now)})
+            for row in trainings
         ]
 
     async def get_training(self, db_session: AsyncSession, training_id: UUID) -> Training:

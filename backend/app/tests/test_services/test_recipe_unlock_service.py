@@ -162,6 +162,7 @@ async def test_handler_persists_below_threshold_progress(
 
 
 async def test_list_recipes_lists_locked_schematics_with_hint(async_session: AsyncSession, vault: Vault) -> None:
+    await _add_workshop(async_session, vault, "Weapon workshop")
     recipes = await _recipes(async_session, vault)
     common, legendary, rare = recipes[COMMON_WEAPON], recipes[LEGENDARY_WEAPON], recipes[RARE_WEAPON]
     assert common.unlocked is True
@@ -174,6 +175,7 @@ async def test_list_recipes_lists_locked_schematics_with_hint(async_session: Asy
 
 
 async def test_list_recipes_shows_a_legendary_once_learned(async_session: AsyncSession, vault: Vault) -> None:
+    await _add_workshop(async_session, vault, "Weapon workshop")
     await _scrap(async_session, vault, LEGENDARY_WEAPON)
     learned = (await _recipes(async_session, vault))[LEGENDARY_WEAPON]
     assert learned.unlocked is True

@@ -614,6 +614,25 @@ describe('NotificationBell SSE watcher null-safety', () => {
     expect(reports).toHaveLength(1)
     expect(reports[0].count).toBe(1)
   })
+  it('offers the waiting quest once across duplicate deliveries', async () => {
+    const payload = notification({
+      notification_type: 'quest_complete',
+      vault_id: 'vault-1',
+      message: 'Enter Wonders of Science to guide the party through the rooms.',
+      meta_data: {
+        event: 'quest_waiting',
+        phase: 'waiting',
+        quest_id: 'q1',
+        ready_to_claim: false,
+      },
+    })
+    await deliver(payload, { times: 2 })
+    const reports = toastsWith(payload.message)
+    expect(reports.map((toast) => toast.count)).toEqual([1])
+    expect(reports[0].action?.label).toBe('View quest')
+    reports[0].action?.run()
+    expect(mockPush).toHaveBeenCalledWith('/vault/vault-1/quests')
+  })
   it('lets the site discovery toast open the offered site', async () => {
     await deliver(
       notification({

@@ -4,7 +4,7 @@ from typing import Literal
 from uuid import UUID
 
 from app.models.dweller import Dweller
-from app.schemas.expedition import SiteCombatView, SiteDefinition
+from app.schemas.expedition import SiteCombatView, SiteDefinition, SiteRoom
 from app.services.catalog_service import list_site_enemies
 from app.services.combat.arena_participants import (
     ArenaParticipant,
@@ -24,25 +24,29 @@ SITE_DAMAGE_CAP_PER_SECOND = SITE_DAMAGE_CAP_PER_TURN / TURN_SECONDS
 
 
 def initial_combat(site: SiteDefinition, party: list[Dweller] | None = None) -> dict:
-    catalog = {entry["key"]: entry for entry in list_site_enemies()}
-    opponents = []
     if site.encounter is None:
         raise ValidationException(f"Missing encounter in {site.id}")
-    for spec in site.encounter.node.enemies:
+    return room_combat(site.encounter, party, site.enemy_health_scale, site.enemy_power_scale)
+
+
+def room_combat(room: SiteRoom, party: list[Dweller] | None, health_scale: float, power_scale: float) -> dict:
+    catalog = {entry["key"]: entry for entry in list_site_enemies()}
+    opponents = []
+    for spec in room.node.enemies:
         entry = catalog.get(spec.arena_key)
         if entry is None:
-            raise ValidationException(f"Unknown scene enemy {spec.arena_key!r} in {site.id}")
-        hp = max(1, round(entry["max_hp"] * site.enemy_health_scale))
+            raise ValidationException(f"Unknown scene enemy {spec.arena_key!r} in {room.id}")
+        hp = max(1, round(entry["max_hp"] * health_scale))
         opponents.append(
             {
                 **entry,
-                "power": entry["power"] * site.enemy_power_scale,
+                "power": entry["power"] * power_scale,
                 "max_hp": hp,
                 "hp": hp,
             }
         )
     if not opponents:
-        raise ValidationException(f"Combat encounter {site.id} needs an enemy")
+        raise ValidationException(f"Combat encounter {room.id} needs an enemy")
     return {
         "round": 0,
         "next_attack_team": "A",

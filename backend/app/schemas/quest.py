@@ -4,7 +4,9 @@ from uuid import UUID
 from pydantic import AliasChoices, BaseModel, Field, model_validator
 from sqlmodel import SQLModel
 
+from app.core.enums import QuestDungeonStatus
 from app.models.quest import QuestBase
+from app.schemas.expedition import SiteCombatView, SiteNodeView
 from app.schemas.rewards import GrantedReward
 from app.utils.junk_assets import get_junk_image_url
 from app.utils.outfit_assets import get_outfit_image_url
@@ -335,3 +337,26 @@ class QuestChainJSON(SQLModel):
     chain_name: str | None = None
     chain_description: str | None = None
     quests: list[QuestJSON]
+
+
+class DungeonAction(BaseModel):
+    action: Literal["enter", "resolve", "retreat"]
+    run_id: UUID
+    expected_room: int = Field(ge=0)
+    expected_turn: int = Field(ge=0)
+    choice_id: str | None = None
+    fighter_id: UUID | None = None
+
+
+class QuestDungeonView(BaseModel):
+    run_id: UUID
+    status: QuestDungeonStatus
+    party_ids: list[UUID]
+    room_index: int
+    room_total: int
+    turn: int
+    room_name: str | None = None
+    node: SiteNodeView | None = None
+    combat_state: SiteCombatView | None = None
+    supplies: dict[str, int]
+    outcome: str | None = None

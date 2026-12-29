@@ -15,6 +15,7 @@ from app.core.enums import (
     EncounterBand,
     NotificationPriority,
     NotificationType,
+    QuestDungeonStatus,
     QuestType,
 )
 from app.core.event_bus import GameEvent, event_bus
@@ -31,7 +32,7 @@ from app.schemas.quest import EligibleDwellerRead, QuestCreate, QuestRead, Quest
 from app.schemas.rewards import format_reward_summary, granted_reward_adapter
 from app.services.notification_service import notification_service
 from app.services.progression.objectives.refresh_service import objective_periods
-from app.services.progression.quests import availability
+from app.services.progression.quests import availability, dungeon
 from app.services.progression.quests.availability import QuestAvailability
 from app.services.progression.quests.requirements import (
     individual_meets_requirement,
@@ -153,7 +154,7 @@ class QuestService:
                 await db_session.rollback()
                 logger.exception(f"Failed to start return for quest {quest_id} for vault {candidate_vault_id}")
             else:
-                logger.info(f"Quest {quest_id} party is travelling home for vault {candidate_vault_id}")
+                logger.info(f"Quest {quest_id} travel phase finished for vault {candidate_vault_id}")
 
         arrived_candidates = [
             (link.quest_id, link.vault_id)
@@ -192,6 +193,7 @@ class QuestService:
         """
         from app.utils.exceptions import ValidationException, ensure_found
 
+        await crud.vault.lock_for_update(db_session, vault_id)
         link = await crud.quest_crud.get_link_for_update(db_session, quest_id=quest_id, vault_id=vault_id)
         link = ensure_found(link, VaultQuestCompletionLink, identifier=f"quest {quest_id} for vault {vault_id}")
         if link.started_at is None:
@@ -207,6 +209,14 @@ class QuestService:
         if not allow_early and (now or utcnow()) < link.started_at + timedelta(minutes=duration):
             raise ValidationException("Quest is still in progress")
 
+        run = await crud.quest_crud.get_dungeon_run(db_session, link)
+        if run is not None:
+            await dungeon.wait_at_destination(db_session, run, quest)
+            if commit:
+                await notification_service.commit_and_deliver_transaction(db_session)
+            else:
+                await db_session.flush()
+            return link
         link.start_return(quest_return_leg_minutes(duration))
         if commit:
             await db_session.commit()
@@ -300,7 +310,10 @@ class QuestService:
             dweller.status = DwellerStatusEnum.QUESTING
             dweller.room_id = None
 
-        link.encounter_snapshot = self._roll_mishap(quest, self._danger_snapshot(quest, party_dwellers))
+        interactive = dungeon.dispatch(db_session, quest, vault_id, [m.dweller_id for m in members])
+        link.encounter_snapshot = (
+            None if interactive else self._roll_mishap(quest, self._danger_snapshot(quest, party_dwellers))
+        )
         link.started_at = utcnow()
         link.is_reward_ready = False
         link.duration_minutes = self._start_duration_minutes(quest, party_dwellers, office_tier)
@@ -468,26 +481,36 @@ class QuestService:
         members = await crud.team_crud.get_quest_team(db_session, quest_id, vault_id)
         member_ids = [member.dweller_id for member in members]
         dwellers = await crud.dweller.get_many_for_update(db_session, member_ids) if member_ids else []
+        run = await crud.quest_crud.get_dungeon_run(db_session, link)
+        if run and run.status not in {
+            QuestDungeonStatus.CLEARED,
+            QuestDungeonStatus.RETREATED,
+            QuestDungeonStatus.DEFEATED,
+        }:
+            raise ValidationException("Finish the quest rooms before returning")
         snapshot = link.encounter_snapshot
         if snapshot is not None:
             for dweller in dwellers:
                 damage = int(snapshot["damage"].get(str(dweller.id), 0))
                 if damage:
                     dweller.health = max(1, dweller.health - damage)
-            if snapshot.get("mishap") or EncounterBand(snapshot["band"]) is not EncounterBand.CLEAN:
-                self._release_dwellers(dwellers)
-                link.started_at = None
-                link.duration_minutes = None
-                link.return_started_at = None
-                link.return_completes_at = None
-                link.encounter_snapshot = None
-                link.is_reward_ready = False
-                if commit:
-                    await db_session.commit()
-                    await self._announce_arrival_outcome(db_session, quest, vault_id, claimable=False)
-                else:
-                    await db_session.flush()
-                return quest
+        if (run and run.status != QuestDungeonStatus.CLEARED) or (
+            snapshot is not None
+            and (snapshot.get("mishap") or EncounterBand(snapshot["band"]) is not EncounterBand.CLEAN)
+        ):
+            self._release_dwellers(dwellers)
+            link.started_at = None
+            link.duration_minutes = None
+            link.return_started_at = None
+            link.return_completes_at = None
+            link.encounter_snapshot = None
+            link.is_reward_ready = False
+            if commit:
+                await db_session.commit()
+                await self._announce_arrival_outcome(db_session, quest, vault_id, claimable=False)
+            else:
+                await db_session.flush()
+            return quest
         self._release_dwellers(dwellers)
         link.is_reward_ready = True
         if commit:
@@ -557,6 +580,7 @@ class QuestService:
         price = 0
         bottles: list[Item] = []
         try:
+            await crud.vault.lock_for_update(db_session, vault_id)
             storage_obj = await storage_crud.get_by_vault_for_update(db_session, vault_id)
             ensure_found(storage_obj, Storage, vault_id, identifier_type="vault_id")
             link = await crud.quest_crud.get_link_for_update(db_session, quest_id=quest_id, vault_id=vault_id)
@@ -568,6 +592,8 @@ class QuestService:
 
             now = utcnow()
             duration = link.duration_minutes if link.duration_minutes is not None else quest.duration_minutes
+            attempt = await crud.quest_crud.get_dungeon_run(db_session, link)
+            dungeon.require_travelling(attempt)
             remaining = remaining_rush_minutes(
                 now=now,
                 started_at=link.started_at,
@@ -580,16 +606,21 @@ class QuestService:
             bottles = await self._consume_rush_bottles(db_session, vault_id, price)
             if link.return_completes_at is None:
                 await self.start_quest_return(db_session, quest_id, vault_id, commit=False, allow_early=True, now=now)
-            await self.mark_quest_ready_to_claim(
-                db_session, quest_id, vault_id, commit=False, allow_early=True, now=now
-            )
+            if link.return_completes_at is not None:
+                await self.mark_quest_ready_to_claim(
+                    db_session, quest_id, vault_id, commit=False, allow_early=True, now=now
+                )
             await db_session.commit()
         except Exception:
+            notification_service.discard_deferred_notifications(db_session)
             await db_session.rollback()
             raise
 
         logger.info(f"Rushed quest {quest_id} for vault {vault_id} with {price} Nuka-Cola")
-        await self._announce_arrival_outcome(db_session, quest, vault_id, claimable=link.is_reward_ready)
+        if attempt and attempt.status == QuestDungeonStatus.WAITING:
+            await notification_service.deliver_deferred_notifications(db_session)
+        else:
+            await self._announce_arrival_outcome(db_session, quest, vault_id, claimable=link.is_reward_ready)
         read = await crud.quest_crud.get_read_for_vault(db_session, quest_id=quest_id, vault_id=vault_id)
         read = ensure_found(read, QuestRead, identifier=f"quest {quest_id} for vault {vault_id}")
         return read, price, len(bottles) - price
@@ -660,11 +691,18 @@ class QuestService:
         if not link.is_reward_ready:
             raise ValidationException("Quest rewards are not ready to claim")
 
+        run = await crud.quest_crud.get_dungeon_run(db_session, link)
+        if run and run.status != QuestDungeonStatus.CLEARED:
+            raise ValidationException("Clear the quest before claiming rewards")
         quest = None
         try:
             quest = await crud.quest_crud.get(db_session, quest_id)
             completed_link = await crud.quest_crud.mark_completed(db_session, quest_id=quest_id, vault_id=vault_id)
-            granted_rewards = await self._settle_quest_rewards(db_session, quest, vault_id)
+            granted_rewards = await self._settle_quest_rewards(
+                db_session, quest, vault_id, run.pending_loot if run else None
+            )
+            if run:
+                run.pending_loot = []
             completed_link.granted_rewards = [
                 granted_reward_adapter.validate_python(reward).model_dump(mode="json") for reward in granted_rewards
             ]
@@ -680,12 +718,17 @@ class QuestService:
         return quest, granted_rewards
 
     async def _settle_quest_rewards(
-        self, db_session: AsyncSession, quest: Quest, vault_id: UUID
+        self, db_session: AsyncSession, quest: Quest, vault_id: UUID, pending_loot: list[dict[str, Any]] | None = None
     ) -> list[dict[str, Any]]:
         """Grant every quest reward within the completion transaction."""
         async with defer_reward_delivery(db_session):
-            await db_session.refresh(quest, ["quest_rewards"])
-            granted_rewards = await settlement.process_quest_rewards(db_session, vault_id, quest)
+            if pending_loot is None:
+                await db_session.refresh(quest, ["quest_rewards"])
+                granted_rewards = await settlement.process_quest_rewards(db_session, vault_id, quest)
+            else:
+                granted_rewards = await settlement.process_quest_rewards(
+                    db_session, vault_id, quest, pending_loot=pending_loot
+                )
             members = await crud.team_crud.get_quest_team(db_session, quest.id, vault_id)
             if members:
                 experience_reward = await resources.grant_experience(

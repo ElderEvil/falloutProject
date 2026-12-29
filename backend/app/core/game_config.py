@@ -1454,6 +1454,7 @@ class FeatureConfig(BaseSettings):
     """Feature flags for mechanics that ship dark until they are play-tested."""
 
     model_config = SettingsConfigDict(env_prefix="FEATURE_")
+    quest_dungeons: bool = False
 
     race_mechanics: bool = Field(
         default=True,

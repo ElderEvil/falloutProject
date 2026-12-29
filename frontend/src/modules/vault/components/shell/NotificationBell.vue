@@ -299,6 +299,7 @@ function processNotification(
 }
 
 function actionLabel(type: string, event: unknown) {
+  if (type === 'quest_complete' && event === 'quest_waiting') return 'View quest'
   if (type === 'exploration_update' && event === 'site_found') return 'Explore site'
   if (type === 'exploration_update' && event === 'tollbooth') return 'Answer'
   if (type === 'world_event_started') return 'See the week'

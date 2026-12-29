@@ -138,9 +138,15 @@ const orientationComplete = computed(
 const showHandoff = computed(
   () => !replayMode.value && orientationComplete.value && !vaultState.value.handoffDismissed
 )
-const showVaultGuide = computed(
-  () => orientationComplete.value && !!vaultState.value.handoffDismissed && !!guideObjective.value
-)
+const showVaultGuide = computed(() => {
+  const objective = guideObjective.value
+  if (!orientationComplete.value || !vaultState.value.handoffDismissed || !objective) return false
+  // Leave the roster, equipment and mission controls clear while preparing a party.
+  const preparingParty =
+    objective.objective_type === 'expedition' &&
+    (route.name === 'quests' || route.name === 'dwellers' || route.name === 'dwellerDetail')
+  return !preparingParty || isObjectiveClaimable(objective)
+})
 const showWelcome = computed(() => active.value && welcomePending.value)
 const showLesson = computed(() => active.value && !showWelcome.value && !!currentLesson.value)
 

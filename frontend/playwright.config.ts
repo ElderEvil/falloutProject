@@ -53,7 +53,8 @@ export default defineConfig({
     {
       command: skipBackend ? 'pnpm exec vp dev' : 'pnpm run dev',
       port: 5173,
-      reuseExistingServer: true,
+      // A design comparison must capture this checkout. Playwright checks both loopback addresses.
+      reuseExistingServer: !process.env.PENCIL_OUTPUT,
     },
   ],
   use: {

@@ -1,13 +1,15 @@
 from datetime import timedelta
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
-from app.core.enums import DwellerStatusEnum, RewardType
+from app.core.enums import DwellerStatusEnum, QuestDungeonStatus, RewardType
 from app.models.dweller import Dweller
 from app.models.quest_reward import QuestReward
 from app.models.room import Room
+from app.models.vault_quest import QuestDungeonRun
 from app.schemas.quest import QuestCreate
 from app.services.progression.quests.service import quest_service
 from app.services.team_service import team_service
@@ -127,3 +129,55 @@ async def test_tick_starts_return_then_finalizes_on_arrival(async_session: Async
     await async_session.refresh(dweller)
     assert second == 1
     assert (link.is_reward_ready, dweller.status) == (True, DwellerStatusEnum.IDLE)
+
+
+async def test_dungeon_attempt_preserves_progress_and_excludes_a_second_open_run(async_session, vault, dweller):
+    quest = await crud.quest_crud.create(async_session, obj_in=_quest_in())
+    await crud.quest_crud.assign_to_vault(async_session, quest.id, vault.id)
+    party = [str(dweller.id)]
+    rooms = [{"id": "lab"}, {"id": "rescue"}]
+    dispatch = {"vault_id": vault.id, "quest_id": quest.id, "party_ids": party, "rooms": rooms, "content_version": 1}
+    async_session.add(QuestDungeonRun.model_validate({**dispatch, "party_ids": []}))
+    with pytest.raises(IntegrityError, match="ck_quest_dungeon_party"):
+        await async_session.flush()
+    await async_session.rollback()
+    first = QuestDungeonRun.model_validate(dispatch)
+    async_session.add(first)
+    await async_session.commit()
+    run_id = first.id
+    assert first.status == QuestDungeonStatus.OUTBOUND
+    first.status = QuestDungeonStatus.PLAYING
+    first.room_cursor = 1
+    first.flags = {"combat": {"round": 3, "charges": {party[0]: 20}}}
+    first.supplies = {"stimpak": 2}
+    first.pending_loot = [{"caps": 10}]
+    await async_session.commit()
+
+    async_session.add(QuestDungeonRun.model_validate(dispatch))
+    with pytest.raises(IntegrityError, match=r"UNIQUE|uq_quest_dungeon_open"):
+        await async_session.flush()
+    await async_session.rollback()
+    await async_session.refresh(first)
+    assert first.party_ids == party
+    assert first.rooms == rooms
+    assert first.room_cursor == 1
+    assert first.flags["combat"] == {"round": 3, "charges": {party[0]: 20}}
+    assert first.supplies == {"stimpak": 2}
+    assert first.pending_loot == [{"caps": 10}]
+
+    first.finished_at = utcnow()
+    with pytest.raises(IntegrityError, match="ck_quest_dungeon_finish"):
+        await async_session.flush()
+    await async_session.rollback()
+    await async_session.refresh(first)
+    first.status = QuestDungeonStatus.RETREATED
+    first.finished_at = utcnow()
+    first.pending_loot = []
+    await async_session.flush()
+    retry = QuestDungeonRun.model_validate(dispatch)
+    async_session.add(retry)
+    await async_session.commit()
+    assert retry.id != run_id
+    assert retry.room_cursor == 0
+    assert retry.flags == {}
+    assert retry.pending_loot == []

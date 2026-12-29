@@ -6,6 +6,8 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
+from app.core.enums import QuestDungeonStatus
+from app.models.base import BaseUUIDModel, TimeStampMixin
 from app.utils.time import utcnow
 from app.utils.types import UTCDateTime
 
@@ -46,3 +48,43 @@ class VaultQuestCompletionLink(SQLModel, table=True):
         now = utcnow()
         self.return_started_at = now
         self.return_completes_at = now + timedelta(minutes=return_minutes)
+
+
+class QuestDungeonRun(BaseUUIDModel, TimeStampMixin, table=True):
+    """One attempt. The parent quest link owns travel deadlines and claim eligibility."""
+
+    __tablename__ = "quest_dungeon_run"
+    __table_args__ = (
+        sa.ForeignKeyConstraint(
+            ["vault_id", "quest_id"],
+            ["vaultquestcompletionlink.vault_id", "vaultquestcompletionlink.quest_id"],
+            ondelete="CASCADE",
+        ),
+        sa.Index(
+            "uq_quest_dungeon_open",
+            "vault_id",
+            "quest_id",
+            unique=True,
+            postgresql_where=sa.text("finished_at IS NULL"),
+            sqlite_where=sa.text("finished_at IS NULL"),
+        ),
+        sa.CheckConstraint(
+            "(finished_at IS NULL) = (status IN ('OUTBOUND', 'WAITING', 'PLAYING'))",
+            name="ck_quest_dungeon_finish",
+        ),
+        sa.CheckConstraint("json_array_length(party_ids) BETWEEN 1 AND 3", name="ck_quest_dungeon_party"),
+        sa.CheckConstraint("room_cursor >= 0", name="ck_quest_dungeon_cursor"),
+    )
+
+    vault_id: UUID
+    quest_id: UUID
+    status: QuestDungeonStatus = QuestDungeonStatus.OUTBOUND
+    party_ids: list[str] = Field(sa_column=sa.Column(sa.JSON, nullable=False))
+    content_version: int
+    rooms: list[dict[str, Any]] = Field(sa_column=sa.Column(JSONB, nullable=False))
+    room_cursor: int = 0
+    # Combat turns, charges and knockouts use the same state shape as expedition rooms.
+    flags: dict[str, Any] = Field(default_factory=dict, sa_column=sa.Column(JSONB, nullable=False))
+    supplies: dict[str, int] = Field(default_factory=dict, sa_column=sa.Column(JSONB, nullable=False))
+    pending_loot: list[dict[str, Any]] = Field(default_factory=list, sa_column=sa.Column(JSONB, nullable=False))
+    finished_at: datetime | None = Field(sa_type=UTCDateTime, default=None)

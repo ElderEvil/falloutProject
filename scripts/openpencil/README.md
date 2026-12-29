@@ -52,7 +52,7 @@ fixture, so update Count when changing Value. The master uses the smaller text
 measure for both widths because OpenPencil 0.19 can retain master text widths
 when an instance is resized.
 
-The library binds 12 colors and 12 numeric variables from the frontend CSS.
+The library binds 13 colors and 12 numeric variables from the frontend CSS.
 Spacing, font sizes and radii use the 16 px root conversion for rem values.
 Keep the native .fig as the editable handoff. OpenPencil 0.19 can export a dialog
 instance with nested overrides as a plain frame in JSX, losing the master link.
@@ -121,6 +121,41 @@ page with one top-level board.
 ```sh
 node scripts/openpencil/run.mjs build local/pencil/review/board.jsx local/pencil/rebuilt.fig
 ```
+
+## Compare the saved report dialog with Vue
+
+Use a reviewed copy of the controls or combined library. The original two-frame
+pilot has a different layer structure. Keep the Desktop and Mobile frames under
+`Fallout controls / Screens`, with a nonempty draft in each Dialog. Use fixture
+text only. The screenshots and HTML include the draft.
+
+Run from the repository root with port 5173 free so Playwright starts this
+checkout's Vite server. The browser uses a mocked player session and API.
+No backend, credentials or real report submission are needed.
+
+```sh
+(cd frontend && pnpm install --frozen-lockfile && pnpm exec playwright install --only-shell chromium)
+node scripts/openpencil/compare.mjs local/pencil/controls.fig local/pencil/comparison
+```
+
+Open `local/pencil/comparison/index.html` offline. Drag each slider or use
+the arrow keys. Home shows Vue and End shows OpenPencil. Compare the measured
+dialog sizes beside the sliders. The folder also contains four full-resolution
+PNGs and the Vue dialog bounds. Choose a new folder for each run.
+
+| State | What to compare |
+|---|---|
+| Desktop draft, 1280 × 720 | The design keeps the narrow master text measure and reserves space for feedback. Vue wraps across the available width and adds feedback only on failure. Check focus and the action row. |
+| Mobile retry, 390 × 720 | The design uses a short paste hint and a fixed red Try again button. Vue wraps the longer hint, displays the mocked server error and keeps the green Send report label. Check that the draft and both actions stay visible. |
+
+The comparison reads each draft directly from the saved file. The report
+shows the design on a plain surface and Vue over the blurred profile. Review
+these differences visually. The browser tests enforce keyboard submission,
+draft retention, viewport fit and Escape dismissal independently of pixel changes.
+
+To run the full [reporter spec](../../frontend/tests/e2e/bug-reports.spec.ts)
+including anonymous retry and screenshot attachments, use
+`cd frontend && PW_SKIP_BACKEND=1 pnpm exec playwright test tests/e2e/bug-reports.spec.ts --project=chromium`.
 
 ## Hand off to Vue
 

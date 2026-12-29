@@ -92,6 +92,45 @@ describe('PartySelectionModal', () => {
     return wrapper
   }
 
+  it('ignores late clearance after closing and opening another quest', async () => {
+    const wrapper = await mountQuestPicker([])
+    const check = vi.mocked(useQuestStore().getEligibleDwellers)
+    let finish!: (value: EligibleDweller[]) => void
+    check.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      })
+    )
+    await wrapper.setProps({ modelValue: false })
+    await wrapper.setProps({ modelValue: true })
+    await wrapper.setProps({ modelValue: false })
+    await wrapper.setProps({
+      modelValue: true,
+      quest: { id: 'second', title: 'Second' } as VaultQuest,
+    })
+    await flushPromises()
+    finish(clearedForQuest)
+    await flushPromises()
+    expect(wrapper.findAll('.dweller-item')).toHaveLength(0)
+  })
+
+  it('keeps dispatch disabled after a failed read and allows retry without closing', async () => {
+    const wrapper = await mountQuestPicker(clearedForQuest)
+    await wrapper.setProps({ modelValue: false })
+    vi.mocked(useQuestStore().getEligibleDwellers).mockRejectedValueOnce(new Error('Offline'))
+    await wrapper.setProps({ modelValue: true })
+    await flushPromises()
+    expect(wrapper.find('.confirm').attributes('disabled')).toBeDefined()
+    expect(wrapper.findAll('.dweller-item')).toHaveLength(0)
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('Retry loading party'))!
+      .trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.dweller-item')).toHaveLength(2)
+    expect(wrapper.emitted('assign')).toBeUndefined()
+  })
+
   it('renders the cleared roster records and the blocked reason it always showed', async () => {
     const wrapper = await mountQuestPicker(clearedForQuest)
 

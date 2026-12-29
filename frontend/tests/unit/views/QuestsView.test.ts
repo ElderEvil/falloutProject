@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick, reactive } from 'vue'
 import { createPinia, disposePinia, getActivePinia, setActivePinia } from 'pinia'
+import * as questApi from '@/modules/progression/api/quest'
 import QuestsView from '@/modules/progression/views/QuestsView.vue'
 import { useQuestStore } from '@/modules/progression/stores/quest'
 import { useRoomStore } from '@/modules/rooms/stores/room'
@@ -641,25 +642,58 @@ describe('QuestsView', () => {
       expect(activeTab?.find('[data-slot="badge"]').exists()).toBe(false)
     })
 
-    it('loads the whole vault before opening the picker', async () => {
+    it('opens immediately and waits for both clearance and the whole vault before offering anyone', async () => {
       const filter = useDwellerStore().filter
+      const ada = {
+        id: 'ada',
+        first_name: 'Ada',
+        last_name: 'Wells',
+        level: 5,
+        status: 'idle',
+        rarity: 'common',
+      }
+      filter.dwellers = [ada] as never
       filter.allDwellersLoadedVaultId = null
-      const fetchAll = vi.spyOn(filter, 'fetchAllDwellers').mockResolvedValue(undefined)
-
+      let release!: () => void
+      const loading = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const fetchAll = vi.spyOn(filter, 'fetchAllDwellers').mockReturnValue(loading)
+      const check = vi.spyOn(questApi, 'getEligibleDwellers').mockResolvedValue([ada])
       await mountWithQuests([quest({ id: 'quest-1' })], {
         QuestCard: true,
-        PartySelectionModal: true,
+        Teleport: { template: '<div><slot /></div>' },
       })
-      const actions = wrapper.vm as unknown as { handleAssignParty: (id: string) => Promise<void> }
-      await actions.handleAssignParty('quest-1')
-
-      // Server clearance can name a dweller the first page never returned; the picker needs the record.
-      expect(fetchAll).toHaveBeenCalledWith('vault-123')
+      const actions = wrapper.vm as unknown as { handleAssignParty: (id: string) => void }
+      actions.handleAssignParty('quest-1')
+      await flushPromises()
+      expect(fetchAll).toHaveBeenCalledWith('vault-123', true)
+      expect(check).toHaveBeenCalledWith('vault-123', 'quest-1')
+      expect(wrapper.find('.loading-dwellers').exists()).toBe(true)
+      expect(wrapper.find('.dweller-item').exists()).toBe(false)
+      filter.allDwellers = [ada] as never
+      filter.allDwellersLoadedVaultId = 'vault-123'
+      release()
+      await flushPromises()
+      expect(wrapper.find('.dweller-item').text()).toContain('Ada Wells')
+      check.mockRestore()
     })
 
     it('hands the picker the whole roster, not the filtered page', async () => {
-      const filtered = { id: 'dweller-ben', first_name: 'Ben', last_name: null, level: 3, status: 'idle' }
-      const hidden = { id: 'dweller-ada', first_name: 'Ada', last_name: null, level: 5, status: 'idle' }
+      const filtered = {
+        id: 'dweller-ben',
+        first_name: 'Ben',
+        last_name: null,
+        level: 3,
+        status: 'idle',
+      }
+      const hidden = {
+        id: 'dweller-ada',
+        first_name: 'Ada',
+        last_name: null,
+        level: 5,
+        status: 'idle',
+      }
       const filter = useDwellerStore().filter
       filter.dwellers = [filtered] as never
       filter.allDwellers = [hidden, filtered] as never

@@ -234,21 +234,10 @@ const loadPartyMembers = async (requestedVault: string | null = vaultId.value) =
 }
 
 // Handle opening party selection modal
-const handleAssignParty = async (questId: string) => {
+const handleAssignParty = (questId: string) => {
   const quest = questStore.vaultQuests.find((q) => q.id === questId)
-  const id = vaultId.value
-  const session = authStore.sessionGeneration
   if (!quest || !vaultId.value) return
-
-  // The picker can only offer dwellers it can describe, and server clearance can name a dweller
-  // beyond the first page — load the whole vault before the modal opens, not after (GH-1683).
-  if (dwellerStore.allDwellersLoadedVaultId !== vaultId.value) {
-    await dwellerStore.fetchAllDwellers(vaultId.value)
-  }
-
-  if (id !== vaultId.value || session !== authStore.sessionGeneration) return
   selectedQuest.value = quest
-
   showPartyModal.value = true
 }
 

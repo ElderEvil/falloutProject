@@ -1033,9 +1033,13 @@ test('room details preserve grid workstation directions, heights and worker acti
 
 test('the vault grid suspends behind room details and resumes on close', async ({ page }) => {
   // Exercise portrait alignment even after the last resident gained an animated rig.
-  await page.route('**/race-supermutant.webp*', (route) =>
-    route.request().resourceType() === 'image' ? route.abort() : route.continue()
-  )
+  let blocked = false
+  await page.route('**/race-supermutant.webp*', (route) => {
+    // Allow Vite's asset module, then fail the bitmap fetch or legacy image load.
+    if (!['fetch', 'image'].includes(route.request().resourceType())) return route.continue()
+    blocked = true
+    return route.abort()
+  })
   await openVault(page)
   const resident = page.locator('[data-dweller-id="d1"]')
   await page
@@ -1046,6 +1050,7 @@ test('the vault grid suspends behind room details and resumes on close', async (
   await expect(resident).toHaveCSS('animation-play-state', 'paused')
   await expect(page.locator('.room-image-frame canvas[data-body]').first()).toBeVisible()
   const portrait = page.locator('.room-image-frame .scene-dweller-portrait').last()
+  await expect.poll(() => blocked).toBe(true)
   await expect(portrait).toBeVisible()
   const bootGap = await portrait.evaluate((image) => {
     const box = image.getBoundingClientRect()

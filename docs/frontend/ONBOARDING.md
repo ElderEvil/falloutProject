@@ -1,7 +1,8 @@
 # Spotlight onboarding
 
-> The v3.220.0 playtest below covers the first expedition handoff. The funded Office
-> and eligible quest party remain open in [#1034](https://github.com/ElderEvil/falloutProject/issues/1034).
+> [Vault 346](#standard-vault-346-2026-12-29) reached the Office and launched
+> Getting Started in the [#1034](https://github.com/ElderEvil/falloutProject/issues/1034)
+> playthrough. Quest return and rewards were outside this run.
 
 ## Choosing a new vault
 
@@ -156,8 +157,8 @@ objective action resolver. Other ready rewards have a visible count and link. Hi
 reload and resume use the same per-vault teaching ledger; compact mode does not add
 roster/storage/exploration fetches. Claims reuse the existing store and celebration.
 
-The `#v3` cohort grants nine adults, with Theo/Nadia earned through 100 food/water
-produced, reaching population 18 without births or an exploration return. Housing
+The `#v3` cohort grants nine adults, with Theo earned at 50 Food produced
+and Nadia at 50 Water produced, reaching population 18 without births or an exploration return. Housing
 requires additional construction beyond the seeded nine units. Equipment precedes
 dispatch; the Office rewards a rare shotgun to keep, then the guide points to the
 first mission before level 2. The Office stays at population 18 and 1,000 caps.
@@ -276,8 +277,89 @@ the vault was short 125 caps and six residents. The new named rewards and remain
 production objectives mean that this snapshot alone cannot establish a funding shortfall.
 
 The [browser suite](../../frontend/tests/e2e/onboarding-spotlight.spec.ts) checks placement
-and cancellation on both viewports. Office funding, party eligibility and a full tour across
-vault switches still need a real-service playthrough.
+and cancellation on both viewports. The next run continued with the tick worker enabled.
+
+### Standard Vault 346, 2026-12-29
+
+Repeated the opening on v3.220.0 (`c6d8e4d4`, [#2148](https://github.com/ElderEvil/falloutProject/pull/2148))
+with the local fixes below applied during the run. Chromium used reduced motion at
+1280 × 720 and 390 × 720. A fresh ordinary account used local email verification.
+All gameplay used the UI, with PostgreSQL, Redis, the scheduler and tick worker
+running at normal speed. Elapsed times include debugging and a second vault check.
+
+| Elapsed since creation | Player action or observed progress | Residents | Caps |
+| --- | --- | ---: | ---: |
+| Start | Standard, no boost | 9 | 1,000 |
+| Under 2 min | Claim staffing (+50), extend housing (−175), claim Juno, equip the Rusty Pistol and claimed Wasteland gear, claim Mara, send unassigned Juno for one hour and claim Elias | 12 | 875 |
+| About 2 min | Claim the population-10 reward (+150), then Tessa for 25 Power | 13 | 1,025 |
+| About 7 min | Extend the generator (−125) | 13 | 900 |
+| About 8 min | Claim Owen and Rhea for 25 Food and Water, then Silas for expansion. Claim staffing (+150, three existing workers) and population 16 (+400) | 16 | 1,450 |
+| 14 min 18 s | Tick 15 reached 50 Food and Water at 100/150 stored each. Claimed Theo, Nadia and the population reward (+150) just after the tick | 18 | 1,600 |
+| About 15 min | Built the Office at row 1, column 8 (−1,000) and claimed the rare Hardened shotgun | 18 | 600 |
+| About 17 min | Started Getting Started with three equipped adults while Juno was away | 18 | 600 |
+
+The [#1042](https://github.com/ElderEvil/falloutProject/issues/1042) funding shortfall
+did not recur. Explicit starter claims paid 900 caps. No radio recruits, births,
+sales, daily rewards or expedition returns were needed. The last six minutes of
+production after the population-16 claim were real waiting. These elapsed times
+measure one run with the original workers, not a target for other vaults.
+
+#### Guide continuity
+
+- **Finish intro** survived reload. Hiding the guide survived reload too.
+  Preferences → Gameplay → Resume restored the same objective.
+- The mobile drawer toggle intercepted Back on Preferences, including the center
+  of the short label when arriving from Objectives. Mobile spacing now leaves
+  the arrow and label available. Verified by touch from Objectives and Overview.
+- Replay followed by Skip tour stayed hidden across reload. Resume continued
+  the explanations. Enter, Space and taps advanced them without paying rewards.
+  Vault 347 opened with its own welcome and 9 residents. Skipping there left
+  Vault 346's claims and teaching history intact.
+- Completing all nine explanations left the optional guide hidden even after
+  returning to Vault 346. Replay now suppresses only the introductory handoff
+  once all lessons are handled. Repeating the phone flow restored Collect 25 Food
+  at 23/25. Reload preserved progress and no previous claim reopened.
+
+#### Office and party
+
+Before construction, Quests explained that the Office was required. After claiming
+the shotgun, **Choose mission** led to Available. At 390 × 720 the guide covered
+the last **Start Quest** and Mara's filtered roster row. It now yields on Quests,
+Dwellers and profiles while a mission objective is pending. Leaving those views
+restores it. The quest tabs also pushed the page to 470 px wide. Compact labels
+and a narrower grid minimum kept the page within 360, 390 and 1280 px on recheck.
+
+Equipped three idle level-1 adults through their profiles. Mara Voss took the
+Laser Pistol and Leather Armor, Theo Mercer the Hardened shotgun and Vault
+Jumpsuit, Nadia Quinn the Hunting Rifle and T-51b Power Armor. Getting Started
+required level 1. The party dialog showed 3/3 eligible members and 15 minutes
+on phone and desktop. A tap on **Start Quest** launched the mission. After reload,
+Active showed all three, a decreasing timer and 1/1 Parties. The Office showed
+one quest slot. No return or payout was tested. The guide still gives generic
+mission advice. Players choose Getting Started from the list themselves.
+
+#### Comparison with earlier reports
+
+- [#1027](https://github.com/ElderEvil/falloutProject/issues/1027) section 2 lists
+  [#1026](https://github.com/ElderEvil/falloutProject/pull/1026) as open. It merged
+  on October 16. The connected lessons, named newcomer, optional handoff and
+  independent finish were present in these runs. The later contextual lessons
+  in sections 3 and 4 still need separate checks, including quest returns.
+- Production advanced faster than stored reserves. At the eighth scheduled tick
+  the objectives counted 27 Food and Water each while stocks rose from 75 to 90.
+  The current starter catalog retains the old 100-unit template keys at a target
+  of 50. The separate Collect 100 objectives are outside this starter path.
+- [Production tests](../../backend/app/tests/test_services/test_objective_balance_wave2.py)
+  cover fractional output and full storage. [Refresh tests](../../backend/app/tests/test_services/test_objective_refresh.py)
+  cover daily UTC and Monday boundaries and earned reward preservation. A few
+  ticks within one day would not test renewal. This playthrough crossed no reset
+  boundary and did not test raw response consistency or simultaneous claims.
+  The concurrent refresh test passed separately on disposable PostgreSQL.
+
+The [onboarding browser tests](../../frontend/tests/e2e/onboarding-spotlight.spec.ts)
+cover the Back arrow, quest tabs and guide visibility on navigation.
+The [spotlight unit tests](../../frontend/tests/unit/components/progression/OnboardingSpotlight.test.ts)
+exercise all replay lessons, including equipment and departure.
 
 ### Experimental starts and new-vault handoff
 

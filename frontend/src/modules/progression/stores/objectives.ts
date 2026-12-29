@@ -1,15 +1,37 @@
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import * as objectiveService from '../services/objectiveService'
-import type { Objective, ObjectiveCreate } from '../models/objective'
+import {
+  currentObjective,
+  isOfficeObjective,
+  isObjectiveClaimable,
+  type Objective,
+  type ObjectiveCreate,
+} from '../models/objective'
 import { refreshNukaColaCount } from '@/modules/vault/composables/useNukaColaCount'
 
 export const useObjectivesStore = defineStore('objectives', () => {
   // State
   const objectives = ref<Objective[]>([])
   const objectivesVaultId = ref<string | null>(null)
+  const currentStarter = computed(() => {
+    const next = currentObjective(objectives.value)
+    return next?.category === 'starter' ? next : null
+  })
+  const objectivesUnlocked = computed(
+    () =>
+      !currentStarter.value ||
+      objectives.value.some((item) => isOfficeObjective(item) && item.is_completed)
+  )
+  const claimableObjectives = computed(() =>
+    objectives.value.filter(
+      (item) =>
+        (item.category === 'starter' || objectivesUnlocked.value) && isObjectiveClaimable(item)
+    )
+  )
+
   let fetchGeneration = 0
 
   function captureSession() {
@@ -75,6 +97,9 @@ export const useObjectivesStore = defineStore('objectives', () => {
   return {
     objectives,
     objectivesVaultId,
+    currentStarter,
+    objectivesUnlocked,
+    claimableObjectives,
     fetchObjectives,
     addObjective,
     getObjective,

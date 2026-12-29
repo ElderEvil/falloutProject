@@ -301,3 +301,37 @@ for (const width of [1280, 390]) {
     await expect(page.getByRole('heading', { name: /Power Generator/i })).toBeVisible()
   })
 }
+
+for (const category of ['starter', 'achievement']) {
+  test(`reviews ready objectives in ${category} without collecting or exposing locked rewards`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 720 })
+    await mockVaultApi(page)
+    const reward = {
+      progress: 1,
+      total: 1,
+      target_amount: 1,
+      is_completed: false,
+      reward: '50 caps',
+      objective_type: 'collect',
+      challenge: 'Produce power',
+      vault_id: 'vault-1',
+    }
+    await page.route('**/api/v1/objectives/vault-1/**', (route) =>
+      route.fulfill({
+        json: [
+          { ...reward, id: 'early', category },
+          { ...reward, id: 'later', category: 'daily', progress: category === 'starter' ? 1 : 0 },
+        ],
+      })
+    )
+    await openAs(page, '/vault/vault-1', { token: 'deterministic-e2e-token', settle: false })
+    await page.getByRole('button', { name: /Overseer's Office/i }).click()
+    await page.getByRole('tab', { name: 'Vault briefing' }).click()
+    await expect(page.getByRole('button', { name: 'Respond to active incidents' })).toBeVisible()
+    await page.getByRole('link', { name: 'Review 1 objective reward' }).click({ timeout: 3500 })
+    await expect(page).toHaveURL(/\/vault\/vault-1\/objectives/)
+    await expect(page.getByRole('button', { name: 'Claim Reward', exact: true })).toBeVisible()
+  })
+}

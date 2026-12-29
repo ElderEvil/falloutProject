@@ -94,5 +94,5 @@ export function usePolling(
 
   if (getCurrentScope()) onScopeDispose(stop)
 
-  return { run, pause, resume, stop, isActive, isRefreshing }
+  return { run, refreshNow: scheduledRefresh, pause, resume, stop, isActive, isRefreshing }
 }

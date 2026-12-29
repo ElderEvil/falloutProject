@@ -6,6 +6,7 @@
  */
 import type { components } from '@/core/types/api.generated'
 import { getItemIcon } from '@/core/models/items'
+import { parseUtcMs } from '@/core/utils/time'
 import { capitalize } from '@/core/utils/format'
 
 export type GrantedReward =
@@ -118,6 +119,13 @@ export interface VaultQuest extends Quest {
   danger?: number | null
   quest_requirements?: QuestRequirement[]
   quest_rewards?: QuestReward[]
+}
+
+// The countdown and the board refresh use the same server-issued leg deadline.
+export function questLegEndsAt(quest: VaultQuest): number | null {
+  if (quest.return_completes_at) return parseUtcMs(quest.return_completes_at)
+  if (!quest.started_at || !quest.duration_minutes) return null
+  return parseUtcMs(quest.started_at) + quest.duration_minutes * 60_000
 }
 
 /** True while a quest party is travelling home and rewards are not yet claimable. */

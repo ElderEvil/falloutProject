@@ -132,6 +132,12 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     }
   }
 
+  function markPartyAway(ids: string[]) {
+    for (const id of ids) {
+      patchRoomAssignment(id, null, 'questing')
+    }
+  }
+
   /** Put a dweller back in the last room the server confirmed. */
   function revertAssignment(dwellerId: string): void {
     const confirmed = confirmedAssignments.get(dwellerId)
@@ -603,6 +609,7 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
 
   return {
     revertedMoves,
+    markPartyAway,
     assignDwellerToRoom,
     unassignDwellerFromRoom,
     softDeleteDweller,

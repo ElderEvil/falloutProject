@@ -53,6 +53,7 @@ describe('Quest Store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
+    useToast().toasts.value = []
   })
 
   describe('Initial State', () => {
@@ -68,6 +69,11 @@ describe('Quest Store', () => {
     const store = useQuestStore()
     store.vaultQuests = [vaultQuest({ id: 'quest-1', started_at: null })]
     const party = ['dweller-1', 'dweller-2']
+    const { filter } = useDwellerStore()
+    filter.dwellers = [{ id: 'dweller-1', status: 'working', room_id: 'diner' }] as never
+    filter.allDwellers = [...filter.dwellers]
+    filter.allDwellersLoadedVaultId = 'vault-1'
+    filter.detailedDwellers['dweller-1'] = { id: 'dweller-1', room: { id: 'diner' } } as never
     vi.mocked(axios.post).mockResolvedValue({
       data: vaultQuest({ id: 'quest-1', party_dweller_ids: party }),
     })
@@ -79,6 +85,9 @@ describe('Quest Store', () => {
     expect(axios.post).toHaveBeenCalledExactlyOnceWith('/api/v1/quests/vault-1/quest-1/start', {
       dweller_ids: ['dweller-1', 'dweller-2'],
     })
+    for (const list of [filter.dwellers, filter.allDwellers])
+      expect(list[0]).toMatchObject({ status: 'questing', room_id: null })
+    expect(filter.detailedDwellers['dweller-1']).toMatchObject({ status: 'questing', room: null })
     await store.fetchPartiesForActiveQuests('vault-1')
     expect(store.questPartyMap['quest-1'].map((m) => m.dweller_id)).toEqual(party)
     refresh.resolve({ data: [] })
@@ -308,25 +317,104 @@ describe('Quest Store', () => {
     })
   })
 
-  describe('claimQuestRewards', () => {
-    it('should claim rewards and refresh vault quests', async () => {
-      vi.mocked(axios.post).mockResolvedValueOnce({
-        data: {
-          quest_id: 'quest-1',
-          quest_title: 'Quest 1',
-          is_completed: true,
-          granted_rewards: [],
-        },
-      })
-      vi.mocked(axios.get).mockResolvedValueOnce({
-        data: [vaultQuest({ id: 'quest-1', is_completed: true })],
-      })
-
+  it.each([true, false])(
+    'reconciles the roster once when a party arrives (claimable %s)',
+    async (ready) => {
       const store = useQuestStore()
-      await store.claimQuestRewards('vault-123', 'quest-1')
+      store.adoptVault('v')
+      store.vaultQuests = [vaultQuest({ return_completes_at: '2026-01-01T12:00:00Z' })]
+      const settled = vaultQuest({
+        started_at: ready ? '2026-01-01T10:00:00Z' : null,
+        is_reward_ready: ready,
+      })
+      vi.mocked(axios.get).mockImplementation(async (url) => ({
+        data: url.includes('/quests/') ? [settled] : [],
+      }))
+      await store.fetchVaultQuests('v')
+      await store.fetchVaultQuests('v')
+      expect(
+        vi.mocked(axios.get).mock.calls.filter(([url]) => url.includes('/dwellers/vault/v/'))
+      ).toHaveLength(2)
+    }
+  )
+
+  describe('claimQuestRewards', () => {
+    const ready = (id: string) => vaultQuest({ id, is_reward_ready: true })
+    const receipt = (id: string) => ({
+      data: {
+        quest_id: id,
+        quest_title: id,
+        is_completed: true,
+        granted_rewards: [{ reward_type: 'caps', amount: 30 }],
+      },
+    })
+
+    it('settles from the receipt and ignores a late pre-claim board even if reconciliation fails', async () => {
+      const store = useQuestStore()
+      store.vaultQuests = [ready('quest-1')]
+      const old = deferred<{ data: unknown[] }>()
+      const refresh = deferred<{ data: unknown[] }>()
+      vi.mocked(axios.get).mockReturnValueOnce(old.promise).mockReturnValueOnce(refresh.promise)
+      const poll = store.fetchVaultQuests('vault-123')
+      vi.mocked(axios.post).mockResolvedValueOnce(receipt('quest-1'))
+      const claim = store.claimQuestRewards('vault-123', 'quest-1')
+      await vi.waitFor(() => expect(axios.get).toHaveBeenCalledTimes(2))
+      expect(store.questCategories.readyToClaim).toHaveLength(0)
+      expect(await claim).toEqual(receipt('quest-1').data)
       expect(axios.post).toHaveBeenCalledWith('/api/v1/quests/vault-123/quest-1/claim-rewards')
       expect(invalidateVaultProjections).toHaveBeenCalledWith('vault-123')
-      expect(store.vaultQuests).toMatchObject([{ id: 'quest-1', is_completed: true }])
+      old.resolve({ data: [ready('quest-1')] })
+      await poll
+      refresh.reject(new Error('offline'))
+      await vi.waitFor(() =>
+        expect(useToast().toasts.value.some((t) => t.variant === 'warning')).toBe(true)
+      )
+      expect(store.questCategories.completed[0]).toMatchObject({
+        id: 'quest-1',
+        granted_rewards: receipt('quest-1').data.granted_rewards,
+      })
+    })
+
+    it('collects in order, preserves failed claims and reconciles once', async () => {
+      const store = useQuestStore()
+      store.vaultQuests = ['a', 'b', 'c'].map(ready)
+      const first = deferred()
+      vi.mocked(axios.post)
+        .mockReturnValueOnce(first.promise as never)
+        .mockRejectedValueOnce(new Error('locked'))
+        .mockResolvedValueOnce(receipt('c'))
+      vi.mocked(axios.get).mockResolvedValueOnce({
+        data: [ready('b'), vaultQuest({ id: 'unlocked' })],
+      })
+      const collecting = store.collectAllQuestRewards('v')
+      expect(axios.post).toHaveBeenCalledOnce()
+      first.resolve(receipt('a'))
+      await collecting
+      expect(vi.mocked(axios.post).mock.calls.map(([path]) => path)).toEqual(
+        ['a', 'b', 'c'].map((id) => `/api/v1/quests/v/${id}/claim-rewards`)
+      )
+      expect(invalidateVaultProjections).toHaveBeenCalledOnce()
+      expect(axios.get).toHaveBeenCalledOnce()
+      await vi.waitFor(() => expect(store.vaultQuests.map((q) => q.id)).toEqual(['b', 'unlocked']))
+      expect(store.questCategories.readyToClaim.map((q) => q.id)).toEqual(['b'])
+    })
+
+    it.each(['session', 'vault'])('stops collecting after a %s switch', async (change) => {
+      const store = useQuestStore()
+      store.adoptVault('a')
+      store.vaultQuests = [ready('1'), ready('2')]
+      const first = deferred()
+      vi.mocked(axios.post).mockReturnValueOnce(first.promise as never)
+      const collecting = store.collectAllQuestRewards('a')
+      if (change === 'vault') store.adoptVault('b')
+      else useAuthStore().sessionGeneration++
+      store.vaultQuests = [ready('1')]
+      first.resolve(receipt('1'))
+      await collecting
+      expect(axios.post).toHaveBeenCalledOnce()
+      expect(invalidateVaultProjections).not.toHaveBeenCalled()
+      expect(useToast().toasts.value).toHaveLength(0)
+      expect(store.questCategories.readyToClaim).toHaveLength(1)
     })
 
     it('should handle reward claim error', async () => {

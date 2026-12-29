@@ -324,20 +324,33 @@ Object.assign(REGIONS, {
   cowboy: { page: 'accessories.png', rect: [718, 578, 116, 65] },
 })
 
+// Index the final region names once. Tinted pages share the base layout.
+const namesByLayout: Record<string, string[]> = Object.create(null)
+for (const name of Object.keys(REGIONS)) {
+  const page = REGIONS[name].page
+  const names = (namesByLayout[page] ??= [])
+  names.push(name)
+}
+
+export function atlasRegionNames(page: string): readonly string[] {
+  return namesByLayout[layoutPage(page)] ?? []
+}
+
 export function atlasPage(page: string) {
   return [
     page,
     'filter: Linear,Linear',
-    ...Object.entries(REGIONS)
-      .filter(([, r]) => r.page === layoutPage(page))
-      .flatMap(([name, r]) => [name, `bounds: ${r.rect.join(',')}`]),
+    ...atlasRegionNames(page).flatMap((name) => [name, `bounds: ${REGIONS[name].rect.join(',')}`]),
   ].join('\n')
 }
-export const PET_ATLAS = atlasPage('pets.webp')
-export const ATLAS_TEXT = Object.keys(ATLAS_IMAGES)
-  .filter((page) => page !== 'pets.webp' && page === layoutPage(page))
-  .map(atlasPage)
-  .join('\n\n')
+
+// Only the study preview uses the complete atlases. Keep them out of the game bundle.
+export const PET_ATLAS = /* @__PURE__ */ atlasPage('pets.webp')
+export const ATLAS_TEXT = /* @__PURE__ */ (() =>
+  Object.keys(ATLAS_IMAGES)
+    .filter((page) => page !== 'pets.webp' && page === layoutPage(page))
+    .map(atlasPage)
+    .join('\n\n'))()
 
 type BoneJson = {
   name: string

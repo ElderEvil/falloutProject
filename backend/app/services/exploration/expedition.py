@@ -194,6 +194,26 @@ def _scenario_choice_only(exploration: Exploration) -> bool:
     return False
 
 
+async def _scene_party(db_session: AsyncSession, exploration: Exploration) -> list[Dweller] | None:
+    """Only server-provisioned scenarios may attach a party to a site encounter."""
+    if exploration.team_id is None:
+        return None
+    if not _is_all_sites_scenario(exploration):
+        raise ValidationException("Party dispatches cannot enter expedition sites")
+    team = await crud.team_crud.get(db_session, exploration.team_id)
+    if team.exploration_id != exploration.id or team.vault_id != exploration.vault_id:
+        raise ValidationException("Invalid encounter team")
+    party = await crud.team_crud.get_exploration_team_dwellers(db_session, exploration.id)
+    if (
+        not 1 <= len(party) <= 3
+        or party[0].id != exploration.dweller_id
+        or len({d.id for d in party}) != len(party)
+        or any(d.vault_id != exploration.vault_id or d.is_deleted or d.is_dead for d in party)
+    ):
+        raise ValidationException("Invalid encounter party")
+    return party
+
+
 class ExpeditionService:
     """Enter, resolve, retreat, and inspect expedition site runs."""
 
@@ -276,11 +296,12 @@ class ExpeditionService:
         exploration = await lock_exploration_with_vault_claim(db_session, exploration_id)
         if not exploration.is_in_progress():
             raise ValidationException("Expedition sites need an active exploration")
-        if exploration.team_id is not None:
-            raise ValidationException("Party dispatches cannot enter expedition sites")
+        party = await _scene_party(db_session, exploration)
         site = data_loader.get_expedition_site(site_id)
         if site is None:
             raise ValidationException(f"Unknown expedition site: {site_id!r}")
+        if party and (site.encounter is None or site.encounter.node.kind != "combat"):
+            raise ValidationException("Party scenarios require a combat encounter")
         scenario_site_id = _scenario_site_id(exploration)
         choice_only = _scenario_choice_only(exploration)
         if scenario_site_id is not None and site_id != scenario_site_id:
@@ -301,7 +322,7 @@ class ExpeditionService:
         open_run = await crud.expedition_run.get_open_for_exploration_for_update(db_session, exploration_id)
         if open_run is not None:
             if open_run.site_id == site_id:
-                return build_view(exploration_id, site, open_run, exploration, dweller=dweller_obj)
+                return build_view(exploration_id, site, open_run, exploration, dweller=dweller_obj, party=party)
             raise ResourceConflictException("This exploration already has an open expedition run")
         if _arrived_home(exploration):
             raise ValidationException("The dweller has arrived home; this journey's site offers have expired")
@@ -334,7 +355,7 @@ class ExpeditionService:
                 vault_id=exploration.vault_id,
                 site_id=site_id,
             )
-            spatial = exploration.heading_degrees is not None
+            spatial = exploration.heading_degrees is not None or party is not None
             single_scene = uses_single_scene(site, spatial=spatial)
             rooms = [site.encounter] if single_scene and site.encounter is not None else site.rooms
             flags = {
@@ -345,14 +366,15 @@ class ExpeditionService:
             if single_scene:
                 flags["single_scene"] = True
                 if site.encounter is not None and site.encounter.node.kind == "combat":
-                    flags["combat"] = initial_combat(site)
+                    flags["combat"] = initial_combat(site, party)
             run.flags = flags
 
         ctx = ExplorationDungeonAdapter(db_session, exploration)
         await ctx.pause()
         await ctx.log_event(f"Entered {site.name}: {rooms_for_run(site, run)[0].flavor}")
+        view = build_view(exploration_id, site, run, exploration, dweller=dweller_obj, party=party)
         await db_session.commit()
-        return build_view(exploration_id, site, run, exploration, dweller=dweller_obj)
+        return view
 
     async def list_available_sites(self, db_session: AsyncSession, exploration_id: UUID) -> list[AvailableSiteView]:
         """List expedition sites the dweller may currently enter.
@@ -363,26 +385,32 @@ class ExpeditionService:
         exploration = await _get_exploration(db_session, exploration_id)
         if not exploration.is_in_progress():
             raise ValidationException("Expedition sites need an active exploration")
-        if exploration.team_id is not None or exploration.pending_toll is not None or _arrived_home(exploration):
+        if (
+            (exploration.team_id is not None and not _is_all_sites_scenario(exploration))
+            or exploration.pending_toll is not None
+            or _arrived_home(exploration)
+        ):
             return []
         dweller_obj = await dweller_crud.get(db_session, exploration.dweller_id)
         if dweller_obj.is_dead:
             return []
         context = await journey_offer_context(db_session, exploration)
         sites = await self._available_sites(db_session, exploration, dweller_obj, context)
+        party = await _scene_party(db_session, exploration)
+        prefer_encounter = exploration.heading_degrees is not None or party is not None
+        if party:
+            sites = [site for site in sites if site.encounter and site.encounter.node.kind == "combat"]
         return [
             AvailableSiteView(
                 id=site.id,
                 name=site.name,
                 flavor=site.flavor,
                 min_dweller_level=site.min_dweller_level,
-                room_total=1
-                if (single := uses_single_scene(site, spatial=exploration.heading_degrees is not None))
-                else len(site.rooms),
+                room_total=1 if (single := uses_single_scene(site, spatial=prefer_encounter)) else len(site.rooms),
                 scene_id=site.scene_id,
                 enemy_names=[spec.name for spec in site.encounter.node.enemies] if single and site.encounter else [],
                 threat=encounter_threat(site, dweller_obj)
-                if single and site.encounter and site.encounter.node.kind == "combat"
+                if not party and single and site.encounter and site.encounter.node.kind == "combat"
                 else None,
             )
             for site in sites
@@ -437,7 +465,8 @@ class ExpeditionService:
         if site is None:
             raise ValidationException(f"Unknown expedition site: {run.site_id!r}")
         dweller_obj = await dweller_crud.get(db_session, exploration.dweller_id)
-        return build_view(exploration_id, site, run, exploration, dweller=dweller_obj)
+        party = await _scene_party(db_session, exploration)
+        return build_view(exploration_id, site, run, exploration, dweller=dweller_obj, party=party)
 
     async def resolve_node(
         self, db_session: AsyncSession, exploration_id: UUID, request: ExpeditionResolveRequest
@@ -668,10 +697,14 @@ class ExpeditionService:
             is not None
         ):
             raise ValidationException(f"{site.name} is already spent for this journey")
-        current = run.flags.get("combat") or initial_combat(site)
+        party = await _scene_party(db_session, exploration)
+        current = run.flags.get("combat") or initial_combat(site, party)
         if request.expected_round is not None and request.expected_round != current["round"]:
             raise ResourceConflictException("Combat has advanced; refresh the encounter before attacking again")
-        state, won, lost, damage = resolve_turn(current, dweller, use_skill=request.use_skill)
+        state, won, lost, damage = resolve_turn(
+            current, party or dweller, use_skill=request.use_skill, fighter_id=request.fighter_id
+        )
+        members = party or [dweller]
         ctx = ExplorationDungeonAdapter(db_session, exploration)
         result = BranchResult(damage_taken=damage)
         if won:
@@ -682,29 +715,31 @@ class ExpeditionService:
             run.status = ExpeditionRunStatus.CLEARED
         elif lost:
             run.status = ExpeditionRunStatus.DEFEATED
+            subject = "The party" if len(members) > 1 else "The dweller"
             result.texts.append(
-                "Overpowered. The dweller escaped injured, without the site's supplies, and resumed travel."
+                f"Overpowered. {subject} escaped injured, without the site's supplies, and resumed travel."
             )
         else:
             result.texts.append("Combat continues.")
         run.flags = {**run.flags, "combat": state}
-        db_session.add(dweller)
+        db_session.add_all(members)
         if won or lost:
             run.finished_at = utcnow()
             ctx.on_terminal()
         # Flush the health mutation before the run row, all within this owner's transaction.
-        await db_session.flush([dweller, exploration])
+        await db_session.flush([*members, exploration])
         outcome = result.to_outcome()
         await ctx.log_event(f"{site.name}: {outcome.text}", health_loss=damage)
         run = await _refresh_run(db_session, run)
         if won:
+            victor = "The party" if len(members) > 1 else dweller.first_name
             vault = await crud.vault.get(db_session, exploration.vault_id)
             await notification_service.create_and_send(
                 db_session,
                 vault.user_id,
                 NotificationType.EXPLORATION_UPDATE,
                 "Expedition site cleared",
-                f"{dweller.first_name} secured {site.name}. Rewards added to the expedition haul.",
+                f"{victor} secured {site.name}. Rewards added to the expedition haul.",
                 vault_id=exploration.vault_id,
                 from_dweller_id=dweller.id,
                 meta_data={"event": "site_cleared", "exploration_id": str(exploration.id), "site_id": site.id},
@@ -720,6 +755,7 @@ class ExpeditionService:
             outcome=outcome,
             finale_paid=won,
             defeated=lost,
+            party=party,
             dweller=dweller,
         )
 
@@ -739,9 +775,11 @@ class ExpeditionService:
         ctx = ExplorationDungeonAdapter(db_session, exploration)
         ctx.on_terminal()
         await ctx.log_event(f"Retreated from {site.name} with whatever was carried.")
-        await db_session.commit()
+        party = await _scene_party(db_session, exploration)
         dweller_obj = await dweller_crud.get(db_session, exploration.dweller_id)
-        return build_view(exploration_id, site, run, exploration, dweller=dweller_obj)
+        view = build_view(exploration_id, site, run, exploration, dweller=dweller_obj, party=party)
+        await db_session.commit()
+        return view
 
 
 expedition_service = ExpeditionService()

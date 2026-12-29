@@ -1,10 +1,18 @@
 import random
 from uuid import uuid4
 
+import pytest
+from sqlalchemy import event
+
 from app import crud
 from app.core.enums import ExpeditionRunStatus
+from app.models.team import Team, TeamMember
+from app.schemas.dweller import DwellerCreate
+from app.schemas.expedition import ExpeditionResolveRequest
 from app.services import catalog_service as data_loader
+from app.services.exploration.expedition import ALL_SITES_SCENARIO_EVENT, expedition_service
 from app.services.exploration_service import exploration_service
+from app.tests.factory.dwellers import create_fake_adult_dweller
 from app.utils.time import utcnow
 
 SITES = [
@@ -42,9 +50,12 @@ async def _enter_raider_tollbooth(client, headers, session, vault, dweller):
     entered = await _enter(client, headers, exploration, "raider_tollbooth")
     assert entered.status_code == 200
     run = await crud.expedition_run.get_open_for_exploration(session, exploration.id)
+    assert run is not None
     pinned = next(iter(run.flags["trivia_questions"].values()))
     question_id = pinned[0] if isinstance(pinned, list) else pinned
     site = data_loader.get_expedition_site("raider_tollbooth")
+    assert site is not None
+    assert site.encounter is not None
     question = next(q for q in site.encounter.node.trivia_questions if q.id == question_id)
     return exploration, question, entered
 
@@ -168,9 +179,12 @@ async def test_site_trivia_correct_answer_pays_once(
         if body["status"] != "in_room":
             break
         run = await crud.expedition_run.get_open_for_exploration(async_session, exploration.id)
+        assert run is not None
         pinned = next(iter(run.flags["trivia_questions"].values()))
         answered = next(iter(run.flags.get("trivia_answered", {}).values()), 0)
         site = data_loader.get_expedition_site("raider_tollbooth")
+        assert site is not None
+        assert site.encounter is not None
         question = next(q for q in site.encounter.node.trivia_questions if q.id == pinned[answered])
     assert body is not None
     assert body["status"] == "cleared"
@@ -197,6 +211,7 @@ async def test_site_trivia_invalid_answer_rejected(
         async_client, superuser_token_headers, async_session, vault, dweller
     )
     before_run = await crud.expedition_run.get_open_for_exploration(async_session, exploration.id)
+    assert before_run is not None
     before_questions = dict(before_run.flags["trivia_questions"])
     response = await _resolve(
         async_client, superuser_token_headers, exploration, {"choice_id": "not-an-option", "question_id": question.id}
@@ -236,3 +251,184 @@ async def test_site_trivia_wrong_answer_starts_combat(
     assert strike_body["combat_state"] is not None
     rejected = await _resolve(async_client, superuser_token_headers, exploration, {"choice_id": wrong_id})
     assert rejected.status_code == 400
+
+
+async def _party_scene(session, vault, leader, size):
+    """A server-provisioned combat scenario. Normal map dispatches stay outside sites."""
+    exploration = await _start(session, vault, leader)
+    party = [leader]
+    for _ in range(size - 1):
+        member = await crud.dweller.create(
+            session, obj_in=DwellerCreate(**create_fake_adult_dweller(), vault_id=vault.id)
+        )
+        party.append(member)
+    team = Team(vault_id=vault.id, exploration_id=exploration.id)
+    session.add(team)
+    await session.flush()
+    for slot, member in enumerate(party, 1):
+        member.health = member.max_health = 100
+        member.radiation = 0
+        session.add(TeamMember(team_id=team.id, dweller_id=member.id, slot_number=slot, status="assigned"))
+    exploration.team_id = team.id
+    exploration.events = [*exploration.events, {"event": ALL_SITES_SCENARIO_EVENT, "type": "scenario"}]
+    await session.commit()
+    return exploration, party
+
+
+@pytest.mark.parametrize("size", [1, 2, 3])
+async def test_party_scene_turn_and_retreat(async_client, superuser_token_headers, async_session, vault, dweller, size):
+    exploration, party = await _party_scene(async_session, vault, dweller, size)
+    headers = superuser_token_headers
+    response = await _enter(async_client, headers, exploration, "super_duper_mart")
+    assert response.status_code == 200, response.text
+    ids = [str(member.id) for member in party]
+    fighters = response.json()["combat_state"]["fighters"]
+    assert [f["id"] for f in fighters if not f["is_creature"]] == ids
+    response = await _resolve(async_client, headers, exploration, {"expected_round": 0})
+    assert response.status_code == 200
+    combat = response.json()["combat_state"]
+    assert [e["action"]["actor_id"] for e in combat["events"] if e["action"]] == ids
+    assert all(f["active_skill"]["charge"] > 0 for f in combat["fighters"][:size])
+    path = f"/explorations/{exploration.id}/site"
+    retreat = await async_client.post(f"{path}/retreat", headers=headers)
+    assert retreat.json()["status"] == "retreated"
+    assert retreat.json()["combat_state"] == combat
+    assert not retreat.json()["finale_paid"]
+    assert (await async_client.get(path, headers=headers)).json() is None
+
+
+async def _enemy_turn(session, exploration, party):
+    run = await crud.expedition_run.get_open_for_exploration(session, exploration.id)
+    assert run is not None
+    combat = run.flags["combat"]
+    run.flags = {
+        **run.flags,
+        "combat": {
+            **combat,
+            "next_attack_team": "B",
+            "charges": {str(d.id): 100 for d in party},
+            "opponents": [{**enemy, "power": 100} for enemy in combat["opponents"]],
+        },
+    }
+    await session.commit()
+    return run
+
+
+async def test_party_knockout_and_skill_survive_reconnect(
+    async_client, superuser_token_headers, async_session, vault, dweller
+):
+    exploration, party = await _party_scene(async_session, vault, dweller, 3)
+    headers = superuser_token_headers
+    entered = await _enter(async_client, headers, exploration, "super_duper_mart")
+    assert entered.status_code == 200
+    ids = [str(member.id) for member in party]
+    party[0].health = 1
+    await _enemy_turn(async_session, exploration, party)
+    wrong_turn = await _resolve(async_client, headers, exploration, {"use_skill": True, "fighter_id": ids[1]})
+    assert wrong_turn.status_code == 400
+    response = await _resolve(async_client, headers, exploration, {"expected_round": 0})
+    assert response.status_code == 200
+    path = f"/explorations/{exploration.id}/site"
+    current = (await async_client.get(path, headers=headers)).json()
+    assert current["combat_state"] == response.json()["combat_state"]
+    hp = [f["health"] for f in current["combat_state"]["fighters"][:3]]
+    assert hp[0] == 0
+    assert 0 < hp[1] < 100
+    assert hp[2] == 100
+    for member, health in zip(party, hp, strict=True):
+        await async_session.refresh(member)
+        assert member.health == max(1, health)
+        assert not member.is_dead
+    assert (await async_client.post(f"{path}/retreat", headers=headers)).status_code == 200
+    resumed = await _enter(async_client, headers, exploration, "super_duper_mart")
+    assert resumed.json()["combat_state"] == current["combat_state"]
+    payload = {"expected_round": 1, "use_skill": True}
+    for invalid in (ids[0], str(uuid4()), None):
+        rejected = await _resolve(async_client, headers, exploration, {**payload, "fighter_id": invalid})
+        assert rejected.status_code == 400
+    payload["fighter_id"] = ids[2]
+    resolved = await _resolve(async_client, headers, exploration, payload)
+    assert resolved.status_code == 200
+    state = resolved.json()["combat_state"]
+    actions = [e["action"] for e in state["events"] if e["action"]]
+    assert [a["actor_id"] for a in actions if a["skill"]] == [ids[2]]
+    assert all(a["actor_id"] != ids[0] for a in actions)
+    assert state["fighters"][1]["active_skill"]["charge"] == 100
+    assert state["fighters"][2]["active_skill"]["charge"] < 100
+    assert (await _resolve(async_client, headers, exploration, payload)).status_code == 409
+
+
+async def test_all_down_resumes_without_payout(async_client, superuser_token_headers, async_session, vault, dweller):
+    exploration, party = await _party_scene(async_session, vault, dweller, 2)
+    for member in party:
+        member.health = 1
+    await async_session.commit()
+    headers = superuser_token_headers
+    assert (await _enter(async_client, headers, exploration, "super_duper_mart")).status_code == 200
+    await _enemy_turn(async_session, exploration, party)
+    defeat = (await _resolve(async_client, headers, exploration, {})).json()
+    assert defeat["status"] == "defeated"
+    assert not defeat["finale_paid"]
+    assert all(f["health"] == 0 for f in defeat["combat_state"]["fighters"][:2])
+    await async_session.refresh(exploration)
+    assert exploration.paused_at is None
+    assert exploration.total_caps_found == 0
+    assert all(member.health == 1 and not member.is_dead for member in party)
+
+
+async def test_party_turn_rollback(async_session, vault, dweller):
+    exploration, party = await _party_scene(async_session, vault, dweller, 2)
+    eid = exploration.id
+    await expedition_service.enter_run(async_session, eid, "super_duper_mart")
+    run = await _enemy_turn(async_session, exploration, party)
+    ids = [member.id for member in party]
+    before = (run.flags, exploration.events, exploration.paused_at, exploration.total_caps_found)
+
+    def fail_commit(session):
+        assert all(member.health < 100 for member in party)
+        raise RuntimeError("late turn failure")
+
+    event.listen(async_session.sync_session, "before_commit", fail_commit, once=True)
+    with pytest.raises(RuntimeError, match="late turn failure"):
+        await expedition_service.resolve_node(async_session, eid, ExpeditionResolveRequest())
+    await async_session.rollback()
+    saved = await crud.exploration.get(async_session, eid)
+    current = await crud.expedition_run.get_open_for_exploration(async_session, eid)
+    assert current is not None
+    assert (current.flags, saved.events, saved.paused_at, saved.total_caps_found) == before
+    for member_id in ids:
+        assert (await crud.dweller.get(async_session, member_id)).health == 100
+    assert not async_session.info.get("deferred_notification_deliveries")
+
+
+async def test_three_fighters_clear_once(async_client, superuser_token_headers, async_session, vault, dweller):
+    exploration, _ = await _party_scene(async_session, vault, dweller, 3)
+    headers = superuser_token_headers
+    offers = await async_client.get(f"/explorations/{exploration.id}/site/available", headers=headers)
+    assert any(site["id"] == "super_duper_mart" and site["room_total"] == 1 for site in offers.json())
+    assert (await _enter(async_client, headers, exploration, "super_duper_mart")).status_code == 200
+    for turn in range(20):
+        result = await _resolve(async_client, headers, exploration, {"expected_round": turn})
+        assert result.status_code == 200, result.text
+        if result.json()["status"] != "in_room":
+            break
+    assert result.json()["status"] == "cleared"
+    assert result.json()["finale_paid"]
+    await async_session.refresh(exploration)
+    assert exploration.paused_at is None
+    caps = exploration.total_caps_found
+    assert caps > 0
+    assert (await _resolve(async_client, headers, exploration, {})).status_code == 400
+    await async_session.refresh(exploration)
+    assert exploration.total_caps_found == caps
+
+
+async def test_oversized_party_cannot_pause_journey(
+    async_client, superuser_token_headers, async_session, vault, dweller
+):
+    exploration, _ = await _party_scene(async_session, vault, dweller, 4)
+    rejected = await _enter(async_client, superuser_token_headers, exploration, "super_duper_mart")
+    assert rejected.status_code == 400
+    await async_session.refresh(exploration)
+    assert exploration.paused_at is None
+    assert await crud.expedition_run.get_open_for_exploration(async_session, exploration.id) is None

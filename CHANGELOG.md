@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.220.1 (2026-12-29)
+
+### Bug Fixes
+
+* **onboarding:** keep room placement and first departure controls reachable ([#2148](https://github.com/ElderEvil/falloutProject/issues/2148)) c6d8e4d
+
 ## 3.220.0 (2026-12-29)
 
 ### Features

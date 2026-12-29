@@ -262,11 +262,13 @@ const mockVaultApi = (page: Page) =>
 
 test('authenticated vault route keeps the briefing in the Overseer’s Office', async ({ page }) => {
   await mockVaultApi(page)
-  await openAs(page, '/vault/vault-1', { token: 'deterministic-e2e-token' })
+  await openAs(page, '/vault/vault-1', { token: 'deterministic-e2e-token', settle: false })
 
+  const office = page.getByRole('button', { name: /Overseer's Office/i })
+  await expect(office).toBeVisible()
   await expect(page.locator('.overseer-briefing')).toHaveCount(0)
 
-  await page.getByRole('button', { name: /Overseer's Office/i }).click()
+  await office.click()
   await page.getByRole('tab', { name: 'Vault briefing' }).click()
   const briefing = page.locator('.overseer-briefing')
   await expect(briefing).toBeVisible()

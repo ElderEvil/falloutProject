@@ -6,10 +6,10 @@ from uuid import UUID
 
 from sqlalchemy import case, update
 from sqlalchemy.orm import selectinload
-from sqlmodel import func, or_, select
+from sqlmodel import col, func, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.enums import QuestType, RequirementType
+from app.core.enums import QuestDungeonStatus, QuestType, RequirementType
 from app.core.game_config import game_config
 from app.crud.base import CRUDBase
 from app.crud.mixins import CompletionMixin
@@ -19,7 +19,7 @@ from app.models.dweller import Dweller
 from app.models.quest import Quest
 from app.models.quest_requirement import QuestRequirement
 from app.models.quest_reward import QuestReward
-from app.models.vault_quest import VaultQuestCompletionLink
+from app.models.vault_quest import QuestDungeonRun, VaultQuestCompletionLink
 from app.schemas.quest import (
     QuestCreate,
     QuestEncounterRead,
@@ -376,6 +376,23 @@ class CRUDQuest(
         )
         return list((await db_session.execute(query)).scalars().all())
 
+    async def get_dungeon_run(self, db: AsyncSession, link: VaultQuestCompletionLink) -> QuestDungeonRun | None:
+        if link.started_at is None or link.is_completed:
+            return None
+        # An older retreat cannot turn a later ordinary dispatch into a dungeon.
+        query = (
+            select(QuestDungeonRun)
+            .where(
+                QuestDungeonRun.vault_id == link.vault_id,
+                QuestDungeonRun.quest_id == link.quest_id,
+                or_(col(QuestDungeonRun.finished_at).is_(None), col(QuestDungeonRun.finished_at) >= link.started_at),
+            )
+            .order_by(col(QuestDungeonRun.created_at).desc())
+            .limit(1)
+            .execution_options(populate_existing=True)
+        )
+        return (await db.execute(query)).scalars().first()
+
     async def get_expired_party_links(
         self,
         db_session: AsyncSession,
@@ -395,6 +412,15 @@ class CRUDQuest(
             VaultQuestCompletionLink.started_at.isnot(None),
             VaultQuestCompletionLink.return_completes_at.is_(None),
             expires_at <= now,
+            # Once the party reaches the door, only player actions can advance it.
+            ~select(QuestDungeonRun.id)
+            .where(
+                QuestDungeonRun.quest_id == VaultQuestCompletionLink.quest_id,
+                QuestDungeonRun.vault_id == VaultQuestCompletionLink.vault_id,
+                col(QuestDungeonRun.finished_at).is_(None),
+                col(QuestDungeonRun.status).in_([QuestDungeonStatus.WAITING, QuestDungeonStatus.PLAYING]),
+            )
+            .exists(),
         ]
         if vault_id is not None:
             conditions.append(VaultQuestCompletionLink.vault_id == vault_id)

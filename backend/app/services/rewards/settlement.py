@@ -6,7 +6,7 @@ single deferred transaction.
 
 import logging
 import random
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -16,6 +16,7 @@ from app.crud.objective import objective_crud
 from app.crud.vault import vault as vault_crud
 from app.models.objective import Objective
 from app.models.quest import Quest
+from app.models.quest_reward import QuestReward
 from app.models.vault_objective import VaultObjectiveProgressLink
 from app.schemas.objective import ObjectiveClaimRead
 from app.services.progression.objectives.guidance import current_state_progress
@@ -23,16 +24,15 @@ from app.services.rewards import items, lunchbox, resources
 from app.utils.exceptions import ResourceConflictException, ValidationException, ensure_found
 from app.utils.reward_delivery import defer_reward_delivery
 
-if TYPE_CHECKING:
-    from app.models.quest_reward import QuestReward
-
 logger = logging.getLogger(__name__)
 
 
-async def process_quest_rewards(db_session: AsyncSession, vault_id: UUID, quest: Quest) -> list[dict[str, Any]]:
+async def process_quest_rewards(
+    db_session: AsyncSession, vault_id: UUID, quest: Quest, *, pending_loot: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
     granted_rewards: list[dict[str, Any]] = []
 
-    rewards: list[QuestReward] = quest.quest_rewards
+    rewards = quest.quest_rewards if pending_loot is None else [QuestReward.model_validate(row) for row in pending_loot]
     if not rewards:
         logger.info(f"Quest '{quest.title}' has no rewards to process")
         return granted_rewards

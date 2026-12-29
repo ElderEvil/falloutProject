@@ -3623,6 +3623,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/quests/{vault_id}/{quest_id}/dungeon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current Dungeon
+         * @description Read the current party attempt without advancing it.
+         */
+        get: operations["current_dungeon_api_v1_quests__vault_id___quest_id__dungeon_get"];
+        put?: never;
+        /**
+         * Play Dungeon
+         * @description Apply one action to the expected quest room and turn.
+         */
+        post: operations["play_dungeon_api_v1_quests__vault_id___quest_id__dungeon_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/arena/vault/{vault_id}/state": {
         parameters: {
             query?: never;
@@ -7968,6 +7992,27 @@ export interface components {
             points: components["schemas"]["DiscoveryRoutePoint"][];
             /** Is Active */
             is_active: boolean;
+        };
+        /** DungeonAction */
+        DungeonAction: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "enter" | "resolve" | "retreat";
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Expected Room */
+            expected_room: number;
+            /** Expected Turn */
+            expected_turn: number;
+            /** Choice Id */
+            choice_id?: string | null;
+            /** Fighter Id */
+            fighter_id?: string | null;
         };
         /**
          * DwellerAppearanceOptions
@@ -12424,6 +12469,38 @@ export interface components {
              * @default 0
              */
             chain_order: number;
+        };
+        /**
+         * QuestDungeonStatus
+         * @enum {string}
+         */
+        QuestDungeonStatus: "outbound" | "waiting" | "playing" | "cleared" | "retreated" | "defeated";
+        /** QuestDungeonView */
+        QuestDungeonView: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            status: components["schemas"]["QuestDungeonStatus"];
+            /** Party Ids */
+            party_ids: string[];
+            /** Room Index */
+            room_index: number;
+            /** Room Total */
+            room_total: number;
+            /** Turn */
+            turn: number;
+            /** Room Name */
+            room_name?: string | null;
+            node?: components["schemas"]["SiteNodeView"] | null;
+            combat_state?: components["schemas"]["SiteCombatView"] | null;
+            /** Supplies */
+            supplies: {
+                [key: string]: number;
+            };
+            /** Outcome */
+            outcome?: string | null;
         };
         /**
          * QuestEncounterRead
@@ -20794,6 +20871,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EligibleDwellerRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    current_dungeon_api_v1_quests__vault_id___quest_id__dungeon_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+                quest_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestDungeonView"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    play_dungeon_api_v1_quests__vault_id___quest_id__dungeon_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vault_id: string;
+                quest_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DungeonAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestDungeonView"];
                 };
             };
             /** @description Validation Error */

@@ -10,9 +10,11 @@ from app.models.quest import Quest
 from app.models.team import TeamMember
 from app.models.vault_quest import VaultQuestCompletionLink
 from app.schemas.quest import (
+    DungeonAction,
     EligibleDwellerRead,
     QuestCompleteResponse,
     QuestCreate,
+    QuestDungeonView,
     QuestPartyAssign,
     QuestPartyMemberRead,
     QuestRead,
@@ -21,6 +23,7 @@ from app.schemas.quest import (
     QuestUpdate,
 )
 from app.schemas.rewards import granted_reward_adapter
+from app.services.progression.quests import dungeon
 from app.services.progression.quests.rotation import ensure_current_quest_rotation
 from app.services.progression.quests.service import quest_service
 from app.utils.exceptions import ValidationException
@@ -237,3 +240,21 @@ async def get_eligible_dwellers(
     """Get dwellers eligible for a quest based on requirements."""
     await get_user_vault_or_403(vault_id, user, db_session)
     return await quest_service.get_eligible_dwellers(db_session, vault_id, quest_id)
+
+
+@router.get("/{vault_id}/{quest_id}/dungeon", response_model=QuestDungeonView | None)
+async def current_dungeon(
+    vault_id: UUID, quest_id: UUID, user: CurrentActiveUser, db_session: DBSession
+) -> QuestDungeonView | None:
+    """Read the current party attempt without advancing it."""
+    await get_user_vault_or_403(vault_id, user, db_session)
+    return await dungeon.current_view(db_session, vault_id, quest_id)
+
+
+@router.post("/{vault_id}/{quest_id}/dungeon", response_model=QuestDungeonView)
+async def play_dungeon(
+    vault_id: UUID, quest_id: UUID, action: DungeonAction, user: CurrentActiveUser, db_session: DBSession
+) -> QuestDungeonView:
+    """Apply one action to the expected quest room and turn."""
+    await get_user_vault_or_403(vault_id, user, db_session)
+    return await dungeon.play(db_session, vault_id, quest_id, action)

@@ -1,0 +1,189 @@
+{
+  "Wonders of Science": [
+    {
+      "id": "lab",
+      "name": "Laboratory",
+      "flavor": "A terminal controls the lab door.",
+      "node": {
+        "kind": "trivia",
+        "prompt": "Unlock the laboratory.",
+        "trivia_questions": [
+          {
+            "id": "charge",
+            "prompt": "Which particle has a negative electric charge?",
+            "difficulty": 1,
+            "options": [
+              {
+                "id": "electron",
+                "label": "Electron"
+              },
+              {
+                "id": "proton",
+                "label": "Proton"
+              }
+            ],
+            "correct_option_id": "electron"
+          }
+        ],
+        "enemies": [
+          {
+            "name": "Feral Ghoul",
+            "arena_key": "feral-ghoul"
+          }
+        ]
+      }
+    },
+    {
+      "id": "scientist",
+      "name": "Research wing",
+      "flavor": "The door slides open.",
+      "node": {
+        "kind": "finale",
+        "prompt": "Find the scientist and head home."
+      }
+    }
+  ],
+  "Wonders of Nature": [
+    {
+      "id": "ravine",
+      "name": "Ravine",
+      "flavor": "A cracked ledge crosses the ravine.",
+      "node": {
+        "kind": "trap",
+        "prompt": "Choose a crossing.",
+        "options": [
+          {
+            "id": "climb",
+            "label": "Climb down",
+            "stat": "strength",
+            "difficulty": 2,
+            "failure": {
+              "trap_damage_min": 4,
+              "trap_damage_max": 8
+            }
+          },
+          {
+            "id": "jump",
+            "label": "Leap the gap",
+            "stat": "agility",
+            "difficulty": 2,
+            "failure": {
+              "trap_damage_min": 4,
+              "trap_damage_max": 8
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "nest",
+      "name": "Nest",
+      "flavor": "Claws scrape the rock.",
+      "node": {
+        "kind": "combat",
+        "prompt": "Clear the nest.",
+        "enemies": [
+          {
+            "name": "Giant Radscorpion",
+            "arena_key": "giant-radscorpion"
+          },
+          {
+            "name": "Giant Radscorpion",
+            "arena_key": "giant-radscorpion"
+          }
+        ]
+      }
+    },
+    {
+      "id": "camp",
+      "name": "Field camp",
+      "flavor": "The trail leads to a tent.",
+      "node": {
+        "kind": "finale",
+        "prompt": "Reach the scientist and head home."
+      }
+    }
+  ],
+  "Wonders of Technology": [
+    {
+      "id": "gate",
+      "name": "Checkpoint",
+      "flavor": "An alarm guards the entrance.",
+      "node": {
+        "kind": "choice",
+        "prompt": "Get past the alarm.",
+        "options": [
+          {
+            "id": "hack",
+            "label": "Hack the panel",
+            "stat": "intelligence",
+            "difficulty": 3,
+            "failure": {
+              "trap_damage_min": 3,
+              "trap_damage_max": 6
+            }
+          },
+          {
+            "id": "sneak",
+            "label": "Slip past",
+            "stat": "agility",
+            "difficulty": 3,
+            "failure": {
+              "trap_damage_min": 3,
+              "trap_damage_max": 6
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "wire",
+      "name": "Tripwire",
+      "flavor": "A thin wire spans the corridor.",
+      "node": {
+        "kind": "trap",
+        "prompt": "Bypass the tripwire.",
+        "options": [
+          {
+            "id": "cut",
+            "label": "Cut the right wire",
+            "stat": "perception",
+            "difficulty": 2,
+            "failure": {
+              "trap_damage_min": 5,
+              "trap_damage_max": 10
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "guards",
+      "name": "Guard post",
+      "flavor": "The guards draw their weapons.",
+      "node": {
+        "kind": "combat",
+        "prompt": "Defeat the guards.",
+        "enemies": [
+          {
+            "name": "Raider",
+            "arena_key": "raider"
+          },
+          {
+            "name": "Raider",
+            "arena_key": "raider"
+          }
+        ]
+      }
+    },
+    {
+      "id": "prototype",
+      "name": "Workshop",
+      "flavor": "The prototype is intact.",
+      "node": {
+        "kind": "finale",
+        "prompt": "Secure the prototype and head home."
+      }
+    }
+  ]
+}

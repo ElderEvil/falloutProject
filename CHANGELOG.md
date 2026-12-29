@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.223.0 (2026-12-29)
+
+### Features
+
+* guide pilot quest parties through saved rooms and return home ([#2162](https://github.com/ElderEvil/falloutProject/issues/2162)) dcb515f
+
+### Bug Fixes
+
+* serialize vault production before checking the tick boundary ([#2163](https://github.com/ElderEvil/falloutProject/issues/2163)) c0cacd1
+
 ## 3.222.0 (2026-12-29)
 
 ### Features

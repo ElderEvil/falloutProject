@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.220.0 (2026-12-29)
+
+### Features
+
+* **design:** compare saved OpenPencil dialogs with Vue in Chromium ([#2147](https://github.com/ElderEvil/falloutProject/issues/2147)) 526d293, closes #2134
+
 ## 3.219.3 (2026-12-29)
 
 ### Bug Fixes

@@ -34,7 +34,8 @@ ALL_SITES = (
     "outskirts_interchange",
 )
 SINGLE_SCENE_SITES = tuple(site for site in ALL_SITES if site not in ("red_rocket", "super_duper_mart"))
-EIGHT_HOURS = {"duration_hours": 8}
+MULTI_ROOM_SCOUT = {"duration_hours": 8, "all_sites": True, "single_scene_only": False}
+VAULT_ONE = {"vault_number": 1, "dwellers": 3, "dweller_level": 5, "duration_hours": 8}
 
 
 async def _save(db, *objs):
@@ -50,6 +51,10 @@ async def _setup(db: AsyncSession, vault: Vault, **overrides):
 async def _multi(db: AsyncSession, vault: Vault, **overrides):
     overrides.setdefault("duration_hours", 8)
     return await expedition_scenario_service.setup_multi(db, vault_id=vault.id, **overrides)
+
+
+async def _roster_ids(db, vault):
+    return {dweller.id for dweller in await crud.dweller.get_multi_by_vault(db, vault.id)}
 
 
 async def _mark_run(db: AsyncSession, exploration, site_id: str, status=ExpeditionRunStatus.CLEARED):
@@ -74,7 +79,7 @@ class TestExpeditionScenario:
         self, async_session: AsyncSession, vault: Vault
     ):
         assert await expedition_scenario_service.get_status(async_session, vault.id) is None
-        result = await _setup(async_session, vault, dweller_level=5, **EIGHT_HOURS)
+        result = await _setup(async_session, vault, dweller_level=5, duration_hours=8)
         assert result.created_vault is False
         assert result.vault.id == vault.id
         assert result.dweller.level == 5
@@ -98,7 +103,7 @@ class TestExpeditionScenario:
     async def test_setup_all_sites_offers_single_scene_sites_for_one_scout(
         self, async_session: AsyncSession, vault: Vault
     ):
-        result = await _setup(async_session, vault, dweller_level=10, all_sites=True, **EIGHT_HOURS)
+        result = await _setup(async_session, vault, dweller_level=10, all_sites=True, duration_hours=8)
         assert result.exploration.status == ExplorationStatus.ACTIVE
         assert result.exploration.heading_degrees is None
         assert result.exploration.trail == []
@@ -106,9 +111,7 @@ class TestExpeditionScenario:
         assert _ids(result) == set(SINGLE_SCENE_SITES)
 
     async def test_setup_all_sites_can_include_multi_room_when_explicitly_enabled(self, async_session, vault):
-        result = await _setup(
-            async_session, vault, dweller_level=10, all_sites=True, single_scene_only=False, **EIGHT_HOURS
-        )
+        result = await _setup(async_session, vault, dweller_level=10, **MULTI_ROOM_SCOUT)
         assert _ids(result) == set(ALL_SITES)
 
     async def test_all_sites_one_hour_journey_keeps_active_time(self, async_session: AsyncSession, vault: Vault):
@@ -118,7 +121,7 @@ class TestExpeditionScenario:
     async def test_all_sites_scout_pauses_legacy_journey_clock_on_site_entry(
         self, async_session: AsyncSession, vault: Vault
     ):
-        result = await _setup(async_session, vault, dweller_level=10, all_sites=True, **EIGHT_HOURS)
+        result = await _setup(async_session, vault, dweller_level=10, all_sites=True, duration_hours=8)
         exploration = result.exploration
         original_start = utcnow() - timedelta(hours=5)
         exploration.start_time = original_start
@@ -139,9 +142,7 @@ class TestExpeditionScenario:
         assert exploration.start_time == original_start + timedelta(hours=2)
 
     async def test_all_sites_scenario_bypasses_prior_vault_cooldowns_but_not_open_runs(self, async_session, vault):
-        first = await _setup(
-            async_session, vault, dweller_level=10, all_sites=True, single_scene_only=False, **EIGHT_HOURS
-        )
+        first = await _setup(async_session, vault, dweller_level=10, **MULTI_ROOM_SCOUT)
         await _mark_run(async_session, first.exploration, "super_duper_mart")
         await crud.expedition_run.create_run(
             async_session,
@@ -150,9 +151,7 @@ class TestExpeditionScenario:
             site_id="red_rocket",
         )
         await async_session.commit()
-        second = await _setup(
-            async_session, vault, dweller_level=10, all_sites=True, single_scene_only=False, **EIGHT_HOURS
-        )
+        second = await _setup(async_session, vault, dweller_level=10, **MULTI_ROOM_SCOUT)
         offered = _ids(second)
         assert "super_duper_mart" in offered
         assert "red_rocket" not in offered
@@ -162,13 +161,9 @@ class TestExpeditionScenario:
     async def test_all_sites_scenario_can_pay_the_finale_despite_vault_cooldown(
         self, async_session: AsyncSession, vault: Vault
     ):
-        first = await _setup(
-            async_session, vault, dweller_level=10, all_sites=True, single_scene_only=False, **EIGHT_HOURS
-        )
+        first = await _setup(async_session, vault, dweller_level=10, **MULTI_ROOM_SCOUT)
         await _mark_run(async_session, first.exploration, "super_duper_mart")
-        second = await _setup(
-            async_session, vault, dweller_level=5, all_sites=True, single_scene_only=False, **EIGHT_HOURS
-        )
+        second = await _setup(async_session, vault, dweller_level=5, **MULTI_ROOM_SCOUT)
         await expedition_service.enter_run(async_session, second.exploration.id, "super_duper_mart")
         run = await crud.expedition_run.get_open_for_exploration(async_session, second.exploration.id)
         assert run is not None
@@ -179,19 +174,19 @@ class TestExpeditionScenario:
         assert view.finale_paid is True
 
     async def test_setup_level_four_gates_super_duper_mart(self, async_session: AsyncSession, vault: Vault):
-        result = await _setup(async_session, vault, dweller_level=4, **EIGHT_HOURS)
+        result = await _setup(async_session, vault, dweller_level=4, duration_hours=8)
         assert result.dweller.level == 4
         assert [site.id for site in result.available_sites] == [s for s in ALL_SITES if s != "super_duper_mart"]
 
     async def test_setup_preclear_hides_site_from_picker(self, async_session: AsyncSession, vault: Vault):
-        result = await _setup(async_session, vault, dweller_level=5, preclear_site_id="red_rocket", **EIGHT_HOURS)
+        result = await _setup(async_session, vault, dweller_level=5, preclear_site_id="red_rocket", duration_hours=8)
         assert result.precleared_site_id == "red_rocket"
         assert "red_rocket" not in _ids(result)
         assert "super_duper_mart" in _ids(result)
 
     async def test_setup_unknown_preclear_site_raises(self, async_session: AsyncSession, vault: Vault):
         with pytest.raises(ValueError, match="Unknown expedition site"):
-            await _setup(async_session, vault, dweller_level=5, preclear_site_id="nope", **EIGHT_HOURS)
+            await _setup(async_session, vault, dweller_level=5, preclear_site_id="nope", duration_hours=8)
         assert await crud.exploration.get_by_vault(async_session, vault_id=vault.id, active_only=True) == []
 
     async def test_setup_unknown_vault_raises_not_found(self, async_session: AsyncSession):
@@ -239,23 +234,19 @@ class TestExpeditionScenario:
     async def test_setup_rejects_invalid_discovery_before_creating_scout(
         self, async_session, vault, site_id, level, preclear, error
     ):
-        before = await crud.dweller.get_multi_by_vault(async_session, vault.id)
+        before = await _roster_ids(async_session, vault)
         with pytest.raises(ValueError, match=error):
             await _setup(
                 async_session, vault, dweller_level=level, discovered_site_id=site_id, preclear_site_id=preclear
             )
-        after = await crud.dweller.get_multi_by_vault(async_session, vault.id)
-        assert {dweller.id for dweller in after} == {dweller.id for dweller in before}
+        assert await _roster_ids(async_session, vault) == before
 
     async def test_setup_reuses_existing_dweller_without_changing_level_or_special(self, async_session, vault, dweller):
-        before = await crud.dweller.get_multi_by_vault(async_session, vault.id)
+        before = await _roster_ids(async_session, vault)
         original = (dweller.level, dweller.strength, dweller.agility)
-        result = await expedition_scenario_service.setup(
-            async_session, vault_id=vault.id, dweller_id=dweller.id, discovered_site_id="abandoned_campsite"
-        )
-        after = await crud.dweller.get_multi_by_vault(async_session, vault.id)
+        result = await _setup(async_session, vault, dweller_id=dweller.id, discovered_site_id="abandoned_campsite")
         assert result.dweller.id == dweller.id
-        assert len(before) == len(after)
+        assert await _roster_ids(async_session, vault) == before
         assert (result.dweller.level, result.dweller.strength, result.dweller.agility) == original
         assert result.exploration.status == ExplorationStatus.RETURNING
 
@@ -268,9 +259,9 @@ class TestExpeditionScenario:
         dweller.level = 1
         await _save(async_session, dweller)
         with pytest.raises(ValueError, match="needs dweller level"):
-            await expedition_scenario_service.setup(
+            await _setup(
                 async_session,
-                vault_id=vault.id,
+                vault,
                 dweller_id=dweller.id,
                 dweller_level=50,
                 discovered_site_id="super_duper_mart",
@@ -279,10 +270,10 @@ class TestExpeditionScenario:
         assert await crud.exploration.get_by_vault(async_session, vault_id=vault.id, active_only=True) == []
 
     async def test_unknown_existing_scenario_dweller_never_creates_a_replacement(self, async_session, vault):
-        before = {dweller.id for dweller in await crud.dweller.get_multi_by_vault(async_session, vault.id)}
+        before = await _roster_ids(async_session, vault)
         with pytest.raises(ResourceNotFoundException):
-            await expedition_scenario_service.setup(async_session, vault_id=vault.id, dweller_id=uuid4())
-        assert {dweller.id for dweller in await crud.dweller.get_multi_by_vault(async_session, vault.id)} == before
+            await _setup(async_session, vault, dweller_id=uuid4())
+        assert await _roster_ids(async_session, vault) == before
 
     async def test_setup_multi_seeds_named_dwellers_with_one_site_each(self, async_session: AsyncSession, vault: Vault):
         site_ids = ["gloomwater_bog", "gloomwater_bog_night", "outskirts_interchange"]
@@ -322,9 +313,7 @@ class TestExpeditionScenario:
             assert fresh.time_remaining_seconds() > 0
 
     async def test_setup_multi_reuses_or_creates_vault_one(self, async_session: AsyncSession, superuser):
-        result = await expedition_scenario_service.setup_multi(
-            async_session, user_email=superuser.email, vault_number=1, dwellers=3, dweller_level=5, duration_hours=8
-        )
+        result = await expedition_scenario_service.setup_multi(async_session, user_email=superuser.email, **VAULT_ONE)
         assert result.vault.number == 1
         assert len(result.entries) == 3
         assert all(entry.vault.id == result.vault.id for entry in result.entries)
@@ -335,13 +324,7 @@ class TestExpeditionScenario:
         )
         old_vault_id = old_vault.id
         result = await expedition_scenario_service.setup_multi(
-            async_session,
-            user_email=superuser.email,
-            vault_number=1,
-            dwellers=3,
-            dweller_level=5,
-            duration_hours=8,
-            recreate=True,
+            async_session, user_email=superuser.email, recreate=True, **VAULT_ONE
         )
         assert result.created_vault is True
         assert result.vault.id != old_vault_id

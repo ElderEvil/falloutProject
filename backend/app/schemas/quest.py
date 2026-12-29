@@ -46,6 +46,9 @@ class QuestEncounterRead(SQLModel):
 
 
 class QuestRead(QuestBase):
+    party_dweller_ids: list[UUID] | None = None
+    dungeon_status: QuestDungeonStatus | None = None
+    can_pack_supplies: bool = False
     id: UUID
     previous_quest_id: UUID | None = None
     next_quest_id: UUID | None = None
@@ -137,7 +140,13 @@ class EligibleDwellerRead(SQLModel):
     rarity: str
 
 
+class QuestSupplies(BaseModel):
+    stimpaks: int = Field(default=0, ge=0, le=25)
+    radaways: int = Field(default=0, ge=0, le=25)
+
+
 class QuestPartyAssign(SQLModel):
+    supplies: QuestSupplies | None = None
     dweller_ids: list[UUID]
 
 
@@ -340,7 +349,7 @@ class QuestChainJSON(SQLModel):
 
 
 class DungeonAction(BaseModel):
-    action: Literal["enter", "resolve", "retreat"]
+    action: Literal["enter", "resolve", "retreat", "stimpak", "radaway"]
     run_id: UUID
     expected_room: int = Field(ge=0)
     expected_turn: int = Field(ge=0)
@@ -348,7 +357,17 @@ class DungeonAction(BaseModel):
     fighter_id: UUID | None = None
 
 
+class DungeonMember(BaseModel):
+    id: UUID
+    name: str
+    health: int
+    max_health: int
+    radiation: int
+    accepts_radaway: bool
+
+
 class QuestDungeonView(BaseModel):
+    members: list[DungeonMember] = Field(default_factory=list)
     run_id: UUID
     status: QuestDungeonStatus
     party_ids: list[UUID]

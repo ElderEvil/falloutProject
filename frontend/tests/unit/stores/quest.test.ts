@@ -66,18 +66,46 @@ describe('Quest Store', () => {
 
   it('sends the selected party with start in one mutation request', async () => {
     const store = useQuestStore()
-    vi.mocked(axios.post).mockResolvedValue({ data: {} })
-    vi.mocked(axios.get).mockResolvedValue({ data: [] })
+    store.vaultQuests = [vaultQuest({ id: 'quest-1', started_at: null })]
+    const party = ['dweller-1', 'dweller-2']
+    vi.mocked(axios.post).mockResolvedValue({
+      data: vaultQuest({ id: 'quest-1', party_dweller_ids: party }),
+    })
+    // Hold roster reads open. Dispatch must finish from the POST response alone.
+    const refresh = deferred<{ data: unknown[] }>()
+    vi.mocked(axios.get).mockReturnValue(refresh.promise)
 
     await store.startQuest('vault-1', 'quest-1', ['dweller-1', 'dweller-2'])
     expect(axios.post).toHaveBeenCalledExactlyOnceWith('/api/v1/quests/vault-1/quest-1/start', {
       dweller_ids: ['dweller-1', 'dweller-2'],
     })
+    await store.fetchPartiesForActiveQuests('vault-1')
+    expect(store.questPartyMap['quest-1'].map((m) => m.dweller_id)).toEqual(party)
+    refresh.resolve({ data: [] })
+    expect(store.vaultQuests[0].started_at).toBe('2025-01-02T00:00:00Z')
+    expect(vi.mocked(axios.get).mock.calls.some(([url]) => String(url).includes('/quests/'))).toBe(
+      false
+    )
     // Both dweller projections are re-read: rooms must stop drawing the party.
     const dwellerReads = vi
       .mocked(axios.get)
       .mock.calls.filter(([url]) => String(url).includes('/dwellers/vault/vault-1/'))
     expect(dwellerReads).toHaveLength(2)
+  })
+
+  it.each(['vault', 'account'])('ignores a late departure after a %s switch', async (change) => {
+    const store = useQuestStore()
+    store.adoptVault('a')
+    const pending = deferred<{ data: unknown }>()
+    vi.mocked(axios.post).mockReturnValueOnce(pending.promise)
+    const start = store.startQuest('a', '1', ['scout'])
+    if (change === 'vault') store.adoptVault('b')
+    else useAuthStore().sessionGeneration++
+    store.vaultQuests = [vaultQuest({ started_at: null })]
+    pending.resolve({ data: vaultQuest() })
+    await start
+    expect(store.vaultQuests[0].started_at).toBeNull()
+    expect(axios.get).not.toHaveBeenCalled()
   })
 
   describe('Computed Properties', () => {

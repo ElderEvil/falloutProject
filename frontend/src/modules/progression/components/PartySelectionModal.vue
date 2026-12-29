@@ -30,6 +30,7 @@ interface Props {
   /** Status text shown inside the badge ('Cleared ×n' / 'Not cleared'). */
   subtitleLabel?: string
   details?: boolean
+  sending?: boolean
   showSupplies?: boolean
   maxStimpaks?: number
   maxRadaways?: number
@@ -47,6 +48,7 @@ const {
   subtitleStatus,
   subtitleLabel,
   details = false,
+  sending = false,
   showSupplies = false,
   maxStimpaks = 0,
   maxRadaways = 0,
@@ -171,6 +173,7 @@ const outlookMessage = computed(() => {
 })
 
 const close = () => {
+  if (sending) return
   emit('update:modelValue', false)
 }
 
@@ -196,7 +199,7 @@ const handleAssignAndStart = () => {
     max-height="80"
     header-class="flex flex-shrink-0 flex-row items-center gap-3 border-b border-theme-primary/25 bg-theme-primary/5 p-6 pb-4 pr-12"
     footer-class="flex shrink-0 flex-col gap-2 border-t border-theme-primary/25 bg-surface-sunken/40 px-5 py-3 sm:flex-col"
-    @update:open="emit('update:modelValue', $event)"
+    @update:open="!sending && emit('update:modelValue', $event)"
   >
     <template #header-extra>
       <Button
@@ -234,7 +237,7 @@ const handleAssignAndStart = () => {
       </div>
     </template>
 
-    <div class="flex-1 overflow-y-auto overscroll-y-contain px-5 py-5">
+    <div class="flex-1 overflow-y-auto overscroll-y-contain px-5 py-5" :inert="sending">
       <div class="party-modal-content">
         <PartySlots
           :selected-dwellers="selectedDwellers"
@@ -298,9 +301,10 @@ const handleAssignAndStart = () => {
       </p>
       <TerminalModalActions
         cancel-label="Cancel"
-        :confirm-label="quest ? 'Start Quest' : 'Dispatch'"
+        :cancel-disabled="sending"
+        :confirm-label="sending ? 'Sending party…' : quest ? 'Start Quest' : 'Dispatch'"
         confirm-icon="mdi:check"
-        :confirm-disabled="!canSubmit"
+        :confirm-disabled="sending || !canSubmit"
         @cancel="close"
         @confirm="quest ? handleAssignAndStart() : handleAssign()"
       />

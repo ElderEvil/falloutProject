@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import * as questApi from '../api/quest'
 import type { components } from '@/core/types/api.generated'
-import type { QuestPartyMember, VaultQuest } from '../models/quest'
+import type { QuestPartyMember, QuestSupplies, VaultQuest } from '../models/quest'
 import { formatGrantedReward, isQuestReturning, isStateQuestCategory } from '../models/quest'
 import { useToast } from '@/core/composables/useToast'
 import { useAuthStore } from '@/modules/auth/stores/auth'
@@ -10,6 +10,10 @@ import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { invalidateVaultProjections, useVaultStore } from '@/modules/vault/stores/vault'
 import { notifyErrorOnce, handleStoreError } from '@/core/utils/errorHandler'
 
+type PartyRoster = Record<
+  string,
+  (Pick<QuestPartyMember, 'dweller_id'> & Partial<QuestPartyMember>)[]
+>
 type QuestCompleteResponse = components['schemas']['QuestCompleteResponse']
 type QuestRead = components['schemas']['QuestRead']
 
@@ -18,7 +22,7 @@ import type { EligibleDweller } from '../api/quest'
 export type { EligibleDweller } from '../api/quest'
 
 /** How a settled rush resolved; null when it did not run (refused, or the vault moved on). */
-export type RushOutcome = 'claimable' | 'repelled'
+export type RushOutcome = 'claimable' | 'repelled' | 'waiting'
 
 /** The raw backend detail, whichever shape the transport left it in. */
 function errorDetail(error: unknown): unknown {
@@ -79,7 +83,7 @@ export const useQuestStore = defineStore('quest', () => {
   const vaultQuests = ref<VaultQuest[]>([])
   const isLoading = ref(false)
   const questSlotLimit = ref(3)
-  const questPartyMap = ref<Record<string, QuestPartyMember[]>>({})
+  const questPartyMap = ref<PartyRoster>({})
 
   // Computed
   // Single pass classification of all vault quests
@@ -191,19 +195,23 @@ export const useQuestStore = defineStore('quest', () => {
     const active = vaultQuests.value.filter(
       (q) => q.is_visible && q.started_at != null && !q.is_completed
     )
-    const nextPartyMap: Record<string, QuestPartyMember[]> = {}
-    for (const quest of active) {
-      try {
-        nextPartyMap[quest.id] = await getParty(vaultId, quest.id)
-      } catch (error: unknown) {
-        handleStoreError(
-          error,
-          `Failed to fetch party for quest ${quest.id} in vault ${vaultId}`,
-          false
-        )
-        nextPartyMap[quest.id] = []
-      }
-    }
+    const nextPartyMap: PartyRoster = {}
+    await Promise.all(
+      active.map(async (quest) => {
+        try {
+          nextPartyMap[quest.id] =
+            quest.party_dweller_ids?.map((dweller_id) => ({ dweller_id })) ??
+            (await getParty(vaultId, quest.id))
+        } catch (error: unknown) {
+          handleStoreError(
+            error,
+            `Failed to fetch party for quest ${quest.id} in vault ${vaultId}`,
+            false
+          )
+          nextPartyMap[quest.id] = []
+        }
+      })
+    )
     if (request !== partyRequest || session !== authStore.sessionGeneration) return
     questPartyMap.value = nextPartyMap
   }
@@ -276,31 +284,29 @@ export const useQuestStore = defineStore('quest', () => {
   async function startQuest(
     vaultId: string,
     questId: string,
-    dwellerIds?: string[]
+    dwellerIds?: string[],
+    supplies?: QuestSupplies
   ): Promise<void> {
+    const session = authStore.sessionGeneration
+    const stale = () =>
+      session !== authStore.sessionGeneration ||
+      !isCurrentVault(vaultId) ||
+      (adoptedVaultId !== null && adoptedVaultId !== vaultId)
     try {
-      await questApi.startQuest(vaultId, questId, dwellerIds)
+      const started = await questApi.startQuest(vaultId, questId, dwellerIds, supplies)
+      if (stale()) return
+      invalidateVaultReads()
+      vaultQuests.value = vaultQuests.value.map((q) => (q.id === questId ? started : q))
       toast.success('Quest started!')
+      if (supplies) void invalidateVaultProjections(vaultId)
+      void dwellerFilter.refreshDwellerProjections(vaultId)
     } catch (error: unknown) {
-      const errorMessage = apiErrorDetail(error, 'Failed to start quest')
-      notifyErrorOnce(error, errorMessage)
+      if (stale()) return
+      notifyErrorOnce(error, apiErrorDetail(error, 'Failed to start quest'))
       throw error
     }
-    // Refresh vault quests (silent — mutation already succeeded)
-    try {
-      await fetchVaultQuests(vaultId, { silent: true })
-    } catch {
-      toast.warning('Quest was started, but the quest list could not refresh')
-    }
-    // The party left their rooms; the refresh is best-effort and never rejects.
-    await dwellerFilter.refreshDwellerProjections(vaultId)
   }
 
-  /**
-   * A rush either brings the rewards home ('claimable') or loses the party
-   * ('repelled'). Null means nothing ran: the server refused (409) or the player
-   * changed vault while it was in flight.
-   */
   async function rushQuest(vaultId: string, questId: string): Promise<RushOutcome | null> {
     // The quote the player confirmed is the guard: the server refuses rather than
     // charging a price that was never on screen.
@@ -345,6 +351,7 @@ export const useQuestStore = defineStore('quest', () => {
     vaultQuests.value = vaultQuests.value.map((quest) => (quest.id === rushed.id ? rushed : quest))
     // Bottles were spent from storage; the count and the item list both moved.
     void invalidateVaultProjections(vaultId)
+    if (rushed.dungeon_status === 'waiting') return 'waiting'
     // Encounter damage lands on the party and a repelled party is released.
     if (!rushed.is_reward_ready) {
       const { [rushed.id]: _cancelled, ...remainingParties } = questPartyMap.value

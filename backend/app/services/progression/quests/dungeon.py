@@ -1,6 +1,7 @@
 """Interactive quests. Travel and settlement stay with QuestService."""
 
 import random
+from collections.abc import Sequence
 from functools import cache
 from uuid import UUID
 
@@ -11,18 +12,21 @@ from app import crud
 from app.core.enums import NotificationType, QuestType
 from app.core.enums import QuestDungeonStatus as Status
 from app.core.game_config import game_config
+from app.crud.storage import storage as storage_crud
 from app.models.dweller import Dweller
 from app.models.quest import Quest
 from app.models.vault_quest import QuestDungeonRun, VaultQuestCompletionLink
 from app.options.identity_modifiers import effective_stat
+from app.options.races import can_use_radaway
 from app.schemas.expedition import NodeOptionView, SiteNodeView, SiteRoom
-from app.schemas.quest import DungeonAction, QuestDungeonView
+from app.schemas.quest import DungeonAction, DungeonMember, QuestDungeonView, QuestRead, QuestSupplies
 from app.services.catalog_service import EXPLORATION_DIR
 from app.services.exploration.checks import roll_check, success_odds
 from app.services.exploration.site_combat_service import combat_view, resolve_turn, room_combat
 from app.services.notification_service import notification_service
 from app.utils.exceptions import ResourceConflictException, ValidationException, ensure_found
 from app.utils.quest_duration import quest_return_leg_minutes
+from app.utils.radiation import apply_health_gain, radiation_removal_amount, stimpack_heal_amount
 from app.utils.time import utcnow
 
 
@@ -31,12 +35,61 @@ def _catalog() -> dict[str, list[SiteRoom]]:
     return TypeAdapter(dict[str, list[SiteRoom]]).validate_json((EXPLORATION_DIR / "quest_dungeons.json").read_bytes())
 
 
-def dispatch(db: AsyncSession, quest: Quest, vault_id: UUID, party_ids: list[UUID]) -> bool:
-    if not game_config.features.quest_dungeons or quest.quest_type != QuestType.SIDE:
+def _pilot(quest: Quest | QuestRead) -> bool:
+    return game_config.features.quest_dungeons and quest.quest_type == QuestType.SIDE and quest.title in _catalog()
+
+
+async def annotate_board(db: AsyncSession, vault_id: UUID, reads: Sequence[QuestRead]) -> None:
+    active = [q for q in reads if q.started_at and not q.return_started_at and not q.is_completed]
+    statuses = await crud.quest_crud.dungeon_statuses(db, vault_id) if active else {}
+    for quest in reads:
+        quest.can_pack_supplies = not quest.started_at and _pilot(quest)
+        quest.dungeon_status = statuses.get(quest.id)
+        if quest.dungeon_status in (Status.WAITING, Status.PLAYING):
+            quest.rush_price_bottles = None
+
+
+async def pack(db: AsyncSession, vault_id: UUID, quest: Quest, supplies: QuestSupplies | None) -> dict[str, int]:
+    if not supplies or not (supplies.stimpaks or supplies.radaways):
+        return {}
+    if not _pilot(quest):
+        raise ValidationException("This quest does not accept supplies")
+    stock = await storage_crud.get_by_vault_for_update(db, vault_id)
+    if not stock or stock.stimpack < supplies.stimpaks or stock.radaway < supplies.radaways:
+        raise ValidationException("Not enough medical supplies in storage")
+    stock.stimpack -= supplies.stimpaks
+    stock.radaway -= supplies.radaways
+    return supplies.model_dump()
+
+
+async def unpack(db: AsyncSession, run: QuestDungeonRun) -> None:
+    stock = await storage_crud.get_by_vault_for_update(db, run.vault_id)
+    if not stock:
+        raise ResourceConflictException("Missing vault storage")
+    stock.stimpack += run.supplies.get("stimpaks", 0)
+    stock.radaway += run.supplies.get("radaways", 0)
+    run.supplies = {}
+
+
+def _treat(run: QuestDungeonRun, party: list[Dweller], action: DungeonAction) -> None:
+    member = next((d for d in party if d.id == action.fighter_id), None)
+    key = action.action + "s"
+    if not member or str(member.id) in run.flags.get("downed", []) or not run.supplies.get(key):
+        raise ValidationException("Treatment unavailable")
+    if action.action == "stimpak" and member.health < member.effective_max_health:
+        member.health = apply_health_gain(member, stimpack_heal_amount(member.max_health))
+    elif action.action == "radaway" and member.radiation and can_use_radaway(member):
+        member.radiation -= radiation_removal_amount(member.radiation, member.max_health)
+    else:
+        raise ValidationException("Treatment would have no effect")
+    run.supplies = {**run.supplies, key: run.supplies[key] - 1}
+    run.flags = {**run.flags, "outcome": f"{member.first_name} used one {action.action}."}
+
+
+def dispatch(db: AsyncSession, quest: Quest, vault_id: UUID, party_ids: list[UUID], packed: dict[str, int]) -> bool:
+    if not _pilot(quest):
         return False
-    rooms = _catalog().get(quest.title)
-    if not rooms:
-        return False
+    rooms = _catalog()[quest.title]
     db.add(
         QuestDungeonRun(
             vault_id=vault_id,
@@ -44,6 +97,7 @@ def dispatch(db: AsyncSession, quest: Quest, vault_id: UUID, party_ids: list[UUI
             party_ids=[str(i) for i in party_ids],
             rooms=[room.model_dump(mode="json", exclude_defaults=True) for room in rooms],
             content_version=1,
+            supplies=packed,
         )
     )
     return True
@@ -95,6 +149,19 @@ def _view(run: QuestDungeonRun, party: list[Dweller]) -> QuestDungeonView:
         room_total=len(run.rooms),
         turn=run.flags.get("turn", 0),
         supplies=run.supplies,
+        members=[
+            DungeonMember(
+                id=d.id,
+                name=d.display_name,
+                health=0 if str(d.id) in run.flags.get("downed", []) else d.health,
+                max_health=d.effective_max_health,
+                radiation=d.radiation,
+                accepts_radaway=can_use_radaway(d),
+            )
+            for d in party
+        ]
+        if run.status == Status.PLAYING
+        else [],
         outcome=run.flags.get("outcome"),
     )
     if run.status != Status.PLAYING:
@@ -210,13 +277,17 @@ async def play(db: AsyncSession, vault_id: UUID, quest_id: UUID, action: Dungeon
         or run.flags.get("turn", 0) != action.expected_turn
     ):
         raise ResourceConflictException("Quest attempt changed. Refresh before acting.")
-    if action.action != "resolve" and (action.choice_id or action.fighter_id):
+    if action.action != "resolve" and (
+        action.choice_id or (action.fighter_id and action.action in {"enter", "retreat"})
+    ):
         raise ValidationException("Only room actions accept a choice or skill")
     party = await _party(db, run, lock=True)
     if action.action == "retreat" and run.status in {Status.WAITING, Status.PLAYING}:
         run.status = Status.RETREATED
     elif action.action == "enter" and run.status == Status.WAITING:
         run.status = Status.PLAYING
+    elif action.action in {"stimpak", "radaway"} and run.status == Status.PLAYING:
+        _treat(run, party, action)
     elif action.action == "resolve" and run.status == Status.PLAYING:
         run.status = _resolve(run, party, action)
     else:

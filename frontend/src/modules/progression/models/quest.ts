@@ -89,7 +89,14 @@ export interface QuestPartyMember {
 /**
  * Quest with completion status for a specific vault
  */
+export type DungeonRoom = components['schemas']['QuestDungeonView']
+export type DungeonAction = components['schemas']['DungeonAction']
+export type QuestSupplies = components['schemas']['QuestSupplies']
+
 export interface VaultQuest extends Quest {
+  dungeon_status?: DungeonRoom['status'] | null
+  can_pack_supplies?: boolean
+  party_dweller_ids?: components['schemas']['QuestRead']['party_dweller_ids']
   is_visible: boolean
   is_locked: boolean
   lock_reason: string | null

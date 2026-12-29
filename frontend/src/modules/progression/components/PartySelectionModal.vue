@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
+import { handleStoreError } from '@/core/utils/errorHandler'
 import { Button } from '@/core/components/ui/button'
 import { Badge } from '@/core/components/ui/badge'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
@@ -87,32 +88,34 @@ const {
 const questEligibleIds = ref<string[]>([])
 const eligibleDwellersError = ref<string | null>(null)
 const isLoadingEligible = ref(false)
+const retry = ref(0)
 
-// Sync with current party when modal opens
 watch(
-  () => modelValue,
-  async (isOpen) => {
-    if (isOpen) {
-      resetOnOpen(currentParty.map((d) => d.id))
-      eligibleDwellersError.value = null
-      // Fetch eligible dwellers for this quest
-      if (quest && vaultId) {
-        isLoadingEligible.value = true
-        questEligibleIds.value = []
-        try {
-          const eligible = await questStore.getEligibleDwellers(vaultId, quest.id)
-          // Ids only: the roster is the only source of records, so an id it does not hold
-          // cannot turn into a placeholder row with no stats (GH-1742).
-          questEligibleIds.value = eligible.map((entry) => entry.id)
-        } catch (error) {
-          eligibleDwellersError.value = 'Failed to check eligibility'
-          questEligibleIds.value = []
-        } finally {
-          isLoadingEligible.value = false
-        }
-      }
+  [() => modelValue, () => quest?.id, () => vaultId, retry],
+  async ([open, questId, vault], _, onCleanup) => {
+    if (!open) return
+    resetOnOpen(currentParty.map((d) => d.id))
+    eligibleDwellersError.value = null
+    questEligibleIds.value = []
+    isLoadingEligible.value = Boolean(questId && vault)
+    if (!questId || !vault) return
+
+    let current = true
+    onCleanup(() => {
+      current = false
+    })
+    try {
+      const eligible = await questStore.getEligibleDwellers(vault, questId)
+      if (current) questEligibleIds.value = eligible.map((entry) => entry.id)
+    } catch (error) {
+      if (!current) return
+      handleStoreError(error, 'Failed to load quest party options', false)
+      eligibleDwellersError.value = 'Could not load the party.'
+    } finally {
+      if (current) isLoadingEligible.value = false
     }
-  }
+  },
+  { immediate: true }
 )
 
 // The rules live in models/eligibility: this modal supplies the roster, the cap and the
@@ -130,9 +133,9 @@ const availableDwellers = computed(() => roster.value.candidates)
 const blockedDwellers = computed(() => roster.value.blocked)
 
 const selectionBlocker = computed(() => {
-  if (canSubmit.value) return ''
   if (isLoadingEligible.value) return 'Checking dweller eligibility…'
   if (eligibleDwellersError.value) return eligibleDwellersError.value
+  if (canSubmit.value) return ''
   if (!availableDwellers.value.length) return 'No available dwellers.'
   return 'Select a dweller to continue.'
 })
@@ -299,12 +302,15 @@ const handleAssignAndStart = () => {
       >
         {{ selectionBlocker }}
       </p>
+      <Button v-if="eligibleDwellersError" variant="outline" @click="retry++"
+        >Retry loading party</Button
+      >
       <TerminalModalActions
         cancel-label="Cancel"
         :cancel-disabled="sending"
         :confirm-label="sending ? 'Sending party…' : quest ? 'Start Quest' : 'Dispatch'"
         confirm-icon="mdi:check"
-        :confirm-disabled="sending || !canSubmit"
+        :confirm-disabled="sending || !!selectionBlocker"
         @cancel="close"
         @confirm="quest ? handleAssignAndStart() : handleAssign()"
       />

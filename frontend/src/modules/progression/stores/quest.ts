@@ -273,12 +273,15 @@ export const useQuestStore = defineStore('quest', () => {
   }
 
   async function getEligibleDwellers(vaultId: string, questId: string): Promise<EligibleDweller[]> {
-    try {
-      return await questApi.getEligibleDwellers(vaultId, questId)
-    } catch (error: unknown) {
-      notifyErrorOnce(error, 'Failed to load eligible dwellers')
-      throw error
-    }
+    // Clearance can include people beyond the filtered first page (GH-1683).
+    // Start both reads together and only expose IDs once the roster is complete.
+    const [eligible] = await Promise.all([
+      questApi.getEligibleDwellers(vaultId, questId),
+      dwellerFilter.allDwellersLoadedVaultId === vaultId
+        ? undefined
+        : dwellerFilter.fetchAllDwellers(vaultId, true),
+    ])
+    return eligible
   }
 
   async function startQuest(

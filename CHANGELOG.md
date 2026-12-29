@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.224.0 (2026-12-29)
+
+### Features
+
+* show quest departures immediately and resume party dungeons ([#2165](https://github.com/ElderEvil/falloutProject/issues/2165)) 91917ff
+
 ## 3.223.0 (2026-12-29)
 
 ### Features

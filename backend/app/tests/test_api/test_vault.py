@@ -15,11 +15,12 @@ from app.core.enums import (
     SPECIALEnum,
 )
 from app.crud.objective import objective_crud
+from app.crud.training import training as training_crud
 from app.models.game_state import GameState
 from app.models.room import Room
+from app.models.vault import Vault
 from app.schemas.dweller import DwellerCreate
 from app.schemas.room import RoomCreate
-from app.schemas.vault import VaultCreateWithUserID
 from app.seeding.seed_objectives import seed_objectives_from_json
 from app.services import catalog_service as data_loader
 from app.services.vault_service import vault_service
@@ -31,7 +32,15 @@ pytestmark = pytest.mark.asyncio(scope="module")
 
 async def _owner_id(session) -> str:
     user = await crud.user.get_by_email(session, email=settings.FIRST_SUPERUSER_EMAIL)
+    assert user is not None
     return str(user.id)
+
+
+async def _owned_vault(session, **data):
+    vault = Vault.model_validate(data or {**create_fake_vault(), "user_id": await _owner_id(session)})
+    session.add(vault)
+    await session.commit()
+    return vault
 
 
 async def _owner_headers(client, session, vault):
@@ -49,7 +58,7 @@ async def _auto_room(session, vault, name, category, ability=None, size=3, size_
     spec = {"name": name, "category": category, "ability": ability, "tier": 1, "vault_id": vault.id}
     spec.update(population_required=12, base_cost=100, t2_upgrade_cost=500, t3_upgrade_cost=1500)
     spec.update(size=size, size_min=size, size_max=size_max)
-    return await crud.room.create(session, RoomCreate(**spec))
+    return await crud.room.create(session, RoomCreate.model_validate(spec))
 
 
 async def _auto_dweller(
@@ -59,14 +68,12 @@ async def _auto_dweller(
     stats = dict.fromkeys(("perception", "endurance", "charisma", "intelligence", "agility", "luck"), special)
     spec = {"first_name": first_name, "last_name": last_name, "gender": gender, "rarity": "common"}
     spec.update(vault_id=vault.id, strength=strength, status=DwellerStatusEnum.IDLE, age_group=age_group)
-    return await crud.dweller.create(session, DwellerCreate(**stats, **spec))
+    return await crud.dweller.create(session, DwellerCreate.model_validate({**stats, **spec}))
 
 
 @pytest_asyncio.fixture(name="auto_assign_vault")
 async def auto_assign_vault_fixture(async_session):
-    data = create_fake_vault()
-    data["user_id"] = await _owner_id(async_session)
-    vault = await crud.vault.create(async_session, VaultCreateWithUserID(**data))
+    vault = await _owned_vault(async_session)
     # Auto-assignment is gated behind the Overseer's Office.
     await _auto_room(async_session, vault, "Overseer's Office", RoomTypeEnum.MISC, size=6, size_max=6)
     return vault
@@ -103,8 +110,8 @@ async def test_read_vault_list(async_client, async_session, superuser_token_head
         vault_2_data = create_fake_vault()
     owner = await _owner_id(async_session)
     vault_1_data["user_id"] = vault_2_data["user_id"] = owner
-    await crud.vault.create(async_session, VaultCreateWithUserID(**vault_1_data))
-    await crud.vault.create(async_session, VaultCreateWithUserID(**vault_2_data))
+    await _owned_vault(async_session, **vault_1_data)
+    await _owned_vault(async_session, **vault_2_data)
     response = await async_client.get("/vaults/", headers=superuser_token_headers)
     assert response.status_code == 200
     response_data = response.json()
@@ -119,31 +126,17 @@ async def test_read_vault_list(async_client, async_session, superuser_token_head
         assert body["user_id"] == expected["user_id"]
 
 
-async def test_read_vault_list_reports_online_without_a_game_state_row(
+async def test_vault_list_distinguishes_paused_running_and_resumed(
     async_client, async_session, superuser_token_headers
 ) -> None:
-    """A vault with no game-state row is running, not unknown."""
-    vault_data = create_fake_vault()
-    vault_data["user_id"] = await _owner_id(async_session)
-    created = await crud.vault.create(async_session, VaultCreateWithUserID(**vault_data))
-
-    response = await async_client.get("/vaults/my", headers=superuser_token_headers)
-
-    assert response.status_code == 200
-    body = next(item for item in response.json() if item["id"] == str(created.id))
-    assert body["runtime_state"] == "online"
-    assert body["paused_at"] is None
-
-
-async def test_read_vault_list_reports_a_paused_vault(async_client, async_session, superuser_token_headers) -> None:
     """Selection must be able to tell a player their vault is not producing."""
     owner = await _owner_id(async_session)
     paused_data, running_data = create_fake_vault(), create_fake_vault()
     while running_data["number"] == paused_data["number"]:
         running_data = create_fake_vault()
     paused_data["user_id"] = running_data["user_id"] = owner
-    paused_vault = await crud.vault.create(async_session, VaultCreateWithUserID(**paused_data))
-    running_vault = await crud.vault.create(async_session, VaultCreateWithUserID(**running_data))
+    paused_vault = await _owned_vault(async_session, **paused_data)
+    running_vault = await _owned_vault(async_session, **running_data)
     async_session.add(
         GameState(vault_id=paused_vault.id, is_paused=True, paused_at=datetime(2026, 12, 1, 10, 0, tzinfo=UTC))
     )
@@ -154,14 +147,23 @@ async def test_read_vault_list_reports_a_paused_vault(async_client, async_sessio
     by_id = {body["id"]: body for body in response.json()}
     assert by_id[str(paused_vault.id)]["runtime_state"] == "paused"
     assert by_id[str(paused_vault.id)]["paused_at"] is not None
+    # Without GameState the vault is already online.
     assert by_id[str(running_vault.id)]["runtime_state"] == "online"
+    assert by_id[str(running_vault.id)]["paused_at"] is None
+
+    # GameState retains the old timestamp after resume. The picker must hide it.
+    resumed = await async_client.post(f"/game/vaults/{paused_vault.id}/resume", headers=superuser_token_headers)
+    assert resumed.status_code == 200
+    response = await async_client.get("/vaults/my", headers=superuser_token_headers)
+    assert response.status_code == 200
+    body = next(item for item in response.json() if item["id"] == str(paused_vault.id))
+    assert body["runtime_state"] == "online"
+    assert body["paused_at"] is None
 
 
 async def test_read_vault_detail_reports_runtime_state(async_client, async_session, superuser_token_headers) -> None:
     """The detail endpoint unpacks the aggregate separately from the list endpoint."""
-    vault_data = create_fake_vault()
-    vault_data["user_id"] = await _owner_id(async_session)
-    created = await crud.vault.create(async_session, VaultCreateWithUserID(**vault_data))
+    created = await _owned_vault(async_session)
 
     response = await async_client.get(f"/vaults/{created.id}", headers=superuser_token_headers)
 
@@ -171,31 +173,8 @@ async def test_read_vault_detail_reports_runtime_state(async_client, async_sessi
     assert body["paused_at"] is None
 
 
-async def test_resumed_vault_reports_online_without_a_stale_paused_at(
-    async_client, async_session, superuser_token_headers
-) -> None:
-    """GameState keeps paused_at after resume; the read must not surface it."""
-    vault_data = create_fake_vault()
-    vault_data["user_id"] = await _owner_id(async_session)
-    paused_vault = await crud.vault.create(async_session, VaultCreateWithUserID(**vault_data))
-    async_session.add(
-        GameState(vault_id=paused_vault.id, is_paused=True, paused_at=datetime(2026, 12, 1, 10, 0, tzinfo=UTC))
-    )
-    await async_session.commit()
-
-    resumed = await async_client.post(f"/game/vaults/{paused_vault.id}/resume", headers=superuser_token_headers)
-    assert resumed.status_code == 200
-
-    response = await async_client.get("/vaults/my", headers=superuser_token_headers)
-    body = next(item for item in response.json() if item["id"] == str(paused_vault.id))
-    assert body["runtime_state"] == "online"
-    assert body["paused_at"] is None
-
-
 async def test_delete_vault(async_client, async_session, superuser_token_headers) -> None:
-    vault_data = create_fake_vault()
-    vault_data["user_id"] = await _owner_id(async_session)
-    created = await crud.vault.create(async_session, VaultCreateWithUserID(**vault_data))
+    created = await _owned_vault(async_session)
     delete_response = await async_client.delete(f"/vaults/{created.id}", headers=superuser_token_headers)
     assert delete_response.status_code == 204
     read_response = await async_client.get(f"/vaults/{created.id}", headers=superuser_token_headers)
@@ -259,7 +238,7 @@ async def test_auto_assign_training_room_sets_training_status(
         dweller = await crud.dweller.get(async_session, created.id)
         if dweller.room_id == training_room.id:
             assert dweller.status == DwellerStatusEnum.TRAINING
-            training = await crud.training.training.get_active_by_dweller(async_session, created.id)
+            training = await training_crud.get_active_by_dweller(async_session, created.id)
             assert training is not None
             assert training.room_id == training_room.id
 
@@ -320,6 +299,7 @@ async def test_vault_initiate_boosted_seeds_crafting_and_capacity(
     dwellers = await crud.dweller.get_multi_by_vault(async_session, vault_id)
     storage = await crud.storage.storage.get_by_vault(async_session, vault_id)
     rooms = await crud.room.get_all_by_vault(async_session, vault_id)
+    assert storage is not None
     junk = await crud.junk.get_in_storage(async_session, storage.id)
 
     workshops = [room for room in rooms if room.category.value == "crafting"]
@@ -335,6 +315,7 @@ async def test_vault_initiate_boosted_seeds_crafting_and_capacity(
     assert storages[0].size == 9
 
     assert len(dwellers) > 32
+    assert vault.population_max is not None
     assert vault.population_max >= len(dwellers)
 
     # Every junk type the craftable catalog accepts, across all three rarities.
@@ -537,9 +518,7 @@ async def test_owner_put_accepts_player_settings(async_client, async_session, va
 
 async def test_read_vault_serialises_a_null_radio_mode(async_client, async_session, superuser_token_headers) -> None:
     """The Postgres column is nullable, so a legacy row must still read as a 200."""
-    data = create_fake_vault()
-    data["user_id"] = await _owner_id(async_session)
-    vault = await crud.vault.create(async_session, VaultCreateWithUserID(**data))
+    vault = await _owned_vault(async_session)
     vault.radio_mode = None
     await async_session.commit()
 

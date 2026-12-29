@@ -1,7 +1,7 @@
+from collections import Counter
 from contextlib import contextmanager
 from itertools import pairwise
 from operator import itemgetter
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -76,7 +76,12 @@ STORAGE_ID = UUID("72345678-1234-4abc-9def-7234567890ab")
 
 def _layout_issues(rooms: list[RoomCreate]) -> tuple[int, int, bool]:
     """Count overlaps and floating rooms, and check the floor width, on the unit grid."""
-    spans = [(room.coordinate_y, room.coordinate_x, room.coordinate_x + room.size - 1) for room in rooms]
+    spans = []
+    for room in rooms:
+        assert room.coordinate_y is not None
+        assert room.coordinate_x is not None
+        assert room.size is not None
+        spans.append((room.coordinate_y, room.coordinate_x, room.coordinate_x + room.size - 1))
     overlaps = 0
     floating = 0
     for level_y in {span[0] for span in spans}:
@@ -474,7 +479,7 @@ class TestCreateBoostedLegendaryDwellers:
         dwellers = [
             await crud.dweller.create(
                 db_session=async_session,
-                obj_in=DwellerCreate(**(dict(dweller_data, first_name=f"Legend{i}")), vault_id=vault.id),
+                obj_in=DwellerCreate.model_validate({**dweller_data, "first_name": f"Legend{i}", "vault_id": vault.id}),
             )
             for i in range(1, 5)
         ]
@@ -487,7 +492,7 @@ class TestCreateBoostedLegendaryDwellers:
         weapons = await get_items_by_vault(async_session, Weapon, vault.id)
         assert {item.name for item in outfits} == {template.outfit for template in templates}
         assert {item.name for item in weapons} == {template.weapon for template in templates}
-        assert all(item.rarity == RarityEnum.LEGENDARY and item.dweller_id is not None for item in outfits + weapons)
+        assert all(item.rarity == RarityEnum.LEGENDARY and item.dweller_id is not None for item in (*outfits, *weapons))
 
     async def test_roster_excludes_templates_with_missing_catalog_equipment(self) -> None:
         templates = _boosted_legendary_templates()
@@ -600,11 +605,11 @@ class TestTransferMedicalSupplies:
             db_session.rollback.assert_awaited_once()
 
     async def test_transfer_success_with_nulls(self) -> None:
-        storage = Storage(
-            id="s",
-            vault_id=str(VAULT_ID),
-            stimpack=None,  # type: ignore[arg-type]
-            radaway=None,  # type: ignore[arg-type]
+        storage = Storage.model_construct(
+            id=STORAGE_ID,
+            vault_id=VAULT_ID,
+            stimpack=None,
+            radaway=None,
             max_space=100,
         )
         dweller = _dweller(first_name="Null", stimpack=0, radaway=0)
@@ -642,34 +647,6 @@ class TestUpdateVaultResources:
 
 
 class TestInitiateVault:
-    @pytest.fixture
-    async def boosted_seed(self, async_session, vault) -> SimpleNamespace:
-        game_data = await get_static_game_data()
-        prepared = seeding.prepare_initial_rooms(game_data.rooms, vault.id, is_boosted=True)
-        await crud.vault.create_storage(db_session=async_session, vault_id=vault.id)
-        base_power_max = vault.power_max
-        vault_obj, created = await seeding.create_initial_rooms(async_session, vault, prepared)
-        await seeding.create_initial_dwellers(
-            async_session,
-            vault.id,
-            created.production,
-            created.training,
-            created.misc,
-            created.capacity,
-            is_boosted=True,
-            created_crafting_rooms=created.crafting,
-        )
-        await async_session.commit()
-        dwellers = await crud.dweller.get_multi_by_vault(async_session, vault.id)
-        return SimpleNamespace(
-            vault=vault,
-            vault_obj=vault_obj,
-            created=created,
-            dwellers=dwellers,
-            base_power_max=base_power_max,
-            session=async_session,
-        )
-
     async def test_prepared_initial_rooms_fit_the_unit_grid(self) -> None:
         game_data = await get_static_game_data()
         vault_id = uuid4()
@@ -722,62 +699,76 @@ class TestInitiateVault:
         for left, right in pairwise(scenario_living):
             assert left.coordinate_x + left.size == right.coordinate_x
 
-    async def test_boosted_seed_layout_rooms_and_outfits(self, boosted_seed: SimpleNamespace) -> None:
-        seed = boosted_seed
-        rooms = await crud.room.get_all_by_vault(seed.session, seed.vault.id)
-        housing_floor = sorted((room for room in rooms if room.coordinate_y == 3), key=lambda room: room.coordinate_x)
+    async def test_boosted_seed_layout_rooms_and_outfits(self, async_session, vault) -> None:
+        game_data = await get_static_game_data()
+        prepared = seeding.prepare_initial_rooms(game_data.rooms, vault.id, is_boosted=True)
+        await crud.vault.create_storage(db_session=async_session, vault_id=vault.id)
+        base_power_max = vault.power_max
+        vault_obj, created = await seeding.create_initial_rooms(async_session, vault, prepared)
+        await seeding.create_initial_dwellers(
+            async_session,
+            vault.id,
+            created.production,
+            created.training,
+            created.misc,
+            created.capacity,
+            is_boosted=True,
+            created_crafting_rooms=created.crafting,
+        )
+        await async_session.commit()
+        dwellers = await crud.dweller.get_multi_by_vault(async_session, vault.id)
+        rooms = await crud.room.get_all_by_vault(async_session, vault.id)
+        housing_floor = sorted(
+            (room for room in rooms if room.coordinate_y == 3),
+            key=lambda room: room.coordinate_x if room.coordinate_x is not None else -1,
+        )
         for left, right in pairwise(housing_floor):
+            assert left.coordinate_x is not None
+            assert left.size is not None
             assert left.coordinate_x + left.size == right.coordinate_x
         living_rooms = [room for room in housing_floor if room.name == "Living room"]
-        assert sorted(room.size for room in living_rooms) == [3, 3, 9]
-        assert sorted(room.capacity for room in living_rooms) == [8, 8, 28]
+        assert Counter(room.size for room in living_rooms) == {3: 2, 9: 1}
+        assert Counter(room.capacity for room in living_rooms) == {8: 2, 28: 1}
         fused_capacity = 25 * 6 * (2 + 1)  # capacity_formula 25*S*(L+1) at size 6, tier 2
-        power_rooms = [room for room in seed.created.production if room.name.lower().startswith("power")]
+        power_rooms = [room for room in created.production if room.name.lower().startswith("power")]
         assert len(power_rooms) == 1  # seeded directly at (0, 1), no fusion round-trip
         assert power_rooms[0].size == 6
         assert power_rooms[0].output == 70  # (2*6*(2+4))-2 at tier 2, size 6
         assert power_rooms[0].image_url == get_room_image_url("Power Generator", tier=2, size=6)
-        assert seed.vault_obj.power_max == seed.base_power_max + fused_capacity
+        assert vault_obj.power_max == base_power_max + fused_capacity
         persisted = [room for room in rooms if room.name.lower().startswith("power")]
         assert len(persisted) == 1
-        generator_crew = [dweller for dweller in seed.dwellers if dweller.room_id == power_rooms[0].id]
+        generator_crew = [dweller for dweller in dwellers if dweller.room_id == power_rooms[0].id]
         # Two workers per three size units, so the size-6 generator holds four adults: the fifth crew
         # member is seeded but left unassigned rather than overfilling a room no move path could fix.
         assert len([d for d in generator_crew if d.apprentice_stat is None]) == calculate_room_capacity(6) == 4
         assert len(generator_crew) == 5  # four adults plus the seeded family teen
         assert all(dweller.status == DwellerStatusEnum.WORKING for dweller in generator_crew)
         assert [d for d in generator_crew if d.apprentice_stat == SPECIALEnum.STRENGTH]  # the seeded family teen
-        assert len(seed.dwellers) == 35  # non-legendary headcount (35 + 3 legendary = 38)
-        ability_by_room = {room.id: room.ability for room in seed.created.production if room.ability is not None}
+        assert len(dwellers) == 35  # non-legendary headcount (35 + 3 legendary = 38)
+        ability_by_room = {room.id: room.ability for room in created.production if room.ability is not None}
         outfitted = [
             d
-            for d in seed.dwellers
+            for d in dwellers
             if d.room_id in ability_by_room and d.apprentice_stat is None and d.status == DwellerStatusEnum.WORKING
         ]
         assert len(outfitted) == 12  # 4 generator + 2 diner + 2 water + 2 medbay + 2 science, each at its cap
         for dweller in outfitted:
+            assert dweller.room_id is not None
             ability = ability_by_room[dweller.room_id]
-            outfit = await crud.outfit.get_equipped(seed.session, dweller.id)
+            outfit = dweller.outfit
             assert outfit is not None
             assert outfit.rarity == RarityEnum.COMMON
             assert getattr(outfit, ability.value.lower()) == 3
 
-    async def test_boosted_seed_never_overfills_a_room(self, boosted_seed: SimpleNamespace) -> None:
-        """Seeding must agree with the assignment policy about slots (#1752).
-
-        The boosted crew formula counts a segment as three workers; the policy allows two per three
-        size units. A seeded room used to end up one worker over its cap, which no move path can undo
-        because every move path refuses to overfill.
-        """
-        seed = boosted_seed
-        rooms = await crud.room.get_all_by_vault(seed.session, seed.vault.id)
+        # #1752: every seeded room must obey the same cap as later assignments.
         checked = 0
         for room in rooms:
             capacity = calculate_room_capacity(room.size if room.size is not None else room.size_min)
             if capacity <= 0:
                 continue
             occupants = await crud.dweller.count_in_room(
-                seed.session, room.id, include_apprentices=room.category != RoomTypeEnum.PRODUCTION
+                async_session, room.id, include_apprentices=room.category != RoomTypeEnum.PRODUCTION
             )
             assert occupants <= capacity, f"{room.name} holds {occupants} against a cap of {capacity}"
             checked += 1
@@ -796,6 +787,7 @@ class TestInitiateVault:
         arena = next(room for room in (await get_static_game_data()).rooms if room.name.lower() == "arena")
         if is_boosted:
             # Boosted starts cover the Arena through T2; T3 is a later sink.
+            assert arena.t2_upgrade_cost is not None
             assert result.bottle_caps >= arena.base_cost + arena.t2_upgrade_cost
         else:
             assert result.bottle_caps == 1_000
@@ -856,6 +848,7 @@ class TestSeededFamilies:
         assert len(children) == 1
         child = children[0]
         assert {child.parent_1_id, child.parent_2_id} == {mother.id, father.id}
+        assert child.bio is not None
         assert ("adopted" in child.bio.lower()) is (mother_race == "ghoul")
         for parent in (mother, father):
             updated = await crud.dweller.get(async_session, parent.id)
@@ -940,7 +933,7 @@ class TestSeededFamilies:
         assert len(teens) == 2
         apprentice_rooms = set()
         for child in teens:
-            assert child.age_group == AgeGroupEnum.TEEN
+            assert child.room_id is not None
             room = await crud.room.get(async_session, child.room_id)
             assert room.ability is not None
             assert child.apprentice_stat == room.ability
@@ -950,6 +943,7 @@ class TestSeededFamilies:
         for room in prod_rooms:
             assert len([d for d in dwellers if d.room_id == room.id]) <= 3
         vault_after = await crud.vault.get(async_session, vault.id)
+        assert vault_after.population_max is not None
         assert vault_after.population_max >= len(dwellers)
 
     async def test_family_child_without_production_room_stays_child(self, async_session, vault) -> None:

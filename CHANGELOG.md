@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.227.0 (2026-12-29)
+
+### Features
+
+* speed up first room opening in populated vaults ([#2168](https://github.com/ElderEvil/falloutProject/issues/2168)) 6cb4002
+
 ## 3.226.0 (2026-12-29)
 
 ### Features

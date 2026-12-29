@@ -953,14 +953,15 @@ describe('lesson destination handoff', () => {
     expect(document.body.textContent).toContain('Release to send!')
   })
 
-  it('points to the prepared dispatch action', () => {
+  it.each([
+    { step: 'pick', extra: [] },
+    { step: 'drag', extra: ['orientation.departure.crew'] },
+    { step: 'send', extra: ['orientation.departure.crew', 'orientation.departure.drag'] },
+  ])('keeps the profile Wasteland action reachable during $step', ({ extra }) => {
     stores.dweller.filter.allDwellers = [
       { id: 'd1', age_group: 'adult', status: 'idle', health: 100 },
     ]
     stores.dweller.filter.allDwellersLoadedVaultId = 'v1'
-    return handoffOnDetail('dweller-departure', 'departure', DEPARTURE_KEY, 'Open Vault', [
-      'orientation.departure.crew',
-      'orientation.departure.drag',
-    ])
+    return handoffOnDetail('dweller-departure', 'departure', DEPARTURE_KEY, 'Open Vault', extra)
   })
 })

@@ -7,7 +7,7 @@ import { raiderAtlasPages, raiderBody, raiderRig } from '@/modules/dwellers/mode
 import { invaderLookFor, raiderLookFor } from '@/core/utils/creatureAssets'
 import { firearms, isStudyWeapon, muzzlePoint } from '@fallout/rigby2d/weapons'
 import { cast, legendaryRig, clipSeconds } from '@fallout/rigby2d/cast'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import { hairDyes } from '@fallout/rigby2d/hair'
 import { Pose, readSkeletonJson, writeSkeletonJson, type Skeleton } from '@fallout/rigby2d'
 import {
@@ -63,6 +63,29 @@ function positionsFinite(values: number[]) {
   expect(values.every((value) => Number.isFinite(value))).toBe(true)
 }
 
+// Only snapshots used for equality need arrays. Check every other frame in place.
+function checkTransforms(pose: Pose, clip: string, frame: number, scale = 1, name = '') {
+  for (const [index, { a, b, tx, ty }] of pose.world.entries()) {
+    if (
+      !Number.isFinite(a * scale) ||
+      !Number.isFinite(b * scale) ||
+      !Number.isFinite(tx * scale) ||
+      !Number.isFinite(ty * scale)
+    ) {
+      throw new Error(`${name} ${clip} frame ${frame} has a non-finite transform at bone ${index}`)
+    }
+  }
+}
+
+// Building all lab clips dominates the study suite. Share only these read-only
+// rigs; tests editing slots or skins build their own skeletons.
+type StudyFixture = 'male' | 'female' | 'butch' | 'piper' | 'jericho'
+const studyRigs = new Map<StudyFixture, Skeleton>()
+function studyRig(body: StudyFixture) {
+  if (!studyRigs.has(body)) studyRigs.set(body, createStudySkeleton(body))
+  return studyRigs.get(body)!
+}
+
 function liftedFootTravel(skeleton: Skeleton, footName: string) {
   const walk = skeleton.animations.find((animation) => animation.name === 'walk')!
   const foot = skeleton.bones.findIndex((bone) => bone.name === footName)
@@ -82,7 +105,7 @@ function liftedFootTravel(skeleton: Skeleton, footName: string) {
 
 describe('Rigby2D study integration', () => {
   it('reloads the three-quarter rig with playable animation and equipment skins', () => {
-    const original = createStudySkeleton('male')
+    const original = studyRig('male')
     const { skeleton } = readSkeletonJson(
       JSON.parse(JSON.stringify(writeSkeletonJson(original).json))
     )
@@ -105,13 +128,13 @@ describe('Rigby2D study integration', () => {
   })
 
   it('walks toward the right with both feet', () => {
-    const skeleton = createStudySkeleton('male')
+    const skeleton = studyRig('male')
     expect(liftedFootTravel(skeleton, 'frontFoot')).toBeGreaterThan(0)
     expect(liftedFootTravel(skeleton, 'backFoot')).toBeGreaterThan(0)
   })
 
   it('builds a playable Amata rig', () => {
-    const skeleton = createStudySkeleton('female')
+    const skeleton = studyRig('female')
     const pose = new Pose(skeleton)
     const walk = skeleton.animations.find((animation) => animation.name === 'walk')!
     pose.apply(skeleton, walk, 0.3, 1)
@@ -123,7 +146,7 @@ describe('Rigby2D study integration', () => {
   })
 
   it('draws the female hips from the female atlas instead of the male pelvis', () => {
-    const female = createStudySkeleton('female')
+    const female = studyRig('female')
     expect(female.slots.some((slot) => slot.name === 'pelvis')).toBe(true)
     expect(REGIONS['female-vault-pelvis']).toBeDefined()
     expect(REGIONS['female-vault-pelvis']!.page).toBe('outfits.png')
@@ -131,19 +154,14 @@ describe('Rigby2D study integration', () => {
     const pose = new Pose(female)
     const pelvis = female.slots.findIndex((slot) => slot.name === 'pelvis')
     expect(pose.slotAttachment(female, pelvis)?.image).toBe('female-vault-pelvis')
-    const male = createStudySkeleton('male')
+    const male = studyRig('male')
     expect(male.slots.some((slot) => slot.name === 'pelvis')).toBe(true)
     expect(REGIONS['vault-pelvis']!.page).toBe('outfits.png')
   })
 
   it('gives the female equipment rig softer proportions and motion', () => {
-    const rigs = new Map<'male' | 'female', ReturnType<typeof createStudySkeleton>>()
-    const rig = (body: 'male' | 'female') => {
-      if (!rigs.has(body)) rigs.set(body, createStudySkeleton(body))
-      return rigs.get(body)!
-    }
     const skinAttachment = (body: 'male' | 'female', slot: string, name: string) => {
-      const { json } = writeSkeletonJson(rig(body))
+      const { json } = writeSkeletonJson(studyRig(body))
       const skins = json.skins as Array<{
         name: string
         attachments: Record<string, Record<string, { width?: number; height?: number }>>
@@ -157,7 +175,7 @@ describe('Rigby2D study integration', () => {
     )
 
     const rest = (body: 'male' | 'female') => {
-      const skeleton = rig(body)
+      const skeleton = studyRig(body)
       const pose = new Pose(skeleton)
       pose.reset(skeleton)
       pose.updateWorld(skeleton)
@@ -171,7 +189,7 @@ describe('Rigby2D study integration', () => {
     expect(rest('female').hip).toBeGreaterThan(rest('male').hip * 1.1)
 
     const walkRange = (body: 'male' | 'female') => {
-      const skeleton = rig(body)
+      const skeleton = studyRig(body)
       const pose = new Pose(skeleton)
       const walk = skeleton.animations.find((clip) => clip.name === 'walk')!
       const foot = skeleton.bones.findIndex((bone) => bone.name === 'frontFoot')
@@ -185,7 +203,7 @@ describe('Rigby2D study integration', () => {
     }
     expect(walkRange('female')).toBeLessThan(walkRange('male') * 0.75)
 
-    const attack = rig('female')
+    const attack = studyRig('female')
     const attackPose = new Pose(attack)
     const attackClip = attack.animations.find((clip) => clip.name === 'attack')!
     const index = (name: string) => attack.bones.findIndex((bone) => bone.name === name)
@@ -251,7 +269,7 @@ describe('Rigby2D study integration', () => {
       ['female', 'neck-female'],
       ['butch', 'neck-butch'],
     ] as const) {
-      const skeleton = createStudySkeleton(body)
+      const skeleton = studyRig(body)
       const pose = new Pose(skeleton)
       const index = (name: string) => skeleton.slots.findIndex((slot) => slot.name === name)
       const neck = index('neck')
@@ -267,7 +285,7 @@ describe('Rigby2D study integration', () => {
   it('trims the jacket collar from Butch’s head and seats it with the other heads', () => {
     expect(REGIONS['head-butch']!.rect).toEqual([26, 6, 81, 88])
     const headOf = (body: 'male' | 'butch') => {
-      const { json } = writeSkeletonJson(createStudySkeleton(body))
+      const { json } = writeSkeletonJson(studyRig(body))
       const skins = json.skins as Array<{
         name: string
         attachments: Record<string, Record<string, { y?: number; height?: number }>>
@@ -283,7 +301,7 @@ describe('Rigby2D study integration', () => {
 
   it('mirrors the hat art and seats it lower on the shorter female head', () => {
     const hatsFor = (body: 'male' | 'female') => {
-      const { json } = writeSkeletonJson(createStudySkeleton(body))
+      const { json } = writeSkeletonJson(studyRig(body))
       const skins = json.skins as Array<{
         name: string
         attachments: Record<string, Record<string, { scaleX?: number; y?: number }>>
@@ -299,7 +317,7 @@ describe('Rigby2D study integration', () => {
   })
 
   it('uses the extracted Idle clip timing and breathing motion', () => {
-    const skeleton = createStudySkeleton('male')
+    const skeleton = studyRig('male')
     const pose = new Pose(skeleton)
     const idle = skeleton.animations.find((animation) => animation.name === 'idle')!
     expect(idle.duration).toBeCloseTo(1.5667, 3)
@@ -315,7 +333,7 @@ describe('Rigby2D study integration', () => {
   })
 
   it('uses source attack and weapon-specific locomotion clips', () => {
-    const skeleton = createStudySkeleton('male')
+    const skeleton = studyRig('male')
     const pose = new Pose(skeleton)
     const names = [
       'idle',
@@ -388,7 +406,7 @@ describe('Rigby2D study integration', () => {
 })
 
 it('keeps source arms and legs on their matching screen sides', () => {
-  const skeleton = createStudySkeleton('male')
+  const skeleton = studyRig('male')
   const pose = new Pose(skeleton)
   const index = (name: string) => skeleton.bones.findIndex((bone) => bone.name === name)
   expect(skeleton.bones[index('weapon')]!.parent).toBe(index('backHand'))
@@ -411,8 +429,8 @@ it('keeps source arms and legs on their matching screen sides', () => {
 })
 
 it('retargets the official source walk onto both exportable Butch and male rigs', () => {
-  const butch = writeSkeletonJson(createStudySkeleton('butch')).json
-  const male = writeSkeletonJson(createStudySkeleton('male')).json
+  const butch = writeSkeletonJson(studyRig('butch')).json
+  const male = writeSkeletonJson(studyRig('male')).json
   expect(butch.animations).toEqual(male.animations)
   const { skeleton } = readSkeletonJson(butch)
   const walk = skeleton.animations.find((clip) => clip.name === 'walk')!
@@ -494,7 +512,7 @@ it('keeps the equipment attack fists clear of the face on male and female clips'
     ['male', 'm'],
     ['female', 'w'],
   ] as const) {
-    const skeleton = createStudySkeleton(body)
+    const skeleton = studyRig(body)
     const attack = skeleton.animations.find((clip) => clip.name === 'attack')!
     expect(attack.duration).toBeCloseTo(sourceDuration(sex, 'attack'), 4)
     const pose = new Pose(skeleton)
@@ -651,17 +669,22 @@ it('exports the full looping source clip set with atlas coverage for the entire 
     ] as const) {
       const animation = skeleton.animations.find((a) => a.name === clip)!
       expect(animation.duration).toBeCloseTo(clipSeconds(index, clip))
-      const positions = (phase: number) => {
+      const sample = (phase: number) => {
         pose.reset(skeleton)
         pose.apply(skeleton, animation, animation.duration * phase, 1)
         pose.updateWorld(skeleton)
+      }
+      const positions = (phase: number) => {
+        sample(phase)
         return pose.world.flatMap((m) => [m.a, m.b, m.tx, m.ty].map((v) => Math.round(v * 100)))
       }
       const start = positions(0)
       expect(positions(1)).toEqual(start)
       expect(positions(0.25)).not.toEqual(start)
-      for (let i = 0; i < animation.duration * 30; i++) {
-        expect(positions(i / (animation.duration * 30)).every(Number.isFinite)).toBe(true)
+      const frames = animation.duration * 30
+      for (let i = 0; i < frames; i++) {
+        sample(i / frames)
+        checkTransforms(pose, clip, i, 100, cast[index]!.name)
       }
     }
   }
@@ -669,7 +692,7 @@ it('exports the full looping source clip set with atlas coverage for the entire 
 
 it('unwraps arm angles across 180 degrees in the work loop', () => {
   const rigs: Array<[Skeleton, string[]]> = (['male', 'female', 'butch'] as const).map((body) => [
-    createStudySkeleton(body),
+    studyRig(body),
     ['frontArm', 'frontForearm'],
   ])
   for (const name of ['Red', 'Maximus']) {
@@ -765,7 +788,7 @@ it.each(['piper', 'jericho'] as const)(
 )
 
 it('extracts streamed mysterious and Nuka truck motion as opt-in lab clips', () => {
-  const lab = createStudySkeleton('piper')
+  const lab = studyRig('piper')
   const flavor = createStudySkeleton('piper', false, undefined, undefined, 'lab', undefined, true)
   const live = createStudySkeleton('piper', false, undefined, undefined, 'live')
   expect(flavorClips).toHaveLength(10)
@@ -813,7 +836,7 @@ it('falls back to an available attack or idle on limited rigs', () => {
 it.each(['piper', 'jericho'] as const)(
   'holds every fallen pose on the final frame for %s',
   (body) => {
-    const rig = createStudySkeleton(body)
+    const rig = studyRig(body)
     const pose = new Pose(rig)
     const torso = rig.bones.findIndex((bone) => bone.name === 'torso')
     for (const name of ['dead', 'dead2', 'dead3', 'dead4']) {
@@ -831,7 +854,7 @@ it.each(['piper', 'jericho'] as const)(
 )
 
 it.each(['piper', 'jericho'] as const)('keeps the kicking foot raised at impact for %s', (body) => {
-  const rig = createStudySkeleton(body)
+  const rig = studyRig(body)
   const pose = new Pose(rig)
   const kick = rig.animations.find((entry) => entry.name === 'kick')!
   pose.reset(rig)
@@ -844,7 +867,7 @@ it.each(['piper', 'jericho'] as const)('keeps the kicking foot raised at impact 
 it.each(['piper', 'jericho'] as const)(
   'keeps raised weapons clear of the face while moving for %s',
   (body) => {
-    const rig = createStudySkeleton(body)
+    const rig = studyRig(body)
     const pose = new Pose(rig)
     const weapon = rig.bones.findIndex((bone) => bone.name === 'weapon')
     for (const clip of [
@@ -870,7 +893,7 @@ it.each(['piper', 'jericho'] as const)(
 )
 
 it.each(['piper', 'jericho'] as const)('points melee weapons forward at impact for %s', (body) => {
-  const rig = createStudySkeleton(body)
+  const rig = studyRig(body)
   const pose = new Pose(rig)
   const weapon = rig.bones.findIndex((bone) => bone.name === 'weapon')
   for (const clip of [
@@ -892,7 +915,7 @@ it.each(['piper', 'jericho'] as const)('points melee weapons forward at impact f
 
 it('keeps exported rifles level and both fists on the stock through each clip', () => {
   for (const body of ['male', 'female', 'butch'] as const) {
-    const { skeleton } = readSkeletonJson(writeSkeletonJson(createStudySkeleton(body)).json)
+    const { skeleton } = readSkeletonJson(writeSkeletonJson(studyRig(body)).json)
     const pose = new Pose(skeleton)
     const bone = (name: string) => pose.world[skeleton.bones.findIndex((b) => b.name === name)]!
     for (const animation of skeleton.animations.filter(
@@ -1134,32 +1157,35 @@ it.each(ASSEMBLED_IDS)('wires %s to the shared equipment skeleton and source cli
   const pose = new Pose(roundTrip.skeleton)
   pose.reset(roundTrip.skeleton)
   pose.updateWorld(roundTrip.skeleton)
-  for (const slot of roundTrip.skeleton.slots) {
-    const image = pose.slotAttachment(
-      roundTrip.skeleton,
-      roundTrip.skeleton.slots.indexOf(slot)
-    )?.image
+  for (const [index, slot] of roundTrip.skeleton.slots.entries()) {
+    const image = pose.slotAttachment(roundTrip.skeleton, index)?.image
     if (!image) continue
     expect(REGIONS[image]?.page, `${id}:${slot.name}:${image}`).toBe('characters.webp')
   }
   const walk = roundTrip.skeleton.animations.find((clip) => clip.name === 'walk')!
   const attack = roundTrip.skeleton.animations.find((clip) => clip.name === 'attack')!
-  const positions = (animation: typeof walk, phase: number) => {
+  const sample = (animation: typeof walk, phase: number) => {
     pose.reset(roundTrip.skeleton)
     pose.apply(roundTrip.skeleton, animation, animation.duration * phase, 1)
     pose.updateWorld(roundTrip.skeleton)
+  }
+  const positions = (animation: typeof walk, phase: number) => {
+    sample(animation, phase)
     return pose.world.flatMap((m) => [m.a, m.b, m.tx, m.ty])
   }
   expect(positions(walk, 0.25)).not.toEqual(positions(walk, 0))
   expect(positions(attack, 0.5)).not.toEqual(positions(attack, 0))
   for (const animation of roundTrip.skeleton.animations) {
     expect(animation.duration).toBeGreaterThan(0)
-    for (let i = 0; i < 6; i++) positionsFinite(positions(animation, i / 6))
+    for (let i = 0; i < 6; i++) {
+      sample(animation, i / 6)
+      checkTransforms(pose, animation.name, i)
+    }
   }
 })
 
 it('layers Piper’s pocket panels over the thighs and under the belt', () => {
-  const skeleton = createStudySkeleton('piper')
+  const skeleton = studyRig('piper')
   const order = skeleton.slots.map((slot) => slot.name)
   expect(order.indexOf('extras')).toBeGreaterThan(order.indexOf('frontThigh'))
   expect(order.indexOf('extras')).toBeLessThan(order.indexOf('torso'))
@@ -1172,7 +1198,7 @@ it('layers Piper’s pocket panels over the thighs and under the belt', () => {
 })
 
 it('matches Piper’s prefab hip spacing and walking arm swing', () => {
-  const skeleton = createStudySkeleton('piper')
+  const skeleton = studyRig('piper')
   const pose = new Pose(skeleton)
   const joint = (name: string) =>
     pose.world[skeleton.bones.findIndex((bone) => bone.name === name)]!
@@ -1194,20 +1220,34 @@ it('matches Piper’s prefab hip spacing and walking arm swing', () => {
   }
 })
 
-it.each(ASSEMBLED_IDS)('preserves the overlapping leg artwork and draw order on %s', (id) => {
-  const rig = createStudySkeleton(id, false, undefined, undefined, 'setup')
-  const order = rig.slots.map((s) => s.name)
-  for (const side of ['front', 'back']) {
-    const thigh = ASSEMBLED.characters[id].bindings[side === 'front' ? 'thigh' : 'backThigh']!
-    const shin = ASSEMBLED.characters[id].bindings[side === 'front' ? 'shin' : 'backShin']!
-    expect(thigh.uv).toHaveLength(8)
-    expect(shin.uv).toHaveLength(8)
-    expect(Math.min(...thigh.xy.filter((_, i) => i % 2))).toBeLessThan(-1)
-    expect(Math.max(...shin.xy.filter((_, i) => i % 2))).toBeGreaterThan(0)
-    expect(order.indexOf(side + 'Thigh')).toBeGreaterThan(order.indexOf(side + 'Shin'))
-    expect(order.indexOf(side + 'Shin')).toBeGreaterThan(order.indexOf(side + 'Foot'))
+it.each(ASSEMBLED_IDS)(
+  'keeps %s leg overlap, layer order and distinct front/back mesh regions',
+  (id) => {
+    const rig = createStudySkeleton(id, false, undefined, undefined, 'setup')
+    const order = rig.slots.map((s) => s.name)
+    const pose = new Pose(rig)
+    pose.reset(rig)
+    const { bindings } = ASSEMBLED.characters[id]
+    for (const side of ['front', 'back']) {
+      const thigh = bindings[side === 'front' ? 'thigh' : 'backThigh']!
+      const shin = bindings[side === 'front' ? 'shin' : 'backShin']!
+      expect(thigh.uv).toHaveLength(8)
+      expect(shin.uv).toHaveLength(8)
+      expect(Math.min(...thigh.xy.filter((_, i) => i % 2))).toBeLessThan(-1)
+      expect(Math.max(...shin.xy.filter((_, i) => i % 2))).toBeGreaterThan(0)
+      expect(order.indexOf(side + 'Thigh')).toBeGreaterThan(order.indexOf(side + 'Shin'))
+      expect(order.indexOf(side + 'Shin')).toBeGreaterThan(order.indexOf(side + 'Foot'))
+    }
+    for (const joint of ['Arm', 'Forearm', 'Hand', 'Thigh', 'Shin', 'Foot']) {
+      const paths = ['front', 'back'].map((side) => {
+        const part = pose.slotAttachment(rig, order.indexOf(side + joint))!
+        expect(part.type).toBe('mesh')
+        return part.image
+      })
+      expect(paths[0]).not.toBe(paths[1])
+    }
   }
-})
+)
 
 it.each(['piper', 'maximus'] as const)(
   'softens vertical travel on %s without changing the stride clock',
@@ -1254,24 +1294,6 @@ it.each(['piper', 'maximus'] as const)(
   }
 )
 
-it.each(ASSEMBLED_IDS)(
-  'binds the two sides of the assembled outfit to distinct source mesh regions for %s',
-  (id) => {
-    const skeleton = createStudySkeleton(id, false, undefined, undefined, 'setup')
-    const pose = new Pose(skeleton)
-    pose.reset(skeleton)
-    for (const joint of ['Arm', 'Forearm', 'Hand', 'Thigh', 'Shin', 'Foot']) {
-      const paths = ['front', 'back'].map((side) => {
-        const slot = skeleton.slots.findIndex((s) => s.name === side + joint)
-        const part = pose.slotAttachment(skeleton, slot)!
-        expect(part.type).toBe('mesh')
-        return part.image
-      })
-      expect(paths[0]).not.toBe(paths[1])
-    }
-  }
-)
-
 it('builds the pregnant outfit for every female rig and keeps it off male rigs', () => {
   expect(ASSEMBLED.outfits.pregnant).toBe('Pregnant')
   const female = ASSEMBLED_IDS.filter((id) => ASSEMBLED.characters[id].sex === 'female')
@@ -1300,7 +1322,7 @@ it('builds the pregnant outfit for every female rig and keeps it off male rigs',
 })
 
 it('reconstructs the Woman idle joints sampled from the prefab at t=0', () => {
-  const rig = createStudySkeleton('piper')
+  const rig = studyRig('piper')
   const pose = new Pose(rig)
   pose.reset(rig)
   pose.apply(
@@ -1355,28 +1377,24 @@ it.each(ASSEMBLED_IDS)(
       skeleton.skin = body
       const pose = new Pose(skeleton)
       pose.reset(skeleton)
-      const image = (name: string) =>
-        pose.slotAttachment(
-          skeleton,
-          skeleton.slots.findIndex((s) => s.name === name)
-        )?.image
-      expect(image('head')).toBe(`${body}-faces-angry`)
-      expect(image('headwear')).toBe(
-        outfit === 'pregnant' ? `${body}-faces-none` : `${body}-faces-military_cap`
-      )
-      expect(image('torso')).toBe(`${body}-${outfit}-torso`)
-      expect(image('backHand')).toBe(`${body}-${outfit}-backHand`)
-      for (const slot of skeleton.slots) {
-        const path = image(slot.name)
+      const clothesPage = bodySex(body) === 'w' ? 'outfits-female.webp' : 'outfits.webp'
+      const images: Record<string, string> = {}
+      for (const [index, slot] of skeleton.slots.entries()) {
+        const path = pose.slotAttachment(skeleton, index)?.image
         if (!path) continue
-        expect(REGIONS[path]?.page).toBe(
-          slot.name === 'head' || slot.name === 'headwear'
-            ? 'faces.webp'
-            : bodySex(body) === 'w'
-              ? 'outfits-female.webp'
-              : 'outfits.webp'
-        )
+        images[slot.name] = path
+        const expected =
+          slot.name === 'head' || slot.name === 'headwear' ? 'faces.webp' : clothesPage
+        const page = REGIONS[path]?.page
+        if (page !== expected)
+          throw new Error(`${outfit} ${slot.name}: ${path} on ${page}, expected ${expected}`)
       }
+      expect(images).toMatchObject({
+        head: `${body}-faces-angry`,
+        headwear: outfit === 'pregnant' ? `${body}-faces-none` : `${body}-faces-military_cap`,
+        torso: `${body}-${outfit}-torso`,
+        backHand: `${body}-${outfit}-backHand`,
+      })
     }
   }
 )
@@ -1400,7 +1418,7 @@ it.each(['piper', 'jericho'] as const)(
   'has playable specialist motions and timed attack markers for %s',
   (body) => {
     const sex = bodySex(body)
-    const rig = createStudySkeleton(body)
+    const rig = studyRig(body)
     const live = createStudySkeleton(body, false, undefined, undefined, 'live')
     for (const family of specialistFamilies) {
       for (const action of ['attack', 'idle', 'walk', 'run'] as const) {
@@ -1434,7 +1452,7 @@ it.each(['piper', 'jericho'] as const)(
 it.each(['piper', 'jericho'] as const)(
   'keeps the Fat Man support hand on the rail for %s',
   (body) => {
-    const rig = createStudySkeleton(body)
+    const rig = studyRig(body)
     const pose = new Pose(rig)
     const index = (name: string) => rig.bones.findIndex((b) => b.name === name)
     for (const name of ['walkFatMan', 'runFatMan', 'attackFatMan']) {
@@ -1450,7 +1468,7 @@ it.each(['piper', 'jericho'] as const)(
 )
 
 it('keeps the Fat Man trigger behind the muzzle and excludes the spare mini-nuke', () => {
-  const rig = createStudySkeleton('piper')
+  const rig = studyRig('piper')
   const { json } = writeSkeletonJson(rig)
   const skin = (
     json as {
@@ -1473,7 +1491,8 @@ it.each(Object.entries(firearms))(
   'round-trips %s with its sprite and grip-specific clips',
   (id, gun) => {
     if (!isStudyWeapon(id)) throw new Error(id)
-    const original = createStudySkeleton('piper')
+    // Attachment serialization needs no animation tracks. The clip mapping is checked below.
+    const original = createStudySkeleton('piper', false, undefined, undefined, 'setup')
     original.slots.find((s) => s.name === 'weapon')!.attachment = id
     const { skeleton } = readSkeletonJson(writeSkeletonJson(original).json)
     const pose = new Pose(skeleton)
@@ -2038,7 +2057,7 @@ it('keeps Butch’s boots inside the live frame throughout idle', () => {
 })
 
 it('includes both pickaxe tips without sampling the adjacent cleaver', () => {
-  const { json } = writeSkeletonJson(createStudySkeleton('piper'))
+  const { json } = writeSkeletonJson(studyRig('piper'))
   const skin = (json as { skins: { attachments: { weapon: { pickaxe: { uvs: number[] } } } }[] })
     .skins[0].attachments
   const [x, y, w, h] = firearms.pickaxe.rect
@@ -2053,7 +2072,7 @@ it('includes both pickaxe tips without sampling the adjacent cleaver', () => {
 it.each(['piper', 'jericho'] as const)(
   'keeps the raised hydrant clear of %s and the pickaxe between both fists',
   (body) => {
-    const rig = createStudySkeleton(body)
+    const rig = studyRig(body)
     const pose = new Pose(rig)
     const bone = (name: string) => pose.world[rig.bones.findIndex((b) => b.name === name)]!
     const weaponAtStart = (name: string) => {

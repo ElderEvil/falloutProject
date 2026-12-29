@@ -377,12 +377,16 @@ describe('DwellersView', () => {
     it('applies the facet state from a deep link', async () => {
       mockEmptyRoster()
       await mountAt('?gender=female&rarity=legendary')
-
+      expect(
+        requestUrls().some(
+          (url) => url.includes('gender=female') && url.includes('rarity=legendary')
+        )
+      ).toBe(true)
       expect(dwellerFilter.filterGender).toBe('female')
       expect(dwellerFilter.filterRarity).toBe('legendary')
     })
 
-    it('follows a query-only navigation while the view stays mounted', async () => {
+    it('applies and clears query filters while the view stays mounted', async () => {
       mockEmptyRoster()
       const wrapper = await mountAt()
 
@@ -391,13 +395,10 @@ describe('DwellersView', () => {
 
       expect(dwellerFilter.filterStatus).toBe('exploring')
       expect(dwellerFilter.filterRace).toBe('ghoul')
-      wrapper.unmount()
-    })
-
-    it('resets a filter the query no longer carries', async () => {
-      mockEmptyRoster()
-      const wrapper = await mountAt('?filter=exploring')
+      await router.push('/vault/vault-1/dwellers?filter=exploring')
+      await flushPromises()
       expect(dwellerFilter.filterStatus).toBe('exploring')
+      expect(dwellerFilter.filterRace).toBe('all')
 
       await router.push('/vault/vault-1/dwellers')
       await flushPromises()
@@ -537,7 +538,7 @@ describe('DwellersView', () => {
   })
 
   describe('Urgent action summary', () => {
-    it('shows concrete idle and care counts instead of the vague attention text', async () => {
+    it('shows specific idle and care counts and links idle to the roster filter', async () => {
       mockEndpoints([
         dweller({ id: 'd1', status: 'idle' }),
         dweller({ id: 'd2', first_name: 'Hurt', health: 20 }),
@@ -549,11 +550,6 @@ describe('DwellersView', () => {
       expect(summary.text()).toContain('1 idle')
       expect(summary.text()).toContain('2 need care')
       expect(summary.text()).not.toContain('Attention needed')
-    })
-
-    it('deep-links the idle count to the roster idle filter', async () => {
-      mockEndpoints([dweller({ status: 'idle' })])
-      const wrapper = await mountAt()
 
       await wrapper.find('a[aria-label="Filter the roster to 1 idle dwellers"]').trigger('click')
       await flushPromises()

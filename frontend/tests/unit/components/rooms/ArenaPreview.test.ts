@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { enableAutoUnmount, mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { computed, defineComponent, h, ref } from 'vue'
 import ArenaPreview from '@/modules/rooms/components/ArenaPreview.vue'
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
@@ -99,6 +99,9 @@ const state = (overrides: Partial<ArenaRoomState> = {}): ArenaRoomState => ({
   ...overrides,
 })
 
+// Every preview observes the same controller. Dispose the last match before resetting it.
+enableAutoUnmount(afterEach)
+
 const stateRef = ref<ArenaRoomState | null>(null)
 
 const controller: ArenaRoomController = {
@@ -164,9 +167,13 @@ describe('ArenaPreview', () => {
     controller.stopFight.mockClear()
   })
 
-  it('renders both teams and their meters in setup, then the ring once the fight starts', async () => {
-    const wrapper = await mountPreview(state())
-
+  it('carries both teams, meters and the equipped pet from setup into the ring', async () => {
+    const alpha = fighter('a', {
+      pet: { name: 'CX404', image_url: '/static/pet_images/FOS CX404.png' },
+    })
+    const beta = fighter('b')
+    const initial = state({ fighters: [alpha, beta], team_a: [alpha], team_b: [beta] })
+    const wrapper = await mountPreview(initial)
     expect(wrapper.find('.arena-preview').exists()).toBe(true)
     expect(wrapper.find('.arena-ring').exists()).toBe(false)
     expect(wrapper.text()).toContain('TEAM A')
@@ -175,24 +182,11 @@ describe('ArenaPreview', () => {
     expect(wrapper.get('[aria-label="Arena preview"]').text()).toContain('a')
     expect(wrapper.get('[aria-label="Arena preview"]').text()).toContain('b')
 
-    stateRef.value = { ...state(), fight_started: true }
-    await flushPromises()
-
-    expect(wrapper.find('.arena-ring').exists()).toBe(true)
-    expect(wrapper.find('.arena-preview').exists()).toBe(false)
-    expect(wrapper.findAll('.fighter-meters')).toHaveLength(2)
-  })
-
-  it('keeps an equipped pet visible from arena setup through the fight', async () => {
-    const alpha = fighter('a', {
-      pet: { name: 'CX404', image_url: '/static/pet_images/FOS CX404.png' },
-    })
-    const beta = fighter('b')
-    const initial = state({ fighters: [alpha, beta], team_a: [alpha], team_b: [beta] })
-    const wrapper = await mountPreview(initial)
     expect(wrapper.get('.arena-preview img[alt="CX404, a’s pet"]').exists()).toBe(true)
     stateRef.value = { ...initial, fight_started: true }
     await flushPromises()
+    expect(wrapper.find('.arena-ring').exists()).toBe(true)
+    expect(wrapper.find('.arena-preview').exists()).toBe(false)
     expect(wrapper.get('.arena-ring img[alt="CX404, a’s pet"]').exists()).toBe(true)
     expect(wrapper.findAll('.fighter-meters')).toHaveLength(2)
   })
@@ -205,13 +199,6 @@ describe('ArenaPreview', () => {
       })
     )
     expect(wrapper.find('[aria-label="Hunt preset"]').exists()).toBe(false)
-  })
-
-  it('offers Start fight directly while setup remains a local draft', async () => {
-    await mountPreview(state())
-    expect(currentMatch.canStart).toBe(true)
-    expect(controller.startFight).not.toHaveBeenCalled()
-    expect(arenaStoreMock.setFighters).not.toHaveBeenCalled()
   })
 
   it('defaults to Arena residents across modes and warns only for selected transfers', async () => {
@@ -450,8 +437,9 @@ describe('ArenaPreview', () => {
       setup.get('button[aria-label^="Use Aimed Shot for a"]').attributes('disabled')
     ).toBeDefined()
 
-    const fighting = await mountPreview(state({ fight_started: true }))
-    const control = fighting.get('button[aria-label^="Use Aimed Shot for a"]')
+    stateRef.value = state({ fight_started: true })
+    await flushPromises()
+    const control = setup.get('button[aria-label^="Use Aimed Shot for a"]')
     expect(control.get('[data-skill-icon]').attributes('data-skill-icon')).toBe('gun-rifle')
 
     await control.trigger('click')
@@ -475,8 +463,12 @@ describe('ArenaPreview', () => {
     for (const button of modes.slice(1)) expect(button.attributes('disabled')).toBeDefined()
   })
 
-  it('starts the match directly from the shared setup', async () => {
+  it('keeps the default duel local until Start fight submits both fighters', async () => {
     await mountPreview(state())
+    expect(currentMatch.canStart).toBe(true)
+    expect(controller.startFight).not.toHaveBeenCalled()
+    expect(arenaStoreMock.setFighters).not.toHaveBeenCalled()
+
     await currentMatch.startFight()
     expect(controller.startFight).toHaveBeenCalledWith(
       expect.objectContaining({ mode: 'duel', fighterAId: 'a', fighterBId: 'b' })

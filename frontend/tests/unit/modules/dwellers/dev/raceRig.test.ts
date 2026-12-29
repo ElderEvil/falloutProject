@@ -9,7 +9,7 @@ import {
   racePage,
 } from '@fallout/rigby2d/races'
 import { wardrobeOutfit } from '@fallout/rigby2d/wardrobe'
-import { describe, expect, it } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 
 const limbs = ['thigh', 'shin', 'foot', 'upperArm', 'forearm', 'hand', 'fist']
 const pieces = [
@@ -30,85 +30,66 @@ const live = (
     undefined,
     'live'
   )
-const images = (rig: ReturnType<typeof live>) =>
-  Object.fromEntries(
-    rig.slots.map(({ name }, i) => {
-      const pose = new Pose(rig)
-      pose.reset(rig)
-      return [name, pose.slotAttachment(rig, i)?.image]
-    })
+
+type Rig = ReturnType<typeof live>
+const images = (rig: Rig) => {
+  const pose = new Pose(rig)
+  return Object.fromEntries(
+    rig.slots.map(({ name }, i) => [name, pose.slotAttachment(rig, i)?.image])
   )
+}
 
-describe.each(RACE_IDS)('%s', (body) => {
+const humanFor = { female: 'librarian-female', male: 'comedian-male' } as const
+
+it.each(RACE_IDS)('%s has complete artwork and plays human clips at floor height', (body) => {
   const race = RACES[body]
-  const human = race.sex === 'female' ? 'librarian-female' : 'comedian-male'
+  const human = humanFor[race.sex]
+  const rig = live(body)
+  const page = racePage(body)
+  for (const piece of pieces) {
+    expect(race.bindings).toHaveProperty(piece)
+    expect.soft(REGIONS[`${body}-${piece}`]?.page, piece).toBe(page)
+  }
+  const head = rig.slots.find(({ name }) => name === 'head')!
+  expect(head.attachments.map(({ name }) => name)).toEqual(expect.arrayContaining(moods))
+  for (const mood of moods) expect.soft(REGIONS[`${body}-faces-${mood}`]?.page, mood).toBe(page)
+  for (const mood of Object.keys(ASSEMBLED.expressions))
+    expect(REGIONS).toHaveProperty(`${body}-faces-${mood}`)
 
-  it('brings every layer a human body has', () => {
-    for (const piece of pieces) {
-      expect(race.bindings).toHaveProperty(piece)
-      expect(REGIONS[`${body}-${piece}`]?.page).toBe(racePage(body))
-    }
+  expect(REGIONS[`${race.hats}-faces-cowboy_hat`]?.page).toBe('race-hats.webp')
+  expect(images(live(body, 'combat_armor', 'cowboy_hat'))).toMatchObject({
+    headwear: `${race.hats}-faces-cowboy_hat`,
+    frontArm: `${race.skin}-combat_armor-upperArm`,
+    frontFoot: `${human}-combat_armor-foot`,
   })
 
-  it('makes every face a human makes', () => {
-    const names = live(body)
-      .slots.find(({ name }) => name === 'head')!
-      .attachments.map(({ name }) => name)
-    expect(names).toEqual(expect.arrayContaining(moods))
-    for (const mood of moods) expect(REGIONS[`${body}-faces-${mood}`]?.page).toBe(racePage(body))
-    // The lab offers every original expression.
-    for (const mood of Object.keys(ASSEMBLED.expressions))
-      expect(REGIONS).toHaveProperty(`${body}-faces-${mood}`)
-  })
+  const clips = (actor: Rig) => actor.animations.map(({ name }) => name)
+  expect(clips(rig)).toEqual(clips(live(human)))
+  // A second instance must reuse the decoded timeline.
+  const idle = (actor: Rig) => actor.animations.find(({ name }) => name === 'idle')
+  expect(idle(live(body))).toBe(idle(rig))
 
-  it('wears equipped clothes and hats without showing human skin', () => {
-    const worn = images(live(body, 'combat_armor', 'cowboy_hat'))
-    expect(worn).toMatchObject({
-      headwear: `${race.hats}-faces-cowboy_hat`,
-      frontArm: `${race.skin}-combat_armor-upperArm`,
-      // Boots show no skin, so they come from the shared wardrobe.
-      frontFoot: `${human}-combat_armor-foot`,
-    })
-  })
-
-  it('plays every human clip from the shared timelines', () => {
-    const rig = live(body)
-    const names = live(human).animations.map((clip) => clip.name)
-    expect(rig.animations.map((clip) => clip.name)).toEqual(names)
-    // Bodies with one slot layout share decoded clips.
-    const again = live(body)
-    expect(again.animations.find((clip) => clip.name === 'idle')).toBe(
-      rig.animations.find((clip) => clip.name === 'idle')
-    )
-  })
-
-  it.each(['idle', 'walk', 'run', 'attackRifle'])('keeps its boots on the floor in %s', (name) => {
-    const lowest = (
-      id: Parameters<typeof createStudySkeleton>[0],
-      bindings: typeof race.bindings
-    ) => {
-      const rig = live(id)
-      const pose = new Pose(rig)
-      const clip = rig.animations.find((animation) => animation.name === name)!
-      let low = Infinity
-      for (let i = 0; i < 8; i++) {
-        pose.reset(rig)
-        pose.apply(rig, clip, (clip.duration * i) / 8, 1)
-        pose.updateWorld(rig)
-        for (const [bone, piece] of [
-          ['frontFoot', 'foot'],
-          ['backFoot', 'backFoot'],
-        ] as const) {
-          const world = pose.world[rig.bones.findIndex((b) => b.name === bone)]!
-          for (const [x, y] of bindings[piece]!.outline!)
-            low = Math.min(low, world.ty + 160 * (world.b * x + world.d * y))
-        }
+  const feet = ['frontFoot', 'backFoot'].map((bone, i) => ({
+    index: rig.bones.findIndex((b) => b.name === bone),
+    outline: race.bindings[i ? 'backFoot' : 'foot']!.outline!,
+  }))
+  for (const name of ['idle', 'walk', 'run', 'attackRifle']) {
+    const clip = rig.animations.find((animation) => animation.name === name)!
+    const pose = new Pose(rig)
+    let low = Infinity
+    for (let i = 0; i < 8; i++) {
+      pose.reset(rig)
+      pose.apply(rig, clip, (clip.duration * i) / 8, 1)
+      pose.updateWorld(rig)
+      for (const { index, outline } of feet) {
+        const world = pose.world[index]!
+        for (const [x, y] of outline)
+          low = Math.min(low, world.ty + 160 * (world.b * x + world.d * y))
       }
-      return low
     }
-    // The original work boots reach this low on humans too: under 4% of a standing human's height.
-    expect(Math.abs(lowest(body, race.bindings))).toBeLessThan(12)
-  })
+    // The work boots can reach under 4% of a standing human's height below the floor.
+    expect.soft(Math.abs(low), name).toBeLessThan(12)
+  }
 })
 
 it('makes only super mutants thicker than a human, more so as they change', () => {
@@ -120,57 +101,67 @@ it('makes only super mutants thicker than a human, more so as they change', () =
   expect(RACES['ghoul-male-sane'].bulk).toEqual({})
 })
 
-describe.each(RACE_IDS.filter((id) => RACES[id].bulk.shin))('boots of %s', (body) => {
-  const { bulk, sex } = RACES[body]
-  const human = `${sex === 'female' ? 'librarian' : 'comedian'}-${sex}` as 'comedian-male'
-  /** Both drawn boots over a clip: the side lengths of their art and the lowest painted point. */
-  const boots = (id: Parameters<typeof live>[0], outfit: string, clip: string) => {
-    const rig = live(id, outfit)
-    const pose = new Pose(rig)
-    const animation = rig.animations.find(({ name }) => name === clip)!
-    const worn = ASSEMBLED.bindings[ASSEMBLED.wardrobe[`${human}-${outfit}`]!]!
-    const feet = ['frontFoot', 'backFoot'].map((foot) =>
-      rig.slots.findIndex((s) => s.name === foot)
-    )
-    let low = Infinity
-    let sides: number[] = []
-    for (let i = 0; i < 12; i++) {
-      pose.reset(rig)
-      pose.apply(rig, animation, (animation.duration * i) / 12, 1)
-      pose.updateWorld(rig)
-      sides = feet.flatMap((slot, foot) => {
-        const v = pose.worldVertices(rig, slot, pose.slotAttachment(rig, slot)!)
-        // Carry the painted outline of the source boot along with its four corners.
-        const { xy, outline } = worn[foot ? 'backFoot' : 'foot']!
-        const [ax, ay, bx, by] = [
-          xy[2]! - xy[0]!,
-          xy[3]! - xy[1]!,
-          xy[6]! - xy[0]!,
-          xy[7]! - xy[1]!,
-        ]
-        for (const [px, py] of outline!) {
-          const [x, y] = [px - xy[0]!, py - xy[1]!]
-          const along = (x * by - y * bx) / (ax * by - ay * bx)
-          const across = (ax * y - ay * x) / (ax * by - ay * bx)
-          low = Math.min(low, v[1]! + along * (v[3]! - v[1]!) + across * (v[7]! - v[1]!))
-        }
-        return [Math.hypot(v[6]! - v[0]!, v[7]! - v[1]!), Math.hypot(v[2]! - v[0]!, v[3]! - v[1]!)]
-      })
-    }
-    return { low, sides }
+function boots(rig: Rig, clip: string) {
+  const pose = new Pose(rig)
+  const animation = rig.animations.find(({ name }) => name === clip)!
+  const feet = ['frontFoot', 'backFoot'].map((foot) => rig.slots.findIndex((s) => s.name === foot))
+  return (frame: number) => {
+    pose.reset(rig)
+    pose.apply(rig, animation, (animation.duration * frame) / 12, 1)
+    pose.updateWorld(rig)
+    return feet.map((slot) => pose.worldVertices(rig, slot, pose.slotAttachment(rig, slot)!))
   }
-  it.each(['Vault33Suit_{sex}', 'lab', 'gambler'])('fit thicker legs in %s', (outfit) => {
-    const mine = boots(body, outfit, 'idle').sides
-    const theirs = boots(human, outfit, 'idle').sides
-    for (const [i, side] of mine.entries())
-      expect(side / theirs[i]!).toBeGreaterThan(bulk.shin! - 0.01)
-  })
+}
 
-  it.each(['walk', 'run'])('do not sink into the floor in %s', (clip) => {
-    // One unit is about a quarter of a pixel at the size dwellers have in a room.
-    expect(boots(body, 'lab', clip).low).toBeGreaterThan(-1)
-  })
-})
+// Only the final idle sample determines the four side ratios.
+function idleSides(rig: Rig) {
+  const sample = boots(rig, 'idle')
+  return sample(11).flatMap((v) => [
+    Math.hypot(v[6]! - v[0]!, v[7]! - v[1]!),
+    Math.hypot(v[2]! - v[0]!, v[3]! - v[1]!),
+  ])
+}
+
+it.each(RACE_IDS.filter((id) => RACES[id].bulk.shin))(
+  '%s boots fit thicker legs and clear the floor',
+  (body) => {
+    const { bulk, sex } = RACES[body]
+    const human = humanFor[sex]
+    const lab = live(body, 'lab')
+    for (const outfit of ['Vault33Suit_{sex}', 'lab', 'gambler']) {
+      const mine = idleSides(outfit === 'lab' ? lab : live(body, outfit))
+      const theirs = idleSides(live(human, outfit))
+      for (const [i, side] of mine.entries())
+        expect.soft(side / theirs[i]!, `${outfit} side ${i}`).toBeGreaterThan(bulk.shin! - 0.01)
+    }
+
+    const worn = ASSEMBLED.bindings[ASSEMBLED.wardrobe[`${human}-lab`]!]!
+    for (const clip of ['walk', 'run']) {
+      const sample = boots(lab, clip)
+      let low = Infinity
+      for (let i = 0; i < 12; i++) {
+        for (const [foot, v] of sample(i).entries()) {
+          // Carry the painted outline of the source boot along with its four corners.
+          const { xy, outline } = worn[foot ? 'backFoot' : 'foot']!
+          const [ax, ay, bx, by] = [
+            xy[2]! - xy[0]!,
+            xy[3]! - xy[1]!,
+            xy[6]! - xy[0]!,
+            xy[7]! - xy[1]!,
+          ]
+          for (const [px, py] of outline!) {
+            const [x, y] = [px - xy[0]!, py - xy[1]!]
+            const along = (x * by - y * bx) / (ax * by - ay * bx)
+            const across = (ax * y - ay * x) / (ax * by - ay * bx)
+            low = Math.min(low, v[1]! + along * (v[3]! - v[1]!) + across * (v[7]! - v[1]!))
+          }
+        }
+      }
+      // One unit is about a quarter of a pixel at the size dwellers have in a room.
+      expect.soft(low, clip).toBeGreaterThan(-1)
+    }
+  }
+)
 
 it('shows tattoos on the bare arms of the same dress a human woman wears', () => {
   for (const body of ['librarian-female', 'supermutant-female-average'])

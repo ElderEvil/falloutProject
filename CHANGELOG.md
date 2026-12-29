@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.219.2 (2026-12-29)
+
+### Bug Fixes
+
+* restore active training reads and correct workshop recipe availability ([#2144](https://github.com/ElderEvil/falloutProject/issues/2144)) 0b86d4a, closes #2140 #2141
+
 ## 3.219.1 (2026-12-27)
 
 ### Bug Fixes

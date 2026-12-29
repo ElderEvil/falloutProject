@@ -375,13 +375,10 @@ describe('ExpeditionSiteModal', () => {
     expect(wrapper.findComponent(WastelandScene).exists()).toBe(false)
   })
 
-  it('uses the shared wide terminal modal like other popups', () => {
-    expect(mountModal().findComponent(Dialog).props('open')).toBe(true)
-  })
-
-  it('lists available sites and enters one into the first room', async () => {
+  it('opens the dialog, lists available sites and enters the first room', async () => {
     mockEnter.mockResolvedValue(choiceRoom)
     const wrapper = mountModal()
+    expect(wrapper.findComponent(Dialog).props('open')).toBe(true)
 
     await flushPromises()
     expect(mockList).toHaveBeenCalledWith('exp-1')
@@ -529,7 +526,7 @@ describe('ExpeditionSiteModal', () => {
     expect(wrapper.emitted('updated')).toBeUndefined()
   })
 
-  it('shows push-on and retreat instead of option buttons when defeated', async () => {
+  it('offers retreat or push-on after defeat and retries without a choice id', async () => {
     const wrapper = await mountRoom(defeatedRoom)
 
     expect(wrapper.text()).toContain('Defeated')
@@ -538,12 +535,8 @@ describe('ExpeditionSiteModal', () => {
     expect(buttonByText(wrapper, 'Push on')).toBeDefined()
     expect(buttonByText(wrapper, 'Retreat')).toBeDefined()
     expect(buttonByText(wrapper, 'Talk it out')).toBeUndefined()
-  })
 
-  it('push-on retries the fight through resolveNode without a choice id', async () => {
     mockResolve.mockResolvedValue({ ...choiceRoom, room_index: 1 })
-    const wrapper = await mountRoom(defeatedRoom)
-
     await buttonByText(wrapper, 'Push on')!.trigger('click')
     await flushPromises()
 

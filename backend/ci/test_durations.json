@@ -85,8 +85,6 @@
   "app/tests/test_services/test_vault_service.py::TestSeededFamilies::test_boosted_vault_seeds_three_families_in_distinct_rooms": 0.553,
   "app/tests/test_services/test_world_snapshot_lifecycle.py::test_creation_race_returns_existing_row": 0.722,
   "app/tests/test_services/test_world_snapshot_lifecycle.py::test_duplicate_version_insert_is_rejected": 1.169,
-  "app/tests/test_services/test_world_snapshot_lifecycle.py::test_generate_is_idempotent_per_version": 1.047,
-  "app/tests/test_services/test_world_snapshot_lifecycle.py::test_persisted_config_matches_generation_input": 0.964,
   "app/tests/test_services/test_world_snapshot_lifecycle.py::test_read_selects_explicit_version_not_newest": 2.153,
   "app/tests/test_utils/test_seed_quests.py::test_wasteland_chains_seed_unlock_and_grant_rewards[a_settler_needs_your_help-5-preston-garvey]": 0.838,
   "app/tests/test_utils/test_seed_quests.py::test_wasteland_chains_seed_unlock_and_grant_rewards[almost_human-4-harkness]": 0.971,

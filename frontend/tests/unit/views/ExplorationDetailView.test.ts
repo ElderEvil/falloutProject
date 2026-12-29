@@ -6,6 +6,12 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import ExplorationDetailView from '@/modules/exploration/views/ExplorationDetailView.vue'
 import HealthRadiationBar from '@/core/components/common/HealthRadiationBar.vue'
 import { useExplorationStore } from '@/modules/exploration/stores/exploration'
+import {
+  addPendingReport,
+  usePendingReports,
+  removePendingReport,
+  isReportAcknowledged,
+} from '@/modules/exploration/composables/usePendingReports'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
@@ -217,6 +223,41 @@ describe('ExplorationDetailView', () => {
     await router.push('/vault/test-vault/exploration/expl-1')
     await router.isReady()
   })
+
+  it.each([false, true])(
+    'closes a returned explorer report with unresolved overflow = %s',
+    async (unresolved) => {
+      const explorationId = unresolved ? 'deferred-return' : 'settled-return'
+      const report = {
+        explorationId,
+        vaultId: 'test-vault',
+        dwellerId: 'dweller-1',
+        dwellerName: 'Amata',
+        rewards: {
+          caps: 0,
+          items: [],
+          experience: 273,
+          distance: 12,
+          enemies_defeated: 1,
+          events_encountered: 2,
+        },
+      }
+      await mountView()
+      addPendingReport(report)
+      explorationStore.pendingSseRewards = report
+      await flushPromises()
+      const modal = wrapper.getComponent({ name: 'ExplorationRewardsModal' })
+      expect(modal.props('show')).toBe(true)
+      modal.vm.$emit('close', unresolved)
+      await flushPromises()
+      addPendingReport(report) // Replayed delivery must not resurrect a closed report.
+      expect(
+        usePendingReports().pendingReports.value.some((r) => r.explorationId === explorationId)
+      ).toBe(unresolved)
+      expect(isReportAcknowledged(explorationId)).toBe(!unresolved)
+      removePendingReport(explorationId)
+    }
+  )
 
   describe('Tollbooth', () => {
     const pendingToll = {

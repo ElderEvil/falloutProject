@@ -17,6 +17,7 @@ import { useExplorationStore } from '../stores/exploration'
 import { useExpeditionSiteStore } from '../stores/expeditionSite'
 import { useExplorationProgress } from '../composables/useExplorationProgress'
 import { useExplorationFinish } from '../composables/useExplorationFinish'
+import { acknowledgeReport } from '../composables/usePendingReports'
 import ExplorationRewardsModal from '../components/ExplorationRewardsModal.vue'
 import ExpeditionSiteModal from '../components/ExpeditionSiteModal.vue'
 import ExplorerNavbar from '../components/ExplorerNavbar.vue'
@@ -189,8 +190,10 @@ const handleRecallExploration = () => {
   )
 }
 
-const closeRewardsModal = async () => {
-  if (!(await refreshIfDirty())) return
+const closeRewardsModal = async (hasUnresolvedOverflow = false) => {
+  const id = completedExplorationId.value
+  if (!(await refreshIfDirty()) || id !== completedExplorationId.value) return
+  if (!hasUnresolvedOverflow) acknowledgeReport(id)
   resetRewards()
   goBack()
 }

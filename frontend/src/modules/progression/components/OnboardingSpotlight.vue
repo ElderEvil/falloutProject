@@ -640,7 +640,10 @@ function onClaim() {
       :ready-count="readyMilestones"
       :claiming="claiming"
       :claim-error="claimError"
-      :class="cardClass"
+      :class="[
+        cardClass,
+        route.name === 'vault' && 'bottom-20 max-h-[calc(100svh-6rem)] sm:bottom-20',
+      ]"
       @dismiss="patch(vaultId, { handoffDismissed: true })"
       @claim="onGuideClaim"
       @hide="skipTourAction"

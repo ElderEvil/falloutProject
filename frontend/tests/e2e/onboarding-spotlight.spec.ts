@@ -590,6 +590,8 @@ for (const width of [1280, 390]) {
       .click()
     const guide = page.getByRole('region', { name: 'Vault guide', exact: true })
     await expect(guide).toContainText('Produce 100 Food')
+    // The optional guide stays open on the vault floor. It must leave the dock usable.
+    await page.locator('[data-onboarding="build"]').click({ trial: true, timeout: 3000 })
     await page.reload()
     await expect(
       page.getByRole('region', { name: 'First expedition handoff', exact: true })

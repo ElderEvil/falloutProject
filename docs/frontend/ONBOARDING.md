@@ -1,8 +1,7 @@
 # Spotlight onboarding
 
-> Status: the guide is deployed in v2.287.0. Earlier validation below is historical;
-> the full first-session journey remains unverified. Current real-service findings are
-> recorded below. Deferred work is tracked in [`../ROADMAP.md`](../ROADMAP.md).
+> The v3.220.0 playtest below covers the first expedition handoff. The funded Office
+> and eligible quest party remain open in [#1034](https://github.com/ElderEvil/falloutProject/issues/1034).
 
 ## Choosing a new vault
 
@@ -39,8 +38,8 @@ A first-session guide that shows one useful action at a time, then hands off to 
   mature, present, unharmed — carries the anchor, so the spotlight never lands on a child or a wounded dweller
   the step tells you to avoid. The dashed “The Wasteland” panel on the vault home page is the drop target
   (`wasteland`), and dropping opens the run panel (hours, stimpaks, radaways, heading, **Send to Wasteland**).
-  Every chapter 3 lesson anchors or routes to the vault home route, because the drop target and the draggable
-  cards exist nowhere else — the exploration page has no send affordance. The run panel is a blocking overlay,
+  Each departure lesson can also highlight **Wasteland** on the prepared adult's profile
+  (`dweller-departure`). The vault home remains the fallback. The run panel is a blocking overlay,
   so its fields are described in the drop lesson instead of highlighted.
 - **Chapter 3 retires with the departure objective.** Weapon, outfit and both drag lessons are skipped for a
   vault that has acknowledged or completed `orientation.departure`, so existing cohorts are not re-taught.
@@ -247,6 +246,39 @@ the onboarding module.
 
 ## Validation record
 
+### First expedition through the UI, 2026-12-29
+
+Tested v3.220.0 (`202abbe9`) locally in Chromium with reduced motion, PostgreSQL and Redis.
+An ordinary account created Standard Vault 345 without a boost. Account verification used
+a local database update. All gameplay used the UI. No time skips, background tick workers,
+injected rewards or balance changes were involved.
+
+- At 1280 × 720, inspected the reserves and generator. The existing crew met the staffing
+  goal. Claiming 50 caps raised the starting 1,000 to 1,050 with 9 residents and 26 beds.
+- After choosing Living room, the guide overlapped Cancel Building on desktop. At 390 × 720
+  the guide intercepted all 21 visible grid cell centers tested. With the fix it intercepted
+  none. The compact phone button reads **Cancel** and retains the accessible name
+  **Cancel Building**. Cancelling restored the lesson. Placing at row 2, column 11 cost
+  175 caps, raised capacity to 36 and restored the claim with 875 caps left.
+- Claimed Juno Pike and used **View profile**. Equipped a Laser Pistol, claimed Wasteland
+  gear, equipped it and claimed Mara Voss. The guide covered Juno's Wasteland button
+  during explorer selection. With the profile anchor in place, a tap opened dispatch.
+- Sent Juno, an unassigned adult, for one hour with no medical supplies. Claimed Elias
+  Reed at departure. The handoff showed 59 minutes remaining, 12 residents and 875 caps.
+  **Finish intro** followed by reload showed **Collect 25 Power**. The run stopped there
+  without waiting for the expedition to finish.
+- Returning via **Manage vault** exposed another overlap. The optional guide intercepted
+  Build until hidden. It now sits above the dock. Browser tests confirmed Build is
+  clickable with the guide open at 390 and 1280 px wide.
+
+The Office still listed the same 1,000 caps and 18 residents as in #1042. At this point
+the vault was short 125 caps and six residents. The new named rewards and remaining
+production objectives mean that this snapshot alone cannot establish a funding shortfall.
+
+The [browser suite](../../frontend/tests/e2e/onboarding-spotlight.spec.ts) checks placement
+and cancellation on both viewports. Office funding, party eligibility and a full tour across
+vault switches still need a real-service playthrough.
+
 ### Experimental starts and new-vault handoff
 
 An ordinary verified account created a fresh Standard vault in Chromium against
@@ -295,12 +327,9 @@ Claiming the housing reward showed Juno Pike’s celebration; **View dwellers** 
 vault roster, where Juno was present and population was 10. This evidence covers the response/context
 repair, not a completed first-session-to-quests playthrough.
 
-Remaining observed friction stays in #1034: the phone guide automatically collapses and hides its
-actions until expanded; the floating build control can cover a first-row placement target (another
-legal target worked); placement guidance still offers **Open Vault** while already at the vault.
-Equipment preparation, first departure, the funded Office path and an eligible quest party still
-need real-service verification. Reassess those pieces of #1060 individually rather than treating
-historical green mocked checks as completion evidence.
+In that November run, the phone guide collapsed automatically, the floating build control
+covered a first-row target and placement offered **Open Vault** on the vault page. See the
+December playtest above for the subsequent placement and departure findings.
 
 ### Historical validation
 
@@ -356,9 +385,8 @@ lessons, reward claims and game data:
    an artificial reassignment. Explain that dispatching a worker reduces production.
 2. **Make the newcomer visible.** Successful guide claims use the existing
    `ObjectiveCompleteModal`, as claims from Objectives already do. Dweller rewards
-   explain that the newcomer has joined immediately and offer **View dwellers**.
-   The existing claim response has no granted dweller ID, so the action deliberately
-   opens the correct vault's roster instead of guessing a record. Close and ordinary
+   offer **View profile** when the newcomer ID is available. Otherwise **View dwellers**
+   opens the vault roster without guessing an identity. Close and ordinary
    reward confirmation keep their existing behavior. Failed claims show no celebration.
 3. **Hand off after the first expedition.** Once all orientation explanations are
    handled and the departure objective is claimed, a compact optional card replaces

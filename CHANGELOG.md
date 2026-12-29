@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.219.3 (2026-12-29)
+
+### Bug Fixes
+
+* **crafting:** honor workshop deadlines between ticks ([#2146](https://github.com/ElderEvil/falloutProject/issues/2146)) c627bd8, closes #2145
+
 ## 3.219.2 (2026-12-29)
 
 ### Bug Fixes

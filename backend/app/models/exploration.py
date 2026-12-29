@@ -274,7 +274,7 @@ class Exploration(BaseUUIDModel, ExplorationBase, TimeStampMixin, table=True):
         if not self.is_returning() or self.return_completes_at is None:
             return 0
         now = self.paused_at or utcnow()
-        return max(0, int((self.return_completes_at - now).total_seconds()))
+        return max(0, math.ceil((self.return_completes_at - now).total_seconds()))
 
     def journey_distance(self) -> int:
         """Miles covered by a spatial run, measured from the path it walked.

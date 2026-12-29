@@ -233,6 +233,12 @@ class TestSpatialEncounters:
         assert exploration.paused_at is not None
         assert SITE_ID in await _offered(async_session, exploration.id)
 
+        # A finalization request must respect the last half-second of paused travel.
+        exploration.return_completes_at = exploration.paused_at + timedelta(milliseconds=500)
+        await _save(async_session, exploration)
+        with pytest.raises(ValidationException, match="not arrived home"):
+            await exploration_service.finalize_return(async_session, exploration.id)
+
     async def test_spatial_offers_only_sites_near_the_trail(
         self, async_session: AsyncSession, vault: Vault, dweller: Dweller
     ):

@@ -134,6 +134,24 @@ async function openVault(page: Page, teaching?: unknown) {
 }
 
 test.describe('Spotlight guide — vault page', () => {
+  test('can return from Preferences after resuming the guide on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 720 })
+    await openVault(page)
+    await page.getByRole('button', { name: 'Skip tour' }).click()
+    await page.getByRole('button', { name: /User menu for/ }).click()
+    await page.getByText('Preferences', { exact: true }).click()
+    await page.getByRole('tab', { name: 'Gameplay' }).click()
+    await page.getByRole('button', { name: 'Resume', exact: true }).click()
+    const toast = page.getByRole('status').filter({ hasText: 'Guide resumed for this vault' })
+    await toast.getByRole('button', { name: 'Close' }).click()
+    await expect(toast).toBeHidden()
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+    // Tap the arrow side. A long label can leave the center clear of the drawer toggle.
+    await page.getByRole('button', { name: /^Back/ }).click({ position: { x: 20, y: 16 } })
+    await expect(page).toHaveURL(/\/vault\/vault-1$/)
+    await expect(page.locator('.onboarding-card')).toBeVisible()
+  })
+
   test('shows the guide and highlights an on-screen control at phone width', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await openVault(page)

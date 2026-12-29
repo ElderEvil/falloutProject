@@ -253,6 +253,7 @@ const handleGlowSelect = (value: unknown) => {
             >
               <template #back>
                 <PageNavigation
+                  class="max-md:pl-12"
                   :back-label="backNav.backLabel()"
                   :back-to="backNav.backTo()"
                   :breadcrumbs="backNav.breadcrumbs()"

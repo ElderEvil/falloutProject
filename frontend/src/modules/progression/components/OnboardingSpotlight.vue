@@ -130,13 +130,14 @@ const orientationComplete = computed(
     !!vaultId.value &&
     optedIn.value &&
     !vaultState.value.skipped &&
-    !replayMode.value &&
     !currentLesson.value &&
     ORIENTATION_STEPS.some(
       (lesson) => lesson.id === 'orientation.departure' && objectiveFor(lesson)?.is_completed
     )
 )
-const showHandoff = computed(() => orientationComplete.value && !vaultState.value.handoffDismissed)
+const showHandoff = computed(
+  () => !replayMode.value && orientationComplete.value && !vaultState.value.handoffDismissed
+)
 const showVaultGuide = computed(
   () => orientationComplete.value && !!vaultState.value.handoffDismissed && !!guideObjective.value
 )

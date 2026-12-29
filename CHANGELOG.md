@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.228.0 (2026-12-29)
+
+### Features
+
+* speed up quest returns and reward collection ([#2170](https://github.com/ElderEvil/falloutProject/issues/2170)) ffc208d
+
 ## 3.227.0 (2026-12-29)
 
 ### Features

@@ -419,18 +419,18 @@ async function fetchBoard(id: string): Promise<void> {
   // Guarded reads reject for the previous active vault, so adopt this vault first.
   await vaultStore.ensureVaultLoaded(id).catch(() => undefined)
   if (id !== vaultId.value || session !== authStore.sessionGeneration) return
-  await roomStore.fetchRooms(id)
-  if (id !== vaultId.value || session !== authStore.sessionGeneration) return
-  await dwellerStore.fetchDwellersByVault(id)
-  // A switch may have superseded this load while it was paused on the earlier steps.
+  await Promise.all([
+    roomStore.fetchRooms(id),
+    questStore.fetchAllQuests(),
+    questStore.fetchVaultQuests(id),
+  ])
   if (id !== vaultId.value || session !== authStore.sessionGeneration) return
 
-  // Fetch the catalog first so chain badges resolve on the vault quests' first paint,
-  // then the vault quests (filtered client-side, including locked ones).
-  await questStore.fetchAllQuests()
-  // Recheck after the catalog fetch too: B may have finished loading while it ran.
-  if (id !== vaultId.value || session !== authStore.sessionGeneration) return
-  await questStore.fetchVaultQuests(id)
+  // Only active parties need portraits. The picker loads its own full roster on demand.
+  if (travellingOrActiveQuests.value.length && dwellerStore.allDwellersLoadedVaultId !== id) {
+    await dwellerStore.fetchAllDwellers(id)
+    if (id !== vaultId.value || session !== authStore.sessionGeneration) return
+  }
   await loadPartyMembers(id)
 }
 

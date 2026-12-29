@@ -81,7 +81,8 @@ export const useQuestStore = defineStore('quest', () => {
   // State
   const quests = ref<QuestRead[]>([])
   const vaultQuests = ref<VaultQuest[]>([])
-  const isLoading = ref(false)
+  const pendingReads = ref(0)
+  const isLoading = computed(() => pendingReads.value > 0)
   const questSlotLimit = ref(3)
   const questPartyMap = ref<PartyRoster>({})
 
@@ -147,15 +148,21 @@ export const useQuestStore = defineStore('quest', () => {
   }
 
   // Actions
+  let catalogRequest = 0
   async function fetchAllQuests(): Promise<void> {
+    const request = ++catalogRequest
+    const session = authStore.sessionGeneration
+    const stale = () => request !== catalogRequest || session !== authStore.sessionGeneration
     try {
-      isLoading.value = true
-      quests.value = await questApi.listQuests()
+      pendingReads.value++
+      const catalog = await questApi.listQuests()
+      if (!stale()) quests.value = catalog
     } catch (error: unknown) {
+      if (stale()) return
       notifyErrorOnce(error, 'Failed to load quests')
       throw error
     } finally {
-      isLoading.value = false
+      pendingReads.value--
     }
   }
 
@@ -175,7 +182,7 @@ export const useQuestStore = defineStore('quest', () => {
     const request = ++vaultRequest
     const session = authStore.sessionGeneration
     try {
-      if (!silent) isLoading.value = true
+      if (!silent) pendingReads.value++
       const quests = await questApi.listVaultQuests(vaultId)
       if (request !== vaultRequest || session !== authStore.sessionGeneration) return
       vaultQuests.value = quests
@@ -185,7 +192,7 @@ export const useQuestStore = defineStore('quest', () => {
       if (!silent) notifyErrorOnce(error, 'Failed to load vault quests')
       throw error
     } finally {
-      if (!silent) isLoading.value = false
+      if (!silent) pendingReads.value--
     }
   }
 

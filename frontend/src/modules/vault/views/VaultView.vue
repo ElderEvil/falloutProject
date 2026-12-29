@@ -191,7 +191,13 @@ const loadVaultData = async (id: string) => {
   }
 
   try {
-    isLoading.value = true
+    // Only reuse a complete overview owned by the active vault. Revalidate on every visit.
+    isLoading.value = !(
+      vaultStore.activeVaultId === id &&
+      vaultStore.loadedVaults[id] &&
+      roomStore.roomsLoadedVaultId === id &&
+      dwellerStore.allDwellersLoadedVaultId === id
+    )
     errorMessage.value = null
 
     // Revalidate on overview entry; the shell's header load shares this request.
@@ -203,30 +209,18 @@ const loadVaultData = async (id: string) => {
       throw new Error('Vault not found')
     }
 
-    // Fetch rooms for this vault
-    await roomStore.fetchRooms(id)
-    if (stale()) return
-
-    // The unfiltered roster feeds room tiles.
-    await Promise.all([dwellerStore.fetchDwellersByVault(id), dwellerStore.fetchAllDwellers(id)])
-    if (stale()) return
-
-    // Fetch explorations for this vault
-    try {
-      await explorationStore.fetchExplorationsByVault(id)
-    } catch (error) {
-      if (stale()) return
-      toast.warning('Vault loaded, but explorations could not be loaded')
-      // Don't fail the whole page load if explorations fail
-    }
-    if (stale()) return
-
-    // Fetch game state (the shared vault action owns the tick stream)
-    try {
-      await vaultStore.fetchGameState(id)
-    } catch (error) {
-      // Game state not available, continuing without it
-    }
+    // The layout and full roster are independent. Supplemental briefing data
+    // must not delay interaction with the grid.
+    void explorationStore.fetchExplorationsByVault(id).catch(() => {
+      if (!stale()) toast.warning('Vault loaded, but explorations could not be loaded')
+    })
+    // The vault store reports errors and owns the shared tick subscription.
+    void vaultStore.fetchGameState(id).catch(() => undefined)
+    await Promise.all([
+      roomStore.fetchRooms(id),
+      dwellerStore.fetchDwellersByVault(id),
+      dwellerStore.fetchAllDwellers(id),
+    ])
     if (stale()) return
 
     // The Office tile carries the open-case count; the read cannot fail the page.
@@ -330,6 +324,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  latestLoadToken++
   // Stop incident polling; the resource tick stream is owned by the shell
   // (useVaultHeaderContext) so it survives navigation between vault routes.
   // Music is intentionally NOT stopped: audioManager is a global singleton,

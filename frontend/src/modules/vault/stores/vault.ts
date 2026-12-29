@@ -341,10 +341,17 @@ export const useVaultStore = defineStore('vault', () => {
     isLoading.value = false
   }
 
+  let gameStateRead = 0
   async function fetchGameState(vaultId: string) {
+    const request = ++gameStateRead
+    const generation = sessionGeneration
     try {
       const data = await vaultApi.getGameState(vaultId)
-      if (activeVaultId.value === vaultId) {
+      if (
+        request === gameStateRead &&
+        generation === sessionGeneration &&
+        activeVaultId.value === vaultId
+      ) {
         gameState.value = data
         if (data.is_paused) {
           stopResourcePolling()
@@ -375,6 +382,7 @@ export const useVaultStore = defineStore('vault', () => {
         paused_at: data.paused_at ?? null,
       })
       if (activeVaultId.value === vaultId) {
+        ++gameStateRead
         gameState.value = {
           ...gameState.value,
           is_paused: true,
@@ -397,6 +405,7 @@ export const useVaultStore = defineStore('vault', () => {
       await refreshClocks?.()
       patchVaultRuntimeState(vaultId, { runtime_state: 'online', paused_at: null })
       if (activeVaultId.value === vaultId) {
+        ++gameStateRead
         gameState.value = {
           ...gameState.value,
           is_paused: false,

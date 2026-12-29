@@ -189,6 +189,21 @@ describe('useDwellerManagementStore', () => {
     expect(audioManager.play).toHaveBeenCalledWith('cardDrop', 'ui')
   })
 
+  it('keeps a confirmed move when an earlier overview roster arrives late', async () => {
+    const filter = useDwellerFilterStore()
+    const old = { id: 'd1', room_id: 'room-1', status: 'working' }
+    filter.allDwellers = [old] as never
+    filter.allDwellersLoadedVaultId = 'vault-1'
+    const pending = deferred<{ data: unknown }>()
+    vi.mocked(axios.get).mockReturnValueOnce(pending.promise as never)
+    const read = filter.fetchAllDwellers('vault-1', true)
+    vi.mocked(axios.post).mockResolvedValueOnce({ data: { ...old, room_id: 'room-2' } })
+    await useDwellerManagementStore().assignDwellerToRoom('d1', 'room-2')
+    pending.resolve({ data: [{ ...old, room_id: 'room-1', health: 42 }] })
+    await read
+    expect(filter.allDwellers[0]).toMatchObject({ room_id: 'room-2', health: 42 })
+  })
+
   it('applies the room assignment before the server responds', async () => {
     const filter = useDwellerFilterStore()
     filter.dwellers = [{ id: 'd1', room_id: 'room-1', status: 'idle' }] as never

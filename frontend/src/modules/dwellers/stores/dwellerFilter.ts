@@ -207,6 +207,29 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
   let latestTick: { vaultId: string; delta: Map<string, DwellerTickSnapshot> } | null = null
   let tickEpoch = 0
 
+  // A background roster read can straddle an optimistic move and its confirmation.
+  // Keep just the assignment fields in that case, accepting unrelated server updates.
+  let moveVersion = 0
+  const moves = new Map<string, number>()
+  function trackRoomMove(id: string, pending: boolean) {
+    moves.set(id, pending ? Infinity : ++moveVersion)
+  }
+
+  function preserveMoves(rows: DwellerShort[], version: number) {
+    if (!moves.size) return
+    for (const row of rows) {
+      if ((moves.get(row.id) ?? 0) <= version) continue
+      const local =
+        allDwellers.value.find((d) => d.id === row.id) ??
+        dwellers.value.find((d) => d.id === row.id)
+      if (local) {
+        row.room_id = local.room_id
+        row.status = local.status
+        row.apprentice_stat = local.apprentice_stat
+      }
+    }
+  }
+
   function mergeTickFields(
     list: DwellerShort[],
     delta: Map<string, DwellerTickSnapshot>,
@@ -306,6 +329,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
     [cacheIdentity, () => authStore.token, () => authStore.sessionGeneration],
     () => {
       detailedDwellers.value = {}
+      moves.clear()
       ++cacheGeneration
       ++allDwellersRequestSeq
       allDwellersInFlight = null
@@ -348,6 +372,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
       // An off-vault read must not bump the request counter or supersede the active vault's page.
       const activeVaultAtStart = useVaultStore().activeVaultId
       if (activeVaultAtStart && activeVaultAtStart !== vaultId) return
+      const beforeMoves = moveVersion
       const requestSeq = ++dwellersRequestSeq
       const session = authStore.sessionGeneration
       const tickEpochAtStart = tickEpoch
@@ -359,6 +384,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
         session === authStore.sessionGeneration &&
         (!activeVaultId || activeVaultId === vaultId)
       ) {
+        preserveMoves(data, beforeMoves)
         dwellers.value = data
         patchDetailedFromRoster(data)
         if (tickEpoch !== tickEpochAtStart) reapplyLatestTick(vaultId, 'dwellers', knownIds)
@@ -634,6 +660,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
       allDwellersLoadedVaultId.value = null
     }
     allDwellersVaultId = vaultId
+    const beforeMoves = moveVersion
     const requestSeq = ++allDwellersRequestSeq
 
     let page = await getDwellersByVault(vaultId, {
@@ -657,6 +684,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
         allDwellersAppliedSeq === allDwellersRequestSeq &&
         allDwellersLoadedVaultId.value === vaultId
       )
+    preserveMoves(collected, beforeMoves)
     allDwellers.value = collected
     allDwellersAppliedSeq = requestSeq
     patchDetailedFromRoster(collected)
@@ -862,6 +890,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
     fetchWithCurrentFilters,
     fetchAllDwellers,
     refreshDwellerProjections,
+    trackRoomMove,
     patchDwellerProjections,
     fetchDwellerDetails,
     resetFilters,

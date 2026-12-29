@@ -44,6 +44,7 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     const mutation = assignmentMutations.get(dwellerId) ?? { sequence: 0, pending: 0 }
     mutation.sequence += 1
     mutation.pending += 1
+    filterStore.trackRoomMove(dwellerId, true)
     assignmentMutations.set(dwellerId, mutation)
     return mutation.sequence
   }
@@ -53,6 +54,7 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     if (!mutation) return
     mutation.pending -= 1
     if (mutation.pending > 0) return
+    filterStore.trackRoomMove(dwellerId, false)
     assignmentMutations.delete(dwellerId)
     confirmedAssignments.delete(dwellerId)
   }

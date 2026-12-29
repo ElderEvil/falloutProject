@@ -92,12 +92,27 @@ function createStage() {
     if (ticks.size) frame = requestAnimationFrame(update)
   }
   async function load(page: AtlasPage) {
-    const image = new Image()
-    image.src =
+    const url =
       page in ATLAS_IMAGES
         ? ATLAS_IMAGES[page as keyof typeof ATLAS_IMAGES]
         : wardrobeImages[page as keyof typeof wardrobeImages]
-    await image.decode()
+    // Decode large raster sheets off the input path. WebGL ignores its
+    // unpack premultiplication flag for ImageBitmap, so request straight alpha here.
+    if (page.endsWith('.svg') || typeof createImageBitmap !== 'function') {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      return upload(page, image)
+    }
+    const response = await fetch(url)
+    const bitmap = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'none' })
+    try {
+      return upload(page, bitmap)
+    } finally {
+      bitmap.close()
+    }
+  }
+  function upload(page: AtlasPage, image: ImageBitmap | HTMLImageElement) {
     if (stage?.surface !== surface) return () => null
     const text = atlasPage(page)
     const pageLookup = renderer.atlasTextures(parseAtlas(text), { [page]: image })

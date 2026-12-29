@@ -155,11 +155,30 @@ describe('QuestsView', () => {
     document.querySelectorAll('[role="tooltip"]').forEach((element) => element.remove())
   })
 
+  it('starts the catalog and vault board alongside the room read', async () => {
+    signedIn()
+    let finish!: (status: 'loaded') => void
+    vi.spyOn(roomStore, 'fetchRooms').mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve
+      })
+    )
+    const page = vi.spyOn(useDwellerStore().filter, 'fetchDwellersByVault').mockResolvedValue()
+    wrapper = mountView()
+    await flushPromises()
+    expect(questStore.fetchAllQuests).toHaveBeenCalledOnce()
+    expect(questStore.fetchVaultQuests).toHaveBeenCalledWith('vault-123')
+    finish('loaded')
+    await flushPromises()
+    expect(page).not.toHaveBeenCalled()
+  })
+
   it('stops before the dweller read when the session changes during the room fetch', async () => {
     localStorage.setItem('token', 'test-token')
     const authStore = useAuthStore()
+    questStore.vaultQuests = [travelling()]
     const fetchDwellersSpy = vi
-      .spyOn(useDwellerStore().filter, 'fetchDwellersByVault')
+      .spyOn(useDwellerStore().filter, 'fetchAllDwellers')
       .mockResolvedValue()
     let resolveRooms!: (value: 'loaded') => void
     vi.spyOn(roomStore, 'fetchRooms').mockImplementation(

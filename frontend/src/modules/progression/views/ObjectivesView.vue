@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
 import { useObjectivesStore } from '@/modules/progression/stores/objectives'
 import {
-  currentObjective,
   isObjectiveClaimable,
-  isOfficeObjective,
   isRetiredStarter,
   objectiveActionPath,
   summarizeObjectiveRewards,
@@ -34,7 +33,7 @@ import ObjectiveCompleteModal from '../components/ObjectiveCompleteModal.vue'
 const route = useRoute()
 const objectivesStore = useObjectivesStore()
 const { isCollapsed } = useSidePanel()
-const activeTab = ref('daily')
+const activeTab = ref(typeof route.query.tab === 'string' ? route.query.tab : 'daily')
 const objectiveTabs = [
   { key: 'starter', label: 'Starter', icon: 'mdi:map-marker-path' },
   { key: 'daily', label: 'Daily', icon: 'mdi:calendar-today' },
@@ -67,16 +66,7 @@ watch(
 )
 
 // The Starter tab is the permanent claim surface; the rest open on the Office unlock.
-const currentStarter = computed(() => {
-  const objective = currentObjective(objectivesStore.objectives)
-  return objective?.category === 'starter' ? objective : null
-})
-const officeCompleted = computed(() =>
-  objectivesStore.objectives.some(
-    (objective) => isOfficeObjective(objective) && objective.is_completed
-  )
-)
-const objectivesUnlocked = computed(() => !currentStarter.value || officeCompleted.value)
+const { currentStarter, objectivesUnlocked, claimableObjectives } = storeToRefs(objectivesStore)
 const hasOpenStarter = computed(() =>
   objectivesStore.objectives.some(
     (objective) =>
@@ -109,14 +99,6 @@ const emptyMessage = computed(() =>
   effectiveTab.value === 'completed'
     ? 'No completed objectives yet'
     : `No ${effectiveTab.value} objectives available`
-)
-
-const claimableObjectives = computed(() =>
-  objectivesStore.objectives.filter(
-    (objective) =>
-      visibleTabs.value.some((tab) => tab.key === objective.category) &&
-      isObjectiveClaimable(objective)
-  )
 )
 
 /** Claimable rewards per category, so a tab shows its pending claims at a glance. */

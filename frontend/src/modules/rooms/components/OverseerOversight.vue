@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, useTemplateRef, watch } from 'vue'
 import { Button } from '@/core/components/ui/button'
+import { useObjectivesStore } from '@/modules/progression/stores/objectives'
+import { handleStoreError } from '@/core/utils/errorHandler'
 import { useNow } from '@/core/composables/useNow'
 import ComplaintDesk from '@/modules/social/components/relationships/ComplaintDesk.vue'
 import OrderDesk from '@/modules/social/components/relationships/OrderDesk.vue'
@@ -13,6 +15,21 @@ import RoomTabs from './RoomTabs.vue'
 /** The Office's tabs: its two desks, then whatever tabs any room has. */
 const props = defineProps<{ vaultId: string; tabs: Array<{ value: string; label: string }> }>()
 const tab = defineModel<string | number>({ required: true })
+
+const objectives = useObjectivesStore()
+const readyCount = computed(() =>
+  objectives.objectivesVaultId === props.vaultId ? objectives.claimableObjectives.length : 0
+)
+watch(
+  () => (tab.value === 'work' ? props.vaultId : null),
+  (id) => {
+    if (id)
+      void objectives
+        .fetchObjectives(id)
+        .catch((error) => handleStoreError(error, 'Could not refresh objective rewards'))
+  },
+  { immediate: true }
+)
 
 const boardStore = usePetitionBoardStore()
 const vaultStore = useVaultStore()
@@ -93,7 +110,19 @@ defineExpose({
       </p>
       <ComplaintDesk v-if="board" ref="complaints" :vault-id="vaultId" :board="board" />
     </template>
-    <template #work><slot name="work" /></template>
+    <template #work>
+      <slot name="work" />
+      <RouterLink
+        v-if="readyCount"
+        :to="{
+          path: `/vault/${vaultId}/objectives`,
+          query: { tab: objectives.claimableObjectives[0]?.category },
+        }"
+        class="rounded border border-theme-primary px-3 py-2 text-center font-bold text-theme-primary hover:bg-theme-primary/10"
+      >
+        Review {{ readyCount }} objective {{ readyCount === 1 ? 'reward' : 'rewards' }}
+      </RouterLink>
+    </template>
     <template #crew><slot name="crew" /></template>
   </RoomTabs>
 </template>

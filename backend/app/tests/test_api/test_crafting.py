@@ -129,11 +129,20 @@ async def test_list_orders_returns_the_queue(async_client, async_session, superu
     assert [order["item_name"] for order in response.json()["orders"]] == [COMMON_WEAPON]
 
 
-async def test_collect_order_grants_the_item(async_client, async_session, superuser_token_headers):
+@pytest.mark.parametrize("with_tick", [True, False])
+async def test_collect_order_grants_the_item(async_client, async_session, superuser_token_headers, with_tick):
     vault = await _superuser_vault(async_session)
     await _seed_crafting(async_session, vault.id)
     order = await crafting_service.start_order(async_session, vault.id, COMMON_WEAPON, "weapon")
-    await _finish_queue(async_session, vault.id)
+    if with_tick:
+        await _finish_queue(async_session, vault.id)
+    else:
+        order.estimated_completion_at = utcnow() - timedelta(hours=1)
+        await async_session.commit()
+        listed = await async_client.get(f"/crafting/vault/{vault.id}/orders", headers=superuser_token_headers)
+        (ready,) = listed.json()["orders"]
+        assert (ready["status"], ready["progress"]) == ("completed", 1)
+        assert ready["completed_at"] == ready["estimated_completion_at"]
     response = await async_client.post(
         f"/crafting/vault/{vault.id}/orders/{order.id}/collect", headers=superuser_token_headers
     )

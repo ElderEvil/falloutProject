@@ -1,8 +1,8 @@
 """Workshop crafting — recipe listing and the timed order queue.
 
 Recipes are catalog items flagged craftable; each recipe tier accepts junk of that tier's rarity or better,
-spent cheapest-rarity first, consumed at order start; the item is collected when the tick completes the
-order. Theme orders grant permanent vault ownership (crafted_at on vault_theme) instead of a storage item.
+spent cheapest-rarity first, consumed at order start; the item can be collected as soon as the
+order reaches its deadline. Theme orders grant permanent vault ownership (crafted_at on vault_theme) instead of a storage item.
 """
 
 import logging
@@ -386,7 +386,43 @@ class CraftingService:
 
     async def list_orders(self, db_session: AsyncSession, vault_id: UUID) -> list[CraftingOrder]:
         """Every order for a vault, newest first."""
-        return await crud.crafting_order.get_by_vault(db_session, vault_id)
+        orders = await crud.crafting_order.get_by_vault(db_session, vault_id)
+        if not any(order.is_active() for order in orders) or await self._paused(db_session, vault_id):
+            return orders
+
+        now = utcnow()
+        for index, order in enumerate(orders):
+            if order.is_active():
+                # Project scalar fields only. GET must not persist a completion or load relationships.
+                snapshot = CraftingOrder.model_validate(order.model_dump())
+                self._advance(snapshot, now)
+                orders[index] = snapshot
+        return orders
+
+    @staticmethod
+    async def _paused(db_session: AsyncSession, vault_id: UUID) -> bool:
+        state = await crud.game_state_crud.get_by_vault_id(db_session, vault_id)
+        return state is not None and state.is_paused
+
+    async def _effective_status(self, db_session: AsyncSession, order: CraftingOrder) -> CraftingOrderStatus:
+        if (
+            order.is_active()
+            and order.estimated_completion_at <= utcnow()
+            and not await self._paused(db_session, order.vault_id)
+        ):
+            return CraftingOrderStatus.COMPLETED
+        return order.status
+
+    @staticmethod
+    def _advance(order: CraftingOrder, now: datetime) -> None:
+        if now >= order.estimated_completion_at:
+            order.status = CraftingOrderStatus.COMPLETED
+            order.completed_at = order.estimated_completion_at
+            order.progress = 1.0
+        elif now <= order.started_at:
+            order.progress = 0.0
+        else:
+            order.progress = (now - order.started_at) / (order.estimated_completion_at - order.started_at)
 
     async def _bench_free_at(self, db_session: AsyncSession, vault_id: UUID, item_type: str, now: datetime) -> datetime:
         """When this workshop's bench clears: now, or the end of the last order still queued on it.
@@ -432,8 +468,9 @@ class CraftingService:
         vault = await crud.vault.lock_for_update(db_session, vault_id)
         order = await crud.crafting_order.get_for_vault_for_update(db_session, order_id, vault_id)
         order = ensure_found(order, CraftingOrder, order_id)
-        if not order.is_active():
-            raise ValidationException(f"Only active orders can be cancelled; this order is {order.status}")
+        status = await self._effective_status(db_session, order)
+        if status != CraftingOrderStatus.ACTIVE:
+            raise ValidationException(f"Only active orders can be cancelled; this order is {status}")
 
         if order.caps_spent:
             await vault_service.deposit_caps(
@@ -480,18 +517,18 @@ class CraftingService:
         now = utcnow()
         completed = 0
         for order in orders:
-            total = (order.estimated_completion_at - order.started_at).total_seconds()
-            elapsed = (now - order.started_at).total_seconds()
-            order.progress = min(1.0, max(0.0, elapsed / total)) if total > 0 else 1.0
-            if order.estimated_completion_at <= now:
-                order.status = CraftingOrderStatus.COMPLETED
-                order.completed_at = now
-                order.progress = 1.0
+            self._advance(order, now)
+            if order.is_completed():
                 completed += 1
             db_session.add(order)
 
         await db_session.flush()
         return completed
+
+    def _mark_collected(self, order: CraftingOrder) -> None:
+        if order.is_active():
+            self._advance(order, order.estimated_completion_at)
+        order.status = CraftingOrderStatus.COLLECTED
 
     async def collect_order(self, db_session: AsyncSession, vault_id: UUID, order_id: UUID) -> CraftResultRead:
         """Move a finished order's item into storage."""
@@ -499,7 +536,7 @@ class CraftingService:
         await crud.vault.lock_for_update(db_session, vault_id)
         order = await crud.crafting_order.get_for_vault_for_update(db_session, order_id, vault_id)
         order = ensure_found(order, CraftingOrder, order_id)
-        if not order.is_completed():
+        if await self._effective_status(db_session, order) != CraftingOrderStatus.COMPLETED:
             raise ValidationException("Order is not ready to collect")
 
         snapshot = order.item_snapshot or {}
@@ -507,7 +544,7 @@ class CraftingService:
         if order.item_type == "theme":
             style = self._theme_style(snapshot)
             await crud.vault_theme.mark_crafted(db_session, vault_id=vault_id, style=style)
-            order.status = CraftingOrderStatus.COLLECTED
+            self._mark_collected(order)
             db_session.add(order)
             await db_session.commit()
             await event_bus.emit(GameEvent.THEME_CRAFTED, vault_id, {"style": style, "name": order.item_name})
@@ -534,7 +571,7 @@ class CraftingService:
             else build_outfit(snapshot, order.rarity, storage.id)
         )
         db_session.add(crafted)
-        order.status = CraftingOrderStatus.COLLECTED
+        self._mark_collected(order)
         db_session.add(order)
         await db_session.commit()
         await db_session.refresh(crafted)

@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.220.3 (2026-12-29)
+
+### Bug Fixes
+
+* respect the last fraction of a second before scout arrival ([#2157](https://github.com/ElderEvil/falloutProject/issues/2157)) 493b31f
+* route site reports to the right scout and hide expired actions ([#2154](https://github.com/ElderEvil/falloutProject/issues/2154)) 188ae5c
+
 ## 3.220.2 (2026-12-29)
 
 ### Bug Fixes

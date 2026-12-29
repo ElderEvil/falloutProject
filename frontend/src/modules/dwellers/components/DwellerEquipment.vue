@@ -34,14 +34,21 @@ const canOpenPicker = computed(
   () => canEquip.value && !inventoryLoading.value && !changingGear.value
 )
 let inventoryRequest = 0
+let gearRequest = 0
 
-watch([canEquip, vaultId, () => dweller.value?.id, () => authStore.sessionGeneration], () => {
-  ++inventoryRequest
+const identity = [vaultId, () => dweller.value?.id, () => authStore.sessionGeneration]
+watch(identity, () => {
+  ++gearRequest
   changingGear.value = false
+})
+// Eligibility can close the picker but cannot cancel a submitted write.
+watch([canEquip, ...identity], () => {
+  ++inventoryRequest
   showInventoryModal.value = false
   inventoryLoading.value = false
 })
 onBeforeUnmount(() => {
+  ++gearRequest
   ++inventoryRequest
 })
 
@@ -89,17 +96,17 @@ async function changeGear(mode: 'weapon' | 'outfit', itemId?: string) {
   if (itemId ? !canEquip.value : !canUnequip.value) return
   const gearId = itemId ?? dweller.value?.[mode]?.id
   if (!gearId) return
-  const request = inventoryRequest
+  const request = gearRequest
   changingGear.value = true
   try {
     const equip = mode === 'weapon' ? equipmentStore.equipWeapon : equipmentStore.equipOutfit
     const remove = mode === 'weapon' ? equipmentStore.unequipWeapon : equipmentStore.unequipOutfit
     const result = itemId ? await equip(id, itemId) : await remove(gearId, id)
-    if (request !== inventoryRequest || result === null) return
+    if (request !== gearRequest || result === null) return
     showInventoryModal.value = false
     ctx.actions.refresh()
   } finally {
-    if (request === inventoryRequest) changingGear.value = false
+    if (request === gearRequest) changingGear.value = false
   }
 }
 

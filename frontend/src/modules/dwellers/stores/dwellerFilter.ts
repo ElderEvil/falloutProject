@@ -187,6 +187,11 @@ type DwellerFetchOptions = {
   signal?: AbortSignal
 }
 
+interface DetailRead {
+  promise: Promise<Dweller | null>
+  resolve: (result: Dweller | null | Promise<Dweller | null>) => void
+}
+
 export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
   const authStore = useAuthStore()
   // State
@@ -194,7 +199,13 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
   const allDwellers = ref<DwellerShort[]>([])
   const detailedDwellers = ref<Record<string, Dweller | null>>({})
   let dwellersRequestSeq = 0
-  const detailReads = new Map<string, Promise<Dweller | null>>()
+  const detailReads = new Map<string, DetailRead>()
+
+  function clearDetailReads() {
+    for (const read of detailReads.values()) read.resolve(null)
+    detailReads.clear()
+  }
+
   // Vault-scoped request tracking for fetchAllDwellers: results are applied
   // only when they still match the active vault and the latest request.
   let allDwellersVaultId: string | null = null
@@ -330,7 +341,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
     () => {
       detailedDwellers.value = {}
       moves.clear()
-      detailReads.clear()
+      clearDetailReads()
       ++allDwellersRequestSeq
       allDwellersInFlight = null
       allDwellersVaultId = null
@@ -725,12 +736,13 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
   watch(
     () => useVaultStore().activeVaultId,
     (_, previous) => {
-      if (previous) detailReads.clear()
+      if (previous) clearDetailReads()
     },
     { flush: 'sync' }
   )
 
   function patchEquipment(id: string, patch: Pick<Dweller, 'weapon'> | Pick<Dweller, 'outfit'>) {
+    detailReads.get(id)?.resolve(null)
     detailReads.delete(id)
     const detail = detailedDwellers.value[id]
     if (detail) Object.assign(detail, patch)
@@ -742,26 +754,30 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
       return null
     }
     if (detailedDwellers.value[id] && !forceRefresh) return detailedDwellers.value[id] ?? null
-    // The roster click and mounted detail page share a read. A forced post-write
-    // refresh supersedes it, even if the old request finishes last.
     const pending = detailReads.get(id)
-    if (!forceRefresh && pending) return pending
-    const current = () => detailReads.get(id) === request
-    const request: Promise<Dweller | null> = getDweller(id)
-      .then((dweller) => {
-        if (!current()) return null
-        detailedDwellers.value[id] = dweller
-        return dweller
-      })
+    if (!forceRefresh && pending) return pending.promise
+
+    // Forward existing callers (including chat) to the forced read immediately.
+    // Clearing the map on a context switch settles the entire chain with null.
+    let resolve!: DetailRead['resolve']
+    const promise = new Promise<Dweller | null>((done) => {
+      resolve = done
+    })
+    detailReads.set(id, { promise, resolve })
+    pending?.resolve(promise)
+    const current = () => detailReads.get(id)?.promise === promise
+    void getDweller(id)
       .catch((error) => {
         if (current()) handleStoreError(error, `Failed to fetch details for dweller ${id}`)
         return null
       })
-      .finally(() => {
-        if (current()) detailReads.delete(id)
+      .then((dweller) => {
+        if (!current()) return
+        detailReads.delete(id)
+        if (dweller) detailedDwellers.value[id] = dweller
+        resolve(dweller)
       })
-    detailReads.set(id, request)
-    return request
+    return promise
   }
 
   function resetFilters(): void {

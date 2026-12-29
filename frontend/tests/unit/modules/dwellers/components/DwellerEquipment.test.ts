@@ -517,6 +517,27 @@ it('refreshes the outfit picker after a reward arrives without remounting the eq
   expect(wrapper.text()).toContain('Wasteland gear')
 })
 
+it('keeps a gear submission locked through an away and back status change', async () => {
+  const dweller = ref(makeDweller({ status: 'idle' }))
+  const pending = Promise.withResolvers<null>()
+  availableOutfitsMock.mockReturnValue([{ id: 'o1', name: 'Lab coat' }])
+  equipmentFetch.equipOutfit.mockReturnValueOnce(pending.promise)
+  const wrapper = mountEquip(dweller.value, { dweller: dweller as never })
+  await openSlot(wrapper, 1)
+  await wrapper.get('.equip-slot').trigger('click')
+  dweller.value.status = 'exploring'
+  await nextTick()
+  dweller.value.status = 'idle'
+  await nextTick()
+  const slot = wrapper.findAll('button.empty-slot')[1]!
+  expect(slot.attributes('disabled')).toBeDefined()
+  await slot.trigger('click')
+  expect(wrapper.findComponent({ name: 'TerminalModal' }).props('open')).toBe(false)
+  pending.resolve(null)
+  await flushPromises()
+  expect(slot.attributes('disabled')).toBeUndefined()
+})
+
 it('blocks duplicate outfit submissions and leaves the picker open for retry after a rejection', async () => {
   const { actions } = createMockDwellerDetailContext()
   availableOutfitsMock.mockReturnValue([{ id: 'o1', name: 'Lab coat' }])

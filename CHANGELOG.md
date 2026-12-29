@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.222.0 (2026-12-29)
+
+### Features
+
+* persist quest dungeon attempts and enforce one open run per assignment af4999a
+* persist quest dungeon attempts and prevent duplicate open runs ([#2161](https://github.com/ElderEvil/falloutProject/issues/2161)) 8b53eef
+
 ## 3.221.0 (2026-12-29)
 
 ### Features

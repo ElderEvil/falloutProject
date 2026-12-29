@@ -2,26 +2,27 @@
 
 import random
 from datetime import timedelta
-from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import event
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
 from app.core.enums import ExpeditionRunStatus, ExplorationStatus
 from app.models.exploration import ExpeditionRun
+from app.models.vault import Vault
 from app.schemas.dweller import DwellerCreate
 from app.schemas.expedition import EnemySpec, ExpeditionResolveRequest, ItemRollSpec, NodeBranch, SiteNode
 from app.schemas.exploration_event import JunkSchema
 from app.schemas.user import UserCreate
-from app.schemas.vault import VaultCreateWithUserID
 from app.services import catalog_service as data_loader
 from app.services.catalog_service import resolve_enemy_spec, validate_site_content
-from app.services.exploration import expedition as expedition_module
+from app.services.exploration import dungeon
 from app.services.exploration.checks import success_odds
-from app.services.exploration.expedition import expedition_service, roll_gear
+from app.services.exploration.dungeon import roll_gear
+from app.services.exploration.expedition import expedition_service
 from app.services.exploration.site_combat_service import initial_combat
 from app.services.exploration.trivia import ordered_options, question_weight
 from app.services.exploration_service import exploration_service
@@ -50,7 +51,8 @@ def _all_stats(value: int = 10) -> dict:
 
 async def _make_exploration(async_session: AsyncSession, level: int = 10, stats: dict | None = None):
     user = await crud.user.create(async_session, obj_in=UserCreate(**create_fake_user()))
-    vault = await crud.vault.create(async_session, obj_in=VaultCreateWithUserID(**create_fake_vault(), user_id=user.id))
+    vault = Vault.model_validate(create_fake_vault(), update={"user_id": user.id})
+    await _save(async_session, vault)
     dweller_data = create_fake_adult_dweller() | {"level": level, "health": 100, "max_health": 100}
     if stats:
         dweller_data |= stats
@@ -95,6 +97,8 @@ async def _red_rocket_to_finale(async_session: AsyncSession, exploration):
 async def _open_trivia_question(async_session: AsyncSession, exploration_id):
     run = await _open_run(async_session, exploration_id)
     site = data_loader.get_expedition_site(run.site_id)
+    assert site is not None
+    assert site.encounter is not None
     pinned = next(iter(run.flags["trivia_questions"].values()))
     ids = [pinned] if isinstance(pinned, str) else pinned
     answered = next(iter(run.flags.get("trivia_answered", {}).values()), 0)
@@ -242,6 +246,32 @@ class TestExpeditionEngine:
         assert isinstance(await es.list_available_sites(async_session, exploration.id), list)
         assert (await es.retreat_run(async_session, exploration.id)).status == "retreated"
 
+    async def test_failed_finale_keeps_paused_run_and_haul_retryable(self, async_session):
+        random.seed(42)
+        _, _, exploration = await _make_exploration(async_session)
+        await _enter(async_session, exploration, "red_rocket")
+        await _red_rocket_to_finale(async_session, exploration)
+        eid = exploration.id
+        before = (exploration.total_caps_found, list(exploration.loot_collected), list(exploration.events))
+
+        def fail_commit(_session):
+            assert exploration.total_caps_found > before[0]
+            assert exploration.paused_at is None
+            raise RuntimeError("finale commit failed")
+
+        event.listen(async_session.sync_session, "before_commit", fail_commit, once=True)
+        with pytest.raises(RuntimeError, match="finale commit failed"):
+            await _resolve(async_session, eid)
+        await async_session.rollback()
+        saved = await crud.exploration.get(async_session, eid)
+        assert (saved.total_caps_found, saved.loot_collected, saved.events) == before
+        assert saved.paused_at is not None
+        assert not async_session.info.get("deferred_notification_deliveries")
+        assert (await _open_run(async_session, eid)).room_cursor == 2
+        assert (await _resolve(async_session, eid)).finale_paid
+        with pytest.raises(ValidationException, match="No open expedition run"):
+            await _resolve(async_session, eid)
+
     async def test_finale_payout_blocked_by_recent_terminal(self, async_session):
         random.seed(42)
         vault, _dweller, exploration = await _make_exploration(async_session)
@@ -290,7 +320,7 @@ class TestExpeditionEngine:
         await _enter(async_session, exploration, "super_duper_mart")
         fight = await _resolve(async_session, exploration.id)
         assert fight.outcome.check_passed is None
-        monkeypatch.setattr(expedition_module, "roll_check", lambda *_args, **_kwargs: passed)
+        monkeypatch.setattr(dungeon, "roll_check", lambda *_args, **_kwargs: passed)
         view = await _resolve(async_session, exploration.id, choice_id="sneak")
         assert view.outcome.check_passed is passed
 
@@ -309,7 +339,7 @@ class TestExpeditionEngine:
             ["Giant Radscorpion"],
         )
         # Even if the original check would now succeed, the retry fights the branch's enemies.
-        monkeypatch.setattr(expedition_module, "roll_check", lambda *args, **kwargs: True)
+        monkeypatch.setattr(dungeon, "roll_check", lambda *args, **kwargs: True)
         random.seed(32)
         view = await _resolve(async_session, exploration.id)
         assert (view.room_index, view.defeated, view.outcome is not None) == (2, False, True)
@@ -368,6 +398,7 @@ class TestExpeditionEngine:
     async def test_loot_only_sites_pay_once_without_combat_or_damage(self, async_session, site_id):
         _, dweller, exploration = await _make_exploration(async_session, level=1)
         site = data_loader.get_expedition_site(site_id)
+        assert site is not None
         before_hp, before_caps = dweller.health, exploration.total_caps_found
         entry = await _enter(async_session, exploration, site_id)
         assert entry.node.kind == "finale"
@@ -519,7 +550,9 @@ class TestExpeditionEngine:
             run.flags["trivia_raiders"],
         )
         current = await es.current_view(async_session, exploration.id)
-        assert (current is not None, current.combat_state is not None, current.node.options) == (True, True, [])
+        assert current is not None
+        assert current.combat_state is not None
+        assert current.node.options == []
         assert current.combat_state.round == view.combat_state.round
         with pytest.raises(ValidationException, match="do not accept"):
             await _resolve(async_session, exploration.id, choice_id=wrong_id)
@@ -631,13 +664,13 @@ def test_roll_gear_attempts_keep_luck_weighted_pick(monkeypatch):
         floors.append(min_rarity)
         return next(rolled)
 
-    monkeypatch.setattr(expedition_module.loot_calculator, "roll_item", pick)
+    monkeypatch.setattr(dungeon.loot_calculator, "roll_item", pick)
     assert (roll_gear(5, "junk", "rare", attempts=2), floors) == (rare, [None, None])
 
 
 def test_item_roll_rejects_ambiguous_or_ineffective_attempts():
     with pytest.raises(ValidationError):
-        ItemRollSpec(type="junk", floor=None, rolls=2)
+        ItemRollSpec.model_validate({"type": "junk", "floor": None, "rolls": 2})
     with pytest.raises(ValidationError, match="rarity floor"):
         ItemRollSpec(type="junk", floor=None, attempts=2)
 
@@ -646,7 +679,7 @@ def test_item_roll_rejects_ambiguous_or_ineffective_attempts():
 def test_site_node_rejects_unshipped_kinds(kind: str):
     extra = {"cache_tier": "rich"} if kind == "choice" else {}
     with pytest.raises(ValidationError):
-        SiteNode(kind=kind, prompt="Unused node", **extra)
+        SiteNode.model_validate({"kind": kind, "prompt": "Unused node", **extra})
 
 
 def test_validate_site_content_rejects_unsatisfiable_floor(monkeypatch):
@@ -655,11 +688,13 @@ def test_validate_site_content_rejects_unsatisfiable_floor(monkeypatch):
     monkeypatch.setattr(data_loader, "load_weapons", lambda: [{"name": "Rusty Pipe", "rarity": "Common", "value": 10}])
     with pytest.raises(ValidationException, match="no weapon at or above rarity"):
         validate_site_content(site)
-    branch_site = data_loader.get_expedition_site("red_rocket").model_copy(deep=True)
+    source = data_loader.get_expedition_site("red_rocket")
+    assert source is not None
+    branch_site = source.model_copy(deep=True)
     branch_site.rooms[0].node.options[0].success = NodeBranch(
         cache_tier="rich", cache_item="weapon", cache_floor="legendary"
     )
-    monkeypatch.setattr(expedition_module.loot_calculator, "has_eligible", lambda *_: False)
+    monkeypatch.setattr(dungeon.loot_calculator, "has_eligible", lambda *_: False)
     with pytest.raises(ValidationException, match="no weapon at or above rarity"):
         validate_site_content(branch_site)
 
@@ -675,13 +710,12 @@ def test_trivia_ordering_and_difficulty_weights():
     # The answer key is always option index 0 in content; ordering must break that.
     site = data_loader.get_expedition_site("raider_tollbooth")
     assert site is not None
+    assert site.encounter is not None
     question = site.encounter.node.trivia_questions[0]
-    positions = {
-        [option.id for option in ordered_options(SimpleNamespace(id=uuid4()), question)].index(
-            question.correct_option_id
-        )
-        for _ in range(24)
-    }
+    positions = set()
+    for _ in range(24):
+        run = ExpeditionRun(exploration_id=uuid4(), vault_id=uuid4(), site_id=site.id)
+        positions.add([option.id for option in ordered_options(run, question)].index(question.correct_option_id))
     assert len(positions) > 1, f"correct answer never moved from one slot: {positions}"
     assert question_weight(1, 1) > question_weight(5, 1)
     assert question_weight(5, 5) > question_weight(1, 5)

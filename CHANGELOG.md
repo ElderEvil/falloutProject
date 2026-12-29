@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.220.2 (2026-12-29)
+
+### Bug Fixes
+
+* **briefing:** link to claimable objectives after urgent warnings ([#2151](https://github.com/ElderEvil/falloutProject/issues/2151)) e63cbdb
+* **exploration:** keep a closed expedition report from reopening on the list ([#2150](https://github.com/ElderEvil/falloutProject/issues/2150)) 4faeb55
+* **onboarding:** keep first quest controls reachable and clarify party return ([#2149](https://github.com/ElderEvil/falloutProject/issues/2149)) 524df5f
+
 ## 3.220.1 (2026-12-29)
 
 ### Bug Fixes

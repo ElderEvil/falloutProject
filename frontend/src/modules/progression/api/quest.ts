@@ -1,6 +1,14 @@
 import type { components, operations } from '@/core/types/api.generated'
 import { apiGet, apiPost } from '@/core/utils/api'
-import type { QuestPartyMember, QuestRequirement, QuestReward, VaultQuest } from '../models/quest'
+import type {
+  DungeonAction,
+  DungeonRoom,
+  QuestSupplies,
+  QuestPartyMember,
+  QuestRequirement,
+  QuestReward,
+  VaultQuest,
+} from '../models/quest'
 
 type QuestCompleteResponse = components['schemas']['QuestCompleteResponse']
 type RushQuestPayload =
@@ -78,7 +86,7 @@ export function listQuests(): Promise<QuestRead[]> {
 }
 
 export async function listVaultQuests(vaultId: string): Promise<VaultQuest[]> {
-  const data = await apiGet<unknown>(`/api/v1/quests/${vaultId}/`, {
+  const data = await apiGet(`/api/v1/quests/${vaultId}/`, {
     params: { limit: QUEST_LIST_LIMIT },
   })
   if (!Array.isArray(data)) {
@@ -136,9 +144,23 @@ export async function getEligibleDwellers(
   return data.map(toEligibleDweller)
 }
 
-export function startQuest(vaultId: string, questId: string, dwellerIds?: string[]): Promise<void> {
-  return apiPost(
+export async function startQuest(
+  vaultId: string,
+  questId: string,
+  dwellerIds?: string[],
+  supplies?: QuestSupplies
+): Promise<VaultQuest> {
+  const quest = await apiPost<QuestRead>(
     `/api/v1/quests/${vaultId}/${questId}/start`,
-    dwellerIds ? { dweller_ids: dwellerIds } : undefined
+    dwellerIds ? { dweller_ids: dwellerIds, ...(supplies && { supplies }) } : undefined
   )
+  return toVaultQuest(quest)
+}
+
+export function fetchCurrentRoom(vaultId: string, questId: string) {
+  return apiGet<DungeonRoom | null>(`/api/v1/quests/${vaultId}/${questId}/dungeon`)
+}
+
+export function playRoom(vaultId: string, questId: string, action: DungeonAction) {
+  return apiPost<DungeonRoom>(`/api/v1/quests/${vaultId}/${questId}/dungeon`, action)
 }

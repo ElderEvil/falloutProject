@@ -6,7 +6,6 @@ from uuid import UUID
 from fastapi import APIRouter
 
 from app.api.deps import CurrentActiveUser, CurrentSuperuser, DBSession, PaginationParams, get_user_vault_or_403
-from app.models.quest import Quest
 from app.models.team import TeamMember
 from app.models.vault_quest import VaultQuestCompletionLink
 from app.schemas.quest import (
@@ -217,7 +216,7 @@ async def start_quest(
     user: CurrentActiveUser,
     db_session: DBSession,
     party_data: QuestPartyAssign | None = None,
-) -> Quest:
+) -> QuestRead:
     """Start a quest, atomically assigning and departing the supplied party.
 
     The UI supplies dweller_ids for timed missions. Bodyless requests support
@@ -226,7 +225,11 @@ async def start_quest(
     await get_user_vault_or_403(vault_id, user, db_session)
     await ensure_current_quest_rotation(db_session, vault_id)
     return await quest_service.start_quest_for_vault(
-        db_session, vault_id, quest_id, dweller_ids=party_data.dweller_ids if party_data else None
+        db_session,
+        vault_id,
+        quest_id,
+        dweller_ids=party_data.dweller_ids if party_data else None,
+        supplies=party_data.supplies if party_data else None,
     )
 
 

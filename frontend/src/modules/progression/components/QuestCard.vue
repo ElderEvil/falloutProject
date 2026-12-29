@@ -52,6 +52,7 @@ const emit = defineEmits<{
   start: [questId: string]
   claim: [questId: string]
   assignParty: [questId: string]
+  dungeon: [questId: string]
   rush: [questId: string]
 }>()
 
@@ -189,7 +190,12 @@ const timedQuestLimitReached = computed(
   () => status === 'available' && !isStateQuest.value && questStore.timedQuestLimitReached
 )
 
+const atDungeon = computed(
+  () => quest.dungeon_status === 'waiting' || quest.dungeon_status === 'playing'
+)
 const actionButtonText = computed(() => {
+  if (atDungeon.value)
+    return quest.dungeon_status === 'waiting' ? 'Enter dungeon' : 'Resume dungeon'
   if (timedQuestLimitReached.value) return 'Quest limit reached'
   if (isLocked) return 'Locked'
   if (status === 'completed') return ''
@@ -215,6 +221,7 @@ const cardBorderColor = computed(() => {
 })
 
 const isButtonDisabled = computed(() => {
+  if (atDungeon.value) return false
   return isLocked || timedQuestLimitReached.value || status === 'active' || status === 'returning'
 })
 
@@ -241,6 +248,7 @@ const rushTooltip = computed(() =>
 )
 
 const handleAction = () => {
+  if (atDungeon.value) return emit('dungeon', quest.id)
   if (isButtonDisabled.value) return
   switch (status) {
     case 'available':
@@ -352,7 +360,7 @@ const handleAction = () => {
       <!-- Timed quest progress stays visible until its reward is claimed -->
       <div
         v-if="
-          (status === 'active' && timeRemaining) ||
+          (status === 'active' && !atDungeon && timeRemaining) ||
           (status === 'returning' && timeRemaining) ||
           (status === 'ready' && !isStateQuest)
         "

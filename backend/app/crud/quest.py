@@ -200,6 +200,7 @@ def _build_vault_quest_read(
         created_at=quest.created_at,
         updated_at=quest.updated_at,
         is_visible=link.is_visible if link else False,
+        party_dweller_ids=[member.id for member in party] if link and link.started_at else None,
         is_completed=link.is_completed if link else False,
         is_reward_ready=link.is_reward_ready if link else False,
         started_at=link.started_at if link else None,
@@ -375,6 +376,12 @@ class CRUDQuest(
             )
         )
         return list((await db_session.execute(query)).scalars().all())
+
+    async def dungeon_statuses(self, db: AsyncSession, vault_id: UUID) -> dict[UUID, QuestDungeonStatus]:
+        query = select(QuestDungeonRun.quest_id, QuestDungeonRun.status).where(
+            QuestDungeonRun.vault_id == vault_id, col(QuestDungeonRun.finished_at).is_(None)
+        )
+        return dict((await db.execute(query)).tuples().all())
 
     async def get_dungeon_run(self, db: AsyncSession, link: VaultQuestCompletionLink) -> QuestDungeonRun | None:
         if link.started_at is None or link.is_completed:

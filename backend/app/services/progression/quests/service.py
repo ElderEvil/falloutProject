@@ -28,7 +28,7 @@ from app.models.quest import Quest
 from app.models.storage import Storage
 from app.models.team import TeamMember
 from app.models.vault_quest import VaultQuestCompletionLink
-from app.schemas.quest import EligibleDwellerRead, QuestCreate, QuestRead, QuestUpdate
+from app.schemas.quest import EligibleDwellerRead, QuestCreate, QuestRead, QuestSupplies, QuestUpdate
 from app.schemas.rewards import format_reward_summary, granted_reward_adapter
 from app.services.notification_service import notification_service
 from app.services.progression.objectives.refresh_service import objective_periods
@@ -194,6 +194,7 @@ class QuestService:
         from app.utils.exceptions import ValidationException, ensure_found
 
         await crud.vault.lock_for_update(db_session, vault_id)
+        await crud.vault.lock_for_update(db_session, vault_id)
         link = await crud.quest_crud.get_link_for_update(db_session, quest_id=quest_id, vault_id=vault_id)
         link = ensure_found(link, VaultQuestCompletionLink, identifier=f"quest {quest_id} for vault {vault_id}")
         if link.started_at is None:
@@ -228,7 +229,13 @@ class QuestService:
         return link
 
     async def start_quest(
-        self, db_session: AsyncSession, quest_id: UUID, vault_id: UUID, *, dweller_ids: list[UUID] | None = None
+        self,
+        db_session: AsyncSession,
+        quest_id: UUID,
+        vault_id: UUID,
+        *,
+        dweller_ids: list[UUID] | None = None,
+        supplies: QuestSupplies | None = None,
     ) -> VaultQuestCompletionLink:
         """Start a quest or ready a state objective."""
         from app.utils.exceptions import (
@@ -264,6 +271,7 @@ class QuestService:
         if link.started_at is not None:
             raise ResourceConflictException("Quest is already in progress")
 
+        packed = await dungeon.pack(db_session, vault_id, quest, supplies)
         if quest.quest_category in STATE_QUEST_CATEGORIES:
             if dweller_ids is not None:
                 raise ValidationException("State objectives cannot take a quest party")
@@ -310,7 +318,7 @@ class QuestService:
             dweller.status = DwellerStatusEnum.QUESTING
             dweller.room_id = None
 
-        interactive = dungeon.dispatch(db_session, quest, vault_id, [m.dweller_id for m in members])
+        interactive = dungeon.dispatch(db_session, quest, vault_id, [m.dweller_id for m in members], packed)
         link.encounter_snapshot = (
             None if interactive else self._roll_mishap(quest, self._danger_snapshot(quest, party_dwellers))
         )
@@ -325,8 +333,14 @@ class QuestService:
         return link
 
     async def start_quest_for_vault(
-        self, db_session: AsyncSession, vault_id: UUID, quest_id: UUID, *, dweller_ids: list[UUID] | None = None
-    ) -> Quest:
+        self,
+        db_session: AsyncSession,
+        vault_id: UUID,
+        quest_id: UUID,
+        *,
+        dweller_ids: list[UUID] | None = None,
+        supplies: QuestSupplies | None = None,
+    ) -> QuestRead:
         """Start a quest for a vault, checking availability first.
 
         The whole start workflow lives here so the router only authorizes and
@@ -352,9 +366,8 @@ class QuestService:
             )
             raise ValidationException(detail=detail)
 
-        await self.start_quest(db_session, quest_id, vault_id, dweller_ids=dweller_ids)
-        await db_session.refresh(quest, ["quest_requirements", "quest_rewards"])
-        return quest
+        await self.start_quest(db_session, quest_id, vault_id, dweller_ids=dweller_ids, supplies=supplies)
+        return await self.get_vault_quest(db_session, vault_id, quest_id)
 
     async def assign_quest_to_vault(
         self, db_session: AsyncSession, quest_id: UUID, vault_id: UUID, *, is_visible: bool = True
@@ -400,7 +413,9 @@ class QuestService:
         available_only: bool = False,
     ) -> Sequence[QuestRead]:
         """Vault quest read; delegates to the availability policy."""
-        return await availability.get_quests_for_vault(db_session, vault_id, skip, limit, available_only)
+        reads = await availability.get_quests_for_vault(db_session, vault_id, skip, limit, available_only)
+        await dungeon.annotate_board(db_session, vault_id, reads)
+        return reads
 
     async def list_quest_templates(
         self, db_session: AsyncSession, *, skip: int = 0, limit: int = 100
@@ -421,7 +436,9 @@ class QuestService:
         read = await crud.quest_crud.get_read_for_vault(
             db_session, quest_id=quest_id, vault_id=vault_id, office_tier=office_tier
         )
-        return ensure_found(read, Quest, identifier=quest_id)
+        quest = ensure_found(read, Quest, identifier=quest_id)
+        await dungeon.annotate_board(db_session, vault_id, [quest])
+        return quest
 
     async def update_quest_template(
         self, db_session: AsyncSession, quest_id: UUID, quest_data: QuestUpdate
@@ -460,6 +477,7 @@ class QuestService:
         """
         from app.utils.exceptions import ValidationException, ensure_found
 
+        await crud.vault.lock_for_update(db_session, vault_id)
         link = await crud.quest_crud.get_link_for_update(db_session, quest_id=quest_id, vault_id=vault_id)
         link = ensure_found(link, VaultQuestCompletionLink, identifier=f"quest {quest_id} for vault {vault_id}")
         if link.started_at is None:
@@ -478,9 +496,6 @@ class QuestService:
         if not allow_early and (now or utcnow()) < link.return_completes_at:
             raise ValidationException("Party is still travelling home")
 
-        members = await crud.team_crud.get_quest_team(db_session, quest_id, vault_id)
-        member_ids = [member.dweller_id for member in members]
-        dwellers = await crud.dweller.get_many_for_update(db_session, member_ids) if member_ids else []
         run = await crud.quest_crud.get_dungeon_run(db_session, link)
         if run and run.status not in {
             QuestDungeonStatus.CLEARED,
@@ -488,6 +503,11 @@ class QuestService:
             QuestDungeonStatus.DEFEATED,
         }:
             raise ValidationException("Finish the quest rooms before returning")
+        if run and run.supplies:
+            await dungeon.unpack(db_session, run)
+        members = await crud.team_crud.get_quest_team(db_session, quest_id, vault_id)
+        member_ids = [member.dweller_id for member in members]
+        dwellers = await crud.dweller.get_many_for_update(db_session, member_ids) if member_ids else []
         snapshot = link.encounter_snapshot
         if snapshot is not None:
             for dweller in dwellers:
@@ -623,6 +643,7 @@ class QuestService:
             await self._announce_arrival_outcome(db_session, quest, vault_id, claimable=link.is_reward_ready)
         read = await crud.quest_crud.get_read_for_vault(db_session, quest_id=quest_id, vault_id=vault_id)
         read = ensure_found(read, QuestRead, identifier=f"quest {quest_id} for vault {vault_id}")
+        await dungeon.annotate_board(db_session, vault_id, [read])
         return read, price, len(bottles) - price
 
     async def _announce_quest_arrival(self, db_session: AsyncSession, quest: Quest, vault_id: UUID) -> None:

@@ -7999,7 +7999,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "enter" | "resolve" | "retreat";
+            action: "enter" | "resolve" | "retreat" | "stimpak" | "radaway";
             /**
              * Run Id
              * Format: uuid
@@ -8013,6 +8013,24 @@ export interface components {
             choice_id?: string | null;
             /** Fighter Id */
             fighter_id?: string | null;
+        };
+        /** DungeonMember */
+        DungeonMember: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Health */
+            health: number;
+            /** Max Health */
+            max_health: number;
+            /** Radiation */
+            radiation: number;
+            /** Accepts Radaway */
+            accepts_radaway: boolean;
         };
         /**
          * DwellerAppearanceOptions
@@ -12477,6 +12495,8 @@ export interface components {
         QuestDungeonStatus: "outbound" | "waiting" | "playing" | "cleared" | "retreated" | "defeated";
         /** QuestDungeonView */
         QuestDungeonView: {
+            /** Members */
+            members?: components["schemas"]["DungeonMember"][];
             /**
              * Run Id
              * Format: uuid
@@ -12516,6 +12536,7 @@ export interface components {
         };
         /** QuestPartyAssign */
         QuestPartyAssign: {
+            supplies?: components["schemas"]["QuestSupplies"] | null;
             /** Dweller Ids */
             dweller_ids: string[];
         };
@@ -12587,6 +12608,14 @@ export interface components {
              * @default 0
              */
             chain_order: number;
+            /** Party Dweller Ids */
+            party_dweller_ids?: string[] | null;
+            dungeon_status?: components["schemas"]["QuestDungeonStatus"] | null;
+            /**
+             * Can Pack Supplies
+             * @default false
+             */
+            can_pack_supplies: boolean;
             /**
              * Id
              * Format: uuid
@@ -12706,6 +12735,19 @@ export interface components {
             bottles_spent: number;
             /** Bottles Remaining */
             bottles_remaining: number;
+        };
+        /** QuestSupplies */
+        QuestSupplies: {
+            /**
+             * Stimpaks
+             * @default 0
+             */
+            stimpaks: number;
+            /**
+             * Radaways
+             * @default 0
+             */
+            radaways: number;
         };
         /**
          * QuestType

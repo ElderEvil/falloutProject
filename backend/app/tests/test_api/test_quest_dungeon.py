@@ -15,7 +15,8 @@ from app.models.item import Item
 from app.models.quest_reward import QuestReward
 from app.models.room import Room
 from app.models.vault_quest import QuestDungeonRun
-from app.schemas.quest import QuestCreate
+from app.schemas.quest import DungeonAction, QuestCreate, QuestSupplies
+from app.services.progression.quests import dungeon
 from app.services.progression.quests.service import quest_service
 from app.tests.factory.dwellers import create_fake_adult_dweller
 from app.tests.factory.rooms import create_overseers_office
@@ -82,6 +83,8 @@ async def test_dungeon_round_trip(
     ids = [str(d.id) for d in party]
     response = await async_client.post(f"{base}/start", headers=headers, json={"dweller_ids": ids})
     assert response.status_code == 200, response.text
+    assert response.json()["started_at"]
+    assert response.json()["party_dweller_ids"] == ids
     monkeypatch.setattr(game_config.features, "quest_dungeons", False)
     outbound = (await async_client.get(path, headers=headers)).json()
     assert outbound["status"] == "outbound"
@@ -223,3 +226,79 @@ async def test_quest_rush_stops_at_door_and_wipe_returns_injured(
     assert party[0].status == DwellerStatusEnum.IDLE
     assert not party[0].is_dead
     assert (await async_client.post(f"{base}/claim-rewards", headers=headers)).status_code == 400
+
+
+async def test_pack_treat_and_return_unused_medicine(
+    async_session, async_client, superuser_token_headers, vault, monkeypatch
+):
+    db, headers = async_session, superuser_token_headers
+    base, link, party = await _prepare(db, vault, "Wonders of Science", 1, monkeypatch)
+    actor = party[0]
+    stock = await storage_crud.create_for_vault(db_session=db, vault_id=vault.id)
+    actor.health = 50
+    stock.stimpack = 2
+    stock.radaway = 1
+    await db.commit()
+    vid, qid, did = vault.id, link.quest_id, actor.id
+    assert (await async_client.get(base, headers=headers)).json()["can_pack_supplies"]
+    data = {"dweller_ids": [str(did)], "supplies": {"stimpaks": 3}}
+    assert (await async_client.post(f"{base}/start", headers=headers, json=data)).status_code == 400
+    await db.refresh(stock)
+    await db.refresh(link)
+    assert stock.stimpack == 2
+    assert not link.started_at
+
+    def fail_departure(session):
+        assert stock.stimpack == 0
+        assert actor.status == DwellerStatusEnum.QUESTING
+        raise RuntimeError("late departure failure")
+
+    event.listen(db.sync_session, "before_commit", fail_departure, once=True)
+    with pytest.raises(RuntimeError, match="late departure failure"):
+        await quest_service.start_quest_for_vault(db, vid, qid, dweller_ids=[did], supplies=QuestSupplies(stimpaks=2))
+    await db.rollback()
+    for row in (link, stock, actor):
+        await db.refresh(row)
+    assert stock.stimpack == 2
+    assert link.started_at is None
+    assert actor.status != DwellerStatusEnum.QUESTING
+    assert not await crud.team_crud.get_quest_team(db, qid, vid)
+    assert not await crud.quest_crud.dungeon_statuses(db, vid)
+
+    data["supplies"] = {"stimpaks": 2, "radaways": 1}
+    response = await async_client.post(f"{base}/start", headers=headers, json=data)
+    assert response.json()["dungeon_status"] == "outbound", response.text
+    await db.refresh(stock)
+    assert (stock.stimpack, stock.radaway) == (0, 0)
+    await _arrive(db, link)
+    board = (await async_client.get(f"/quests/{vid}/", headers=headers)).json()
+    assert next(q for q in board if q["id"] == str(qid))["dungeon_status"] == "waiting"
+    assert next(q for q in board if q["id"] == str(qid))["party_dweller_ids"] == [str(did)]
+    path = f"{base}/dungeon"
+    waiting = (await async_client.get(path, headers=headers)).json()
+    room = (await async_client.post(path, headers=headers, json=_action(waiting, "enter"))).json()
+    dose = _action(room, "stimpak", fighter_id=str(did))
+
+    def fail(session):
+        assert actor.health > 50
+        raise RuntimeError("late treatment failure")
+
+    event.listen(db.sync_session, "before_commit", fail, once=True)
+    with pytest.raises(RuntimeError, match="late treatment failure"):
+        await dungeon.play(db, vid, qid, DungeonAction.model_validate(dose))
+    await db.rollback()
+    await db.refresh(actor)
+    await db.refresh(link)
+    assert actor.health == 50
+    assert (await async_client.get(path, headers=headers)).json() == room
+    treated = (await async_client.post(path, headers=headers, json=dose)).json()
+    assert treated["members"][0]["health"] > 50
+    assert treated["supplies"] == {"stimpaks": 1, "radaways": 1}
+    assert (await async_client.post(path, headers=headers, json=dose)).status_code == 409
+    assert (await async_client.post(path, headers=headers, json=_action(treated, "retreat"))).status_code == 200
+    await db.refresh(link)
+    link.return_completes_at = utcnow() - timedelta(seconds=1)
+    await db.commit()
+    await quest_service.check_and_complete_quests(db, vid)
+    await db.refresh(stock)
+    assert (stock.stimpack, stock.radaway) == (1, 1)

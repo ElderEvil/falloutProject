@@ -11,7 +11,8 @@ import type { SiteRoomView } from '../api/expeditionSite'
 
 const props = defineProps<{
   dwellerAppearance?: RigAppearance | null
-  room: SiteRoomView
+  room: Pick<SiteRoomView, 'combat_state' | 'site_name' | 'scene_id' | 'status'> &
+    (Pick<SiteRoomView, 'exploration_id' | 'site_id'> | { run_id: string; party_ids: string[] })
   running: boolean
   loading: boolean
 }>()
@@ -20,7 +21,10 @@ const combat = computed(() => props.room.combat_state!)
 const { playSound, playMusic } = useSound()
 const playback = useCombatPlayback(
   () => ({
-    key: `${props.room.exploration_id}:${props.room.site_id}`,
+    key:
+      'run_id' in props.room
+        ? props.room.run_id
+        : `${props.room.exploration_id}:${props.room.site_id}`,
     health: Object.fromEntries(
       combat.value.fighters.map((fighter) => [fighter.id, fighter.health])
     ),
@@ -64,9 +68,10 @@ const appearances = computed(() => {
     ? new Map([[explorer.id, props.dwellerAppearance]])
     : undefined
 })
+const partySize = computed(() => ('party_ids' in props.room ? props.room.party_ids.length : 1))
 const ring = computed(() => ({
-  team_a: fighters.value.slice(0, 1),
-  team_b: fighters.value.slice(1),
+  team_a: fighters.value.slice(0, partySize.value),
+  team_b: fighters.value.slice(partySize.value),
   match_done: props.room.status !== 'in_room' && !playback.isPlaying.value,
   fight_started: props.running,
   next_attack_team: combat.value.next_attack_team ?? ('A' as const),
@@ -87,7 +92,7 @@ const ring = computed(() => ({
         encounter
         contained
         :heading="room.site_name"
-        team-a-label="DWELLER"
+        :team-a-label="partySize > 1 ? 'PARTY' : 'DWELLER'"
         team-b-label="HOSTILES"
         :status-label="
           playback.isPlaying.value
@@ -101,6 +106,7 @@ const ring = computed(() => ({
                   : 'READY'
         "
         :skill-enabled="
+          !('run_id' in room) &&
           running &&
           !loading &&
           !playback.isPlaying.value &&

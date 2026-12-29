@@ -35,6 +35,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/core/components/ui/select'
+import type { QuestSupplies } from '../models/quest'
+import QuestDungeonModal from '../components/QuestDungeonModal.vue'
 import { QuestCard, PartySelectionModal } from '../components'
 import { Badge } from '@/core/components/ui/badge'
 import QuestRewardsModal from '../components/QuestRewardsModal.vue'
@@ -115,6 +117,9 @@ const onAvailableSortChange = (value: unknown) => {
 
 // Modal state
 const showPartyModal = ref(false)
+const sending = ref(false)
+const dungeonQuest = ref<VaultQuest | null>(null)
+const stock = computed(() => vaultStore.loadedVaults?.[vaultId.value])
 const selectedQuest = ref<VaultQuest | null>(null)
 const questPartyMembersMap = ref<Record<string, DwellerShort[]>>({})
 const showClaimModal = ref(false)
@@ -231,6 +236,8 @@ const loadPartyMembers = async (requestedVault: string | null = vaultId.value) =
 // Handle opening party selection modal
 const handleAssignParty = async (questId: string) => {
   const quest = questStore.vaultQuests.find((q) => q.id === questId)
+  const id = vaultId.value
+  const session = authStore.sessionGeneration
   if (!quest || !vaultId.value) return
 
   // The picker can only offer dwellers it can describe, and server clearance can name a dweller
@@ -239,35 +246,41 @@ const handleAssignParty = async (questId: string) => {
     await dwellerStore.fetchAllDwellers(vaultId.value)
   }
 
+  if (id !== vaultId.value || session !== authStore.sessionGeneration) return
   selectedQuest.value = quest
 
   showPartyModal.value = true
 }
 
 // Handle party assignment + quest start (combined in one click)
-const handleAssignAndStart = async (dwellerIds: string[]) => {
-  if (!vaultId.value || !selectedQuest.value) {
-    return
-  }
-
+const handleAssignAndStart = async (dwellerIds: string[], supplies?: QuestSupplies) => {
+  const id = vaultId.value
+  const quest = selectedQuest.value
+  if (!id || !quest || sending.value) return
   if (questStore.timedQuestLimitReached) {
     toast.error('All timed quest slots are occupied. Wait for a party to return.')
     return
   }
-
+  sending.value = true
   try {
-    await questStore.startQuest(vaultId.value, selectedQuest.value.id, dwellerIds)
+    if (quest.can_pack_supplies && supplies && (supplies.stimpaks || supplies.radaways)) {
+      await questStore.startQuest(id, quest.id, dwellerIds, supplies)
+    } else {
+      await questStore.startQuest(id, quest.id, dwellerIds)
+    }
+    if (quest !== selectedQuest.value) return
+    showPartyModal.value = false
+    selectedQuest.value = null
+    activeTab.value = 'active'
+    void loadPartyMembers(id)
   } catch {
-    await questStore.fetchVaultQuests(vaultId.value, { silent: true }).catch((error: unknown) => {
+    if (quest !== selectedQuest.value) return
+    void questStore.fetchVaultQuests(id, { silent: true }).catch((error: unknown) => {
       console.warn('Failed to refresh quests after rejected start', getErrorMessage(error))
     })
-    return
+  } finally {
+    if (!selectedQuest.value || quest === selectedQuest.value) sending.value = false
   }
-
-  await loadPartyMembers()
-
-  showPartyModal.value = false
-  selectedQuest.value = null
 }
 
 const handleClaimRewards = (questId: string, openedFromQuery = false) => {
@@ -437,6 +450,17 @@ onMounted(async () => {
   if (vaultId.value && token) await loadVault(vaultId.value)
   else selectAvailableIfEmpty()
 })
+
+watch(
+  [vaultId, () => authStore.sessionGeneration],
+  () => {
+    dungeonQuest.value = null
+    showPartyModal.value = false
+    selectedQuest.value = null
+    sending.value = false
+  },
+  { flush: 'sync' }
+)
 
 watch(vaultId, async (id) => {
   // A pending rush is priced for the vault that quoted it; switching vaults must
@@ -633,6 +657,7 @@ watch(vaultId, async (id) => {
                       :nuka-cola-count="nukaColaCount"
                       @claim="handleClaimRewards"
                       @rush="handleRush"
+                      @dungeon="dungeonQuest = entry.quest"
                       @assign-party="handleAssignParty"
                     />
                   </div>
@@ -711,7 +736,18 @@ watch(vaultId, async (id) => {
           </div>
 
           <!-- Party Selection Modal -->
+          <QuestDungeonModal
+            v-if="dungeonQuest"
+            :quest="dungeonQuest"
+            :vault-id="vaultId"
+            @close="dungeonQuest = null"
+            @changed="refreshActiveQuests"
+          />
           <PartySelectionModal
+            :sending="sending"
+            :show-supplies="selectedQuest?.can_pack_supplies"
+            :max-stimpaks="stock?.stimpack ?? 0"
+            :max-radaways="stock?.radaway ?? 0"
             v-model="showPartyModal"
             :quest="selectedQuest"
             :vault-id="vaultId"

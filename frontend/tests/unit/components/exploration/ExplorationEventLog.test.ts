@@ -118,6 +118,23 @@ describe('ExplorationEventLog', () => {
     await button!.trigger('click')
 
     expect(routerMock.push).toHaveBeenCalledWith({ query: { siteId: 'site-42' } })
+
+    await wrapper.setProps({ availableSiteIds: ['other-site'] })
+    expect(wrapper.text()).not.toContain('View site')
+    expect(wrapper.text()).toContain('You spotted a ruin.')
+  })
+
+  it('opens the selected explorer from the list journal', async () => {
+    const wrapper = mountLog({
+      explorationId: 'exp-2',
+      events: [{ ...makeEvent(), event: 'site_found', site_id: 'mart' }],
+    })
+    await wrapper.get('button').trigger('click')
+    expect(routerMock.push).toHaveBeenCalledWith({
+      name: 'exploration-detail',
+      params: { id: 'vault-1', explorationId: 'exp-2' },
+      query: { siteId: 'mart' },
+    })
   })
 
   it('does not offer View site for events without a site id', () => {

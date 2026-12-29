@@ -219,6 +219,10 @@ let explorerLoadVersion = 0
 const canOpenSite = computed(
   () => !siteOptionsLoaded.value || siteStore.availableSites.length > 0 || !!siteStore.room
 )
+const journalSiteIds = computed(() => {
+  if (!isInProgressExploration.value) return []
+  return siteOptionsLoaded.value ? siteStore.availableSites.map((site) => site.id) : undefined
+})
 const siteCtaReady = computed(() => siteOptionsLoaded.value && canOpenSite.value)
 
 const loadSiteOptions = async () => {
@@ -435,6 +439,7 @@ watch(isReady, (ready) => {
             <ExplorationEventLog
               class="event-log-section mt-4"
               :events="exploration?.events ?? []"
+              :available-site-ids="journalSiteIds"
               reverse
             />
 
@@ -471,6 +476,7 @@ watch(isReady, (ready) => {
           <ExpeditionSiteModal
             :show="showSiteModal"
             :reported-site-id="reportedSiteId"
+            :return-time="isReturning ? timeRemaining : undefined"
             :pauses-travel="isInProgressExploration"
             :exploration-id="explorationId"
             :dweller-name="dwellerName"

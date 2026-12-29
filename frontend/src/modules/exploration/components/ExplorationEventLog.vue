@@ -12,6 +12,8 @@ interface Props {
   events: ExplorationEvent[]
   reverse?: boolean
   showLoot?: boolean
+  explorationId?: string
+  availableSiteIds?: string[]
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -26,9 +28,15 @@ const goToLocation = (locationId: string) => {
   router.push(`/vault/${route.params.id}/map?place=${locationId}`)
 }
 
-// A discovered site is only useful if the player can get back to it: the detail view opens
-// the site modal whenever `siteId` is in the query, so the journal can re-open it in place.
 const goToSite = (siteId: string) => {
+  if (props.explorationId) {
+    void router.push({
+      name: 'exploration-detail',
+      params: { id: route.params.id, explorationId: props.explorationId },
+      query: { siteId },
+    })
+    return
+  }
   void router.push({ query: { ...route.query, siteId } })
 }
 
@@ -126,7 +134,11 @@ const getLootClasses = (event: ExplorationEvent): string[] => {
               View on map
             </button>
             <Button
-              v-if="event.event === 'site_found' && event.site_id"
+              v-if="
+                event.event === 'site_found' &&
+                event.site_id &&
+                (!availableSiteIds || availableSiteIds.includes(event.site_id))
+              "
               variant="outline"
               size="sm"
               class="h-auto gap-1 self-start px-1.5 py-0.5 text-[0.75rem] font-semibold"

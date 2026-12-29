@@ -59,6 +59,7 @@ interface Props {
   dwellerThumbnailUrl?: string | null
   explorationActive?: boolean
   reportedSiteId?: string
+  returnTime?: string
   pausesTravel?: boolean
 }
 
@@ -529,7 +530,8 @@ const terminalBanner = computed(() => {
     >
       <!-- PICKER: no active run -->
       <template v-if="!room">
-        <p class="mb-4 text-sm text-theme-primary/70">
+        <p v-if="explorationActive" class="mb-4 text-sm text-theme-primary/70">
+          <span v-if="returnTime" class="block">{{ returnTime }}</span>
           Enter before the dweller arrives home, including during the return trip.
           <template v-if="pausesTravel">Travel pauses while you play.</template>
         </p>

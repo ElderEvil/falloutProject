@@ -651,6 +651,7 @@ describe('ExpeditionSiteModal', () => {
 
     expect(mockList).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('This journey has finished')
+    expect(wrapper.text()).not.toContain('Enter before')
     expect(wrapper.text()).toContain('This site report is no longer available')
     expect(buttonByText(wrapper, 'Enter')).toBeUndefined()
   })
@@ -661,6 +662,8 @@ describe('ExpeditionSiteModal', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('including during the return trip')
+    await wrapper.setProps({ returnTime: 'Returning — 8m remaining' })
+    expect(wrapper.text()).toContain('Returning — 8m remaining')
     expect(wrapper.find('.ring-2').exists()).toBe(true)
     expect(mockEnter).not.toHaveBeenCalled()
 

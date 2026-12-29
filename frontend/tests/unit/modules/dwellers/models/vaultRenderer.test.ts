@@ -2,7 +2,7 @@ import { portraitDye } from '@fallout/rigby2d/hair'
 import { Pose, type Skeleton } from '@fallout/rigby2d'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { drawGesture } from '../../../../../packages/rigby2d/src/gestures'
-import { ASSEMBLED, REGIONS } from '@fallout/rigby2d/dwellers'
+import { ASSEMBLED, REGIONS, atlasPage } from '@fallout/rigby2d/dwellers'
 import { creatureFraming, creatureHeight, creatureTextureUrl } from '@fallout/rigby2d/creatures'
 
 const animateRig = vi.hoisted(() => vi.fn(() => vi.fn()))
@@ -13,6 +13,22 @@ vi.mock('@fallout/rigby2d/renderer', async (importOriginal) => {
 
 import { animateVaultActor } from '@/modules/dwellers/models/vaultRenderer'
 import { rigHeadgearForName, type RigAppearance } from '@/modules/dwellers/models/dwellerRig'
+
+it('keeps atlas bounds and region order, including shared skin-tone layouts', () => {
+  for (const [page, layout] of [
+    ['characters.webp', 'characters.webp'],
+    ['pets.webp', 'pets.webp'],
+    ['race-ghoul-necrotic.webp', 'race-ghoul.webp'],
+  ] as const) {
+    const regions = Object.entries(REGIONS).filter(([, region]) => region.page === layout)
+    expect(regions.length).toBeGreaterThan(0)
+    expect(atlasPage(page).split('\n')).toEqual([
+      page,
+      'filter: Linear,Linear',
+      ...regions.flatMap(([name, region]) => [name, `bounds: ${region.rect.join(',')}`]),
+    ])
+  }
+})
 
 const canvas = () => document.createElement('canvas')
 

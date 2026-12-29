@@ -616,6 +616,11 @@ test('[large] measures grown boosted vault, roster scrolling, and populated trai
   const reports: ScenarioReport[] = []
   const pageErrors: string[] = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
+  const rosterReads: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.pathname === `/api/v1/dwellers/vault/${vault.id}/`) rosterReads.push(url.search)
+  })
   expect(roster).toHaveLength(100)
   expect(trainings).toHaveLength(42)
   for (const room of rooms) {
@@ -676,6 +681,9 @@ test('[large] measures grown boosted vault, roster scrolling, and populated trai
   )
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  // The filtered page and complete roster should each be requested only once.
+  expect(rosterReads).toHaveLength(2)
+  expect(new Set(rosterReads).size).toBe(2)
   const nav = page.getByRole('navigation', { name: 'Game navigation panel' })
   const rows = page.locator('main .dweller-list-row')
   reports.push(

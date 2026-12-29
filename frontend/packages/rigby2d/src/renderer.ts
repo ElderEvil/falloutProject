@@ -1,8 +1,7 @@
 import { isStudyWeapon, isMeleeWeapon, muzzlePoint, muzzles } from './studyWeapons'
 import { drawGesture, gestures, poseGesture, seated } from './gestures'
 import { Pose, WebGLRenderer, parseAtlas, type Skeleton, type TextureLookup } from '../runtime'
-import { layoutPage } from './raceRig'
-import { REGIONS, ATLAS_IMAGES, atlasPage } from './rigbyStudy'
+import { REGIONS, ATLAS_IMAGES, atlasPage, atlasRegionNames } from './rigbyStudy'
 import { wardrobeImages } from './wardrobe'
 import {
   isKickClip,
@@ -116,9 +115,8 @@ function createStage() {
     if (stage?.surface !== surface) return () => null
     const text = atlasPage(page)
     const pageLookup = renderer.atlasTextures(parseAtlas(text), { [page]: image })
-    const entry = pageLookup(
-      Object.keys(REGIONS).find((key) => REGIONS[key]?.page === layoutPage(page))!
-    )
+    const first = atlasRegionNames(page)[0]
+    const entry = first && pageLookup(first)
     if (entry) textures.add(entry.tex.texture)
     return pageLookup
   }

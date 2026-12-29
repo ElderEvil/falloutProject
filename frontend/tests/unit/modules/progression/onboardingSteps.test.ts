@@ -105,8 +105,14 @@ describe('onboardingSteps', () => {
     expect(byId.get('orientation.generator')?.anchors).toContain('room-power')
     expect(byId.get('orientation.staffing')?.anchors).toContain('nav-dwellers')
     expect(byId.get('orientation.housing')?.anchors).toContain('build-living-room')
-    expect(byId.get('orientation.departure.crew')?.anchors).toEqual(['dweller-drag-source'])
-    expect(byId.get('orientation.departure.drag')?.anchors).toEqual(['wasteland'])
+    expect(byId.get('orientation.departure.crew')?.anchors).toEqual([
+      'dweller-drag-source',
+      'dweller-departure',
+    ])
+    expect(byId.get('orientation.departure.drag')?.anchors).toEqual([
+      'wasteland',
+      'dweller-departure',
+    ])
     expect(byId.get('orientation.departure')?.anchors).toEqual(
       expect.arrayContaining(['wasteland', 'dweller-departure'])
     )

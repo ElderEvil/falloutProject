@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const [command, input, output, from, to] = process.argv.slice(2)
 if (
@@ -37,23 +37,49 @@ for (const [, key, hex] of css.matchAll(
   if (!palette.has(name)) palette.set(name, hex.toLowerCase())
 }
 
+// The frontend scale uses rem with a 16px root. Keep these as editable FLOAT variables.
+for (const [, key, rem] of css.matchAll(/--((?:spacing|font-size|border-radius)-[\w-]+):\s*([\d.]+)rem;/g)) {
+  palette.set(tokenName(key), Number(rem) * 16)
+}
+
 async function source() {
-  if (input.endsWith('.jsx')) return readFileSync(input, 'utf8')
+  if (input.endsWith('.jsx')) return { jsx: readFileSync(input, 'utf8') }
   if (!input.endsWith('.mjs')) throw new Error('Choose a scene module or exported design JSX')
-  const { default: jsx, tokens } = await import(pathToFileURL(resolve(input)))
-  const colors = Object.fromEntries(
+  const { default: jsx, tokens, images } = await import(pathToFileURL(resolve(input)))
+  const values = Object.fromEntries(
     tokens.map((key) => {
       const name = tokenName(key)
-      if (!palette.has(name)) throw new Error('Missing CSS color: ' + key)
+      if (!palette.has(name)) throw new Error('Missing CSS token: ' + key)
       return [name, palette.get(name)]
     })
   )
-  return 'const ui = defineVars("Fallout", ' + JSON.stringify(colors) + ')\nreturn ' + jsx
+  return { jsx: 'const ui = defineVars("Fallout", ' + JSON.stringify(values) + ')\nreturn ' + jsx, images, required: Object.keys(values) }
+}
+
+// OpenPencil 0.19 accepts PNG but not WebP in createImage. Feed the bytes over
+// stdin so large local illustrations never need to fit in a command argument.
+function finishBoard(fig, images = {}, required) {
+  const data = Object.entries(images).map(([name, file]) => {
+    const bytes = file.pathname.endsWith('.webp')
+      ? execFileSync('magick', [fileURLToPath(file), 'png:-'], { maxBuffer: 16e6 })
+      : readFileSync(file)
+    return [name, bytes.toString('base64')]
+  })
+  const input = `
+    figma.currentPage.children[0].setSharedPluginData('fallout', 'tokens', '${JSON.stringify(required)}')
+    for (const [name, bytes] of ${JSON.stringify(data)}) {
+      const layers = figma.currentPage.findAll(n => n.name === name)
+      if (!layers.length) throw new Error('Missing image layer ' + name)
+      const imageHash = figma.createImage(figma.base64Decode(bytes)).hash
+      for (const layer of layers) layer.fills = [{ type: 'IMAGE', scaleMode: 'FILL', imageHash }]
+    }
+  `
+  execFileSync('openpencil', ['eval', fig, '--stdin', '-w'], { input })
 }
 
 async function build() {
   if (existsSync(output) || !output.endsWith('.fig')) throw new Error('Choose a new .fig path')
-  const jsx = await source()
+  const { jsx, images, required } = await source()
   const work = mkdtempSync(join(tmpdir(), 'pencil-'))
   try {
     // Headless render needs a document. Replace the sole imported placeholder.
@@ -68,6 +94,7 @@ async function build() {
     }
     const fig = join(work, 'design.fig')
     cli('tool', 'call', 'render', seed, '--args-file', write(work, 'args.json', args), '-o', fig)
+    if (required) finishBoard(fig, images, required)
     const info = json('info', fig)
     if (!info.types.TEXT) throw new Error('Expected editable text')
     mkdirSync(resolve(output, '..'), { recursive: true })
@@ -96,12 +123,32 @@ function review() {
   const board = tree.children[0]
   const variables = json('variables', input)
   const kit = variables.collections.find((c) => c.name === 'Fallout')
-  const colors = variables.variables.filter((v) => v.collectionId === kit?.id && v.type === 'COLOR')
-  const drift = colors.filter(
-    (v) => !palette.has(v.name) || palette.get(v.name) !== v.value.toLowerCase()
+  const saved = variables.variables.filter((v) => v.collectionId === kit?.id)
+  const colors = saved.filter((v) => v.type === 'COLOR')
+  const drift = saved.filter(
+    (v) => !palette.has(v.name) || palette.get(v.name) !== (v.type === 'COLOR' ? v.value.toLowerCase() : Number(v.value))
   )
   mkdirSync(resolve(output, '..'), { recursive: true })
   mkdirSync(output)
+  // Inspect the saved .fig directly. Exported JSX can flatten nested instance overrides.
+  const audit = json('eval', input, '-c', `
+    const nodes = figma.currentPage.findAll()
+    const required = JSON.parse(figma.currentPage.children[0].getSharedPluginData('fallout', 'tokens') || '[]')
+    const unbound = p => p.visible !== false && p.type === 'SOLID' && !p.boundVariables?.color
+    const detached = nodes.flatMap(n => ['fills', 'strokes'].filter(key => {
+      const paints = n[key]
+      if (Array.isArray(paints)) return paints.some(unbound)
+      return n.type === 'TEXT' && key === 'fills' &&
+        n.getStyledTextSegments(['fills']).some(segment => segment.fills.some(unbound))
+    }).map(key => ({ id: n.id, name: n.name, key })))
+    const instances = nodes.filter(n => n.type === 'INSTANCE').map(n => ({
+      name: n.name, id: n.id, component: n.mainComponent?.id ?? null
+    }))
+    return { detached, instances, required }
+  `)
+  write(output, 'bindings.json', audit)
+  if (audit.detached.length) console.warn(audit.detached.length, 'unbound paints in bindings.json')
+  if (audit.instances.some(i => !i.component)) throw new Error('Missing component in bindings.json')
   const lint = json('lint', input)
   const accessibility = json('lint', input, '--preset', 'accessibility')
   write(output, 'lint.json', { lint, accessibility })
@@ -124,10 +171,11 @@ function review() {
     if (result.errorCount) process.exitCode = 1
   }
   if (!info.types.TEXT) throw new Error('Board contains no editable text')
-  if (!colors.length || drift.length) {
+  const missing = audit.required.filter(name => !saved.some(v => v.name === name))
+  if (!colors.length || missing.length || drift.length) {
     console.error(
-      'Missing or changed Fallout colors:',
-      drift.map((v) => v.name)
+      'Missing or changed Fallout tokens:',
+      missing.concat(drift.map((v) => v.name))
     )
     process.exitCode = 1
   }

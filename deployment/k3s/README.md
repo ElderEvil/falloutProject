@@ -127,11 +127,11 @@ kubeconfig.
 
 | Data | Backup in this repository | Restore path |
 | --- | --- | --- |
-| Application PostgreSQL | Only a `maintenance_mode=true` deploy creates a custom-format dump on the server at `~/fallout-backups/pre-<tag>-<run_id>.dump`; verified with `pg_restore --list` only. No off-host copy, rotation or retention. | Restore drill required: [`scripts/restore-drill.sh`](../../scripts/restore-drill.sh) and [Isolated restore drill](../../docs/DEPLOYMENT.md#isolated-restore-drill). Never restore over production. |
+| Application PostgreSQL | A `maintenance_mode=true` deploy creates a custom-format dump on the server at `~/fallout-backups/pre-<tag>-<run_id>.dump`; verified with `pg_restore --list` only. The host also schedules daily dumps outside Git. Off-host retention remains unverified. | Restore drill required: [`scripts/restore-drill.sh`](../../scripts/restore-drill.sh) and [Isolated restore drill](../../docs/DEPLOYMENT.md#isolated-restore-drill). Never restore over production. |
 | `postgres-pvc` | Not a backup; no volume snapshot is defined here. | Depends on the cluster's PV/storage provider. |
 | `backend-logs-pvc` | Logs only; 14-day rotation. Not application data. | Not restored. |
 | Redis | No backup. | Rebuilt empty; queued work and leases are lost. |
-| Object storage (RustFS/S3) | Not covered by this repository. | Provider/bucket policy only; verify separately. |
+| Object storage (RustFS/S3) | Not covered by this repository. | Run `scripts/asset-restore-drill.sh` for a synthetic rehearsal. Verify production recovery separately. |
 | k3s datastore and server token | Not covered by this repository. | Follow [k3s datastore backup/restore](https://docs.k3s.io/datastore/backup-restore). |
 | Container images | Release images remain in the registry; the cleanup Job keeps two release tags locally. | Re-pull from the registry. |
 
@@ -253,17 +253,9 @@ same checklist with the recorded drill output is
 | Release-image migration Job and explicit migration/rollout/rollback sequence; migration failure prevents rollout | **Done** | `.github/workflows/deploy-hetzner.yml` runs the target image in a dedicated Job (`baseline_tools prepare`, `upgrade head`, `current --check-heads`) before application rollout and aborts on failure; `docs/DEPLOYMENT.md` documents the maintenance/backup/rollback sequence. |
 | Separate readiness from liveness; dependency failure removes API without restart storms | **Done** | `backend-deployment.yaml` uses `/healthcheck` for liveness and `/readiness` for readiness; `/readiness` returns 503 for PostgreSQL/Redis failure and excludes optional integrations (`backend/main.py`); guarded by `test_k3s_manifests.py`. |
 | Verify scheduler ownership and safe API/worker scaling independently | **Done — one live scheduler process and one worker pod** | Exactly one checked-in `periodiq` invoker, `replicas: 1`, `Recreate`; manifest test enforces it. The live `/proc` scan confirmed one long-lived scheduler. |
-| Confirm worker and other workload requests/limits against measured usage | **Partial** | Backend and worker have requests/limits; image-cleanup requests 10m/16Mi with 100m/64Mi limits; frontend and postgres have none. Actual live usage was not measured for this evidence, so frontend/postgres budgets remain open. |
-| Document backups and demonstrate recovery of cluster state, PostgreSQL and assets in isolation | **Production PostgreSQL dump + application readiness demonstrated; cluster state and assets pending** | Production `pg_dump -Fc` restored locally and API readiness passed ([Production drill](../../docs/DEPLOYMENT.md#drill-evidence-2026-11-01-production-data)). k3s datastore/server-token and RustFS/S3 restore were not demonstrated; this repository has no backup automation for them. |
+| Confirm worker and other workload requests/limits against measured usage | **Partial** | Backend and worker have requests/limits; image-cleanup requests 10m/16Mi with 100m/64Mi limits; frontend matches Git. PostgreSQL has a proposed budget in Git only. Review peak usage before rollout. |
+| Document backups and demonstrate recovery of cluster state, PostgreSQL and assets in isolation | **Production PostgreSQL dump + application readiness demonstrated; cluster state and assets pending** | Production `pg_dump -Fc` restored locally and API readiness passed ([Production drill](../../docs/DEPLOYMENT.md#drill-evidence-2026-11-01-production-data)). The synthetic RustFS drill passed. Production asset and k3s restore remain open. |
 
-Remaining before closing #885:
-
-1. Record the read-only live inventory (replicas, image tags/digests, PVC binding/storage class,
-   Redis and object-storage providers, node topology).
-2. Confirm off-host retention for the k3s datastore and server token, PostgreSQL dumps, and
-   object storage, then rehearse the k3s datastore and asset restore in isolation.
-3. Re-run `scripts/restore-drill.sh` with the latest **production** dump and the matching
-   release image. The recorded local drill used a current-schema synthetic dump, not production
-   data.
-4. Record measured worker/frontend/postgres usage and add requests/limits where the measurement
-   justifies them.
+See the [December recovery check](../../docs/planning/ISSUE_885_EVIDENCE.md#recovery-check-on-2026-12-29)
+for the latest production database and synthetic asset drill results, resource samples and
+remaining work for #885.

@@ -1,6 +1,6 @@
 # Issue #885 closeout evidence
 
-Status as of 2026-11-01, branch `chore/k3s-recovery-885` based on `origin/master` (`4892faae`).
+Initial evidence as of 2026-11-01, branch `chore/k3s-recovery-885` based on `origin/master` (`4892faae`).
 This page is the maintainer-facing index; the detailed inventory, scheduler contract and live
 commands live in [`deployment/k3s/README.md`](../../deployment/k3s/README.md#issue-885-closure-evidence).
 The restore runbook lives in [`docs/DEPLOYMENT.md`](../DEPLOYMENT.md#isolated-restore-drill).
@@ -14,7 +14,7 @@ The restore runbook lives in [`docs/DEPLOYMENT.md`](../DEPLOYMENT.md#isolated-re
 | Release-image migration Job before rollout; explicit migration/rollout/rollback sequence | Done | `.github/workflows/deploy-hetzner.yml`; `docs/DEPLOYMENT.md` |
 | Separate readiness from liveness; dependency failure removes API without restart storms | Done | `deployment/k3s/backend-deployment.yaml`; `backend/main.py` |
 | Verify scheduler ownership and safe API/worker scaling | **Done — one live Periodiq process, one worker pod, `Recreate`** | [scheduler ownership][k3s-sched]; `test_k3s_manifests.py` |
-| Confirm worker/other workload requests and limits against measured usage | Partial | [closure table][k3s-close]; frontend and Postgres have no budgets |
+| Confirm worker/other workload requests and limits against measured usage | Partial | [closure table][k3s-close]; frontend matches Git, Postgres is unbounded in production |
 | Document backups and demonstrate recovery in isolation | **PostgreSQL production dump + application readiness demonstrated; cluster state and assets pending** | [restore drill][drill]; evidence below |
 
 [k3s-inventory]: ../../deployment/k3s/README.md#workload-inventory-git-baseline
@@ -80,9 +80,45 @@ readiness: HTTP 200 status=ready postgres=healthy redis=healthy
 RESULT:    PASS
 ```
 
+## Recovery check on 2026-12-29
+
+Read-only inspection of the fallout namespace found one available replica each of the API,
+worker, frontend, PostgreSQL and Redis. The application was on v3.220.2. Both PVCs were bound
+to local-path storage. The frontend ran at 1m CPU and 5 MiB with the checked-in budget.
+PostgreSQL ran at 21m and 628 MiB with no live requests or limits. Normal deployment excludes
+the PostgreSQL manifest. The November sample reached 1,221 MiB, above the proposed 1 GiB
+limit. Measure peak usage during backup and load before applying a limit.
+
+The host schedules a daily PostgreSQL dump at 03:15 UTC, checks its archive listing and uses
+a 14-day age rule. The server held 16 daily dumps. No off-host copy was verified.
+The latest archive (03:15 UTC, 7,894,313 bytes) passed the [isolated drill][drill] with the
+deployed backend digest. Only scratch PostgreSQL and Redis received writes. The temporary
+RAM-backed dump was removed after the run.
+
+```text
+image    docker.io/elerevil/fo-shelter-be@sha256:7872c5baaa1eb333e49ce0a5afc76f82bb7c420f15fd7fcc513b62fbbad26fb4
+archive  586 entries, 61 tables, revision d4e5f6a7b8c9
+result   restore passed, HTTP 200 ready, PostgreSQL and Redis healthy
+```
+
+### Asset rehearsal
+
+From the repository root run `scripts/asset-restore-drill.sh` with Podman, the locally cached
+`docker.io/rustfs/rustfs:latest` image, AWS CLI v2, curl, OpenSSL and diff. The drill creates
+two synthetic objects, downloads them, destroys the source and restores them to a fresh
+loopback server with new credentials. Both key paths and contents matched on 2026-12-29.
+The image digest was `sha256:d56a18b722567850f35bb11f9767d145809e5a98548d4fd3b20fd77318db8774`.
+This checks current object bytes only. Production data, object metadata, versions, ACLs and
+retention were outside this exercise.
+
 ## Remaining before closing
 
-1. Confirm off-host retention and rehearse restore for the k3s datastore/server token and
-   RustFS/S3 assets; neither is automated in this repository today.
-2. Measure frontend/Postgres resource usage and add justified requests/limits (the live sample is
-   recorded above; the manifests still have no budgets for those two workloads).
+1. Verify that database dumps, assets and the k3s datastore and server token have protected
+   off-host copies. Record retention and the date of the oldest retrievable copy.
+2. Have a host administrator identify the datastore and rehearse the corresponding
+   [k3s restore](https://docs.k3s.io/datastore/backup-restore) on an isolated node with the
+   matching token. Record node readiness and workload inventory without exposing the token.
+   The server directory was root-only and unavailable to this session.
+3. Restore a production asset backup into an isolated bucket and compare the object inventory,
+   bytes and required metadata. Verify an application asset read there.
+4. Review PostgreSQL peak memory and agree on a rollout window before changing the live budget.

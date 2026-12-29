@@ -64,7 +64,7 @@ const timerActive = computed(
     Boolean(quest.duration_minutes)
 )
 
-const timeRemaining = computed<string | null>(() => {
+const remainingMs = computed(() => {
   if (!timerActive.value) return null
 
   const endMs =
@@ -74,12 +74,14 @@ const timeRemaining = computed<string | null>(() => {
         : null
       : parseStartTimeMs(quest.started_at as string) + (quest.duration_minutes ?? 0) * 60 * 1000
 
-  if (endMs === null) return null
-
-  const remaining = endMs - now.value
-  if (remaining <= 0) return '00:00:00'
-  return formatClock(remaining / 1000, { showHours: true })
+  return endMs === null ? null : Math.max(0, endMs - now.value)
 })
+
+const timeRemaining = computed(() =>
+  remainingMs.value === null
+    ? null
+    : formatClock(Math.ceil(remainingMs.value / 1000), { showHours: true })
+)
 
 const questProgress = computed(() => {
   void now.value
@@ -193,8 +195,8 @@ const actionButtonText = computed(() => {
   if (status === 'completed') return ''
   return {
     available: isStateQuest.value ? 'Check Objective' : 'Start Quest',
-    active: 'In Progress',
-    returning: 'Travelling Home',
+    active: remainingMs.value === 0 ? 'Waiting for return trip' : 'In Progress',
+    returning: remainingMs.value === 0 ? 'Confirming arrival' : 'Travelling Home',
     ready: 'Claim Rewards',
     locked: 'Locked',
   }[status]

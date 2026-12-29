@@ -2,7 +2,7 @@
 
 > [Vault 346](#standard-vault-346-2026-12-29) reached the Office and launched
 > Getting Started in the [#1034](https://github.com/ElderEvil/falloutProject/issues/1034)
-> playthrough. Quest return and rewards were outside this run.
+> playthrough. [Vault 348](#quest-return-in-vault-348) verified the return and claims.
 
 ## Choosing a new vault
 
@@ -360,6 +360,28 @@ The [onboarding browser tests](../../frontend/tests/e2e/onboarding-spotlight.spe
 cover the Back arrow, quest tabs and guide visibility on navigation.
 The [spotlight unit tests](../../frontend/tests/unit/components/progression/OnboardingSpotlight.test.ts)
 exercise all replay lessons, including equipment and departure.
+
+### Quest return in Vault 348
+
+A second isolated Standard run on 2026-12-29 repeated the same claims, construction
+and loadouts through Chromium. To exercise settlement, the local test advanced the
+production catch-up window by 16 minutes and set the development quest duration
+multiplier to 0.1. These timings do not measure normal play. The game worker and
+ordinary UI handled quest transitions and rewards.
+
+- Getting Started took two minutes plus a one-minute trip home. The server recorded
+  departure at 12:48:05 UTC and the start of the return at 12:50:31. At zero the
+  card still said **In Progress**. The disabled action now says **Waiting for return
+  trip** or **Confirming arrival** while awaiting the next server update. Neither
+  local timer unlocks a claim.
+- At 390 × 720, reload retained all three travellers. The balance stayed at 600
+  through arrival. Parties fell from 1/1 to 0/1 and one reward was ready.
+  **Review Later** and reload kept that reward available without payment.
+- At 1280 × 720, **Confirm & Claim** raised the balance to 800. The stored delivery
+  recorded 15 Nuka-Cola Quantum, one lunchbox, one Pool cue, 200 caps and a 150 XP
+  quest experience entry. The separate starter claim paid 300 caps. Reload showed
+  1,100 caps, zero ready quest rewards and Getting Started under Completed.
+  The guide advanced to developing a level 2 dweller. No repeat claim was offered.
 
 ### Experimental starts and new-vault handoff
 

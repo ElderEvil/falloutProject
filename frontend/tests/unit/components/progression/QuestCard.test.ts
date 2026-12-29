@@ -198,6 +198,26 @@ describe('QuestCard', () => {
     expect(icons(mountCard({}, { status: 'ready' }))).toContain('mdi:treasure-chest')
   })
 
+  it.each([
+    ['active', 'Waiting for return trip'],
+    ['returning', 'Confirming arrival'],
+  ] as const)('waits for the server after the %s timer ends', (status, message) => {
+    const wrapper = mountCard(
+      {
+        started_at: new Date(Date.now() - 7200000).toISOString(),
+        return_started_at:
+          status === 'returning' ? new Date(Date.now() - 3600000).toISOString() : null,
+        return_completes_at:
+          status === 'returning' ? new Date(Date.now() - 1000).toISOString() : null,
+      },
+      { status }
+    )
+
+    expect(wrapper.get('.quest-action-btn').text()).toContain(message)
+    expect(wrapper.get('.quest-action-btn').attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).not.toContain('Claim Rewards')
+  })
+
   it('renders a travelling quest disabled with a return ETA', () => {
     const wrapper = mountCard(
       {

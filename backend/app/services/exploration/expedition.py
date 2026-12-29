@@ -6,8 +6,7 @@ expedition_run rows.
 """
 
 import logging
-import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -21,17 +20,15 @@ from app.schemas.expedition import (
     AvailableSiteView,
     EnemySpec,
     ExpeditionResolveRequest,
-    NodeBranch,
-    NodeOutcome,
     SiteDefinition,
     SiteRoom,
     SiteRoomView,
-    rarity_meets_floor,
 )
-from app.schemas.exploration_event import CombatOutcomeSchema, EnemySchema, LootItemSchema
+from app.schemas.exploration_event import CombatOutcomeSchema, EnemySchema
 from app.services import catalog_service as data_loader
-from app.services.exploration.checks import roll_check, stat_value
+from app.services.exploration.checks import stat_value
 from app.services.exploration.combat_calculator import combat_calculator
+from app.services.exploration.dungeon import BranchResult, fight_pack, pay_reward_vault, resolve_room
 from app.services.exploration.event_service import (
     apply_exploration_damage,
     apply_exploration_radiation,
@@ -41,7 +38,6 @@ from app.services.exploration.event_service import (
 from app.services.exploration.expedition_views import build_view
 from app.services.exploration.journey_state import close_open_site_run
 from app.services.exploration.locking import lock_exploration_with_vault_claim
-from app.services.exploration.loot_calculator import loot_calculator
 from app.services.exploration.runs import rooms_for_run
 from app.services.exploration.site_combat_service import encounter_threat, initial_combat, resolve_turn
 from app.services.exploration.site_offers import (
@@ -67,34 +63,57 @@ from app.utils.time import utcnow
 logger = logging.getLogger(__name__)
 
 ALL_SITES_SCENARIO_EVENT = "scenario_all_sites"
-CACHE_CAPS = {"small": (5, 15), "standard": (10, 30), "rich": (20, 50)}
 
 
 @dataclass
-class BranchResult:
-    """Accumulated effects of one applied branch."""
+class ExplorationDungeonAdapter:
+    """Map room effects to the solo scout, their carried haul and the journey clock."""
 
-    texts: list[str] = field(default_factory=list)
-    check_passed: bool | None = None
-    damage_taken: int = 0
-    caps_gained: int = 0
-    loot_gained: list[str] = field(default_factory=list)
-    dweller_died: bool = False
-    defeated: bool = False
-    # Serialized EnemySpec dicts of the full pack fought; persisted into run.flags for retry + XP credit.
-    fought_enemies: list[dict] = field(default_factory=list)
-    # Per-enemy outcomes in fight order; surfaced to the client as the battle feed.
-    combat: list[dict] = field(default_factory=list)
+    session: AsyncSession
+    exploration: Exploration
 
-    def to_outcome(self) -> NodeOutcome:
-        return NodeOutcome(
-            check_passed=self.check_passed,
-            text=" ".join(self.texts),
-            damage_taken=self.damage_taken,
-            caps_gained=self.caps_gained,
-            loot_gained=self.loot_gained,
-            combat=self.combat,
-        )
+    @property
+    def party(self) -> tuple[UUID, ...]:
+        return (self.exploration.dweller_id,)
+
+    @property
+    def caps(self) -> int:
+        return self.exploration.total_caps_found
+
+    def stat(self, name: str) -> int:
+        return stat_value(self.exploration, name)
+
+    def fight(self, enemy: EnemySchema) -> CombatOutcomeSchema:
+        return combat_calculator.calculate_combat_outcome(self.exploration, enemy)
+
+    async def apply_damage(self, damage: int) -> bool:
+        await apply_exploration_damage(self.session, self.exploration, damage)
+        dweller = await dweller_crud.get(self.session, self.party[0])
+        return dweller.is_dead
+
+    async def apply_radiation(self, amount: int) -> None:
+        await apply_exploration_radiation(self.session, self.exploration, amount)
+
+    def change_caps(self, delta: int) -> None:
+        self.exploration.total_caps_found = max(0, self.caps + delta)
+
+    def credit_item(self, name: str, rarity: str, item_type: str) -> None:
+        apply_loot_find(self.exploration, item_name=name, rarity=rarity, item_type=item_type, caps=0)
+
+    async def log_event(self, description: str, *, health_loss: int = 0) -> None:
+        self.exploration.add_event(event_type="site", description=description, health_loss=health_loss or None)
+        self.session.add(self.exploration)
+        await self.session.flush()
+
+    async def pause(self) -> None:
+        from app.services.exploration_service import exploration_service
+
+        await exploration_service.pause_for_encounter(self.session, self.exploration)
+
+    def on_terminal(self) -> None:
+        from app.services.exploration_service import exploration_service
+
+        exploration_service.resume_from_encounter(self.exploration)
 
 
 async def _get_exploration(db_session: AsyncSession, exploration_id: UUID) -> Exploration:
@@ -109,169 +128,6 @@ async def _get_open_run(db_session: AsyncSession, exploration_id: UUID) -> Exped
     return run
 
 
-async def _log_site_event(
-    db_session: AsyncSession, exploration: Exploration, description: str, *, health_loss: int = 0
-) -> None:
-    exploration.add_event(event_type="site", description=description, health_loss=health_loss or None)
-    db_session.add(exploration)
-    await db_session.flush()
-
-
-def roll_gear(luck: int, item_type: str, floor: str | None, attempts: int = 3) -> LootItemSchema:
-    """Roll an item with a guaranteed rarity floor (bounded rerolls, eligible-pool fallback)."""
-    if floor is None:
-        return loot_calculator.roll_item(luck, item_type)
-    for _ in range(max(1, attempts)):
-        candidate = loot_calculator.roll_item(luck, item_type)
-        if rarity_meets_floor(candidate.rarity, floor):
-            return candidate
-    return loot_calculator.roll_item(luck, item_type, min_rarity=floor)
-
-
-async def _apply_branch(
-    db_session: AsyncSession,
-    exploration: Exploration,
-    luck: int,
-    branch: NodeBranch,
-    result: BranchResult,
-) -> None:
-    """Apply one terminal branch: cache, combat, trap, trade, or nothing."""
-    if branch.cache_tier is not None:
-        caps_min, caps_max = CACHE_CAPS[branch.cache_tier]
-        caps = random.randint(caps_min, caps_max)
-        exploration.total_caps_found += caps
-        result.caps_gained += caps
-        result.texts.append(f"Cache searched: +{caps} caps.")
-        item_type = branch.cache_item or ("junk" if branch.cache_tier != "small" else None)
-        if item_type is not None:
-            item = roll_gear(luck, item_type, branch.cache_floor)
-            apply_loot_find(exploration, item_name=item.name, rarity=item.rarity, item_type=item_type, caps=0)
-            result.loot_gained.append(f"{item.name} ({item.rarity})")
-            result.texts.append(f"Found {item.name} ({item.rarity}).")
-    if branch.combat_enemies:
-        await _fight_pack(db_session, exploration, branch.combat_enemies, result)
-        if result.defeated or result.dweller_died:
-            return
-    if branch.trap_damage_min is not None:
-        damage = random.randint(branch.trap_damage_min, branch.trap_damage_max or branch.trap_damage_min)
-        await _take_damage(db_session, exploration, damage, result)
-    if branch.trade_cost_caps:
-        exploration.total_caps_found = max(0, exploration.total_caps_found - branch.trade_cost_caps)
-        result.texts.append(f"Traded {branch.trade_cost_caps} caps.")
-
-
-async def _take_damage(db_session: AsyncSession, exploration: Exploration, damage: int, result: BranchResult) -> None:
-    await apply_exploration_damage(db_session, exploration, damage)
-    result.damage_taken += damage
-    dweller_obj = await dweller_crud.get(db_session, exploration.dweller_id)
-    if dweller_obj.is_dead:
-        result.dweller_died = True
-        result.texts.append(f"Took {damage} damage. The dweller died in the wasteland.")
-    else:
-        result.texts.append(f"Took {damage} damage.")
-
-
-async def _fight_enemy(
-    db_session: AsyncSession, exploration: Exploration, enemy: EnemySchema, result: BranchResult
-) -> CombatOutcomeSchema:
-    outcome = combat_calculator.calculate_combat_outcome(exploration, enemy)
-    if outcome.victory:
-        result.texts.append(f"Defeated {enemy.name}!")
-    else:
-        result.texts.append(f"Overpowered by {enemy.name}!")
-    result.combat.append({"enemy": enemy.name, "victory": outcome.victory, "damage_taken": outcome.health_loss})
-    await _take_damage(db_session, exploration, outcome.health_loss, result)
-    return outcome
-
-
-async def _fight_pack(
-    db_session: AsyncSession, exploration: Exploration, enemies: list[EnemySpec], result: BranchResult
-) -> None:
-    """Fight a pack in order, stopping at defeat or death and retaining it for retries."""
-    result.fought_enemies = [spec.model_dump() for spec in enemies]
-    for spec in enemies:
-        outcome = await _fight_enemy(db_session, exploration, data_loader.resolve_enemy_spec(spec), result)
-        if not outcome.victory:
-            result.defeated = True
-            return
-        if result.dweller_died:
-            return
-
-
-def _find_option(node_options: list, choice_id: str | None, *, required: bool):
-    if choice_id is None:
-        if required:
-            raise ValidationException("This room needs a choice: pass choice_id")
-        return None
-    for option in node_options:
-        if option.id == choice_id:
-            return option
-    raise ValidationException(f"Unknown choice {choice_id!r} for this room")
-
-
-async def _resolve_choice_branch(
-    db_session: AsyncSession,
-    exploration: Exploration,
-    option,
-    result: BranchResult,
-) -> None:
-    option_stat = stat_value(exploration, option.stat)
-    result.check_passed = roll_check(option_stat, option.difficulty)
-    if result.check_passed:
-        result.texts.append(f"{option.label}: success!")
-        await _apply_branch(db_session, exploration, stat_value(exploration, "luck"), option.success, result)
-    else:
-        result.texts.append(f"{option.label}: failed.")
-        if option.failure.trade_cost_caps and exploration.total_caps_found < option.failure.trade_cost_caps:
-            result.texts.append("No caps to salvage it with.")
-            return
-        await _apply_branch(db_session, exploration, stat_value(exploration, "luck"), option.failure, result)
-
-
-async def _resolve_node(
-    db_session: AsyncSession,
-    exploration: Exploration,
-    site: SiteDefinition,
-    room: SiteRoom,
-    choice_id: str | None,
-    result: BranchResult,
-) -> bool:
-    """Resolve one room node. Returns True when the finale vault was paid."""
-    node = room.node
-    luck = stat_value(exploration, "luck")
-
-    if node.kind == "combat":
-        await _fight_pack(db_session, exploration, node.enemies, result)
-        if result.defeated or result.dweller_died:
-            return False
-    elif node.kind == "choice":
-        option = _find_option(node.options, choice_id, required=True)
-        if option.success.trade_cost_caps and exploration.total_caps_found < option.success.trade_cost_caps:
-            result.texts.append(f"{option.label}: success, but short on caps — the deal falls back.")
-            await _apply_branch(db_session, exploration, luck, option.failure, result)
-        else:
-            await _resolve_choice_branch(db_session, exploration, option, result)
-    elif node.kind == "trap":
-        if node.options:
-            option = _find_option(node.options, choice_id, required=True)
-            await _resolve_choice_branch(db_session, exploration, option, result)
-        else:
-            damage = random.randint(node.damage_min or 0, node.damage_max or 0)
-            await _take_damage(db_session, exploration, damage, result)
-        if node.radiation:
-            await apply_exploration_radiation(db_session, exploration, node.radiation)
-    elif node.kind == "finale":
-        full_vault = True
-        if node.stat is not None and node.difficulty is not None:
-            full_vault = result.check_passed = roll_check(stat_value(exploration, node.stat), node.difficulty)
-            result.texts.append("Terminal cracked: full vault!" if full_vault else "Terminal resisted: half vault.")
-        await _pay_reward_vault(exploration, site, full=full_vault, result=result)
-        return True
-    else:
-        raise ValidationException(f"Unknown node kind {node.kind!r} in site {site.id}")
-    return False
-
-
 async def _require_payable(db_session: AsyncSession, exploration: Exploration, site: SiteDefinition) -> None:
     """Refuse a site payout (finale, cleared trivia, won combat) while another run keeps the site quiet.
 
@@ -282,34 +138,6 @@ async def _require_payable(db_session: AsyncSession, exploration: Exploration, s
         db_session, exploration.vault_id, site.id, include_open=False, other_than=_journey(exploration)
     ):
         raise ValidationException(f"{site.name} is quiet after a recent expedition")
-
-
-async def _pay_reward_vault(
-    exploration: Exploration,
-    site: SiteDefinition,
-    *,
-    full: bool,
-    result: BranchResult,
-) -> None:
-    vault = site.reward_vault
-    caps_min, caps_max = (vault.caps_min, vault.caps_max) if full else (vault.caps_min // 2, vault.caps_max // 2)
-    caps = random.randint(caps_min, caps_max)
-    exploration.total_caps_found += caps
-    result.caps_gained += caps
-    result.texts.append(f"Reward vault: +{caps} caps.")
-    if vault.item is not None:
-        attempts = vault.item.attempts if full else 1
-        item = roll_gear(stat_value(exploration, "luck"), vault.item.type, vault.item.floor, attempts)
-        apply_loot_find(exploration, item_name=item.name, rarity=item.rarity, item_type=vault.item.type, caps=0)
-        result.loot_gained.append(f"{item.name} ({item.rarity})")
-        result.texts.append(f"Claimed {item.name} ({item.rarity}).")
-    for _ in range(vault.junk_bundles):
-        junk = loot_calculator.select_random_junk(stat_value(exploration, "luck"))
-        apply_loot_find(exploration, item_name=junk.name, rarity=junk.rarity, item_type="junk", caps=0)
-        result.loot_gained.append(f"{junk.name} ({junk.rarity})")
-    for _ in range(vault.stimpaks):
-        apply_loot_find(exploration, item_name="Stimpak", rarity="Common", item_type="stimpak", caps=0)
-        result.loot_gained.append("Stimpak")
 
 
 async def _refresh_run(db_session: AsyncSession, run: ExpeditionRun) -> ExpeditionRun:
@@ -520,10 +348,9 @@ class ExpeditionService:
                     flags["combat"] = initial_combat(site)
             run.flags = flags
 
-        from app.services.exploration_service import exploration_service
-
-        await exploration_service.pause_for_encounter(db_session, exploration)
-        await _log_site_event(db_session, exploration, f"Entered {site.name}: {rooms_for_run(site, run)[0].flavor}")
+        ctx = ExplorationDungeonAdapter(db_session, exploration)
+        await ctx.pause()
+        await ctx.log_event(f"Entered {site.name}: {rooms_for_run(site, run)[0].flavor}")
         await db_session.commit()
         return build_view(exploration_id, site, run, exploration, dweller=dweller_obj)
 
@@ -663,21 +490,18 @@ class ExpeditionService:
                     raise ValidationException(f"{site.name} is already spent for this journey")
             await _require_payable(db_session, exploration, site)
 
+        ctx = ExplorationDungeonAdapter(db_session, exploration)
         result = BranchResult()
         pending = run.flags.get("pending_fight")
         if pending is not None and pending.get("room_id") == room.id:
             # Push-on after a defeat: replay the recorded pack; never re-roll the original choice/check that led to
             # the failed branch.
-            await _fight_pack(
-                db_session, exploration, [EnemySpec(**spec_dict) for spec_dict in pending["enemies"]], result
-            )
+            await fight_pack(ctx, [EnemySpec(**spec_dict) for spec_dict in pending["enemies"]], result)
             finale_paid = False
         else:
-            finale_paid = await _resolve_node(db_session, exploration, site, room, request.choice_id, result)
+            finale_paid = await resolve_room(ctx, site, room, request.choice_id, result)
         outcome = result.to_outcome()
-        await _log_site_event(
-            db_session,
-            exploration,
+        await ctx.log_event(
             f"{site.name} — {room.name}: {outcome.text}",
             health_loss=result.damage_taken,
         )
@@ -714,9 +538,7 @@ class ExpeditionService:
             run.room_cursor = min(run.room_cursor + 1, len(rooms) - 1)
         run = await _refresh_run(db_session, run)
         if run.status in CONSUMING_STATUSES:
-            from app.services.exploration_service import exploration_service
-
-            exploration_service.resume_from_encounter(exploration)
+            ctx.on_terminal()
         await db_session.commit()
         await notification_service.deliver_deferred_notifications(db_session)
         return build_view(
@@ -758,6 +580,7 @@ class ExpeditionService:
         if request.choice_id not in {option.id for option in question.options}:
             raise ValidationException(f"Unknown answer {request.choice_id!r} for this question")
 
+        ctx = ExplorationDungeonAdapter(db_session, exploration)
         result = BranchResult()
         raider = trivia_raider(room, run)
         correct = request.choice_id == question.correct_option_id
@@ -777,12 +600,10 @@ class ExpeditionService:
             )
             if cleared:
                 await _require_payable(db_session, exploration, site)
-                await _pay_reward_vault(exploration, site, full=True, result=result)
+                pay_reward_vault(ctx, site, full=True, result=result)
                 run.status = ExpeditionRunStatus.CLEARED
                 run.finished_at = utcnow()
-                from app.services.exploration_service import exploration_service
-
-                exploration_service.resume_from_encounter(exploration)
+                ctx.on_terminal()
             else:
                 result.texts.append("Next question.")
         else:
@@ -798,7 +619,7 @@ class ExpeditionService:
             run.flags = {**run.flags, "combat": combat}
 
         outcome = result.to_outcome()
-        await _log_site_event(db_session, exploration, f"{site.name}: {outcome.text}")
+        await ctx.log_event(f"{site.name}: {outcome.text}")
         await auto_use_supplies(db_session, exploration)
         run = await _refresh_run(db_session, run)
         if cleared:
@@ -851,10 +672,11 @@ class ExpeditionService:
         if request.expected_round is not None and request.expected_round != current["round"]:
             raise ResourceConflictException("Combat has advanced; refresh the encounter before attacking again")
         state, won, lost, damage = resolve_turn(current, dweller, use_skill=request.use_skill)
+        ctx = ExplorationDungeonAdapter(db_session, exploration)
         result = BranchResult(damage_taken=damage)
         if won:
             await _require_payable(db_session, exploration, site)
-            await _pay_reward_vault(exploration, site, full=True, result=result)
+            pay_reward_vault(ctx, site, full=True, result=result)
             result.texts.insert(0, "Encounter won.")
             exploration.enemies_encountered += len(state["opponents"])
             run.status = ExpeditionRunStatus.CLEARED
@@ -869,13 +691,11 @@ class ExpeditionService:
         db_session.add(dweller)
         if won or lost:
             run.finished_at = utcnow()
-            from app.services.exploration_service import exploration_service
-
-            exploration_service.resume_from_encounter(exploration)
+            ctx.on_terminal()
         # Flush the health mutation before the run row, all within this owner's transaction.
         await db_session.flush([dweller, exploration])
         outcome = result.to_outcome()
-        await _log_site_event(db_session, exploration, f"{site.name}: {outcome.text}", health_loss=damage)
+        await ctx.log_event(f"{site.name}: {outcome.text}", health_loss=damage)
         run = await _refresh_run(db_session, run)
         if won:
             vault = await crud.vault.get(db_session, exploration.vault_id)
@@ -916,10 +736,9 @@ class ExpeditionService:
             raise ValidationException(f"Unknown expedition site: {run.site_id!r}")
         run = await _refresh_run(db_session, run)
 
-        from app.services.exploration_service import exploration_service
-
-        exploration_service.resume_from_encounter(exploration)
-        await _log_site_event(db_session, exploration, f"Retreated from {site.name} with whatever was carried.")
+        ctx = ExplorationDungeonAdapter(db_session, exploration)
+        ctx.on_terminal()
+        await ctx.log_event(f"Retreated from {site.name} with whatever was carried.")
         await db_session.commit()
         dweller_obj = await dweller_crud.get(db_session, exploration.dweller_id)
         return build_view(exploration_id, site, run, exploration, dweller=dweller_obj)

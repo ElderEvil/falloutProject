@@ -98,8 +98,9 @@ async def test_timestamp_inventory_matches_migrated_schema(utc_connection: Async
     # social_event table: two UTC columns (created_at, updated_at) and one more producing table.
     # The fallen-encounter migration adds dweller.fallen_met_at: one UTC column, no new table.
     # Bug reports add created_at and updated_at on one new table.
-    assert len(expected) == 180
-    assert len({table for table, _ in expected}) == 53
+    # Quest attempts add created_at, updated_at and finished_at on one new table.
+    assert len(expected) == 183
+    assert len({table for table, _ in expected}) == 54
     rows = await utc_connection.execute(
         text(
             "SELECT table_name, column_name, data_type FROM information_schema.columns "

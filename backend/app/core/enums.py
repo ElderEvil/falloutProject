@@ -562,6 +562,15 @@ class NotificationPriority(StrEnum):
     URGENT = "urgent"  # Critical, needs immediate action
 
 
+class QuestDungeonStatus(StrEnum):
+    OUTBOUND = "outbound"
+    WAITING = "waiting"
+    PLAYING = "playing"
+    CLEARED = "cleared"
+    RETREATED = "retreated"
+    DEFEATED = "defeated"
+
+
 class QuestType(StrEnum):
     MAIN = "main"
     SIDE = "side"

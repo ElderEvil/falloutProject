@@ -98,6 +98,7 @@ PG_ENUM_LABELS_SNAPSHOT: dict[str, set[str]] = {
     "outfittypeenum": {"COMMON", "RARE", "LEGENDARY", "POWER_ARMOR", "TIERED"},
     "placekind": {"PLACE", "VAULT"},
     "pregnancystatusenum": {"PREGNANT", "DELIVERED", "MISCARRIED"},
+    "questdungeonstatus": {"OUTBOUND", "WAITING", "PLAYING", "CLEARED", "RETREATED", "DEFEATED"},
     "questtype": {"MAIN", "SIDE", "DAILY", "EVENT", "REPEATABLE"},
     "rarityenum": {"COMMON", "RARE", "LEGENDARY"},
     "relationshiptypeenum": {"ACQUAINTANCE", "FRIEND", "ROMANTIC", "PARTNER", "MARRIED", "RIVAL", "EX"},

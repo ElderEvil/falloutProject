@@ -92,96 +92,87 @@ export const useEquipmentStore = defineStore('equipment', () => {
     }
   }
 
-  async function equipWeapon(dwellerId: string, weaponId: string): Promise<Weapon | null> {
+  async function changeGear<T>(
+    action: () => Promise<T>,
+    apply: (result: T) => void,
+    success: string,
+    failure: string
+  ): Promise<T | null> {
     const isCurrent = captureContext()
     try {
-      const weapon = await equipmentService.equipWeapon(dwellerId, weaponId)
+      const result = await action()
       if (!isCurrent()) return null
-
-      // Update local state: unequip from previous dweller, equip to new dweller
-      const weaponIndex = weapons.value.findIndex((w) => w.id === weaponId)
-      if (weaponIndex !== -1) {
-        weapons.value[weaponIndex] = weapon
-      }
-
-      await refreshRosterAfterEquip()
+      apply(result)
+      // The server has confirmed the slot. Reconcile both roster projections
+      // independently of the detail refresh so they don't delay the picker.
+      void refreshRosterAfterEquip()
       if (!isCurrent()) return null
-      toast.success('Weapon equipped successfully!')
-      return weapon
+      toast.success(success)
+      return result
     } catch (err) {
-      if (!isCurrent()) return null
-      handleStoreError(err, 'Failed to equip weapon')
+      if (isCurrent()) handleStoreError(err, failure)
       return null
     }
   }
 
-  async function unequipWeapon(weaponId: string): Promise<Weapon | null> {
-    const isCurrent = captureContext()
-    try {
-      const weapon = await equipmentService.unequipWeapon(weaponId)
-      if (!isCurrent()) return null
-
-      // Update local state
-      const weaponIndex = weapons.value.findIndex((w) => w.id === weaponId)
-      if (weaponIndex !== -1) {
-        weapons.value[weaponIndex] = weapon
-      }
-
-      await refreshRosterAfterEquip()
-      if (!isCurrent()) return null
-      toast.success('Weapon unequipped successfully!')
-      return weapon
-    } catch (err) {
-      if (!isCurrent()) return null
-      handleStoreError(err, 'Failed to unequip weapon')
-      return null
-    }
+  function equipWeapon(dwellerId: string, itemId: string) {
+    return changeGear(
+      () => equipmentService.equipWeapon(dwellerId, itemId),
+      (item) => {
+        const index = weapons.value.findIndex((entry) => entry.id === itemId)
+        if (index !== -1) weapons.value[index] = item
+        useDwellerFilterStore().patchEquipment(dwellerId, { weapon: item })
+      },
+      'Weapon equipped successfully!',
+      'Failed to equip weapon'
+    )
   }
 
-  async function equipOutfit(dwellerId: string, outfitId: string): Promise<Outfit | null> {
-    const isCurrent = captureContext()
-    try {
-      const outfit = await equipmentService.equipOutfit(dwellerId, outfitId)
-      if (!isCurrent()) return null
-
-      // Update local state: unequip from previous dweller, equip to new dweller
-      const outfitIndex = outfits.value.findIndex((o) => o.id === outfitId)
-      if (outfitIndex !== -1) {
-        outfits.value[outfitIndex] = outfit
-      }
-
-      await refreshRosterAfterEquip()
-      if (!isCurrent()) return null
-      toast.success('Outfit equipped successfully!')
-      return outfit
-    } catch (err) {
-      if (!isCurrent()) return null
-      handleStoreError(err, 'Failed to equip outfit')
-      return null
-    }
+  function unequipWeapon(itemId: string, dwellerId?: string) {
+    return changeGear(
+      async () => {
+        await equipmentService.unequipWeapon(itemId)
+        return true
+      },
+      () => {
+        const item = weapons.value.find((entry) => entry.id === itemId)
+        const owner = dwellerId ?? item?.dweller_id
+        if (item) item.dweller_id = null
+        if (owner) useDwellerFilterStore().patchEquipment(owner, { weapon: null })
+      },
+      'Weapon unequipped successfully!',
+      'Failed to unequip weapon'
+    )
   }
 
-  async function unequipOutfit(outfitId: string): Promise<Outfit | null> {
-    const isCurrent = captureContext()
-    try {
-      const outfit = await equipmentService.unequipOutfit(outfitId)
-      if (!isCurrent()) return null
+  function equipOutfit(dwellerId: string, itemId: string) {
+    return changeGear(
+      () => equipmentService.equipOutfit(dwellerId, itemId),
+      (item) => {
+        const index = outfits.value.findIndex((entry) => entry.id === itemId)
+        if (index !== -1) outfits.value[index] = item
+        useDwellerFilterStore().patchEquipment(dwellerId, { outfit: item })
+      },
+      'Outfit equipped successfully!',
+      'Failed to equip outfit'
+    )
+  }
 
-      // Update local state
-      const outfitIndex = outfits.value.findIndex((o) => o.id === outfitId)
-      if (outfitIndex !== -1) {
-        outfits.value[outfitIndex] = outfit
-      }
-
-      await refreshRosterAfterEquip()
-      if (!isCurrent()) return null
-      toast.success('Outfit unequipped successfully!')
-      return outfit
-    } catch (err) {
-      if (!isCurrent()) return null
-      handleStoreError(err, 'Failed to unequip outfit')
-      return null
-    }
+  function unequipOutfit(itemId: string, dwellerId?: string) {
+    return changeGear(
+      async () => {
+        await equipmentService.unequipOutfit(itemId)
+        return true
+      },
+      () => {
+        const item = outfits.value.find((entry) => entry.id === itemId)
+        const owner = dwellerId ?? item?.dweller_id
+        if (item) item.dweller_id = null
+        if (owner) useDwellerFilterStore().patchEquipment(owner, { outfit: null })
+      },
+      'Outfit unequipped successfully!',
+      'Failed to unequip outfit'
+    )
   }
 
   // Getters

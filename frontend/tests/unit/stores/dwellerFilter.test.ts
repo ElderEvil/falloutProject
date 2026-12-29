@@ -542,6 +542,44 @@ describe('DwellerFilter Store', () => {
   })
 
   describe('fetchDwellerDetails', () => {
+    it('shares a navigation read and prevents it from undoing a newer gear refresh', async () => {
+      const initial = queued()
+      const first = store.fetchDwellerDetails(UUID)
+      const mounted = store.fetchDwellerDetails(UUID)
+      expect(getApi).toHaveBeenCalledOnce()
+      const current = dweller(UUID, { weapon: { id: 'w1' } })
+      getApi.mockResolvedValueOnce({ data: current })
+      await store.fetchDwellerDetails(UUID, true)
+      initial.resolve({ data: dweller(UUID) })
+      expect(await Promise.all([first, mounted])).toEqual([current, current])
+      expect(store.detailedDwellers[UUID]).toEqual(current)
+    })
+
+    it('keeps chat on the replacement read when the original fails first', async () => {
+      const original = queued()
+      const chat = store.fetchDwellerDetails(UUID)
+      const refresh = queued()
+      const forced = store.fetchDwellerDetails(UUID, true)
+      original.reject(new Error('obsolete'))
+      const current = dweller(UUID)
+      refresh.resolve({ data: current })
+      expect(await Promise.all([chat, forced])).toEqual([current, current])
+    })
+
+    it('drops an in-flight profile when leaving a vault', async () => {
+      const vault = useVaultStore()
+      vault.activeVaultId = 'a'
+      const request = queued()
+      const read = store.fetchDwellerDetails(UUID)
+      const replacement = queued()
+      const forced = store.fetchDwellerDetails(UUID, true)
+      vault.activeVaultId = 'b'
+      request.resolve({ data: dweller(UUID) })
+      replacement.resolve({ data: dweller(UUID) })
+      expect(await Promise.all([read, forced])).toEqual([null, null])
+      expect(store.detailedDwellers[UUID]).toBeUndefined()
+    })
+
     it("does not reuse a previous account's cached dweller", async () => {
       const authStore = useAuthStore()
       authStore.user = { id: 'user-a', username: 'Alice' }

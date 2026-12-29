@@ -198,7 +198,7 @@ export function useDwellerDetail(
     if (!authStore.isAuthenticated || !dwellerId.value) return
     const requestedId = dwellerId.value
     const seq = ++loadSeq
-    loading.value = true
+    loading.value = !dweller.value || route.query.from === 'raids'
     // The cached profile can predate a raid settlement.
     const fetched =
       route.query.from === 'raids'

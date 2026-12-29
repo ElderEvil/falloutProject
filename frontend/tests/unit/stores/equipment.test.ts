@@ -68,6 +68,27 @@ describe('equipment store error feedback', () => {
     }
   )
 
+  it('clears the equipped slot on a bodyless success without waiting for roster reads', async () => {
+    const store = useEquipmentStore()
+    useVaultStore().activeVaultId = 'vault-a'
+    const filter = useDwellerFilterStore()
+    const weapon = { id: 'w1', dweller_id: 'd1' }
+    filter.detailedDwellers.d1 = { id: 'd1', weapon } as never
+    store.weapons = [weapon] as never
+    let finish!: () => void
+    vi.spyOn(filter, 'refreshDwellerProjections').mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve
+      })
+    )
+    vi.mocked(equipmentService.unequipWeapon).mockResolvedValueOnce(undefined)
+    const pending = store.unequipWeapon('w1', 'd1')
+    await vi.waitFor(() => expect(filter.detailedDwellers.d1?.weapon).toBeNull())
+    expect(store.getAvailableWeapons()).toEqual([{ id: 'w1', dweller_id: null }])
+    expect(await pending).toBe(true)
+    finish()
+  })
+
   it('suppresses success when switching vaults during roster refresh', async () => {
     const store = useEquipmentStore()
     useVaultStore().activeVaultId = 'vault-a'

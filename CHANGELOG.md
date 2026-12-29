@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.229.0 (2026-12-29)
+
+### Features
+
+* speed up dweller profiles and weapon and outfit changes ([#2169](https://github.com/ElderEvil/falloutProject/issues/2169)) 4a89902
+
 ## 3.228.0 (2026-12-29)
 
 ### Features

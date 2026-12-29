@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.221.0 (2026-12-29)
+
+### Features
+
+* resolve site combat for parties of up to three dwellers e7a4390
+* support one to three fighters in expedition site combat ([#2159](https://github.com/ElderEvil/falloutProject/issues/2159)) 1b829d0, closes #1649 #2158
+
 ## 3.220.3 (2026-12-29)
 
 ### Bug Fixes

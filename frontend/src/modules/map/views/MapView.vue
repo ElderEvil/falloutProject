@@ -504,15 +504,16 @@ async function handleDispatch(payload: {
     return
   isDispatching.value = true
   try {
-    await explorationStore.dispatchToLocation(
+    const dispatched = await explorationStore.dispatchToLocation(
       vaultId.value,
       payload.dwellerIds,
       location.id,
       payload.supplies,
       payload.purpose
     )
+    if (dispatched === null) return
     showModal.value = false
-    await mapStore.refreshMap(vaultId.value)
+    void mapStore.refreshMap(vaultId.value)
     const verb = payload.purpose === 'trade' ? 'shopping trip sent' : 'dispatch sent'
     toast.success(`${location.name} — ${verb}`)
   } catch (err) {

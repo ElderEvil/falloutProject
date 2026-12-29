@@ -132,9 +132,9 @@ export const useDwellerManagementStore = defineStore('dwellerManagement', () => 
     }
   }
 
-  function markPartyAway(ids: string[]) {
+  function markPartyAway(ids: string[], status: 'questing' | 'exploring' = 'questing') {
     for (const id of ids) {
-      patchRoomAssignment(id, null, 'questing')
+      patchRoomAssignment(id, null, status)
     }
   }
 

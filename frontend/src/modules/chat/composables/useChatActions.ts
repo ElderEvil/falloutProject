@@ -211,10 +211,11 @@ export function useChatActions(options: UseChatActionsOptions) {
         progress.progress_percentage >= 100
       ) {
         const result = await explorationStore.completeExploration(action.exploration_id)
+        if (result === null) return false
         if (!result?.rewards_summary)
           toast.success(`${options.dwellerName}'s exploration completed!`)
       } else {
-        await explorationStore.recallDweller(action.exploration_id)
+        if ((await explorationStore.recallDweller(action.exploration_id)) === null) return false
       }
 
       await dwellerStore.fetchDwellerDetails(options.dwellerId, true)

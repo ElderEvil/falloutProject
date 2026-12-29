@@ -5,12 +5,14 @@ import { useToast } from '@/core/composables/useToast'
 import { useSse } from '@/core/composables/useEventStream'
 import { addPendingReport } from '../composables/usePendingReports'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
+import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { explorationUpdatesDisabled } from '@/modules/profile/stores/profile'
 import {
   explorationApi,
   type ExplorationCompleteResponse,
   type ExplorationPartyMember,
+  type ExplorationRead,
   type ExplorationReadShort,
   type ExplorationSendRequest,
   type RedirectTarget,
@@ -201,7 +203,7 @@ function isNotFoundError(err: unknown): boolean {
 
 export const useExplorationStore = defineStore('exploration', () => {
   const toast = useToast()
-  const { filter: dwellerFilter } = useDwellerStore()
+  const { filter: dwellerFilter, management } = useDwellerStore()
   const authStore = useAuthStore()
 
   const explorations = ref<Exploration[]>([])
@@ -221,6 +223,19 @@ export const useExplorationStore = defineStore('exploration', () => {
   let currentVaultId = ''
   /** The vault whose list was asked for last; slower answers for any other vault are dropped. */
   let listedVaultId = ''
+  let mutationRevision = 0
+  let loadingRequest = 0
+
+  // A poll started before a confirmed change must not resurrect a finished run
+  // or erase a new departure.
+  function captureRead(listed = listedVaultId) {
+    const revision = mutationRevision
+    const session = authStore.sessionGeneration
+    return () =>
+      revision === mutationRevision &&
+      listed === listedVaultId &&
+      session === authStore.sessionGeneration
+  }
 
   function getExplorationByDwellerId(dwellerId: string) {
     const matches = explorations.value.filter(
@@ -404,76 +419,91 @@ export const useExplorationStore = defineStore('exploration', () => {
     return true
   }
 
-  // Actions
-  async function sendDwellerToWasteland(
+  function expeditionFrom(result: ExplorationRead | ExplorationCompleteResponse) {
+    return 'exploration' in result ? result.exploration : result
+  }
+
+  async function mutateExpedition<T extends ExplorationRead | ExplorationCompleteResponse>(
+    request: () => Promise<T>,
+    failure: string,
+    departing?: string[]
+  ): Promise<T | null> {
+    const session = authStore.sessionGeneration
+    const listed = listedVaultId
+    const vault = useVaultStore()
+    const active = vault.activeVaultId
+    const stale = (vaultId?: string) =>
+      session !== authStore.sessionGeneration ||
+      (listed !== listedVaultId && listedVaultId !== vaultId) ||
+      (active !== vault.activeVaultId && vault.activeVaultId !== vaultId)
+    const loading = ++loadingRequest
+    isLoading.value = true
+    error.value = null
+    try {
+      const result = await request()
+      const run = expeditionFrom(result)
+      if (stale(run.vault_id)) return null
+      mutationRevision++
+      upsertExploration(run as unknown as Exploration)
+      if (departing) management.markPartyAway(departing, 'exploring')
+      if ('exploration' in result) {
+        if (result.rewards_summary)
+          lastRewards.value = result.rewards_summary as unknown as RewardsSummary
+        if (run.status === 'returning') toast.success('Dweller recalled — heading home')
+        else if (result.rewards_summary) toast.success('Exploration completed successfully!')
+      }
+      // The receipt is authoritative. Reconcile health and room listings in the background.
+      void dwellerFilter.refreshDwellerProjections(run.vault_id)
+      return result
+    } catch (err) {
+      if (stale()) return null
+      handleStoreError(err, failure)
+      error.value = failure
+      throw err
+    } finally {
+      if (loading === loadingRequest) isLoading.value = false
+    }
+  }
+
+  function sendDwellerToWasteland(
     vaultId: string,
     dwellerId: string,
     duration: number,
     stimpaks: number = 0,
     radaways: number = 0,
     headingDegrees?: number
-  ): Promise<Exploration> {
-    isLoading.value = true
-    error.value = null
-    try {
-      const body: ExplorationSendRequest = {
-        dweller_id: dwellerId,
-        duration,
-        stimpaks,
-        radaways,
-      }
-      if (headingDegrees !== undefined) body.heading_degrees = headingDegrees
-      const exploration = (await explorationApi.sendDwellerToWasteland(
-        vaultId,
-        body
-      )) as unknown as Exploration
-
-      explorations.value.push(exploration)
-      activeExplorations.value[exploration.id] = exploration
-      // The dweller left their room: both projections must follow before the caller moves on.
-      await dwellerFilter.refreshDwellerProjections(vaultId)
-
-      return exploration
-    } catch (err) {
-      handleStoreError(err, 'Failed to send dweller to wasteland')
-      error.value = 'Failed to send dweller to wasteland'
-      throw err
-    } finally {
-      isLoading.value = false
-    }
+  ) {
+    const body: ExplorationSendRequest = { dweller_id: dwellerId, duration, stimpaks, radaways }
+    if (headingDegrees !== undefined) body.heading_degrees = headingDegrees
+    return mutateExpedition(
+      () => explorationApi.sendDwellerToWasteland(vaultId, body),
+      'Failed to send dweller to wasteland',
+      [dwellerId]
+    )
   }
 
-  async function dispatchToLocation(
+  function dispatchToLocation(
     vaultId: string,
     dwellerIds: string[],
     locationId: string,
     supplies: { stimpaks: number; radaways: number } = { stimpaks: 0, radaways: 0 },
     purpose: 'clear' | 'trade' = 'clear'
-  ): Promise<Exploration> {
-    isLoading.value = true
-    error.value = null
-    try {
-      if (!authStore.token) throw new Error('Not authenticated')
-      // The generated schema types events/loot as loose records; the wire payload
-      // is the same exploration shape the store already consumes everywhere.
-      const exploration = (await explorationApi.dispatchToLocation(vaultId, {
-        dwellerIds,
-        locationId,
-        stimpaks: supplies.stimpaks,
-        radaways: supplies.radaways,
-        purpose,
-      })) as unknown as Exploration
-      upsertExploration(exploration)
-      await dwellerFilter.refreshDwellerProjections(vaultId)
-      return exploration
-    } catch (err) {
-      handleStoreError(err, 'Failed to dispatch dweller')
-      error.value = 'Failed to dispatch dweller'
-      throw err
-    } finally {
-      isLoading.value = false
-    }
+  ) {
+    return mutateExpedition(
+      () => {
+        if (!authStore.token) throw new Error('Not authenticated')
+        return explorationApi.dispatchToLocation(vaultId, {
+          dwellerIds,
+          locationId,
+          ...supplies,
+          purpose,
+        })
+      },
+      'Failed to dispatch dweller',
+      [...dwellerIds]
+    )
   }
+
   async function redirectExploration(
     explorationId: string,
     target: RedirectTarget
@@ -520,8 +550,8 @@ export const useExplorationStore = defineStore('exploration', () => {
     silent = false
   ): Promise<Exploration[]> {
     listedVaultId = vaultId
-    const session = authStore.sessionGeneration
-    const isCurrent = () => vaultId === listedVaultId && session === authStore.sessionGeneration
+    const isCurrent = captureRead()
+    const loading = silent ? null : ++loadingRequest
     if (!silent) {
       isLoading.value = true
       error.value = null
@@ -556,13 +586,12 @@ export const useExplorationStore = defineStore('exploration', () => {
       }
       throw err
     } finally {
-      if (!silent) isLoading.value = false
+      if (loading === loadingRequest) isLoading.value = false
     }
   }
 
   async function fetchPartiesForActiveExplorations(vaultId: string): Promise<void> {
-    const listed = listedVaultId
-    const session = authStore.sessionGeneration
+    const isCurrent = captureRead()
     const activeRuns = Object.values(activeExplorations.value)
     const nextPartyMap: Record<string, ExplorationPartyMember[]> = {}
     for (const exploration of activeRuns) {
@@ -580,7 +609,7 @@ export const useExplorationStore = defineStore('exploration', () => {
         nextPartyMap[exploration.id] = []
       }
     }
-    if (listed !== listedVaultId || session !== authStore.sessionGeneration) return
+    if (!isCurrent()) return
     explorationPartyMap.value = nextPartyMap
   }
 
@@ -592,21 +621,22 @@ export const useExplorationStore = defineStore('exploration', () => {
     vaultId: string,
     options: { includeParties?: boolean; silent?: boolean } = {}
   ): Promise<Exploration[]> {
-    const session = authStore.sessionGeneration
+    const isCurrent = captureRead(vaultId)
     const active = await fetchExplorationsByVault(vaultId, true, options.silent ?? false)
-    const isCurrent = vaultId === listedVaultId && session === authStore.sessionGeneration
-    if (options.includeParties && isCurrent) {
+    if (options.includeParties && isCurrent()) {
       await fetchPartiesForActiveExplorations(vaultId)
     }
     return active
   }
 
   async function fetchExplorationDetails(explorationId: string): Promise<Exploration> {
+    const isCurrent = captureRead()
     try {
       const exploration = (await explorationApi.getExploration(
         explorationId
       )) as unknown as Exploration
 
+      if (!isCurrent()) return exploration
       // Update in explorations list, including direct links to completed runs
       // that are absent from the active-only collection.
       upsertExploration(exploration)
@@ -629,50 +659,18 @@ export const useExplorationStore = defineStore('exploration', () => {
     }
   }
 
-  async function recallDweller(explorationId: string): Promise<ExplorationCompleteResponse> {
-    isLoading.value = true
-    error.value = null
-    try {
-      const response = await explorationApi.recallDweller(explorationId)
-
-      if (response.rewards_summary)
-        lastRewards.value = response.rewards_summary as unknown as RewardsSummary
-
-      upsertExploration(response.exploration as unknown as Exploration)
-      await dwellerFilter.refreshDwellerProjections(response.exploration.vault_id)
-
-      toast.success('Dweller recalled — heading home')
-      return response
-    } catch (err) {
-      handleStoreError(err, 'Failed to recall dweller')
-      error.value = 'Failed to recall dweller'
-      throw err
-    } finally {
-      isLoading.value = false
-    }
+  function recallDweller(explorationId: string) {
+    return mutateExpedition(
+      () => explorationApi.recallDweller(explorationId),
+      'Failed to recall dweller'
+    )
   }
 
-  async function completeExploration(explorationId: string): Promise<ExplorationCompleteResponse> {
-    isLoading.value = true
-    error.value = null
-    try {
-      const response = await explorationApi.completeExploration(explorationId)
-
-      if (response.rewards_summary)
-        lastRewards.value = response.rewards_summary as unknown as RewardsSummary
-
-      upsertExploration(response.exploration as unknown as Exploration)
-      await dwellerFilter.refreshDwellerProjections(response.exploration.vault_id)
-
-      if (response.rewards_summary) toast.success('Exploration completed successfully!')
-      return response
-    } catch (err) {
-      handleStoreError(err, 'Failed to complete exploration')
-      error.value = 'Failed to complete exploration'
-      throw err
-    } finally {
-      isLoading.value = false
-    }
+  function completeExploration(explorationId: string) {
+    return mutateExpedition(
+      () => explorationApi.completeExploration(explorationId),
+      'Failed to complete exploration'
+    )
   }
 
   function clearError(): void {

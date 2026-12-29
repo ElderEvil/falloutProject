@@ -126,7 +126,7 @@ export function useSendToWasteland(vaultId: () => string | null) {
     const { dwellerId, firstName, lastName } = pendingDweller.value
     const heading = pendingDweller.value.headingDegrees ?? suggestedHeading.value
     try {
-      await explorationStore.sendDwellerToWasteland(
+      const dispatched = await explorationStore.sendDwellerToWasteland(
         vId,
         dwellerId,
         payload.duration,
@@ -134,6 +134,7 @@ export function useSendToWasteland(vaultId: () => string | null) {
         payload.radaways,
         heading ?? undefined
       )
+      if (dispatched === null) return false
       toast.success(
         `${firstName} ${lastName ?? ''} sent to the wasteland for ${payload.duration} hour(s)!`
       )

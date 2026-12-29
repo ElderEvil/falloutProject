@@ -76,7 +76,7 @@ export const useQuestStore = defineStore('quest', () => {
   const toast = useToast()
   const authStore = useAuthStore()
   // Rooms render the roster slice; every party mutation refreshes both projections.
-  const dwellerFilter = useDwellerStore().filter
+  const { filter: dwellerFilter, management } = useDwellerStore()
 
   // State
   const quests = ref<QuestRead[]>([])
@@ -185,8 +185,17 @@ export const useQuestStore = defineStore('quest', () => {
       if (!silent) pendingReads.value++
       const quests = await questApi.listVaultQuests(vaultId)
       if (request !== vaultRequest || session !== authStore.sessionGeneration) return
+      // The board read settles elapsed legs. A successful or failed return
+      // releases the team and can change health, so reconcile both roster views.
+      const arrived =
+        adoptedVaultId === vaultId &&
+        isCurrentVault(vaultId) &&
+        [...questCategories.value.active, ...questCategories.value.returning].some(({ id }) =>
+          quests.some((q) => q.id === id && (q.is_reward_ready || q.is_completed || !q.started_at))
+        )
       vaultQuests.value = quests
       adoptedVaultId = vaultId
+      if (arrived) void dwellerFilter.refreshDwellerProjections(vaultId)
     } catch (error: unknown) {
       if (request !== vaultRequest || session !== authStore.sessionGeneration) return
       if (!silent) notifyErrorOnce(error, 'Failed to load vault quests')
@@ -240,34 +249,66 @@ export const useQuestStore = defineStore('quest', () => {
     }
   }
 
-  async function claimQuestRewards(
-    vaultId: string,
-    questId: string
-  ): Promise<QuestCompleteResponse | null> {
-    let result: QuestCompleteResponse | null = null
-    try {
-      const claimed = await questApi.claimRewards(vaultId, questId)
-      result = claimed
+  function captureBoard(vaultId: string) {
+    const session = authStore.sessionGeneration
+    return () =>
+      session === authStore.sessionGeneration &&
+      isCurrentVault(vaultId) &&
+      (adoptedVaultId === null || adoptedVaultId === vaultId)
+  }
 
-      if (claimed.granted_rewards && claimed.granted_rewards.length > 0) {
-        const rewardsText = claimed.granted_rewards.map(formatGrantedReward).join(', ')
-        toast.success(`Rewards claimed: ${rewardsText}`)
-      } else {
-        toast.success('Quest rewards claimed!')
-      }
-      void invalidateVaultProjections(vaultId)
+  async function claimOne(
+    vaultId: string,
+    questId: string,
+    current: () => boolean
+  ): Promise<QuestCompleteResponse | null> {
+    let claimed: QuestCompleteResponse
+    try {
+      claimed = await questApi.claimRewards(vaultId, questId)
     } catch (error: unknown) {
-      const errorMessage = apiErrorDetail(error, 'Failed to claim quest rewards')
-      notifyErrorOnce(error, errorMessage)
+      if (!current()) return null
+      notifyErrorOnce(error, apiErrorDetail(error, 'Failed to claim quest rewards'))
       throw error
     }
-    // Refresh vault quests (silent — mutation already succeeded)
-    try {
-      await fetchVaultQuests(vaultId, { silent: true })
-    } catch {
-      toast.warning('Rewards were claimed, but the quest list could not refresh')
+    if (!current()) return null
+    invalidateVaultReads()
+    const quest = vaultQuests.value.find((q) => q.id === questId)
+    if (quest) {
+      quest.is_completed = claimed.is_completed
+      quest.is_reward_ready = false
+      quest.granted_rewards = claimed.granted_rewards
     }
+    const rewards = claimed.granted_rewards?.map(formatGrantedReward).join(', ')
+    toast.success(rewards ? `Rewards claimed: ${rewards}` : 'Quest rewards claimed!')
+    return claimed
+  }
+
+  function refreshAfterClaims(vaultId: string, current: () => boolean) {
+    void invalidateVaultProjections(vaultId)
+    // Reconcile new unlocks and the server's completion time after showing the receipt.
+    void fetchVaultQuests(vaultId, { silent: true }).catch(() => {
+      if (current()) toast.warning('Rewards were claimed, but the quest list could not refresh')
+    })
+  }
+
+  async function claimQuestRewards(vaultId: string, questId: string) {
+    const current = captureBoard(vaultId)
+    if (!current()) return null
+    const result = await claimOne(vaultId, questId, current)
+    if (result && current()) refreshAfterClaims(vaultId, current)
     return result
+  }
+
+  async function collectAllQuestRewards(vaultId: string) {
+    const current = captureBoard(vaultId)
+    let changed = false
+    // Claims share a balance. Keep writes serial and leave rejected claims available.
+    for (const { id } of questCategories.value.readyToClaim) {
+      if (!current()) return
+      const receipt = await claimOne(vaultId, id, current).catch(() => null)
+      if (receipt) changed = true
+    }
+    if (changed && current()) refreshAfterClaims(vaultId, current)
   }
 
   async function getParty(vaultId: string, questId: string): Promise<QuestPartyMember[]> {
@@ -297,21 +338,19 @@ export const useQuestStore = defineStore('quest', () => {
     dwellerIds?: string[],
     supplies?: QuestSupplies
   ): Promise<void> {
-    const session = authStore.sessionGeneration
-    const stale = () =>
-      session !== authStore.sessionGeneration ||
-      !isCurrentVault(vaultId) ||
-      (adoptedVaultId !== null && adoptedVaultId !== vaultId)
+    const current = captureBoard(vaultId)
     try {
       const started = await questApi.startQuest(vaultId, questId, dwellerIds, supplies)
-      if (stale()) return
+      if (!current()) return
       invalidateVaultReads()
       vaultQuests.value = vaultQuests.value.map((q) => (q.id === questId ? started : q))
+      if (started.started_at && !started.is_reward_ready)
+        management.markPartyAway(started.party_dweller_ids ?? [])
       toast.success('Quest started!')
       if (supplies) void invalidateVaultProjections(vaultId)
       void dwellerFilter.refreshDwellerProjections(vaultId)
     } catch (error: unknown) {
-      if (stale()) return
+      if (!current()) return
       notifyErrorOnce(error, apiErrorDetail(error, 'Failed to start quest'))
       throw error
     }
@@ -397,6 +436,7 @@ export const useQuestStore = defineStore('quest', () => {
     fetchPartiesForActiveQuests,
     assignQuest,
     claimQuestRewards,
+    collectAllQuestRewards,
     getParty,
     getEligibleDwellers,
     startQuest,

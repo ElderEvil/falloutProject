@@ -18,6 +18,7 @@ import {
 import {
   QUEST_TYPE_COLORS,
   isStateQuestCategory,
+  questLegEndsAt,
   questTypeLabel,
   rushBottlesLabel,
 } from '../models/quest'
@@ -58,23 +59,9 @@ const emit = defineEmits<{
 
 const now = useNow(1000)
 
-const timerActive = computed(
-  () =>
-    (status === 'active' || status === 'returning') &&
-    Boolean(quest.started_at) &&
-    Boolean(quest.duration_minutes)
-)
-
 const remainingMs = computed(() => {
-  if (!timerActive.value) return null
-
-  const endMs =
-    status === 'returning'
-      ? quest.return_completes_at
-        ? parseStartTimeMs(quest.return_completes_at)
-        : null
-      : parseStartTimeMs(quest.started_at as string) + (quest.duration_minutes ?? 0) * 60 * 1000
-
+  if (status !== 'active' && status !== 'returning') return null
+  const endMs = questLegEndsAt(quest)
   return endMs === null ? null : Math.max(0, endMs - now.value)
 })
 

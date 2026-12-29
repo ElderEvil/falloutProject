@@ -270,6 +270,24 @@ describe('QuestsView', () => {
       expect(wrapper.text()).toContain('Test quest')
     })
 
+    it('checks simultaneous arrivals once at the deadline and waits for server confirmation', async () => {
+      signedIn()
+      vi.spyOn(roomStore, 'fetchRooms').mockResolvedValue('loaded')
+      const arrival = new Date(Date.now() + 2000).toISOString()
+      await mountWithQuests(
+        ['a', 'b'].map((id) => travelling({ id, return_completes_at: arrival }))
+      )
+      const fetch = vi.mocked(questStore.fetchVaultQuests)
+      fetch.mockClear()
+      await vi.advanceTimersByTimeAsync(1900)
+      expect(fetch).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(fetch).toHaveBeenCalledExactlyOnceWith('vault-123', { silent: true })
+      expect(questStore.questCategories.readyToClaim).toHaveLength(0)
+      await vi.advanceTimersByTimeAsync(4000)
+      expect(fetch).toHaveBeenCalledOnce()
+    })
+
     it('refreshes active quests while a party is away', async () => {
       signedIn()
       vi.spyOn(roomStore, 'fetchRooms').mockResolvedValue('loaded')

@@ -47,6 +47,7 @@ import {
   groupQuestsByType,
   isQuestReturning,
   officeSpeedPercent,
+  questLegEndsAt,
   questSlotLimitForVault,
 } from '../models/quest'
 import type { QuestAvailableSortBy, QuestType, VaultQuest } from '../models/quest'
@@ -189,18 +190,32 @@ const refreshActiveQuests = async () => {
   await loadPartyMembers()
 }
 
-const { pause: pauseQuestPolling, resume: resumeQuestPolling } = usePolling(refreshActiveQuests, {
-  interval: 30_000,
+const questPollInterval = 30_000
+const {
+  pause: pauseQuestPolling,
+  resume: resumeQuestPolling,
+  refreshNow,
+} = usePolling(refreshActiveQuests, {
+  interval: questPollInterval,
   immediate: false,
 })
 
 watch(
   travellingOrActiveQuests,
-  (quests) => {
-    if (quests.length > 0) {
-      resumeQuestPolling()
-    } else {
-      pauseQuestPolling()
+  (quests, _, cleanup) => {
+    if (!quests.length) return pauseQuestPolling()
+    resumeQuestPolling()
+    // The server settles arrivals on a board read. Wake the existing poll once
+    // at the next deadline, without guessing the outcome or retrying past dates.
+    const now = Date.now()
+    let next = Infinity
+    for (const quest of quests) {
+      const end = questLegEndsAt(quest)
+      if (end && end > now) next = Math.min(next, end)
+    }
+    if (next - now < questPollInterval) {
+      const timer = setTimeout(refreshNow, next - now)
+      cleanup(() => clearTimeout(timer))
     }
   },
   { immediate: true }
@@ -347,7 +362,9 @@ const confirmClaimRewards = async () => {
   try {
     await questStore.claimQuestRewards(vaultId.value, claim.id)
     // Cancelling can open another claim dialog while this one is pending.
-    if (claimQuest.value?.id === claim.id) closeClaimModal()
+    if (claimQuest.value === claim) closeClaimModal()
+  } catch {
+    // The store reports the rejection. Keep this dialog available for a retry.
   } finally {
     isClaiming.value = false
   }
@@ -356,15 +373,9 @@ const confirmClaimRewards = async () => {
 async function collectAllQuestRewards(): Promise<void> {
   const id = vaultId.value
   if (!id || isClaiming.value || readyToClaimQuests.value.length === 0) return
-  const questIds = readyToClaimQuests.value.map((quest) => quest.id)
   isClaiming.value = true
   try {
-    // Settle one claim at a time: rewards share the same vault balance.
-    // The store announces each success/error; a failed claim leaves the rest collectable.
-    for (const questId of questIds) {
-      if (vaultId.value !== id) break
-      await questStore.claimQuestRewards(id, questId).catch(() => null)
-    }
+    await questStore.collectAllQuestRewards(id)
   } finally {
     isClaiming.value = false
   }
@@ -444,6 +455,9 @@ watch(
   [vaultId, () => authStore.sessionGeneration],
   () => {
     dungeonQuest.value = null
+    showClaimModal.value = false
+    claimQuest.value = null
+    claimModalOpenedFromQuery.value = false
     showPartyModal.value = false
     selectedQuest.value = null
     sending.value = false

@@ -37,7 +37,7 @@ class TestChangelogEndpoint:
 
 
 # Switches the backend enforces on its own: their endpoints simply return nothing while off.
-SERVER_ONLY_SWITCHES = {"collectibles", "emergent_sites", "road_tollbooths", "state_progression"}
+SERVER_ONLY_SWITCHES = {"collectibles", "emergent_sites", "quest_dungeons", "road_tollbooths", "state_progression"}
 
 
 def test_every_feature_switch_is_public_or_deliberately_server_only() -> None:

@@ -103,6 +103,11 @@ async def test_seeded_layout_is_net_positive_for_food_and_water(async_session, v
 
     assert net["food"] >= 0, f"seeded {boosted=} food net {net['food']}/min is negative"
     assert net["water"] >= 0, f"seeded {boosted=} water net {net['water']}/min is negative"
+    if boosted:
+        # A paid head start has no power ceiling.
+        draw = _power_draw_per_minute(data)
+        ratio = (net["power"] + draw) / draw
+        assert ratio >= 1.15, f"boosted power surplus {ratio:.2f}x below the floor"
 
 
 @pytest.mark.asyncio
@@ -126,14 +131,3 @@ async def test_standard_seed_power_surplus_stays_inside_the_band(async_session, 
         f"(net {net['power']:.1f}/min, draw {draw:.1f}/min, rooms {len(data.rooms)}, "
         f"dwellers {data.dweller_count}, power crew {power_crew})"
     )
-
-
-@pytest.mark.asyncio
-async def test_boosted_seed_stays_power_rich_by_design(async_session, vault) -> None:
-    """A boosted start is a paid head start: it must clear 1.15x, with no upper bound."""
-    data = await _seed_layout(async_session, vault, boosted=True)
-    net = _net_per_minute(data.vault, data, 8)
-    draw = _power_draw_per_minute(data)
-    ratio = (net["power"] + draw) / draw
-
-    assert ratio >= 1.15, f"boosted power surplus {ratio:.2f}x below the floor"

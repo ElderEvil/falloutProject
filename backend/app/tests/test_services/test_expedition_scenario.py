@@ -389,7 +389,7 @@ class TestExpeditionScenario:
         scout_ids = {exploration.dweller_id for exploration in explorations}
         scouts = [dweller for dweller in dwellers if dweller.id in scout_ids]
         assert {dweller.level for dweller in scouts} == {5, 10, 15, 20}
-        weapons = [await crud.weapon.get_equipped(async_session, dweller.id) for dweller in scouts]
+        weapons = [dweller.weapon for dweller in scouts]
         assert any(weapon is None for weapon in weapons)
         assert {weapon.weapon_type.value for weapon in weapons if weapon is not None} == {
             "melee",
@@ -397,9 +397,7 @@ class TestExpeditionScenario:
             "energy",
             "heavy",
         }
-        pets = [await crud.pet.get_equipped(async_session, dweller.id) for dweller in scouts]
-        assert any(pet is not None for pet in pets)
-        assert sum(pet is not None for pet in pets) < len(scouts) // 2
+        assert 0 < sum(dweller.pet is not None for dweller in scouts) < len(scouts) // 2
 
     async def test_setup_multi_variety_spans_levels_weapons_and_sparse_pets(
         self, async_session: AsyncSession, vault: Vault

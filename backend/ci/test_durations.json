@@ -67,7 +67,6 @@
   "app/tests/test_services/test_response_station_concurrency.py::test_two_concurrent_assignments_overfill_nothing": 0.559,
   "app/tests/test_services/test_road_generation.py::test_roads_reproduce_without_changing_geography_and_stay_on_land[road-test-a]": 1.016,
   "app/tests/test_services/test_road_generation.py::test_roads_reproduce_without_changing_geography_and_stay_on_land[road-test-b]": 0.978,
-  "app/tests/test_services/test_seeded_resource_rates.py::test_boosted_seed_stays_power_rich_by_design": 0.987,
   "app/tests/test_services/test_seeded_resource_rates.py::test_seeded_layout_is_net_positive_for_food_and_water[boosted]": 0.972,
   "app/tests/test_services/test_spatial_encounters.py::TestSpatialEncounters::test_spatial_offers_only_sites_near_the_trail": 0.916,
   "app/tests/test_services/test_starter_progression.py::test_starter_cohorts_reach_office_without_random_loot[inverse-ratio]": 1.775,

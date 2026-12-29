@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createPinia, setActivePinia } from 'pinia'
 import { effectScope, reactive, ref } from 'vue'
 import OnboardingSpotlight from '@/modules/progression/components/OnboardingSpotlight.vue'
+import { ORIENTATION_STEPS } from '@/modules/progression/models/onboardingSteps'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import { useBlockingOverlay } from '@/core/composables/useBlockingOverlay'
 import { useOnboardingState } from '@/core/composables/useOnboardingState'
@@ -56,13 +57,14 @@ const STAFFING_KEY = 'starter:assign a dweller correctly'
 const HOUSING_KEY = 'starter:build a living quarters'
 const DEPARTURE_KEY = 'starter:send a dweller exploring'
 
-const ALL_LESSONS = [
+const LEGACY_LESSONS = [
   'orientation.resources',
   'orientation.generator',
   'orientation.staffing',
   'orientation.housing',
   'orientation.departure',
 ] as const
+const ALL_LESSONS = ORIENTATION_STEPS.map((lesson) => lesson.id)
 
 const THROUGH_STAFFING = ALL_LESSONS.slice(0, 3)
 const THROUGH_HOUSING = ALL_LESSONS.slice(0, 4)
@@ -692,7 +694,7 @@ describe('first-session continuity', () => {
     })
 
   const finishOrientation = () => {
-    acknowledgeLessons(...ALL_LESSONS)
+    acknowledgeLessons(...LEGACY_LESSONS)
     useOnboardingState().patch('v1', { welcomed: true })
     useObjectivesStore().objectives = [
       objective('departure', {
@@ -789,6 +791,13 @@ describe('first-session continuity', () => {
     wrapper = mountHandoff()
     await flushPromises()
     expect(document.querySelector('[aria-label="Vault guide"]')).not.toBeNull()
+    useOnboardingState().replayOrientation('v1')
+    await flushPromises()
+    expect(document.querySelector('[aria-label="Vault guide"]')).toBeNull()
+    acknowledgeLessons(...ALL_LESSONS)
+    await flushPromises()
+    expect(handoff()).toBeNull()
+    expect(guideButton('Hide guide')).toBeDefined()
     guideButton('Hide guide')!.click()
     await flushPromises()
     expect(useOnboardingState().vaultState('v1').skipped).toBe(true)
@@ -877,7 +886,7 @@ describe('field guide milestones', () => {
   })
 
   it('does not reopen equipment teaching for a completed existing introduction', async () => {
-    acknowledgeLessons(...ALL_LESSONS)
+    acknowledgeLessons(...LEGACY_LESSONS)
     useOnboardingState().patch('v1', { welcomed: true, handoffDismissed: true })
     useObjectivesStore().objectives = [
       objective('weapon', { templateKey: 'starter:equip a weapon' }),

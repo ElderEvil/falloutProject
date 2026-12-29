@@ -556,11 +556,11 @@ watch(vaultId, async (id) => {
                     <TooltipProvider :delay-duration="200">
                       <Tooltip>
                         <TooltipTrigger as-child>
-                          <TabsTrigger :value="tab.key">
+                          <TabsTrigger :value="tab.key" class="max-sm:px-2 max-sm:text-sm">
                             <Icon
                               v-if="tab.icon"
                               :icon="tab.icon"
-                              class="mr-2 inline"
+                              class="mr-2 hidden sm:inline"
                               :ariaHidden="true"
                             />
                             {{ tab.label }}
@@ -879,7 +879,7 @@ watch(vaultId, async (id) => {
 /* Quest Grid */
 .quest-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(350px, 100%), 1fr));
   gap: 16px;
 }
 

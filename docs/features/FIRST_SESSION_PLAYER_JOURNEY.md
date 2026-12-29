@@ -58,7 +58,7 @@ starter items should carry forward where possible. The implemented bounded budge
 | 3. Prepare the explorer | Choose a healthy available adult, compare a weapon, then equip an outfit. Explain each tradeoff. | Reuse the weapon lesson's Wasteland gear reward and the outfit lesson's resident reward. These lessons precede departure in the guide and new catalog. | A deliberate first loadout and workforce replacement. |
 | 4. First departure | Choose duration and supplies, inspect the production impact, then explicitly Send. Offer touch/keyboard controls alongside drag-and-drop. | Claim the existing departure resident, Elias Reed. Show the explorer, status and expected return. | The first parallel activity. Finish the short introduction here. |
 | 5. Keep the community supplied | Produce the starter power/food/water targets through normal work. Assign incoming residents where they help; allow simultaneous progress. | Existing production residents, claimed separately when earned. Show the resulting output and consumption. | Growth with a useful staffing decision attached to each arrival. |
-| 6. Expand with a purpose | Add generator space, staff it, and produce 100 food/water. Plan housing and caps ahead. | Existing expansion resident and cap rewards; Theo Mercer and Nadia Quinn close the 16-to-18 gap. Level 2 and its Hunting rifle follow the first mission. | A sustainable larger crew, another usable weapon and an affordable Office path. |
+| 6. Expand with a purpose | Add generator space, staff it, and produce 50 Food and 50 Water. Plan housing and caps ahead. | Existing expansion resident and cap rewards; Theo Mercer and Nadia Quinn close the 16-to-18 gap. Level 2 and its Hunting rifle follow the first mission. | A sustainable larger crew, another usable weapon and an affordable Office path. |
 | 7. Open the Office | Inspect the population/build requirements, reserve its cost, choose placement and build. | Quests become available. Retain a useful equipment reward; do not immediately instruct the player to destroy their new rare weapon. | A specific eligible mission and a preview of party requirements. |
 | 8. First party, first mission | Choose an available mission, compare its actual requirements, select eligible crew and equipment, and explicitly Start. Explain who stays home to produce. | Mission departs; the guide becomes optional follow-up. The eventual claim pays the mission's actual authored rewards. | A second repeatable loop with larger stakes and explicit preparation. |
 | 9. Make the outcome useful | On return, inspect what happened, claim where required, and choose one concrete use for what arrived. | Real loot/caps/XP and visible progression. Suggested next action depends on current inventory, crew and capacity. | Equip an upgrade, recover a dweller, expand, or prepare the next mission. |
@@ -117,7 +117,7 @@ resource budget have been playtested.
 
 The Office remains population 18 and 1,000 caps. Nine earned adult recruits carry
 nine starting residents to eighteen: Juno, Mara, Elias, Tessa, Owen, Rhea, Silas,
-Theo and Nadia. Theo/Nadia require 100 food/water produced. Pregnancy remains an
+Theo and Nadia. Theo requires 50 Food produced and Nadia requires 50 Water. Pregnancy remains an
 optional family mechanic, and legacy cohorts retain the original family chapter.
 The new housing objective starts unearned because its baseline matches the nine
 seeded Living Quarters units. Equipment precedes dispatch. The Office's rare

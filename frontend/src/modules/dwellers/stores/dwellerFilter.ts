@@ -194,7 +194,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
   const allDwellers = ref<DwellerShort[]>([])
   const detailedDwellers = ref<Record<string, Dweller | null>>({})
   let dwellersRequestSeq = 0
-  let cacheGeneration = 0
+  const detailReads = new Map<string, Promise<Dweller | null>>()
   // Vault-scoped request tracking for fetchAllDwellers: results are applied
   // only when they still match the active vault and the latest request.
   let allDwellersVaultId: string | null = null
@@ -330,7 +330,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
     () => {
       detailedDwellers.value = {}
       moves.clear()
-      ++cacheGeneration
+      detailReads.clear()
       ++allDwellersRequestSeq
       allDwellersInFlight = null
       allDwellersVaultId = null
@@ -722,22 +722,46 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
     allDwellers.value = allDwellers.value.map(patch)
   }
 
+  watch(
+    () => useVaultStore().activeVaultId,
+    (_, previous) => {
+      if (previous) detailReads.clear()
+    },
+    { flush: 'sync' }
+  )
+
+  function patchEquipment(id: string, patch: Pick<Dweller, 'weapon'> | Pick<Dweller, 'outfit'>) {
+    detailReads.delete(id)
+    const detail = detailedDwellers.value[id]
+    if (detail) Object.assign(detail, patch)
+  }
+
   async function fetchDwellerDetails(id: string, forceRefresh = false): Promise<Dweller | null> {
     // Guard against invalid IDs (e.g. undefined before route resolves)
     if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
       return null
     }
     if (detailedDwellers.value[id] && !forceRefresh) return detailedDwellers.value[id] ?? null
-    const requestGeneration = cacheGeneration
-    try {
-      const dweller = await getDweller(id)
-      if (cacheGeneration !== requestGeneration) return null
-      detailedDwellers.value[id] = dweller
-      return dweller
-    } catch (error) {
-      handleStoreError(error, `Failed to fetch details for dweller ${id}`)
-      return null
-    }
+    // The roster click and mounted detail page share a read. A forced post-write
+    // refresh supersedes it, even if the old request finishes last.
+    const pending = detailReads.get(id)
+    if (!forceRefresh && pending) return pending
+    const current = () => detailReads.get(id) === request
+    const request: Promise<Dweller | null> = getDweller(id)
+      .then((dweller) => {
+        if (!current()) return null
+        detailedDwellers.value[id] = dweller
+        return dweller
+      })
+      .catch((error) => {
+        if (current()) handleStoreError(error, `Failed to fetch details for dweller ${id}`)
+        return null
+      })
+      .finally(() => {
+        if (current()) detailReads.delete(id)
+      })
+    detailReads.set(id, request)
+    return request
   }
 
   function resetFilters(): void {
@@ -892,6 +916,7 @@ export const useDwellerFilterStore = defineStore('dwellerFilter', () => {
     refreshDwellerProjections,
     trackRoomMove,
     patchDwellerProjections,
+    patchEquipment,
     fetchDwellerDetails,
     resetFilters,
     setFilterFocus,

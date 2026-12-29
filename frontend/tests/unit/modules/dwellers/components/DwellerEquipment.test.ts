@@ -15,7 +15,11 @@ import { getDwellerCollectibles } from '@/modules/dwellers/api/collectibles'
 
 enableAutoUnmount(afterEach)
 
-const equipmentFetch = vi.hoisted(() => ({ weapons: vi.fn(), outfits: vi.fn() }))
+const equipmentFetch = vi.hoisted(() => ({
+  weapons: vi.fn(),
+  outfits: vi.fn(),
+  equipOutfit: vi.fn(),
+}))
 const availableOutfitsMock = vi.hoisted(() => vi.fn(() => [] as Record<string, unknown>[]))
 
 vi.mock('@/modules/combat/stores/equipment', () => ({
@@ -25,7 +29,7 @@ vi.mock('@/modules/combat/stores/equipment', () => ({
     getAvailableWeapons: vi.fn().mockReturnValue([]),
     getAvailableOutfits: availableOutfitsMock,
     equipWeapon: vi.fn().mockResolvedValue(undefined),
-    equipOutfit: vi.fn().mockResolvedValue(undefined),
+    equipOutfit: equipmentFetch.equipOutfit,
     unequipWeapon: vi.fn().mockResolvedValue(undefined),
     unequipOutfit: vi.fn().mockResolvedValue(undefined),
   }),
@@ -513,6 +517,32 @@ it('refreshes the outfit picker after a reward arrives without remounting the eq
   expect(wrapper.text()).toContain('Wasteland gear')
 })
 
+it('blocks duplicate outfit submissions and leaves the picker open for retry after a rejection', async () => {
+  const { actions } = createMockDwellerDetailContext()
+  availableOutfitsMock.mockReturnValue([{ id: 'o1', name: 'Lab coat' }])
+  let finish!: () => void
+  equipmentFetch.equipOutfit.mockReturnValueOnce(
+    new Promise<null>((resolve) => {
+      finish = () => resolve(null)
+    })
+  )
+  const wrapper = mountEquip(makeDweller(), { actions })
+  await openSlot(wrapper, 1)
+  const equip = wrapper.get('.equip-slot')
+  await equip.trigger('click')
+  await equip.trigger('click')
+  expect(equipmentFetch.equipOutfit).toHaveBeenCalledOnce()
+  finish()
+  await flushPromises()
+  expect(actions.refresh).not.toHaveBeenCalled()
+  expect(wrapper.findComponent({ name: 'TerminalModal' }).props('open')).toBe(true)
+  equipmentFetch.equipOutfit.mockResolvedValueOnce({ id: 'o1' })
+  await equip.trigger('click')
+  await flushPromises()
+  expect(actions.refresh).toHaveBeenCalledOnce()
+  expect(wrapper.findComponent({ name: 'TerminalModal' }).props('open')).toBe(false)
+})
+
 it('does not open a stale picker after switching vaults during its load', async () => {
   const vaultId = ref('v1')
   let finish!: () => void
@@ -527,6 +557,9 @@ it('does not open a stale picker after switching vaults during its load', async 
 
   await wrapper.findAll('button.empty-slot')[1]!.trigger('click')
   await nextTick()
+  expect(wrapper.findComponent({ name: 'TerminalModal' }).props('open')).toBe(true)
+  expect(wrapper.text()).toContain('Loading outfits')
+  expect(wrapper.text()).not.toContain('No outfits available')
   vaultId.value = 'v2'
   await nextTick()
   finish?.()

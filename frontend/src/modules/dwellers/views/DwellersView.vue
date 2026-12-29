@@ -522,6 +522,8 @@ const navigateToGraveyard = () => {
 
 // Clicking a dweller opens the standalone full-page detail route.
 const handleViewDetails = (dwellerId: string) => {
+  // Start the profile request while the router loads the detail page.
+  void dwellerStore.fetchDwellerDetails(dwellerId)
   router.push(`/vault/${vaultId.value}/dwellers/${dwellerId}`)
 }
 

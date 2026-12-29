@@ -542,6 +542,30 @@ describe('DwellerFilter Store', () => {
   })
 
   describe('fetchDwellerDetails', () => {
+    it('shares a navigation read and prevents it from undoing a newer gear refresh', async () => {
+      const initial = queued()
+      const first = store.fetchDwellerDetails(UUID)
+      const mounted = store.fetchDwellerDetails(UUID)
+      expect(getApi).toHaveBeenCalledOnce()
+      const current = dweller(UUID, { weapon: { id: 'w1' } })
+      getApi.mockResolvedValueOnce({ data: current })
+      await store.fetchDwellerDetails(UUID, true)
+      initial.resolve({ data: dweller(UUID) })
+      await Promise.all([first, mounted])
+      expect(store.detailedDwellers[UUID]).toEqual(current)
+    })
+
+    it('drops an in-flight profile when leaving a vault', async () => {
+      const vault = useVaultStore()
+      vault.activeVaultId = 'a'
+      const request = queued()
+      const read = store.fetchDwellerDetails(UUID)
+      vault.activeVaultId = 'b'
+      request.resolve({ data: dweller(UUID) })
+      expect(await read).toBeNull()
+      expect(store.detailedDwellers[UUID]).toBeUndefined()
+    })
+
     it("does not reuse a previous account's cached dweller", async () => {
       const authStore = useAuthStore()
       authStore.user = { id: 'user-a', username: 'Alice' }

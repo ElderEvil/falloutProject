@@ -29,10 +29,15 @@ const showInventoryModal = ref(false)
 const petActionPending = ref(false)
 const inventoryMode = ref<'weapon' | 'outfit' | 'pet'>('weapon')
 const inventoryLoading = ref(false)
+const changingGear = ref(false)
+const canOpenPicker = computed(
+  () => canEquip.value && !inventoryLoading.value && !changingGear.value
+)
 let inventoryRequest = 0
 
 watch([canEquip, vaultId, () => dweller.value?.id, () => authStore.sessionGeneration], () => {
   ++inventoryRequest
+  changingGear.value = false
   showInventoryModal.value = false
   inventoryLoading.value = false
 })
@@ -78,30 +83,24 @@ onMounted(async () => {
   }
 })
 
-const handleUnequipWeapon = async () => {
-  if (!canUnequip.value || !equippedWeapon.value || !authStore.token || !dweller.value?.id) return
-  await equipmentStore.unequipWeapon(equippedWeapon.value.id)
-  ctx.actions.refresh()
-}
-
-const handleUnequipOutfit = async () => {
-  if (!canUnequip.value || !equippedOutfit.value || !authStore.token || !dweller.value?.id) return
-  await equipmentStore.unequipOutfit(equippedOutfit.value.id)
-  ctx.actions.refresh()
-}
-
-const handleEquipWeapon = async (weaponId: string) => {
-  if (!canEquip.value || !authStore.token || !dweller.value?.id) return
-  await equipmentStore.equipWeapon(dweller.value.id, weaponId)
-  showInventoryModal.value = false
-  ctx.actions.refresh()
-}
-
-const handleEquipOutfit = async (outfitId: string) => {
-  if (!canEquip.value || !authStore.token || !dweller.value?.id) return
-  await equipmentStore.equipOutfit(dweller.value.id, outfitId)
-  showInventoryModal.value = false
-  ctx.actions.refresh()
+async function changeGear(mode: 'weapon' | 'outfit', itemId?: string) {
+  const id = dweller.value?.id
+  if (!id || !authStore.token || changingGear.value || inventoryLoading.value) return
+  if (itemId ? !canEquip.value : !canUnequip.value) return
+  const gearId = itemId ?? dweller.value?.[mode]?.id
+  if (!gearId) return
+  const request = inventoryRequest
+  changingGear.value = true
+  try {
+    const equip = mode === 'weapon' ? equipmentStore.equipWeapon : equipmentStore.equipOutfit
+    const remove = mode === 'weapon' ? equipmentStore.unequipWeapon : equipmentStore.unequipOutfit
+    const result = itemId ? await equip(id, itemId) : await remove(gearId, id)
+    if (request !== inventoryRequest || result === null) return
+    showInventoryModal.value = false
+    ctx.actions.refresh()
+  } finally {
+    if (request === inventoryRequest) changingGear.value = false
+  }
 }
 
 const handleUnequipPet = async () => {
@@ -138,14 +137,15 @@ const handleEquipPet = async (petId: string) => {
 const openEquipmentInventory = async (mode: 'weapon' | 'outfit') => {
   const token = authStore.token
   const id = vaultId.value
-  if (!canEquip.value || !token || !id || inventoryLoading.value) return
+  if (!canOpenPicker.value || !token || !id) return
   const request = ++inventoryRequest
   inventoryMode.value = mode
   inventoryLoading.value = true
+  showInventoryModal.value = true
   try {
     if (mode === 'weapon') await equipmentStore.fetchWeapons(id)
     else await equipmentStore.fetchOutfits(id)
-    if (request === inventoryRequest && !equipmentStore.error) showInventoryModal.value = true
+    if (request === inventoryRequest && equipmentStore.error) showInventoryModal.value = false
   } finally {
     if (request === inventoryRequest) inventoryLoading.value = false
   }
@@ -202,16 +202,17 @@ const modalIcon = computed(() => {
           item-type="weapon"
           :equipped="true"
           :show-actions="canUnequip"
-          @unequip="handleUnequipWeapon"
+          :disabled="changingGear"
+          @unequip="changeGear('weapon')"
         />
 
         <button
           v-else
           type="button"
           class="empty-slot"
-          :disabled="!canEquip || inventoryLoading"
+          :disabled="!canOpenPicker"
           v-bind="{
-            'data-onboarding': canEquip && !inventoryLoading ? 'dweller-weapon' : undefined,
+            'data-onboarding': canOpenPicker ? 'dweller-weapon' : undefined,
           }"
           @click="openEquipmentInventory('weapon')"
         >
@@ -243,16 +244,17 @@ const modalIcon = computed(() => {
           item-type="outfit"
           :equipped="true"
           :show-actions="canUnequip"
-          @unequip="handleUnequipOutfit"
+          :disabled="changingGear"
+          @unequip="changeGear('outfit')"
         />
 
         <button
           v-else
           type="button"
           class="empty-slot"
-          :disabled="!canEquip || inventoryLoading"
+          :disabled="!canOpenPicker"
           v-bind="{
-            'data-onboarding': canEquip && !inventoryLoading ? 'dweller-outfit' : undefined,
+            'data-onboarding': canOpenPicker ? 'dweller-outfit' : undefined,
           }"
           @click="openEquipmentInventory('outfit')"
         >
@@ -292,7 +294,7 @@ const modalIcon = computed(() => {
           v-else
           type="button"
           class="empty-slot"
-          :disabled="!canEquip || inventoryLoading"
+          :disabled="!canOpenPicker"
           @click="openPetInventory"
         >
           <Icon :icon="isAway ? 'mdi:lock' : 'mdi:plus-circle'" class="empty-icon" />
@@ -319,7 +321,10 @@ const modalIcon = computed(() => {
       </template>
 
       <div class="flex-1 overflow-y-auto px-5 pt-5 pb-5">
-        <div class="items-list">
+        <p v-if="inventoryLoading" role="status" class="py-6 text-center">
+          {{ inventoryMode === 'weapon' ? 'Loading weapons…' : 'Loading outfits…' }}
+        </p>
+        <div v-else class="items-list">
           <template v-if="inventoryMode === 'weapon'">
             <EquippableItemCard
               v-for="weapon in availableWeapons"
@@ -328,7 +333,8 @@ const modalIcon = computed(() => {
               :item="weapon"
               item-type="weapon"
               :show-actions="canEquip"
-              @equip="handleEquipWeapon(weapon.id)"
+              :disabled="changingGear"
+              @equip="changeGear('weapon', weapon.id)"
             />
             <div v-if="availableWeapons.length === 0" class="empty-state">
               <Icon icon="mdi:package-variant" class="empty-state-icon" />
@@ -347,7 +353,8 @@ const modalIcon = computed(() => {
               :item="outfit"
               item-type="outfit"
               :show-actions="canEquip"
-              @equip="handleEquipOutfit(outfit.id)"
+              :disabled="changingGear"
+              @equip="changeGear('outfit', outfit.id)"
             />
             <div v-if="availableOutfits.length === 0" class="empty-state">
               <Icon icon="mdi:package-variant" class="empty-state-icon" />

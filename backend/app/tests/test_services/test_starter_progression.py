@@ -94,8 +94,9 @@ async def test_starter_cohorts_reach_office_without_random_loot(
     initial_rooms = await crud.room.get_all_by_vault(async_session, vault.id)
     assert initial_population == 9
     assert not any("radio" in room.name.lower() for room in initial_rooms)
+    objectives = await read_objectives(async_session, vault.id)
     if cohort == "continuity":
-        housing = next(o for o in await read_objectives(async_session, vault.id) if o.objective_type == "build")
+        housing = next(o for o in objectives if o.objective_type == "build")
         assert housing.progress == 0, "A fresh vault must earn additional housing through construction"
     if scenario_number in (68, 69):
         expected_variants = (
@@ -105,7 +106,7 @@ async def test_starter_cohorts_reach_office_without_random_loot(
         )
         advertised_recruits = {
             step.reward.removeprefix("dweller:")
-            for step in await read_objectives(async_session, vault.id)
+            for step in objectives
             if step.category == "starter" and step.reward.startswith("dweller:")
         }
         assert len(advertised_recruits) == 9
@@ -113,7 +114,6 @@ async def test_starter_cohorts_reach_office_without_random_loot(
     production_seconds = 0
     granted_residents = 0
     while True:
-        objectives = await read_objectives(async_session, vault.id)
         step = min(
             (o for o in objectives if o.category == "starter" and not o.is_completed),
             key=lambda o: o.sequence,
@@ -123,7 +123,6 @@ async def test_starter_cohorts_reach_office_without_random_loot(
             await crud.dweller.get_living_in_vault(async_session, vault.id),
             key=lambda d: (d.first_name, d.last_name or "", d.strength),
         )
-        rooms = await crud.room.get_all_by_vault(async_session, vault.id)
         if step.objective_type == "build":
             name, x, y = {
                 "living_room": ("Living room", 10, 1),
@@ -163,6 +162,7 @@ async def test_starter_cohorts_reach_office_without_random_loot(
             else:
                 pytest.fail(f"Production lesson did not complete: {step.challenge}")
         elif step.objective_type == "assign" and step.progress < step.total:
+            rooms = await crud.room.get_all_by_vault(async_session, vault.id)
             room = next(r for r in rooms if r.name.lower() == "power generator")
             worker = next(d for d in dwellers if d.is_mature and d.room_id is None and d.status != "exploring")
             await dweller_service.move_to_room(async_session, worker.id, room.id)
@@ -210,6 +210,7 @@ async def test_starter_cohorts_reach_office_without_random_loot(
         assert link.is_completed
         if target.get("room_type") == "overseers_office":
             break
+        objectives = await read_objectives(async_session, vault.id)
     await async_session.refresh(vault)
     assert granted_residents == (7 if cohort == "legacy" else 9)
     # The short-rations experiment multiplies food and water production by 0.35 on top of the balance-wave-3

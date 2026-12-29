@@ -70,10 +70,11 @@ def _ids(result) -> set[str]:
 class TestExpeditionScenario:
     pytestmark = pytest.mark.asyncio
 
-    async def test_setup_creates_level_five_dweller_on_active_exploration(
+    async def test_setup_creates_active_exploration_and_populates_status(
         self, async_session: AsyncSession, vault: Vault
     ):
-        result = await _setup(async_session, vault, dweller_level=5, duration_hours=8)
+        assert await expedition_scenario_service.get_status(async_session, vault.id) is None
+        result = await _setup(async_session, vault, dweller_level=5, **EIGHT_HOURS)
         assert result.created_vault is False
         assert result.vault.id == vault.id
         assert result.dweller.level == 5
@@ -82,6 +83,17 @@ class TestExpeditionScenario:
         assert result.exploration.duration == 8
         assert _ids(result) == set(ALL_SITES)
         assert result.precleared_site_id is None
+
+        status = await expedition_scenario_service.get_status(async_session, vault.id)
+        assert status is not None
+        assert len(status.explorations) == 1
+        entry = status.explorations[0]
+        assert entry.exploration_id == result.exploration.id
+        assert entry.dweller_name == "Scout Scenario"
+        assert entry.dweller_level == 5
+        assert entry.status == "active"
+        assert entry.open_run_site_id is None
+        assert {site.id for site in entry.available_sites} == set(ALL_SITES)
 
     async def test_setup_all_sites_offers_single_scene_sites_for_one_scout(
         self, async_session: AsyncSession, vault: Vault
@@ -181,20 +193,6 @@ class TestExpeditionScenario:
         with pytest.raises(ValueError, match="Unknown expedition site"):
             await _setup(async_session, vault, dweller_level=5, preclear_site_id="nope", **EIGHT_HOURS)
         assert await crud.exploration.get_by_vault(async_session, vault_id=vault.id, active_only=True) == []
-
-    async def test_get_status_none_before_setup_and_populated_after(self, async_session: AsyncSession, vault: Vault):
-        assert await expedition_scenario_service.get_status(async_session, vault.id) is None
-        result = await _setup(async_session, vault, dweller_level=5, **EIGHT_HOURS)
-        status = await expedition_scenario_service.get_status(async_session, vault.id)
-        assert status is not None
-        assert len(status.explorations) == 1
-        entry = status.explorations[0]
-        assert entry.exploration_id == result.exploration.id
-        assert entry.dweller_name == "Scout Scenario"
-        assert entry.dweller_level == 5
-        assert entry.status == "active"
-        assert entry.open_run_site_id is None
-        assert {site.id for site in entry.available_sites} == set(ALL_SITES)
 
     async def test_setup_unknown_vault_raises_not_found(self, async_session: AsyncSession):
         with pytest.raises(ResourceNotFoundException):

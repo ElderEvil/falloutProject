@@ -484,6 +484,21 @@ def test_quest_gear_rewards_are_catalog_backed() -> None:
 
 
 @pytest.mark.asyncio
+async def test_reseed_preserves_full_quest_catalog(async_session: AsyncSession) -> None:
+    async def catalog():
+        return [
+            {row.id: row.model_dump() for row in (await async_session.execute(select(model))).scalars()}
+            for model in (Quest, QuestRequirement, QuestReward)
+        ]
+
+    assert await seed_quests_from_json(async_session) > 0
+    before = await catalog()
+    assert await seed_quests_from_json(async_session) == 0
+    async_session.expunge_all()
+    assert await catalog() == before
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("chain_id", "quest_count", "final_template"),
     [
@@ -521,12 +536,6 @@ async def test_wasteland_chains_seed_unlock_and_grant_rewards(
     )
     assert len(quests) == quest_count
     assert [quest.chain_order for quest in quests] == list(range(1, quest_count + 1))
-    requirement_count = len((await async_session.execute(select(QuestRequirement))).scalars().all())
-    reward_count = len((await async_session.execute(select(QuestReward))).scalars().all())
-    assert await seed_quests_from_json(async_session) == 0
-    assert len((await async_session.execute(select(QuestRequirement))).scalars().all()) == requirement_count
-    assert len((await async_session.execute(select(QuestReward))).scalars().all()) == reward_count
-
     dweller.age_group = AgeGroupEnum.ADULT
     dweller.level = 50
     # The authored chains gate on Charisma 5 and Intelligence 5/6; the factory

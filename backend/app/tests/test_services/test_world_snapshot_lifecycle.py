@@ -61,21 +61,18 @@ async def _raises_on_write(session: AsyncSession, phase: str, message: str, call
 
 async def test_read_selects_explicit_version_not_newest(async_session: AsyncSession) -> None:
     v1, v2 = _recipe("activation-v1", 1), _recipe("activation-v2", 2)
-    first, second = [await svc.get_or_generate(async_session, r) for r in (v1, v2)]
+    first = await svc.get_or_generate(async_session, v1)
+    assert first.config == asdict(v1.config)
+    repeat = await svc.get_or_generate(async_session, v1)
+    assert (repeat.id, repeat.snapshot_checksum) == (first.id, first.snapshot_checksum)
+
+    second = await svc.get_or_generate(async_session, v2)
     assert (first.world_id, first.generator_version) == (v1.world_id, 1)
     assert (second.world_id, second.generator_version) == (v2.world_id, 2)
     reread = await svc.get_or_generate(async_session, v1)  # the newer v2 row must not shadow v1
     assert reread.id == first.id
     assert reread.generator_version == 1
     assert reread.snapshot_checksum == first.snapshot_checksum
-
-
-async def test_generate_is_idempotent_per_version(async_session: AsyncSession) -> None:
-    recipe = _recipe("idempotent")
-    first = await svc.get_or_generate(async_session, recipe)
-    second = await svc.get_or_generate(async_session, recipe)
-    assert second.id == first.id
-    assert second.snapshot_checksum == first.snapshot_checksum
 
 
 async def test_duplicate_version_insert_is_rejected(async_session: AsyncSession) -> None:
@@ -99,11 +96,6 @@ async def test_creation_race_returns_existing_row(async_session: AsyncSession, m
 
     monkeypatch.setattr(snapshot_crud, "get_version", stale_check)
     assert (await svc.get_or_generate(async_session, recipe)).id == winner.id
-
-
-async def test_persisted_config_matches_generation_input(async_session: AsyncSession) -> None:
-    recipe = _recipe("cfg")
-    assert (await svc.get_or_generate(async_session, recipe)).config == asdict(recipe.config)
 
 
 async def test_road_backfill_preserves_world_and_is_idempotent(async_session: AsyncSession) -> None:

@@ -166,6 +166,16 @@ domain-specific. Scene layouts should stay separate as well: `ArenaRing`, `Incid
 `WastelandScene` own different framing and information density. The shared seam is the
 action/journal/playback layer, not the layout.
 
+### Quest party layout (#1649)
+
+The [proposed quest pilot](INTERACTIVE_EXPEDITION_SITES.md#quest-party-pilot-1649)
+uses the site combat scene with one to three friendly fighters. Keep party order
+stable when a member falls. Show each member’s HP, skill charge and knockout
+state alongside the shared supply count. Disable actions for fallen members.
+Keep room progress and retreat accessible while the journal scrolls. Verify
+a full party and three enemies at 1280×720 and a narrow mobile width.
+Opening a saved run restores its current turn without submitting an attack.
+
 ## Reviewed decisions to preserve
 
 Recorded from the 2026-10-26 review so they are not re-proposed:

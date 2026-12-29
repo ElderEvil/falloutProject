@@ -104,8 +104,9 @@ Site (static definition, JSON-seeded like enemies/loot)
 
 ### 3.2 What v0 deliberately omits
 
-Branching room graphs, NPC dialogue trees, multi-dweller parties inside sites
-(quest parties stay outside), and consumable ammo. All are phase-2 candidates.
+Free-roam sites remain solo. Branching graphs, dialogue trees and consumable ammo
+are outside v0. The [quest pilot](#quest-party-pilot-1649) reuses the room rules
+for a separate journey owned by Quests.
 
 ## 4. Mockup site A — Super Duper Mart
 
@@ -311,6 +312,67 @@ This keeps major progression visible under the repo's notification rule.
 Defer automatic discovery prompts, map markers, exploration-list badges, and
 detailed damage previews until their underlying backend state exists.
 
+### Quest party pilot (#1649)
+
+**Proposed contract for review.** Start with three existing side quests. Preserve
+their eligibility gates, travel times and reward budgets. Each follows a linear
+sequence with an explicit decision before the finale.
+
+| Quest | Rooms in order |
+| --- | --- |
+| Wonders of Science | Answer a lab question, then find the scientist |
+| Wonders of Nature | Cross a trap, fight the radscorpions, then reach the scientist |
+| Wonders of Technology | Choose an approach, bypass a trap, fight the guards, then secure the prototype |
+
+**Dispatch and arrival.** From Quests, choose one to three eligible dwellers.
+The quest service locks the vault and reserves the party through the existing
+team flow. Pin the authored room sequence on dispatch. Replace the automatic
+encounter snapshot only for these runs. On arrival the party waits for **Enter**.
+Surface that action in a toast and the bell. A tick or rush can finish travel
+but cannot play rooms or claim rewards.
+
+**Persistence.** One `QuestDungeonRun` per attempt stores a run ID, vault ID,
+quest ID, ordered party IDs, content version, room cursor, status, flags, turn
+state, remaining supplies, pending loot and finish time. Allow one open attempt
+per vault and quest. The quest link owns travel deadlines and claim eligibility.
+
+| Run state | Allowed transition |
+| --- | --- |
+| Outbound | Arrival moves the party to waiting |
+| Waiting | Enter the first room or retreat |
+| Playing | Resolve one action, advance a room, clear the finale, retreat or lose the last fighter |
+| Cleared, retreated or defeated | Stamp finish time once and begin the quest return leg in the same transaction |
+
+**Combat.** Reuse site turns, choices, traps and trivia. Track HP and skill
+charge per member. At lethal damage a member is knocked out for the rest of the
+run and returns with 1 HP. Exclude them from targeting, checks and turns. The
+last knockout ends the run. Spending a packed supply and applying its effect
+must succeed together. Retreat and defeat retain damage and supply use, discard
+pending rewards and release the team on arrival without quest credit.
+
+**Settlement.** Room outcomes are previews. Only a cleared party that has
+returned can claim. The existing quest service's `claim_quest_rewards` owns
+the transaction for quest rewards, pending loot and completion. Stage all
+writes under that owner. Reject duplicate claims and stale actions under lock
+using the attempt ID and expected room and turn. A rollback must leave the
+claim retryable and emit no success event. Test a late failure and a rejected
+claim by reloading all affected rows.
+
+**Reconnect.** Reopen through the quest and run IDs and fetch the current
+room before enabling actions. Reuse the room fields of `SiteRoomView` and
+`SiteCombatView.fighters`. Keep the required `exploration_id` on existing
+site responses. Quest responses use their own run identity with the shared
+room fields. Render the saved party, supplies and turn after reload. See the
+[combat layout](COMBAT_SURFACE_MATRIX.md#quest-party-layout-1649).
+
+**Release gate.** The maintainer owns `FEATURE_QUEST_DUNGEONS`, off by
+default. Disabling it stops new dungeon dispatches while existing runs can
+finish. Ordinary quests and solo sites keep their current behavior. Before
+enabling, play with parties of one, two and three. Verify mixed knockouts,
+a wipe, retreat, reconnect mid-turn, and exactly one payout after a repeated
+claim. After the first cohort the maintainer decides whether to expand or
+retire the pilot. Remove the flag after conversion or retirement.
+
 ## 13. Rollout plan
 
 - **Phase 0 (this doc)**: agree on node set, anti-farm rules, reward budgets.
@@ -327,7 +389,7 @@ retreat keeps room loot only, SSE reconnect mid-site recovers via `GET site`.
 
 ## 14. Open questions
 
-1. Parties in sites: solo only for v0, or reuse quest parties from the start?
+1. Which party size most often runs short of supplies in the quest pilot?
 2. Should Jev score riddle answers (free text) or stay with fixed options in v0?
    (Fixed options now; Jev-graded riddles are a natural phase-4 node type.)
 3. Stimpak use mid-site: allow at room boundaries (recommended) or anytime?

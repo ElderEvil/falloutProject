@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.226.0 (2026-12-29)
+
+### Features
+
+* speed up quest and vault navigation and avoid redundant staffing reads ([#2167](https://github.com/ElderEvil/falloutProject/issues/2167)) c3987c4
+
 ## 3.225.0 (2026-12-29)
 
 ### Features

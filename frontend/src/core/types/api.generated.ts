@@ -9564,6 +9564,8 @@ export interface components {
              * @default false
              */
             use_skill: boolean;
+            /** Fighter Id */
+            fighter_id?: string | null;
             /** Expected Round */
             expected_round?: number | null;
         };

@@ -306,6 +306,7 @@ class ExpeditionResolveRequest(BaseModel):
     choice_id: str | None = None
     question_id: str | None = None
     use_skill: bool = False
+    fighter_id: UUID | None = None
     expected_round: int | None = Field(default=None, ge=0)
 
 

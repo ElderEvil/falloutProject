@@ -31,6 +31,7 @@ def build_view(
     finale_paid: bool = False,
     defeated: bool | None = None,
     dweller: Dweller | None = None,
+    party: list[Dweller] | None = None,
 ) -> SiteRoomView:
     """Project the run row plus site JSON into the player-facing room view."""
     rooms = rooms_for_run(site, run)
@@ -111,5 +112,7 @@ def build_view(
         dweller_max_health=dweller.effective_max_health if dweller is not None else 0,
         scene_id=site.scene_id,
         lore=site.lore if run.flags.get("single_scene") else "",
-        combat_state=combat_view(run.flags["combat"], dweller) if dweller and run.flags.get("combat") else None,
+        combat_state=combat_view(run.flags["combat"], party or dweller)
+        if dweller and run.flags.get("combat")
+        else None,
     )

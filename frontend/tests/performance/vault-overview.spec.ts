@@ -401,6 +401,7 @@ test('[accessibility] keeps vault labels, contrast, and deferred modal loading u
   await expect(page.locator('.room.empty').first()).toHaveAttribute('role', 'img')
   expect(modalRequests).toHaveLength(0)
 
+  await page.getByRole('button', { name: '1 waiting', exact: true }).click()
   for (const selector of ['.panel-subtitle', '.wasteland-dropzone p.font-mono']) {
     const contrast = await page.locator(selector).evaluate((element) => {
       const rgba = (color: string) => color.match(/[\d.]+/g)!.map(Number)
@@ -456,7 +457,7 @@ test('[small] measures vault overview, management, and navigation', async ({
 
   const roomsReady = page.locator('.room.built-room')
   await expect(roomsReady).toHaveCount(2)
-  await expect(page.locator('.room-dwellers .dweller-avatar')).toHaveCount(1)
+  await expect(page.locator('.built-room .room-dwellers .dweller-avatar')).toHaveCount(1)
   const overviewReadyMs = await page.evaluate(() => {
     const navigation = performance.getEntriesByType('navigation')[0]
     return navigation ? performance.now() - navigation.startTime : null
@@ -858,3 +859,88 @@ async function saveRun(
     contentType: 'application/json',
   })
 }
+
+// Direct Playwright probe. Simulated latency makes sequential requests visible without
+// imposing a machine-dependent timing threshold on the standard small/large workloads.
+test('[latency] quest board, cached overview and room staffing', async ({ page }) => {
+  const fixture = createSmallVault()
+  const id = fixture.vault.id
+  const quest = {
+    id: 'probe',
+    title: 'Scout the ridge',
+    short_description: 'Scout the ridge trail',
+    quest_type: 'side',
+    is_visible: true,
+    duration_minutes: 60,
+  }
+  await mockOverviewApi(page, fixture)
+  const reads: string[] = []
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.includes('/stream/')) return route.fallback()
+    if (path === `/api/v1/rooms/vault/${id}/` || path === `/api/v1/dwellers/vault/${id}/`)
+      reads.push(path)
+    await new Promise((done) => setTimeout(done, 200))
+    if (path === '/api/v1/quests/' || path === `/api/v1/quests/${id}/`)
+      return route.fulfill({ json: [quest] })
+    if (path.endsWith('/items')) return route.fulfill({ json: { items: [] } })
+    return route.fallback()
+  })
+  await page.goto('/login')
+  await setAuthToken(page, 'deterministic-ui-performance-token', testUser)
+  const nav = page.getByRole('navigation', { name: 'Game navigation panel' })
+  const power = page.getByRole('button', { name: /^Power Generator/ })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const times: Record<string, number> = {}
+  async function time(name: string, act: () => Promise<unknown>, ready: () => Promise<unknown>) {
+    const start = performance.now()
+    await act()
+    await ready()
+    times[name] = Math.round(performance.now() - start)
+  }
+  await time(
+    'cold',
+    () => page.goto(`/vault/${id}`),
+    () => power.waitFor()
+  )
+  await time(
+    'board',
+    () => nav.locator(`a[href="/vault/${id}/quests"]`).click(),
+    () => page.getByText(quest.title, { exact: true }).first().waitFor()
+  )
+  await time(
+    'return',
+    () => nav.locator(`a[href="/vault/${id}"]`).click(),
+    () => power.waitFor()
+  )
+  // Keep background revalidation and write settlement outside the action timings.
+  await page.waitForTimeout(950)
+  reads.length = 0
+  await time(
+    'room',
+    () => power.click(),
+    () => button('Assign worker').waitFor()
+  )
+  await button('Assign worker').click()
+  const ben = button('Open Ben Ortiz')
+  await time(
+    'assign',
+    () =>
+      page
+        .locator('.dweller-picker')
+        .getByRole('button', { name: /Ben Ortiz/ })
+        .click(),
+    () => ben.waitFor()
+  )
+  await page.waitForTimeout(950)
+  await ben.hover()
+  await time(
+    'unassign',
+    () => button('Unassign Ben Ortiz').click(),
+    () => ben.waitFor({ state: 'hidden' })
+  )
+  await page.waitForTimeout(950)
+  console.log('Latency probe', JSON.stringify({ times, reads }))
+  await expect(page.locator('canvas[data-body][data-clip]').first()).toBeAttached()
+  expect(reads).toEqual([])
+})

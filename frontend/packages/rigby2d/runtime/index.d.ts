@@ -76,7 +76,10 @@ export function parseAtlas(text: string): unknown
 export class WebGLRenderer {
   constructor(gl: WebGLRenderingContext)
   drawCalls: number
-  atlasTextures(atlas: unknown, images: Record<string, HTMLImageElement>): TextureLookup
+  atlasTextures(
+    atlas: unknown,
+    images: Record<string, HTMLImageElement | ImageBitmap>
+  ): TextureLookup
   imageTextures(images: Record<string, HTMLImageElement>): TextureLookup
   begin(width: number, height: number, camera: { x: number; y: number; zoom: number }): void
   drawSkeleton(skeleton: Skeleton, pose: Pose, lookup: TextureLookup): void

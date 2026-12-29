@@ -248,6 +248,46 @@ describe('VaultView', () => {
     expect(wrapper.find('[data-testid="floating-radio"]').exists()).toBe(false)
   })
 
+  it.each(['vault-1', 'vault-2'])(
+    'only paints a complete same-vault cache while revalidating with roster %s',
+    async (rosterId) => {
+      const { vaultStore, roomStore, filter } = seedStoreReads()
+      vaultStore.activeVaultId = 'vault-1'
+      roomStore.roomsLoadedVaultId = 'vault-1'
+      filter.allDwellersLoadedVaultId = rosterId
+      let release!: () => void
+      vi.mocked(vaultStore.revalidateVault).mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          release = resolve
+        })
+      )
+      const wrapper = mountVault(await createVaultRouter())
+      await flushPromises()
+      expect(wrapper.find('[data-testid="room-grid"]').exists()).toBe(rosterId === 'vault-1')
+      release()
+      await flushPromises()
+      expect(roomStore.fetchRooms).toHaveBeenCalledWith('vault-1')
+      expect(wrapper.find('[data-testid="room-grid"]').exists()).toBe(true)
+    }
+  )
+
+  it('loads rooms and roster together and cancels polling on a departed page', async () => {
+    const { roomStore, filter } = seedStoreReads()
+    let release!: (status: 'loaded') => void
+    vi.mocked(roomStore.fetchRooms).mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve
+      })
+    )
+    const wrapper = mountVault(await createVaultRouter())
+    await flushPromises()
+    expect(filter.fetchAllDwellers).toHaveBeenCalledWith('vault-1')
+    wrapper.unmount()
+    release('loaded')
+    await flushPromises()
+    expect(useIncidentStore().startPolling).not.toHaveBeenCalled()
+  })
+
   it('drops a superseded vault load before it reads the old vault', async () => {
     const { vaultStore, roomStore } = seedStoreReads()
     vaultStore.loadedVaults['vault-2'] = { ...vaultFixture, id: 'vault-2' } as never

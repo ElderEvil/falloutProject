@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, disposePinia, getActivePinia, setActivePinia } from 'pinia'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import * as questApi from '@/modules/progression/api/quest'
 import QuestsView from '@/modules/progression/views/QuestsView.vue'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useQuestStore } from '@/modules/progression/stores/quest'
@@ -75,10 +76,10 @@ describe('QuestsView vault-switch orchestration', () => {
       if (catalogCalls === 1) await catalogGate // Vault A waits; vault B does not.
     })
     const fetchVaultQuests = vi
-      .spyOn(questStore, 'fetchVaultQuests')
-      .mockImplementation(async (vaultId: string) => {
-        if (vaultId !== 'vault-b') return
-        questStore.vaultQuests = [questFixture('quest-b') as never]
+      .spyOn(questApi, 'listVaultQuests')
+      .mockImplementation(async (vaultId) => {
+        if (vaultId === 'vault-a') await catalogGate
+        return [questFixture(vaultId === 'vault-a' ? 'quest-a' : 'quest-b') as never]
       })
 
     const router = createRouter({
@@ -92,7 +93,7 @@ describe('QuestsView vault-switch orchestration', () => {
     await router.isReady()
     mount(QuestsView, { global: { plugins: [router], stubs } })
     await flushPromises()
-    expect(fetchVaultQuests).not.toHaveBeenCalled() // A is paused on the catalog fetch
+    expect(fetchVaultQuests).toHaveBeenCalledWith('vault-a')
 
     await router.push('/vault/vault-b/quests')
     await flushPromises()
@@ -101,11 +102,10 @@ describe('QuestsView vault-switch orchestration', () => {
     releaseACatalog()
     await flushPromises()
 
-    // A resumed after the catalog fetch, hit the staleness recheck, and stopped
-    // before publishing its own vault quests over B's.
+    // Both of A's parallel reads finished late. B must still own the board.
     expect(questStore.vaultQuests.map((quest) => quest.id)).toEqual(['quest-b'])
     expect(fetchAllQuests).toHaveBeenCalledTimes(2)
-    expect(fetchVaultQuests).toHaveBeenCalledTimes(1)
+    expect(fetchVaultQuests).toHaveBeenCalledTimes(2)
     expect(fetchVaultQuests).toHaveBeenCalledWith('vault-b')
   })
 

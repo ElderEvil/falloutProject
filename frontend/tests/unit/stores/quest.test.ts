@@ -166,6 +166,22 @@ describe('Quest Store', () => {
   })
 
   describe('fetchAllQuests', () => {
+    it('keeps loading through overlapping reads and ignores a late older catalog', async () => {
+      const older = deferred<{ data: unknown[] }>()
+      const current = vaultQuest()
+      vi.mocked(axios.get)
+        .mockReturnValueOnce(older.promise)
+        .mockResolvedValueOnce({ data: [current] })
+      const store = useQuestStore()
+      const first = store.fetchAllQuests()
+      await store.fetchAllQuests()
+      expect(store.isLoading).toBe(true)
+      older.resolve({ data: [] })
+      await first
+      expect(store.quests).toEqual([current])
+      expect(store.isLoading).toBe(false)
+    })
+
     it('should fetch all quests successfully', async () => {
       const mockQuests = [vaultQuest()]
       vi.mocked(axios.get).mockResolvedValueOnce({ data: mockQuests })

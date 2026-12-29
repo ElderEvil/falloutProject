@@ -178,6 +178,18 @@ describe('Vault Store', () => {
   })
 
   describe('pauseVault Action', () => {
+    it('ignores a background game state read that predates a confirmed pause', async () => {
+      store.activeVaultId = 'vault-1'
+      const old = deferred()
+      http.get.mockReturnValueOnce(old.promise)
+      const read = store.fetchGameState('vault-1')
+      http.post.mockResolvedValueOnce({ data: { paused_at: '2026-12-01T10:00:00Z' } })
+      await store.pauseVault('vault-1')
+      old.resolve({ data: { is_paused: false } })
+      await read
+      expect(store.gameState?.is_paused).toBe(true)
+    })
+
     it('refreshes the Office board when pausing the active vault', async () => {
       const refresh = vi.spyOn(usePetitionBoardStore(), 'refreshIfCurrent')
       store.activeVaultId = 'vault-1'

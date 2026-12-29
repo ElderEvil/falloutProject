@@ -2,7 +2,10 @@ import { computed, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
-import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
+import {
+  useVaultRoster,
+  useVaultRosterComplete,
+} from '@/modules/dwellers/composables/useVaultRoster'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { getTrainingRoomCapacity } from '../utils/room'
 import type { Room } from '../models/room'
@@ -17,6 +20,7 @@ export function useRoomDwellers(
   const { management: dwellerManagementStore } = useDwellerStore()
   const authStore = useAuthStore()
   const roster = useVaultRoster()
+  const complete = useVaultRosterComplete()
 
   const assignedDwellers = computed<DwellerShort[]>(() => {
     if (!room.value) return []
@@ -71,9 +75,9 @@ export function useRoomDwellers(
     actionError.value = null
     try {
       await dwellerManagementStore.unassignDwellerFromRoom(dwellerId)
+      if (!complete.value) emitRoomUpdated()
     } catch (error) {
       actionError.value = error instanceof Error ? error.message : 'Failed to unassign dweller'
-    } finally {
       emitRoomUpdated()
     }
   }
@@ -98,9 +102,9 @@ export function useRoomDwellers(
     actionError.value = null
     try {
       await dwellerManagementStore.assignDwellerToRoom(dwellerId, room.value.id)
+      if (!complete.value) emitRoomUpdated()
     } catch {
       actionError.value = 'Failed to assign dweller to room'
-    } finally {
       emitRoomUpdated()
     }
   }

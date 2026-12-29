@@ -285,6 +285,29 @@ describe('ArenaPreview', () => {
     expect(wrapper.find('.arena-preview').exists()).toBe(true)
   })
 
+  it('drops the previous result, journal and live health while the arena reloads', async () => {
+    const opponent = fighter('deathclaw', { is_creature: true, health: 0 })
+    const wrapper = await mountPreview(
+      state({
+        mode: 'hunt',
+        match_done: true,
+        fighters: [fighter('a'), opponent],
+        team_b: [opponent],
+        events: [{ id: 'end', round_seq: 1, kind: 'finish', message: 'Match complete' }],
+      })
+    )
+    expect(wrapper.find('.result-banner').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Journal 1')
+    expect(currentMatch.creatureSlots[0]?.health).toBe(0)
+
+    stateRef.value = null
+    await flushPromises()
+    expect(wrapper.find('.result-banner').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Journal 0')
+    expect(currentMatch.teamFighters).toEqual([])
+    expect(currentMatch.creatureSlots[0]?.health).toBe(creatureKey('deathclaw').max_hp)
+  })
+
   it('places recovery next to the rematch action and heals through the match draft', async () => {
     const wrapper = await mountPreview(
       state({

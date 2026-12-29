@@ -8,7 +8,6 @@ EXCEPTIONS_FILE = APP_DIR / "utils" / "exceptions.py"
 
 CRUD_SERVICE_ALLOWLIST = frozenset({"app.services.room_assignment_policy"})
 CRUD_SERVICE_BASELINE = frozenset({})
-SERVICES_SELECT_BASELINE = frozenset()
 SERVICE_NAME_PATTERN = re.compile(r"^([a-z][a-z0-9_]*_service|__init__)\.py$")
 SERVICE_NAME_GRANDFATHER = frozenset({"room_assignment_policy.py"})
 TRANSACTION_SUFFIX = "_transaction"
@@ -203,29 +202,21 @@ def _service_imports(source: str) -> set[str]:
     return modules
 
 
-def _select_call_lines(source: str) -> list[int]:
-    lines = []
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Call):
-            func = node.func
-            if (isinstance(func, ast.Name) and func.id in ("select", "text")) or (
-                isinstance(func, ast.Attribute) and func.attr in ("select", "exec", "execute")
-            ):
-                lines.append(node.lineno)
-    return sorted(set(lines))
-
-
 _SESSION_GET_RECEIVERS = frozenset({"db_session", "session", "async_session"})
 
 
-def _session_get_call_lines(source: str) -> list[int]:
-    lines = []
+def _direct_read_lines(source: str) -> tuple[list[int], list[int]]:
+    queries: set[int] = set()
+    gets: set[int] = set()
     for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get":
-            receiver = node.func.value
-            if isinstance(receiver, ast.Name) and receiver.id in _SESSION_GET_RECEIVERS:
-                lines.append(node.lineno)
-    return sorted(set(lines))
+        if not isinstance(node, ast.Call):
+            continue
+        match node.func:
+            case ast.Name(id="select" | "text") | ast.Attribute(attr="select" | "exec" | "execute"):
+                queries.add(node.lineno)
+            case ast.Attribute(value=ast.Name(id=name), attr="get") if name in _SESSION_GET_RECEIVERS:
+                gets.add(node.lineno)
+    return sorted(queries), sorted(gets)
 
 
 def _api_imports(source: str) -> set[str]:
@@ -273,25 +264,16 @@ def test_lower_layers_do_not_depend_on_api() -> None:
     assert not offenders, "Lower-layer -> API dependencies are forbidden:\n" + "\n".join(offenders)
 
 
-def test_services_do_not_query_directly() -> None:
-    found = set()
-    for path in sorted((APP_DIR / "services").rglob("*.py")):
-        if _select_call_lines(path.read_text(encoding="utf-8")):
-            found.add(path.relative_to(APP_DIR / "services").as_posix())
-    new_files = found - SERVICES_SELECT_BASELINE
-    stale_entries = SERVICES_SELECT_BASELINE - found
-    messages = [f"{name} issues raw select()/exec() (new SQL in service layer)" for name in sorted(new_files)]
-    messages += [f"baseline entry {name} is stale; remove it" for name in sorted(stale_entries)]
-    assert not messages, "Raw select()/exec() usage in services changed:\n" + "\n".join(messages)
-
-
-def test_services_do_not_load_rows_directly() -> None:
+def test_services_do_not_read_rows_directly() -> None:
+    services = APP_DIR / "services"
     offenders = []
-    for path in sorted((APP_DIR / "services").rglob("*.py")):
-        lines = _session_get_call_lines(path.read_text(encoding="utf-8"))
-        if lines:
-            offenders.append(f"{path.relative_to(APP_DIR / 'services').as_posix()}:{lines}")
-    assert not offenders, "Services must not call session.get() directly (route through CRUD):\n" + "\n".join(offenders)
+    for path in sorted(services.rglob("*.py")):
+        queries, gets = _direct_read_lines(path.read_text(encoding="utf-8"))
+        if queries:
+            offenders.append(f"{path.relative_to(services)}: raw SQL calls on lines {queries}")
+        if gets:
+            offenders.append(f"{path.relative_to(services)}: session.get() on lines {gets}")
+    assert not offenders, "Route service reads through CRUD:\n" + "\n".join(offenders)
 
 
 PASSTHROUGH_MODULE_NAMES = frozenset({"models", "schemas"})
@@ -584,8 +566,10 @@ def test_guard_detects_select_calls() -> None:
         "z = session.exec(query)\n"
         "w = selected_items\n"
         "v = session.execute(text('SELECT 1'))\n"
+        "q = table.select()\n"
+        "t = text('SELECT 1')\n"
     )
-    assert _select_call_lines(source) == [1, 2, 3, 5]
+    assert _direct_read_lines(source) == ([1, 2, 3, 5, 6, 7], [])
 
 
 def test_guard_detects_session_get_calls() -> None:
@@ -597,8 +581,9 @@ def test_guard_detects_session_get_calls() -> None:
         "e = await redis_client.get('k')\n"
         "f = await queue.get()\n"
         "g = value.get('x')\n"
+        "h = await async_session.get(Model, 5)\n"
     )
-    assert _session_get_call_lines(source) == [1, 2]
+    assert _direct_read_lines(source) == ([], [1, 2, 8])
 
 
 def test_service_name_pattern() -> None:

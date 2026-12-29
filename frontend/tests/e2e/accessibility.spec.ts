@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { TEST_USER } from './fixtures/auth'
 import { json, mockApi, sse } from './support/api'
-import { standardApi, vault } from './support/data'
+import { GRID_CONFIG, standardApi, vault } from './support/data'
 import { open, openAs } from './support/session'
 
 const TOKEN = 'deterministic-e2e-token'
@@ -93,6 +93,11 @@ test.describe('accessibility — signed-in vault', () => {
       await mockApi(page, [
         ...standardApi({ user: TEST_USER, vaults: [home] }),
         { path: `/api/v1/vaults/${home.id}`, reply: json(home) },
+        { path: '/api/v1/rooms/grid-config/', reply: json(GRID_CONFIG) },
+        {
+          path: `/api/v1/storage/vault/${home.id}/items`,
+          reply: json({ weapons: [], outfits: [], items: [], junk: [], pets: [] }),
+        },
         { path: `/api/v1/rooms/vault/${home.id}/`, reply: json([]) },
         { path: `/api/v1/dwellers/vault/${home.id}/`, reply: json([]) },
         { path: `/api/v1/quests/${home.id}/`, reply: json([]) },
@@ -107,6 +112,8 @@ test.describe('accessibility — signed-in vault', () => {
         { prefix: '/api/v1/stream/', reply: sse() },
       ])
       await openAs(page, `/vault/${home.id}${path}`, {
+        // Vault polling can keep the network busy. Wait for the screen-specific control below.
+        settle: false,
         token: TOKEN,
         user: TEST_USER,
         dismissWhatsNew: true,
@@ -114,6 +121,7 @@ test.describe('accessibility — signed-in vault', () => {
       await expect(ready(page)).toBeVisible()
 
       await expectNoViolations(page, `vault${path}`)
+      expect(await page.pageErrors()).toEqual([])
     })
   }
 })

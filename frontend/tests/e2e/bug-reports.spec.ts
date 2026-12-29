@@ -1,4 +1,6 @@
-import { test, expect } from '@playwright/test'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test, expect, type Page } from '@playwright/test'
 import { mockApi } from './support/api'
 import { PLAYER, standardApi } from './support/data'
 import { openAs, open } from './support/session'
@@ -36,8 +38,9 @@ test('anonymous reports keep the draft on failure and omit private data', async 
   expect(JSON.stringify(reports)).not.toContain('private')
 })
 
-test('players can upload, remove and paste a resized screenshot', async ({ page }) => {
+async function openPlayerReport(page: Page) {
   await mockApi(page, [
+    { path: endpoint, reply: () => ({ status: 503, json: { detail: 'Try again' } }) },
     {
       path: endpoint + '/with-screenshot',
       reply: () => ({ status: 202, json: { msg: 'Report received' } }),
@@ -51,7 +54,54 @@ test('players can upload, remove and paste a resized screenshot', async ({ page 
   await openAs(page, '/profile', { user: PLAYER, dismissWhatsNew: true })
   await page.getByRole('button', { name: /User menu for/ }).click()
   await page.getByRole('menuitem', { name: 'Report a bug' }).click()
-  const dialog = page.getByRole('dialog')
+  return page.getByRole('dialog')
+}
+
+for (const [screen, width] of [
+  ['Desktop', 1280],
+  ['Mobile', 390],
+] as const) {
+  test(`report dialog keyboard flow — ${screen}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 })
+    const dialog = await openPlayerReport(page)
+    const field = dialog.getByRole('textbox')
+    const send = dialog.getByRole('button', { name: 'Send report' })
+    const draft =
+      process.env[`PENCIL_${screen.toUpperCase()}`] ?? 'The names disappeared from the crew list.'
+    await field.fill(draft)
+    await expect(field).toBeFocused()
+    if (screen === 'Mobile') {
+      for (let i = 0; i < 6 && !(await send.evaluate((el) => el === document.activeElement)); i++) {
+        await page.keyboard.press('Tab')
+      }
+      await expect(send).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(dialog.getByRole('alert')).toContainText('Could not send')
+      await expect(field).toHaveValue(draft)
+      await expect(send).toBeEnabled()
+    }
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 })
+    await expect(send).toBeInViewport({ ratio: 1 })
+    await expect(dialog).toBeInViewport({ ratio: 1 })
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    if (process.env.PENCIL_OUTPUT) {
+      await page.screenshot({
+        path: join(process.env.PENCIL_OUTPUT, screen + '-vue.png'),
+        animations: 'disabled',
+        scale: 'css',
+      })
+      writeFileSync(
+        join(process.env.PENCIL_OUTPUT, screen + '-dialog.json'),
+        JSON.stringify(await dialog.boundingBox())
+      )
+    }
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+  })
+}
+
+test('players can upload, remove and paste a resized screenshot', async ({ page }) => {
+  const dialog = await openPlayerReport(page)
   await dialog.getByRole('textbox').fill('Broken settings')
   const chooser = page.waitForEvent('filechooser')
   await dialog.getByRole('button', { name: 'Attach screenshot' }).click()

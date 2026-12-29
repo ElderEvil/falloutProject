@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.225.0 (2026-12-29)
+
+### Features
+
+* open quest picker immediately and load eligibility alongside the roster ([#2166](https://github.com/ElderEvil/falloutProject/issues/2166)) 79413a2
+
 ## 3.224.0 (2026-12-29)
 
 ### Features

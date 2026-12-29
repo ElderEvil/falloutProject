@@ -102,3 +102,18 @@ test('saved library keeps master edits, screen overrides and room artwork', (t) 
     [390, 720, 'View=Empty', false, 'Choose a worker', 'Level=Low'],
   ])
 })
+
+test('review detects a deleted numeric token and a detached text range', (t) => {
+  const { work, run, file } = workspace(t)
+  run('build', join(import.meta.dirname, 'controls.mjs'), 'library.fig')
+  execFileSync('openpencil', ['eval', 'library.fig', '-c', `
+    const title = figma.currentPage.findOne(n => n.name === 'Library')
+    await figma.loadFontAsync(title.fontName)
+    title.setRangeFills(0, 2, [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 } }])
+    const variables = await figma.variables.getLocalVariablesAsync()
+    variables.find(v => v.name === 'spacing2').remove()
+  `, '-o', 'broken.fig'], { cwd: work })
+  assert.throws(() => run('review', 'broken.fig', 'review'), /Missing or changed Fallout tokens:.*spacing2/)
+  const { detached } = JSON.parse(file('review/bindings.json'))
+  assert.ok(detached.some(n => n.name === 'Library' && n.key === 'fills'))
+})

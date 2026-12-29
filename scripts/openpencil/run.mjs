@@ -53,12 +53,12 @@ async function source() {
       return [name, palette.get(name)]
     })
   )
-  return { jsx: 'const ui = defineVars("Fallout", ' + JSON.stringify(values) + ')\nreturn ' + jsx, images }
+  return { jsx: 'const ui = defineVars("Fallout", ' + JSON.stringify(values) + ')\nreturn ' + jsx, images, required: Object.keys(values) }
 }
 
 // OpenPencil 0.19 accepts PNG but not WebP in createImage. Feed the bytes over
 // stdin so large local illustrations never need to fit in a command argument.
-function embedImages(fig, images) {
+function finishBoard(fig, images = {}, required) {
   const data = Object.entries(images).map(([name, file]) => {
     const bytes = file.pathname.endsWith('.webp')
       ? execFileSync('magick', [fileURLToPath(file), 'png:-'], { maxBuffer: 16e6 })
@@ -66,6 +66,7 @@ function embedImages(fig, images) {
     return [name, bytes.toString('base64')]
   })
   const input = `
+    figma.currentPage.children[0].setSharedPluginData('fallout', 'tokens', '${JSON.stringify(required)}')
     for (const [name, bytes] of ${JSON.stringify(data)}) {
       const layers = figma.currentPage.findAll(n => n.name === name)
       if (!layers.length) throw new Error('Missing image layer ' + name)
@@ -78,7 +79,7 @@ function embedImages(fig, images) {
 
 async function build() {
   if (existsSync(output) || !output.endsWith('.fig')) throw new Error('Choose a new .fig path')
-  const { jsx, images } = await source()
+  const { jsx, images, required } = await source()
   const work = mkdtempSync(join(tmpdir(), 'pencil-'))
   try {
     // Headless render needs a document. Replace the sole imported placeholder.
@@ -93,7 +94,7 @@ async function build() {
     }
     const fig = join(work, 'design.fig')
     cli('tool', 'call', 'render', seed, '--args-file', write(work, 'args.json', args), '-o', fig)
-    if (images) embedImages(fig, images)
+    if (required) finishBoard(fig, images, required)
     const info = json('info', fig)
     if (!info.types.TEXT) throw new Error('Expected editable text')
     mkdirSync(resolve(output, '..'), { recursive: true })
@@ -132,13 +133,18 @@ function review() {
   // Inspect the saved .fig directly. Exported JSX can flatten nested instance overrides.
   const audit = json('eval', input, '-c', `
     const nodes = figma.currentPage.findAll()
-    const detached = nodes.flatMap(n => ['fills', 'strokes'].filter(key =>
-      Array.isArray(n[key]) && n[key].some(p => p.visible !== false && p.type === 'SOLID' && !p.boundVariables?.color)
-    ).map(key => ({ id: n.id, name: n.name, key })))
+    const required = JSON.parse(figma.currentPage.children[0].getSharedPluginData('fallout', 'tokens') || '[]')
+    const unbound = p => p.visible !== false && p.type === 'SOLID' && !p.boundVariables?.color
+    const detached = nodes.flatMap(n => ['fills', 'strokes'].filter(key => {
+      const paints = n[key]
+      if (Array.isArray(paints)) return paints.some(unbound)
+      return n.type === 'TEXT' && key === 'fills' &&
+        n.getStyledTextSegments(['fills']).some(segment => segment.fills.some(unbound))
+    }).map(key => ({ id: n.id, name: n.name, key })))
     const instances = nodes.filter(n => n.type === 'INSTANCE').map(n => ({
       name: n.name, id: n.id, component: n.mainComponent?.id ?? null
     }))
-    return { detached, instances }
+    return { detached, instances, required }
   `)
   write(output, 'bindings.json', audit)
   if (audit.detached.length) console.warn(audit.detached.length, 'unbound paints in bindings.json')
@@ -165,10 +171,11 @@ function review() {
     if (result.errorCount) process.exitCode = 1
   }
   if (!info.types.TEXT) throw new Error('Board contains no editable text')
-  if (!colors.length || drift.length) {
+  const missing = audit.required.filter(name => !saved.some(v => v.name === name))
+  if (!colors.length || missing.length || drift.length) {
     console.error(
       'Missing or changed Fallout tokens:',
-      drift.map((v) => v.name)
+      missing.concat(drift.map((v) => v.name))
     )
     process.exitCode = 1
   }

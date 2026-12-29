@@ -111,8 +111,10 @@ page with one top-level board.
   and action area should change. A size mismatch fails the comparison.
 - Check `lint.json`, `variables.json`, `bindings.json` and `tree.json` for issues and layer IDs.
   Review fails on lint errors, missing instance masters, absence of Fallout colors
-  or drift in saved Fallout tokens. The binding audit lists visible solid fills and
-  strokes without a color variable. Inspect those and any missing tokens manually.
+  or drift in saved Fallout tokens. New module builds record required token names
+  on the board so review also catches deleted variables. Check older files and JSX
+  imports manually for missing tokens. The binding audit lists unbound solid fills
+  and strokes, including mixed text ranges.
 - For the original pilot, use `board.jsx` as editable OpenPencil source.
   It preserves the saved palette. Rebuild it with the same CLI and fonts.
 

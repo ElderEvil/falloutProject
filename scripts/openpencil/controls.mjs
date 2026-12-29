@@ -2,7 +2,7 @@
 export const tokens = [
   'theme-primary', 'theme-accent', 'surface-canvas', 'surface-sunken',
   'surface', 'surface-raised', 'gray-50', 'gray-300', 'gray-400', 'gray-600', 'gray-700',
-  'warning', 'spacing-2', 'spacing-3', 'spacing-4', 'spacing-6', 'spacing-10',
+  'warning', 'danger', 'spacing-2', 'spacing-3', 'spacing-4', 'spacing-6', 'spacing-10',
   'font-size-xs', 'font-size-sm', 'font-size-xl', 'font-size-3xl',
   'border-radius-base', 'border-radius-md', 'border-radius-xl',
 ]
@@ -19,7 +19,7 @@ const states = ['Default', 'Focus', 'Disabled', 'Error']
 function button(state) {
   const quiet = ['Ghost', 'Outline'].includes(state)
   const color = quiet ? 'themePrimary' : state === 'Disabled' ? 'gray400' : 'surfaceSunken'
-  const fill = { Error: 'warning', Disabled: 'surfaceRaised' }[state] ?? 'themePrimary'
+  const fill = { Error: 'danger', Disabled: 'surfaceRaised' }[state] ?? 'themePrimary'
   const border = state === 'Focus' ? 'stroke={ui.gray50} strokeWidth={3}' : state === 'Outline' ? 'stroke={ui.gray600}' : ''
   return `<Component name="State=${state}" w={160} h={ui.spacing10} flex="row" gap={ui.spacing2}
     items="center" justify="center" rounded={ui.borderRadiusMd} ${quiet ? '' : 'bg={ui.' + fill + '}'} ${border}>
@@ -29,7 +29,7 @@ function button(state) {
 }
 
 function field(state) {
-  const stroke = { Focus: 'themePrimary', Error: 'warning' }[state] ?? 'gray600'
+  const stroke = { Focus: 'themePrimary', Error: 'danger' }[state] ?? 'gray600'
   return `<Component name="State=${state}" flex="col" w={310} h={88} p={ui.spacing3}
     bg={ui.${state === 'Disabled' ? 'surfaceRaised' : 'surfaceCanvas'}} stroke={ui.${stroke}}
     strokeWidth={${state === 'Focus' ? 2 : 1}} rounded={ui.borderRadiusBase}>
@@ -41,7 +41,7 @@ function field(state) {
 function catalog(name, variants, render, gap) {
   return `<Frame name="${name} states" flex="row" w="fill" h="hug" items="center" justify="between">
     <Frame name="States" flex="col" h={400} w="hug" justify="between" py={${name === 'Button' ? 12 : 36}}>
-      ${variants.map(s => text('State', s, s === 'Error' ? 'warning' : 'gray300')).join('')}
+      ${variants.map(s => text('State', s, 'gray300')).join('')}
     </Frame>
     <ComponentSet name="${name}" flex="col" w="hug" h="hug" gap={${gap}}>
       ${variants.map(render).join('')}
@@ -75,7 +75,7 @@ const dialog = `<Component name="Report dialog" flex="col" w={358} h="hug" p={ui
     ${glyph('Expand', 'M0 0L4 4L0 8', 'gray300')}${text('Diagnostics', 'Included diagnostics', 'gray300', 'Xs')}
   </Frame>
   <Frame name="Feedback" flex="col" w="fill" h={36}>
-    ${text('Error', '', 'warning', 'Sm', 'w="fill" lineHeight={18} text={property("Message", " ")}')}
+    ${text('Error', '', 'danger', 'Sm', 'w="fill" lineHeight={18} text={property("Message", " ")}')}
   </Frame>
   <Frame name="Actions" flex="row" w="fill" h={ui.spacing10} justify="end" gap={ui.spacing2}>
     <Instance name="Cancel" of="Button" State="Ghost" Caption="Cancel" w={88}/>

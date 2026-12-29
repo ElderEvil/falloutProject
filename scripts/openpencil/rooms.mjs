@@ -1,7 +1,7 @@
 // RoomDetailModal.vue, ProductionStats.vue and RoomCrew.vue share the same scene and footer.
 import controls, { tokens as controlTokens, text, glyph, rule } from './controls.mjs'
 
-export const tokens = [...controlTokens, 'caps', 'danger', 'room-display', 'room-steel', 'room-signal', 'water']
+export const tokens = [...controlTokens, 'caps', 'room-display', 'room-steel', 'room-signal', 'water']
 export const images = {
   'Generator background': new URL('../../frontend/public/assets/room-scenes/production/power-generator-t2-s6-flare-v3.webp', import.meta.url),
   'Mechanic A': new URL('../../docs/assets/dweller-rig/female-mechanic.png', import.meta.url),

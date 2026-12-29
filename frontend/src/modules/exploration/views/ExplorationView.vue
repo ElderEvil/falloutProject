@@ -582,7 +582,11 @@ const closeRewardsModal = async (hasUnresolvedOverflow = false) => {
                 </Tooltip>
               </TooltipProvider>
             </div>
-            <ExplorationEventLog :events="selectedExploration.events" reverse />
+            <ExplorationEventLog
+              :events="selectedExploration.events"
+              :exploration-id="selectedExploration.id"
+              reverse
+            />
           </div>
         </div>
       </PageContentRail>

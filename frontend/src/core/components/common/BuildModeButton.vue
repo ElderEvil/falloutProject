@@ -46,9 +46,18 @@ const iconName = computed(() => (props.buildModeActive ? 'mdi:close' : 'mdi:hamm
           "
           @click="emit('toggleBuildMode')"
         >
-          <Icon :icon="iconName" :class="compact ? 'size-4' : 'size-6'" />
+          <Icon
+            :icon="iconName"
+            :class="[
+              compact ? 'size-4' : 'size-6',
+              { 'max-sm:hidden': compact && buildModeActive },
+            ]"
+          />
           <span class="inline-flex items-center" :class="compact ? 'gap-1.5' : 'gap-2'">
-            {{ buildModeActive ? 'Cancel Building' : 'Build' }}
+            <span v-if="buildModeActive"
+              >Cancel<span :class="{ 'max-sm:sr-only': compact }"> Building</span></span
+            >
+            <template v-else>Build</template>
             <span
               v-if="!compact"
               class="text-xs px-1.5 py-0.5 bg-black/30 border border-current rounded-sm font-bold font-mono opacity-80"

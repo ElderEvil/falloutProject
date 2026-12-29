@@ -242,8 +242,10 @@ const targetEl = ref<HTMLElement | null>(null)
 // off-screen control can be scrolled to instead of "navigated" to in place.
 const presentAnchorEl = ref<HTMLElement | null>(null)
 
-/** True while a dialog or confirmation owns attention; the guide yields to it. */
-const blockedByOverlay = isOverlayBlocking
+// The room picker closes before placement. Keep the grid and Cancel Building reachable.
+const guideSuspended = computed(
+  () => isOverlayBlocking.value || (route.name === 'vault' && roomStore.isPlacingRoom)
+)
 
 function hasSize(element: HTMLElement): boolean {
   const rect = element.getBoundingClientRect()
@@ -458,20 +460,20 @@ function onClaim() {
         class="onboarding-cutout"
         :class="{
           'onboarding-cutout--static': reducedMotion === 'reduce',
-          'onboarding-cutout--off': blockedByOverlay,
+          'onboarding-cutout--off': guideSuspended,
         }"
         :style="cutoutStyle"
         aria-hidden="true"
       />
       <Card
-        v-show="!blockedByOverlay"
+        v-show="!guideSuspended"
         :class="[cardClass, lessonHeight]"
         v-bind="{
           role: 'region',
           'aria-live': 'polite',
           'aria-label': 'Vault onboarding',
-          'aria-hidden': blockedByOverlay ? 'true' : undefined,
-          inert: blockedByOverlay || undefined,
+          'aria-hidden': guideSuspended ? 'true' : undefined,
+          inert: guideSuspended || undefined,
         }"
       >
         <CardHeader class="shrink-0 gap-2 p-0">
@@ -629,7 +631,7 @@ function onClaim() {
     </template>
     <IntroHandoffCard
       v-if="(showHandoff || showVaultGuide) && vaultId"
-      v-show="!blockedByOverlay"
+      v-show="!guideSuspended"
       :key="vaultId"
       ref="handoffCard"
       :vault-id="vaultId"

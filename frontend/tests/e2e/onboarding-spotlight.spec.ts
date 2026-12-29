@@ -448,6 +448,36 @@ for (const width of [1280, 390]) {
   })
 }
 
+for (const width of [1280, 390]) {
+  test(`the housing guide yields to room placement at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 })
+    await openVault(page, {
+      ...ORIENTATION_ACKNOWLEDGED,
+      lessons: { ...ORIENTATION_ACKNOWLEDGED.lessons, 'orientation.staffing': 'acknowledged' },
+    })
+    await page.route('**/api/v1/rooms/buildable/vault-1/', (route) =>
+      route.fulfill({
+        json: [
+          { name: 'Living room', category: 'Capacity', base_cost: 100, size_min: 1, size_max: 3 },
+        ],
+      })
+    )
+    const card = page.locator('.onboarding-card')
+    await expect(card).toContainText('Build another Living room')
+    await page.locator('[data-onboarding="build"]').click()
+    await page.locator('[data-onboarding="build-living-room"]').click()
+    await expect(page.getByRole('button', { name: /Build room at row/ }).first()).toBeVisible()
+    await expect(card).toBeHidden()
+    await expect(card).toHaveJSProperty('inert', true)
+    const cancel = page.getByRole('button', { name: 'Cancel Building', exact: true })
+    await expect(cancel).toBeInViewport({ ratio: 1 })
+    if (width === 390) await cancel.click()
+    else await page.keyboard.press('Escape')
+    await expect(card).toBeVisible()
+    await expect(card).toContainText('Build another Living room')
+  })
+}
+
 test('expanded housing guidance leaves a middle-screen Build control clickable', async ({
   page,
 }) => {

@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -1098,6 +1098,25 @@ async def test_process_vault_tick_dedupes_report_arena_and_preserves_paused_cont
     await game_loop_service.pause_vault(async_session, vault.id)
     paused = await game_loop_service.process_vault_tick(async_session, vault.id)
     assert paused == {"status": "paused"}
+
+
+async def test_tick_rechecks_committed_dispatch_despite_cached_state(async_session, vault):
+    state = await game_loop_service._get_or_create_game_state(async_session, vault.id)
+    # Model a competing worker committing while this session holds an older identity.
+    await async_session.execute(
+        update(GameState)
+        .where(GameState.vault_id == vault.id)
+        .values(recent_tick_ids=["winner"], total_game_time=90)
+        .execution_options(synchronize_session=False)
+    )
+    await async_session.commit()
+    assert not state.recent_tick_ids
+
+    result = await game_loop_service.process_vault_tick(async_session, vault.id, tick_id="winner")
+
+    assert result == {"status": "duplicate"}
+    await async_session.refresh(state)
+    assert (state.total_game_time, state.recent_tick_ids) == (90, ["winner"])
 
 
 async def test_normal_dispatch_advances_one_tick_interval(async_session, vault):

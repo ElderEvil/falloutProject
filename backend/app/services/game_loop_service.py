@@ -142,18 +142,23 @@ class GameLoopService:
         self, db_session: AsyncSession, vault_id: UUID, tick_id: str | None = None
     ) -> VaultTickResult:
         """Process a single tick for a specific vault."""
-        # Get or create game state
         with tick_phase("game_state"):
+            # First-time creation can commit. Lock afterwards and reload past the identity
+            # map so a waiting worker sees the winner's stocks, boundary and dispatch marker.
             game_state = await self._get_or_create_game_state(db_session, vault_id)
+            await vault_crud.lock_for_update(db_session, vault_id)
+            await db_session.refresh(game_state)
 
         recent_tick_ids = game_state.recent_tick_ids or []
         if tick_id is not None and tick_id in recent_tick_ids:
             self.logger.debug(f"Vault {vault_id} tick {tick_id} already completed, skipping duplicate")
+            await db_session.commit()  # release the vault lock on this early exit
             return {"status": "duplicate"}
 
         # Skip if paused
         if game_state.is_paused:
             self.logger.debug(f"Vault {vault_id} is paused, skipping tick")
+            await db_session.commit()  # release the vault lock on this early exit
             return {"status": "paused"}
 
         # Calculate time since last tick

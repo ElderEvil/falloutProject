@@ -162,7 +162,7 @@ const handleSendWastelandConfirm = async (payload: {
       console.warn('Vault supplies stay stale after a dispatch', error)
     })
   }
-  return sent
+  return sent ?? false
 }
 
 // --- Explorer actions ---

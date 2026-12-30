@@ -307,7 +307,7 @@ export function useDwellerDetail(
         console.warn('Vault supplies stay stale after a dispatch', error)
       })
     }
-    return sent
+    return sent ?? false
   }
 
   const generateDwellerInfo = () =>

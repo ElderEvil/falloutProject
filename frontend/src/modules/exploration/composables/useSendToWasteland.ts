@@ -118,7 +118,7 @@ export function useSendToWasteland(vaultId: () => string | null) {
     duration: number
     stimpaks: number
     radaways: number
-  }): Promise<boolean> => {
+  }): Promise<boolean | null> => {
     const vId = vaultId()
     if (!pendingDweller.value || !vId || !authStore.token || isSending.value) return false
 
@@ -134,7 +134,7 @@ export function useSendToWasteland(vaultId: () => string | null) {
         payload.radaways,
         heading ?? undefined
       )
-      if (dispatched === null) return false
+      if (dispatched === null) return null
       toast.success(
         `${firstName} ${lastName ?? ''} sent to the wasteland for ${payload.duration} hour(s)!`
       )

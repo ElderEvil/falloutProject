@@ -223,17 +223,18 @@ export const useExplorationStore = defineStore('exploration', () => {
   let currentVaultId = ''
   /** The vault whose list was asked for last; slower answers for any other vault are dropped. */
   let listedVaultId = ''
-  let mutationRevision = 0
   let loadingRequest = 0
+  let sequence = 0
+  let listRequest = 0
+  let appliedList = 0
+  let partyRequest = 0
+  const runWrites = new Map<string, number>()
 
-  // A poll started before a confirmed change must not resurrect a finished run
-  // or erase a new departure.
-  function captureRead(listed = listedVaultId) {
-    const revision = mutationRevision
+  function captureRead() {
+    const listed = listedVaultId
     const session = authStore.sessionGeneration
-    return () =>
-      revision === mutationRevision &&
-      listed === listedVaultId &&
+    return (vaultId = listed) =>
+      (listed === listedVaultId || (!listed && vaultId === listedVaultId)) &&
       session === authStore.sessionGeneration
   }
 
@@ -250,7 +251,8 @@ export const useExplorationStore = defineStore('exploration', () => {
     )
   }
 
-  function upsertExploration(exploration: Exploration): void {
+  function upsertExploration(exploration: Exploration, revision = ++sequence): void {
+    runWrites.set(exploration.id, revision)
     const index = explorations.value.findIndex((e) => e.id === exploration.id)
     if (index !== -1) explorations.value[index] = exploration
     else explorations.value.push(exploration)
@@ -426,13 +428,14 @@ export const useExplorationStore = defineStore('exploration', () => {
   async function mutateExpedition<T extends ExplorationRead | ExplorationCompleteResponse>(
     request: () => Promise<T>,
     failure: string,
+    targetVault: string | undefined,
     departing?: string[]
   ): Promise<T | null> {
     const session = authStore.sessionGeneration
     const listed = listedVaultId
     const vault = useVaultStore()
     const active = vault.activeVaultId
-    const stale = (vaultId?: string) =>
+    const stale = (vaultId = targetVault) =>
       session !== authStore.sessionGeneration ||
       (listed !== listedVaultId && listedVaultId !== vaultId) ||
       (active !== vault.activeVaultId && vault.activeVaultId !== vaultId)
@@ -443,7 +446,6 @@ export const useExplorationStore = defineStore('exploration', () => {
       const result = await request()
       const run = expeditionFrom(result)
       if (stale(run.vault_id)) return null
-      mutationRevision++
       upsertExploration(run as unknown as Exploration)
       if (departing) management.markPartyAway(departing, 'exploring')
       if ('exploration' in result) {
@@ -478,6 +480,7 @@ export const useExplorationStore = defineStore('exploration', () => {
     return mutateExpedition(
       () => explorationApi.sendDwellerToWasteland(vaultId, body),
       'Failed to send dweller to wasteland',
+      vaultId,
       [dwellerId]
     )
   }
@@ -500,6 +503,7 @@ export const useExplorationStore = defineStore('exploration', () => {
         })
       },
       'Failed to dispatch dweller',
+      vaultId,
       [...dwellerIds]
     )
   }
@@ -550,7 +554,10 @@ export const useExplorationStore = defineStore('exploration', () => {
     silent = false
   ): Promise<Exploration[]> {
     listedVaultId = vaultId
-    const isCurrent = captureRead()
+    const request = ++sequence
+    listRequest = request
+    const sameContext = captureRead()
+    const isCurrent = () => request === listRequest && sameContext()
     const loading = silent ? null : ++loadingRequest
     if (!silent) {
       isLoading.value = true
@@ -562,11 +569,20 @@ export const useExplorationStore = defineStore('exploration', () => {
       )
       if (!isCurrent()) return fetched
 
-      explorations.value = fetched
+      // Keep newer receipts and details without discarding unrelated rows from this poll.
+      appliedList = request
+      for (const [id, revision] of runWrites) {
+        if (revision <= request) runWrites.delete(id)
+      }
+      const merged = fetched.filter((run) => !runWrites.has(run.id))
+      merged.push(
+        ...explorations.value.filter((run) => run.vault_id === vaultId && runWrites.has(run.id))
+      )
+      explorations.value = merged
       // The short list omits vitals received from expedition events.
       const previous = activeExplorations.value
       activeExplorations.value = {}
-      fetched
+      merged
         .filter((e) => e.status === 'active' || e.status === 'returning')
         .forEach((e) => {
           const last = previous[e.id]
@@ -578,7 +594,7 @@ export const useExplorationStore = defineStore('exploration', () => {
       // Deliberate: a silent refresh that succeeds clears a stale error so the
       // next poll can recover the UI. Do not guard this with `!silent`.
       error.value = null
-      return fetched
+      return merged
     } catch (err) {
       if (!silent && isCurrent()) {
         handleStoreError(err, 'Failed to fetch explorations')
@@ -591,10 +607,15 @@ export const useExplorationStore = defineStore('exploration', () => {
   }
 
   async function fetchPartiesForActiveExplorations(vaultId: string): Promise<void> {
-    const isCurrent = captureRead()
-    const activeRuns = Object.values(activeExplorations.value)
+    const request = ++partyRequest
+    const sameContext = captureRead()
+    const isCurrent = () => request === partyRequest && sameContext()
+    const activeRuns = Object.values(activeExplorations.value).filter(
+      (run) => run.vault_id === vaultId
+    )
     const nextPartyMap: Record<string, ExplorationPartyMember[]> = {}
     for (const exploration of activeRuns) {
+      if (!isCurrent()) return
       try {
         nextPartyMap[exploration.id] = await explorationApi.getExplorationParty(
           vaultId,
@@ -610,6 +631,9 @@ export const useExplorationStore = defineStore('exploration', () => {
       }
     }
     if (!isCurrent()) return
+    for (const id of Object.keys(nextPartyMap)) {
+      if (!activeExplorations.value[id]) delete nextPartyMap[id]
+    }
     explorationPartyMap.value = nextPartyMap
   }
 
@@ -621,25 +645,37 @@ export const useExplorationStore = defineStore('exploration', () => {
     vaultId: string,
     options: { includeParties?: boolean; silent?: boolean } = {}
   ): Promise<Exploration[]> {
-    const isCurrent = captureRead(vaultId)
-    const active = await fetchExplorationsByVault(vaultId, true, options.silent ?? false)
-    if (options.includeParties && isCurrent()) {
+    const pending = fetchExplorationsByVault(vaultId, true, options.silent ?? false)
+    const request = listRequest
+    const isCurrent = captureRead()
+    const active = await pending
+    if (options.includeParties && request === listRequest && isCurrent()) {
       await fetchPartiesForActiveExplorations(vaultId)
     }
     return active
   }
 
   async function fetchExplorationDetails(explorationId: string): Promise<Exploration> {
+    const request = ++sequence
     const isCurrent = captureRead()
     try {
       const exploration = (await explorationApi.getExploration(
         explorationId
       )) as unknown as Exploration
 
-      if (!isCurrent()) return exploration
+      if (!isCurrent(exploration.vault_id) || request < (runWrites.get(explorationId) ?? 0))
+        return exploration
+      // An active-only list cannot supersede a direct link to an archived expedition.
+      if (
+        request < appliedList &&
+        (exploration.status === 'active' ||
+          exploration.status === 'returning' ||
+          explorations.value.some((run) => run.id === explorationId))
+      )
+        return exploration
       // Update in explorations list, including direct links to completed runs
       // that are absent from the active-only collection.
-      upsertExploration(exploration)
+      upsertExploration(exploration, request)
 
       return exploration
     } catch (err) {
@@ -659,17 +695,27 @@ export const useExplorationStore = defineStore('exploration', () => {
     }
   }
 
+  function expeditionVault(explorationId: string) {
+    return (
+      explorations.value.find((run) => run.id === explorationId)?.vault_id ??
+      useVaultStore().activeVaultId ??
+      undefined
+    )
+  }
+
   function recallDweller(explorationId: string) {
     return mutateExpedition(
       () => explorationApi.recallDweller(explorationId),
-      'Failed to recall dweller'
+      'Failed to recall dweller',
+      expeditionVault(explorationId)
     )
   }
 
   function completeExploration(explorationId: string) {
     return mutateExpedition(
       () => explorationApi.completeExploration(explorationId),
-      'Failed to complete exploration'
+      'Failed to complete exploration',
+      expeditionVault(explorationId)
     )
   }
 

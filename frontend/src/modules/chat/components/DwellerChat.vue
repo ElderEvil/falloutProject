@@ -274,6 +274,8 @@ const handleChatSendConfirm = async (payload: {
     }
     // The store refreshes both dweller projections after a successful send.
     const sent = await sendWasteland.confirm(payload)
+    // A superseded request may already have dispatched the dweller.
+    if (sent === null) return false
     if (!sent) {
       if (releasedRoom) await restoreDwellerRoom(originalRoomId)
       return false

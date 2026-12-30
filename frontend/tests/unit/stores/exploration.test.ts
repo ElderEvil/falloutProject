@@ -362,15 +362,76 @@ describe('Exploration Store', () => {
     expectMutationSettled()
   })
 
-  it('keeps a confirmed dispatch when a pre-dispatch poll arrives late', async () => {
-    const poll = Promise.withResolvers<[]>()
+  it('keeps the latest list when an older poll resolves last', async () => {
+    const p = Promise.withResolvers<(typeof mockExploration)[]>()
+    api.getExplorationsByVault.mockReturnValueOnce(p.promise).mockResolvedValueOnce([])
+    const first = store.fetchExplorationsByVault('vault-1')
+    await store.fetchExplorationsByVault('vault-1')
+    p.resolve([run()])
+    await first
+    expect(store.explorations).toEqual([])
+  })
+  it('loads a completed direct link even if the active list finishes first', async () => {
+    const detail = Promise.withResolvers<typeof mockExploration>()
+    api.getExploration.mockReturnValueOnce(detail.promise)
+    const pending = store.fetchExplorationDetails('exploration-1')
+    api.getExplorationsByVault.mockResolvedValueOnce([])
+    await store.fetchExplorationsByVault('vault-1')
+    detail.resolve(run({ status: 'completed' }))
+    await pending
+    expect(store.explorations[0]?.status).toBe('completed')
+  })
+
+  it('keeps the newest detail for the same run', async () => {
+    const p = Promise.withResolvers<typeof mockExploration>()
+    api.getExploration
+      .mockReturnValueOnce(p.promise)
+      .mockResolvedValueOnce(run({ status: 'completed' }))
+    const first = store.fetchExplorationDetails('exploration-1')
+    await store.fetchExplorationDetails('exploration-1')
+    p.resolve(run())
+    await first
+    expect(store.explorations[0].status).toBe('completed')
+  })
+  it('keeps the newest party for the same vault', async () => {
+    seedActive()
+    const member = {
+      exploration_id: 'exploration-1',
+      vault_id: 'vault-1',
+      dweller_id: 'dweller-1',
+      slot_number: 1,
+      status: 'active',
+    }
+    const p = Promise.withResolvers<(typeof member & { id: string })[]>()
+    api.getExplorationParty
+      .mockReturnValueOnce(p.promise)
+      .mockResolvedValueOnce([{ ...member, id: 'new' }])
+    const first = store.fetchPartiesForActiveExplorations('vault-1')
+    await store.fetchPartiesForActiveExplorations('vault-1')
+    p.resolve([{ ...member, id: 'old' }])
+    await first
+    expect(store.explorationPartyMap['exploration-1'][0].id).toBe('new')
+  })
+  it('propagates a rejected departure during the first list load for its vault', async () => {
+    const p = Promise.withResolvers<typeof mockExploration>()
+    api.sendDwellerToWasteland.mockReturnValueOnce(p.promise)
+    const sending = store.sendDwellerToWasteland('vault-1', 'dweller-1', 4)
+    api.getExplorationsByVault.mockResolvedValueOnce([])
+    await store.fetchExplorationsByVault('vault-1')
+    p.reject(new Error('actual rejection'))
+    await expect(sending).rejects.toThrow('actual rejection')
+  })
+  it('keeps a confirmed dispatch and unrelated runs from a late initial list', async () => {
+    const poll = Promise.withResolvers<(typeof mockExploration)[]>()
     api.getExplorationsByVault.mockReturnValueOnce(poll.promise)
     const pending = store.fetchExplorationsByVault('vault-1')
     api.sendDwellerToWasteland.mockResolvedValueOnce(mockExploration)
     await store.sendDwellerToWasteland('vault-1', 'dweller-1', 4)
-    poll.resolve([])
+    const other = run({ id: 'other', dweller_id: 'dweller-2' })
+    poll.resolve([other])
     await pending
-    expect(store.explorations).toEqual([mockExploration])
+    expect(store.explorations).toEqual(expect.arrayContaining([mockExploration, other]))
+    expect(Object.keys(store.activeExplorations).sort()).toEqual(['exploration-1', 'other'])
     expect(markPartyAway).toHaveBeenCalledWith(['dweller-1'], 'exploring')
   })
 

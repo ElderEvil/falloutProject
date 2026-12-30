@@ -119,8 +119,14 @@ describe('StorageView', () => {
     vi.clearAllMocks()
   })
 
-  async function mountWith(items: Record<string, unknown[]>, maintenance: Ov = { enabled: false }) {
+  async function mountWith(
+    items: Record<string, unknown[]>,
+    maintenance: Ov = { enabled: false },
+    plan: unknown = null
+  ) {
     vi.mocked(axios.get).mockImplementation(async (url: string) => {
+      if (url.includes('/gear-plan'))
+        return { data: url.includes('/vault-1/') ? structuredClone(await plan) : null }
       if (url.includes('/maintenance')) return { data: maintenance }
       if (url.includes('/space')) return { data: spaceData }
       if (url.includes('/items')) return { data: items }
@@ -305,6 +311,134 @@ describe('StorageView', () => {
 
   const soldUrls = () => vi.mocked(axios.post).mock.calls.map(([url]) => url)
 
+  const equipButton = (wrapper: VueWrapper) =>
+    wrapper.findAll('button').find((b) => b.text() === 'Equip')
+  const openEquip = async (wrapper: VueWrapper) => {
+    await equipButton(wrapper)!.trigger('click')
+    await flushPromises()
+    return new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"]')!)
+  }
+  const recommendation = {
+    item_id: 'w2',
+    item_name: 'Pipe rifle',
+    dweller_id: 'd2',
+    dweller_name: 'Jane',
+    dweller_level: 8,
+    gain_label: '+12 damage',
+    gain_value: 12,
+  }
+
+  it('offers stack recommendations on the matching card and equips the selected copy only once', async () => {
+    const plan = {
+      weapons: [
+        { ...recommendation, item_id: 'w1', dweller_id: 'd1', dweller_name: 'Max' },
+        recommendation,
+      ],
+      outfits: [],
+    }
+    const items = withWeapons([
+      weaponFixture({ id: 'other', damage_min: 1 }),
+      weaponFixture(),
+      weaponFixture({ id: 'w2' }),
+    ])
+    const wrapper = await mountWith(items, undefined, plan)
+    expect(wrapper.text()).not.toContain('spare weapons')
+    expect(equipButton(cardsOf(wrapper)[0]!)).toBeUndefined()
+    const dialog = await openEquip(wrapper)
+    expect(dialog.text()).toContain('Max')
+    expect(dialog.text()).toContain('+12 damage')
+    await dialog
+      .findAll('button')
+      .find((b) => b.text().includes('Jane'))!
+      .trigger('click')
+    expect(soldUrls()).toEqual([])
+    const confirm = equipButton(dialog)!
+    const request = Promise.withResolvers<{ data: unknown }>()
+    vi.mocked(axios.post).mockReturnValueOnce(request.promise)
+    await confirm.trigger('click')
+    await confirm.trigger('click')
+    expect(soldUrls()).toEqual(['/api/v1/weapons/d2/equip/w2'])
+    items.weapons = [weaponFixture()]
+    plan.weapons = []
+    request.resolve({ data: { ...weaponFixture({ id: 'w2' }), dweller_id: 'd2' } })
+    await flushPromises()
+    expect(equipButton(wrapper)).toBeUndefined()
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(mockToast.success).toHaveBeenCalledWith('Weapon equipped successfully!')
+  })
+
+  it('shows the outfit room and bonus, supports cancel, and refreshes after rejection', async () => {
+    const plan = {
+      weapons: [],
+      outfits: [
+        {
+          ...recommendation,
+          item_name: 'Vault suit',
+          item_id: 'o1',
+          room_name: 'Power Generator',
+          room_tier: 3,
+          gain_label: '+2 STR',
+        },
+      ],
+    }
+    const wrapper = await mountWith(withOutfits([outfitFixture()]), undefined, plan)
+    await clickTab(wrapper, 'Outfits')
+    const dialog = await openEquip(wrapper)
+    expect(dialog.text()).toContain('Power Generator T3')
+    expect(dialog.text()).toContain('+2 STR')
+    await dialog
+      .findAll('button')
+      .find((b) => b.text() === 'Cancel')!
+      .trigger('click')
+    await flushPromises()
+    expect(soldUrls()).toEqual([])
+    const again = await openEquip(wrapper)
+    vi.mocked(axios.post).mockRejectedValueOnce(new Error('Dweller away'))
+    plan.outfits = []
+    await equipButton(again)!.trigger('click')
+    await flushPromises()
+    expect(soldUrls()).toEqual(['/api/v1/outfits/d2/equip/o1'])
+    expect(equipButton(wrapper)).toBeUndefined()
+    expect(mockToast.success).not.toHaveBeenCalled()
+  })
+
+  it('closes a pending choice when a refresh recommends someone else for the same item', async () => {
+    const plan = { weapons: [recommendation], outfits: [] }
+    const wrapper = await mountWith(withWeapons([weaponFixture({ id: 'w2' })]), undefined, plan)
+    await openEquip(wrapper)
+    plan.weapons = [{ ...recommendation, dweller_id: 'd3', dweller_name: 'Lucy' }]
+    await useStorageStore().refresh('vault-1')
+    await flushPromises()
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(cardOf(wrapper).text()).toContain('Lucy')
+    expect(soldUrls()).toEqual([])
+  })
+
+  it('keeps the sell and scrap actions when the optional plan fails', async () => {
+    const plan = Promise.withResolvers<unknown>()
+    const wrapper = await mountWith(withWeapons([weaponFixture()]), undefined, plan.promise)
+    plan.reject(new Error('Gear plan offline'))
+    await flushPromises()
+    expect(equipButton(wrapper)).toBeUndefined()
+    expect(cardOf(wrapper).text()).toContain('Sell')
+    expect(cardOf(wrapper).text()).toContain('Scrap')
+  })
+
+  it('keeps storage usable without recommendations and ignores a late plan after changing vaults', async () => {
+    const pending = Promise.withResolvers<unknown>()
+    const wrapper = await mountWith(
+      withWeapons([weaponFixture({ id: 'w2' })]),
+      undefined,
+      pending.promise
+    )
+    expect(equipButton(wrapper)).toBeUndefined()
+    await router.push('/vault/vault-2/storage')
+    await flushPromises()
+    pending.resolve({ weapons: [recommendation], outfits: [] })
+    await flushPromises()
+    expect(equipButton(wrapper)).toBeUndefined()
+    expect(cardOf(wrapper).text()).toContain('Pipe rifle')
+  })
   const openSale = async (wrapper: VueWrapper) => {
     await cardOf(wrapper)
       .findAll('button')

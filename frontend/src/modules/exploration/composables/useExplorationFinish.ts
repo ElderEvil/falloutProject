@@ -9,7 +9,7 @@ import type { ExplorationCompleteResponse } from '../api/exploration'
 
 export type ExplorationFinishAction = (
   explorationId: string
-) => Promise<ExplorationCompleteResponse>
+) => Promise<ExplorationCompleteResponse | null>
 
 export interface FinishExplorationOptions {
   /** Display name override when the caller already resolved it (e.g. from detailed dwellers). */
@@ -73,6 +73,7 @@ export function useExplorationFinish(vaultId?: MaybeRefOrGetter<string | undefin
     try {
       const result = await action(explorationId)
 
+      if (result === null) return
       if (result?.rewards_summary) {
         const dweller = dwellerStore.dwellers.find((d) => d.id === exploration.dweller_id)
         const dwellerName = options.dwellerName ?? (getDwellerDisplayName(dweller) || 'Dweller')

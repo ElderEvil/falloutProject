@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vite-plus/test'
 import type { MockInstance } from 'vite-plus/test'
 import { setActivePinia, createPinia } from 'pinia'
+import { flushPromises } from '@vue/test-utils'
 import { ref, nextTick } from 'vue'
 import {
   ACTIVE_EXPLORATIONS_REFRESH_MS,
@@ -35,6 +36,7 @@ vi.mock('@/modules/exploration/composables/usePendingReports', () => ({
 
 const mockSseEvent = ref<Record<string, unknown> | null>(null)
 
+const markPartyAway = vi.fn()
 const mockDwellerFilter = {
   dwellers: [{ id: 'dweller-1', first_name: 'Amata', last_name: 'Almodovar' }],
   fetchDwellerDetails: vi.fn().mockResolvedValue(null),
@@ -51,7 +53,7 @@ vi.mock('@/core/composables/useEventStream', () => ({
 }))
 
 vi.mock('@/modules/dwellers/stores/dweller', () => ({
-  useDwellerStore: vi.fn(() => ({ filter: mockDwellerFilter })),
+  useDwellerStore: vi.fn(() => ({ filter: mockDwellerFilter, management: { markPartyAway } })),
 }))
 
 type Store = ReturnType<typeof useExplorationStore>
@@ -138,7 +140,7 @@ const toastShownFor = (message: string) =>
 type FailingApi = MockInstance<(...args: never[]) => unknown>
 
 /** Failing action, its API mock, the store call, the thrown text and the recorded error. */
-const actionFailures: [string, FailingApi, (s: Store) => Promise<unknown>, string, string][] = [
+const mutations: [string, FailingApi, (s: Store) => Promise<unknown>, string, string][] = [
   [
     'sendDwellerToWasteland',
     api.sendDwellerToWasteland,
@@ -167,6 +169,9 @@ const actionFailures: [string, FailingApi, (s: Store) => Promise<unknown>, strin
     'Complete failed',
     'Failed to complete exploration',
   ],
+]
+const actionFailures: typeof mutations = [
+  ...mutations,
   [
     'fetchExplorationsByVault',
     api.getExplorationsByVault,
@@ -329,6 +334,139 @@ describe('Exploration Store', () => {
     })
   })
 
+  it.each(mutations)('%s settles before the roster reload', async (name, apiCall, act) => {
+    const roster = Promise.withResolvers<void>()
+    mockDwellerFilter.refreshDwellerProjections.mockReturnValueOnce(roster.promise)
+    if (name === 'recallDweller')
+      apiCall.mockResolvedValueOnce({
+        exploration: run({ status: 'returning' }),
+        rewards_summary: null,
+      })
+    else if (name === 'completeExploration')
+      apiCall.mockResolvedValueOnce({
+        exploration: run({ status: 'completed' }),
+        rewards_summary: mockRewardsSummary,
+      })
+    else apiCall.mockResolvedValueOnce(run())
+    const settled = vi.fn()
+    const pending = act(store).then(settled)
+    await flushPromises()
+    roster.resolve()
+    expect(settled).toHaveBeenCalledOnce()
+    if (name === 'recallDweller') {
+      expect(store.activeExplorations['exploration-1'].status).toBe('returning')
+      expect(toastShownFor('Dweller recalled — heading home')).toBe(true)
+      expect(store.lastRewards).toBeNull()
+    }
+    await pending
+    expectMutationSettled()
+  })
+
+  it('keeps the latest list when an older poll resolves last', async () => {
+    const p = Promise.withResolvers<(typeof mockExploration)[]>()
+    api.getExplorationsByVault.mockReturnValueOnce(p.promise).mockResolvedValueOnce([])
+    const first = store.fetchExplorationsByVault('vault-1')
+    await store.fetchExplorationsByVault('vault-1')
+    p.resolve([run()])
+    await first
+    expect(store.explorations).toEqual([])
+  })
+  it('loads a completed direct link even if the active list finishes first', async () => {
+    const detail = Promise.withResolvers<typeof mockExploration>()
+    api.getExploration.mockReturnValueOnce(detail.promise)
+    const pending = store.fetchExplorationDetails('exploration-1')
+    api.getExplorationsByVault.mockResolvedValueOnce([])
+    await store.fetchExplorationsByVault('vault-1')
+    detail.resolve(run({ status: 'completed' }))
+    await pending
+    expect(store.explorations[0]?.status).toBe('completed')
+  })
+
+  it('keeps the newest detail for the same run', async () => {
+    const p = Promise.withResolvers<typeof mockExploration>()
+    api.getExploration
+      .mockReturnValueOnce(p.promise)
+      .mockResolvedValueOnce(run({ status: 'completed' }))
+    const first = store.fetchExplorationDetails('exploration-1')
+    await store.fetchExplorationDetails('exploration-1')
+    p.resolve(run())
+    await first
+    expect(store.explorations[0].status).toBe('completed')
+  })
+  it('keeps the newest party for the same vault', async () => {
+    seedActive()
+    const member = {
+      exploration_id: 'exploration-1',
+      vault_id: 'vault-1',
+      dweller_id: 'dweller-1',
+      slot_number: 1,
+      status: 'active',
+    }
+    const p = Promise.withResolvers<(typeof member & { id: string })[]>()
+    api.getExplorationParty
+      .mockReturnValueOnce(p.promise)
+      .mockResolvedValueOnce([{ ...member, id: 'new' }])
+    const first = store.fetchPartiesForActiveExplorations('vault-1')
+    await store.fetchPartiesForActiveExplorations('vault-1')
+    p.resolve([{ ...member, id: 'old' }])
+    await first
+    expect(store.explorationPartyMap['exploration-1'][0].id).toBe('new')
+  })
+  it('propagates a rejected departure during the first list load for its vault', async () => {
+    const p = Promise.withResolvers<typeof mockExploration>()
+    api.sendDwellerToWasteland.mockReturnValueOnce(p.promise)
+    const sending = store.sendDwellerToWasteland('vault-1', 'dweller-1', 4)
+    api.getExplorationsByVault.mockResolvedValueOnce([])
+    await store.fetchExplorationsByVault('vault-1')
+    p.reject(new Error('actual rejection'))
+    await expect(sending).rejects.toThrow('actual rejection')
+  })
+  it('keeps a confirmed dispatch and unrelated runs from a late initial list', async () => {
+    const poll = Promise.withResolvers<(typeof mockExploration)[]>()
+    api.getExplorationsByVault.mockReturnValueOnce(poll.promise)
+    const pending = store.fetchExplorationsByVault('vault-1')
+    api.sendDwellerToWasteland.mockResolvedValueOnce(mockExploration)
+    await store.sendDwellerToWasteland('vault-1', 'dweller-1', 4)
+    const other = run({ id: 'other', dweller_id: 'dweller-2' })
+    poll.resolve([other])
+    await pending
+    expect(store.explorations).toEqual(expect.arrayContaining([mockExploration, other]))
+    expect(Object.keys(store.activeExplorations).sort()).toEqual(['exploration-1', 'other'])
+    expect(markPartyAway).toHaveBeenCalledWith(['dweller-1'], 'exploring')
+  })
+
+  it('does not resurrect a completed run from a pending detail read', async () => {
+    seedActive()
+    const detail = Promise.withResolvers<typeof mockExploration>()
+    api.getExploration.mockReturnValueOnce(detail.promise)
+    const pending = store.fetchExplorationDetails('exploration-1')
+    api.completeExploration.mockResolvedValueOnce({
+      exploration: run({ status: 'completed' }),
+      rewards_summary: mockRewardsSummary,
+    })
+    await store.completeExploration('exploration-1')
+    detail.resolve(mockExploration)
+    await pending
+    expectRunSettled('completed', mockRewardsSummary)
+  })
+
+  it.each(['account', 'vault'])('ignores loot after a change of %s', async (change) => {
+    api.completeExploration.mockResolvedValueOnce({
+      exploration: run({ status: 'completed' }),
+      rewards_summary: mockRewardsSummary,
+    })
+    const pending = store.completeExploration('exploration-1')
+    if (change === 'account') useAuthStore().sessionGeneration++
+    else {
+      api.getExplorationsByVault.mockResolvedValueOnce([])
+      await store.fetchExplorationsByVault('vault-2')
+    }
+    expect(await pending).toBeNull()
+    expect(store.lastRewards).toBeNull()
+    expect(store.explorations).toEqual([])
+    expect(mockDwellerFilter.refreshDwellerProjections).not.toHaveBeenCalled()
+  })
+
   describe('sendDwellerToWasteland Action', () => {
     it('should send dweller successfully', async () => {
       api.sendDwellerToWasteland.mockResolvedValueOnce(mockExploration)
@@ -389,6 +527,7 @@ describe('Exploration Store', () => {
       await store.dispatchToLocation('vault-1', ['dweller-1', 'dweller-2'], 'loc-1')
       expect(store.explorations).toHaveLength(1)
       expect(store.explorations[0].total_caps_found).toBe(100)
+      expect(markPartyAway).toHaveBeenCalledWith(['dweller-1', 'dweller-2'], 'exploring')
     })
   })
 

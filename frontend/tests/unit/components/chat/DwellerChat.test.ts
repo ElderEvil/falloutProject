@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
+import { describe, it, expect, beforeEach, vi, type Mock } from 'vite-plus/test'
 import { createAxiosMock, createIconifyMock, createToastMock } from '../../helpers/mocks'
 import { ref } from 'vue'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
@@ -1055,26 +1055,36 @@ describe('DwellerChat', () => {
       await flushPromises()
     })
 
-    it('reassigns the original room and keeps the card when the send fails', async () => {
-      const management = useDwellerStore().management
-      const unassignSpy = stubManagement('unassignDwellerFromRoom')
-      const assignSpy = vi.spyOn(management, 'assignDwellerToRoom').mockResolvedValue({} as any)
-      seedDwellers(dweller({ room_id: 'room-456' }))
-      vi.spyOn(useDwellerStore().filter, 'fetchDwellerDetails').mockResolvedValue({} as any)
-      mockSendDwellerToWasteland.mockRejectedValue(new Error('dispatch failed'))
-      const wrapper = await mounted()
-      await send(wrapper, 'Go explore', {
-        response: 'Leaving my post!',
-        action_suggestion: explorationReply().action_suggestion,
-      })
+    it.each(['failed', 'superseded'])(
+      'restores the room only for a real failure (%s departure)',
+      async (outcome) => {
+        const management = useDwellerStore().management
+        const unassignSpy = stubManagement('unassignDwellerFromRoom')
+        const assignSpy = vi.spyOn(management, 'assignDwellerToRoom').mockResolvedValue({} as any)
+        seedDwellers(dweller({ room_id: 'room-456' }))
+        vi.spyOn(useDwellerStore().filter, 'fetchDwellerDetails').mockResolvedValue({} as any)
+        if (outcome === 'failed')
+          mockSendDwellerToWasteland.mockRejectedValue(new Error('dispatch failed'))
+        else mockSendDwellerToWasteland.mockResolvedValue(null)
+        const wrapper = await mounted()
+        await send(wrapper, 'Go explore', {
+          response: 'Leaving my post!',
+          action_suggestion: explorationReply().action_suggestion,
+        })
 
-      await openSendModal(wrapper)
+        await openSendModal(wrapper)
 
-      expect(unassignSpy).toHaveBeenCalledWith('dweller-123')
-      expect(assignSpy).toHaveBeenCalledWith('dweller-123', 'room-456')
-      expect(mockToast.error).toHaveBeenCalledWith('Failed to send dweller to wasteland')
-      expect(wrapper.find('.action-suggestion-card').exists()).toBe(true)
-    })
+        expect(unassignSpy).toHaveBeenCalledWith('dweller-123')
+        if (outcome === 'failed') {
+          expect(assignSpy).toHaveBeenCalledWith('dweller-123', 'room-456')
+          expect(mockToast.error).toHaveBeenCalledWith('Failed to send dweller to wasteland')
+        } else {
+          expect(assignSpy).not.toHaveBeenCalled()
+          expect(mockToast.error).not.toHaveBeenCalled()
+        }
+        expect(wrapper.find('.action-suggestion-card').exists()).toBe(true)
+      }
+    )
 
     it('renders the recall card', async () => {
       const wrapper = await mounted()

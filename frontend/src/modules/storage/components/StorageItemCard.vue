@@ -62,6 +62,7 @@ const isOpenable = computed(() => itemType === 'lunchbox' || itemType === 'pet_c
         </PetFigure>
       </template>
       <template #actions>
+        <slot />
         <!-- Footer: value + inventory actions (generic supplies have no sell/scrap endpoints) -->
         <div
           v-if="isActionable || isOpenable"

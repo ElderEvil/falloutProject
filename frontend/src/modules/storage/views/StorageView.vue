@@ -9,7 +9,7 @@ import { refreshNukaColaCount } from '@/modules/vault/composables/useNukaColaCou
 import { useToast } from '@/core/composables/useToast'
 import { useSound } from '@/core/composables/useSound'
 import { useAsyncAction } from '@/core/composables/useAsyncAction'
-import { type StorageItemsResponse } from '../services/storageService'
+import { type StorageItemsResponse, type GearPlanRow } from '../services/storageService'
 import type { components } from '@/core/types/api.generated'
 import { notifyErrorOnce, handleStoreError } from '@/core/utils/errorHandler'
 import { Icon } from '@iconify/vue/offline'
@@ -19,7 +19,7 @@ import VaultPageShell from '@/core/components/common/VaultPageShell.vue'
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
 import SellQuantityDialog from '../components/SellQuantityDialog.vue'
 import StorageItemCard from '../components/StorageItemCard.vue'
-import GearPlanBar from '../components/GearPlanBar.vue'
+import GearRecommendation from '../components/GearRecommendation.vue'
 import LunchboxOpenModal from '../components/LunchboxOpenModal.vue'
 import PetCarrierOpenModal from '../components/PetCarrierOpenModal.vue'
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
@@ -201,6 +201,22 @@ const activeItems = computed<DisplayStorageItem[]>(() => {
     default:
       return []
   }
+})
+
+// A stack can contain several allocated copies. Preserve the plan order and exact IDs.
+const recommendations = computed(() => {
+  const tab = activeTab.value
+  const byStack = new Map<string, GearPlanRow[]>()
+  if (tab !== 'weapons' && tab !== 'outfits') return byStack
+  const rows = storageStore.gearPlan?.[tab] ?? []
+  const stackIds = new Map(
+    activeItems.value.flatMap((stack) => stack.ids.map((id) => [id, stack.id] as const))
+  )
+  for (const row of rows) {
+    const id = stackIds.get(row.item_id)
+    if (id) byStack.set(id, [...(byStack.get(id) ?? []), row])
+  }
+  return byStack
 })
 
 const searchQuery = ref('')
@@ -508,8 +524,6 @@ const closePetCarrierModal = async () => {
       </div>
     </div>
 
-    <GearPlanBar v-if="vaultId" :vault-id="vaultId" class="mb-4" />
-
     <div class="mb-4 flex flex-wrap items-center gap-3 font-mono">
       <Input
         v-model="searchQuery"
@@ -600,7 +614,15 @@ const closePetCarrierModal = async () => {
             @sell-quantity="saleId = item.id"
             @scrap="handleScrapItem(item.id, activeTab as 'weapon' | 'outfit')"
             @open="handleOpenContainer(item.ids[0], cardItemType(item))"
-          />
+          >
+            <GearRecommendation
+              v-if="recommendations.has(item.id)"
+              :rows="recommendations.get(item.id)!"
+              :weapon="activeTab === 'weapons'"
+              :disabled="isLoading || selling"
+              :vault-id="vaultId"
+            />
+          </StorageItemCard>
         </div>
       </TabsContent>
     </Tabs>

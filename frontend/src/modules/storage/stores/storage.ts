@@ -40,6 +40,7 @@ export const useStorageStore = defineStore('storage', () => {
   async function refresh(id: string): Promise<'loaded' | 'stale' | 'error'> {
     const request = ++sequence
     if (vaultId.value !== id) {
+      ++planSequence
       items.value = { weapons: [], outfits: [], junk: [], items: [], pets: [] }
       space.value = null
       maintenance.value = null
@@ -57,8 +58,13 @@ export const useStorageStore = defineStore('storage', () => {
       space.value = nextSpace
       items.value = nextItems
       maintenance.value = nextMaintenance
-      // Keep the optional plan honest after a sale without making it a dependency.
-      if (gearPlan.value) void loadGearPlan(id)
+      // Suggestions are optional and must never delay the inventory.
+      if (consumers.size && (nextItems.weapons?.length || nextItems.outfits?.length)) {
+        void loadGearPlan(id)
+      } else {
+        ++planSequence
+        gearPlan.value = null
+      }
       return 'loaded'
     } catch (error) {
       if (request === sequence) {
@@ -84,6 +90,14 @@ export const useStorageStore = defineStore('storage', () => {
     } catch {
       if (request === planSequence) gearPlan.value = null
     }
+  }
+
+  // A confirmed or rejected equip can invalidate the allocation even if the reread fails.
+  async function refreshAfterEquip(id: string) {
+    if (vaultId.value !== id) return
+    ++planSequence
+    gearPlan.value = null
+    await refresh(id)
   }
 
   function refreshIfActive(id: string) {
@@ -123,6 +137,6 @@ export const useStorageStore = defineStore('storage', () => {
     maintenanceMode,
     refresh,
     refreshIfActive,
-    loadGearPlan,
+    refreshAfterEquip,
   }
 })

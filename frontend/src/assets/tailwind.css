@@ -267,7 +267,7 @@
     /* Workers share the same framing in the grid and room window. Entrance raids and
        combat staging keep the original door-height scale. */
     --worker-share: 0.552;
-    --color-actor-rim: #ffe5a478;
+    --color-actor-rim: #ffe5a4;
     --color-actor-shadow: #130e0dc9;
     --resident-share: 0.446;
     --map-pane-size: max(0px, min(960px, calc(100dvh - 16rem)));

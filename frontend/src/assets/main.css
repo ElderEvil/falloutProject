@@ -23,8 +23,8 @@
 
 /* Light the silhouette only, keeping companions, level labels and effects independent. */
 :is(.dweller-figure, .scene-dweller, .expedition-actor) > canvas[data-body] {
-  filter: brightness(1.17) saturate(1.18) drop-shadow(-0.6px -1px 0.4px var(--color-actor-rim))
-    drop-shadow(1px 2px 1px var(--color-actor-shadow));
+  filter: brightness(1.17) saturate(1.18) drop-shadow(0 0 0.85px var(--color-actor-rim))
+    drop-shadow(0 0 1px var(--color-actor-shadow));
 }
 
 img.room-background-image:has(~ .room-dwellers--living),

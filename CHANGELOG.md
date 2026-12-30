@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.236.0 (2026-12-30)
+
+### Features
+
+* compact exploration packs and show HP and radiation changes in the log ([#2180](https://github.com/ElderEvil/falloutProject/issues/2180)) d8254f0
+
 ## 3.235.0 (2026-12-30)
 
 ### Features

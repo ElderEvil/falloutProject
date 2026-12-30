@@ -348,6 +348,12 @@ for (const width of [390, 1280]) {
     })
     expect(overflow.every((height) => height <= 1)).toBe(true)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const answer = dialog.getByRole('button', { name: 'RobCo Industries', exact: true })
+    const resting = await answer.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await answer.hover()
+    // The scene behind the choices must never bleed through the highlighted answer.
+    await expect(answer).not.toHaveCSS('background-color', resting)
+    await expect(answer).toHaveCSS('background-color', /^rgb\(/)
     await page.screenshot({ path: `test-results/site-trivia-${width}.png` })
   })
 }

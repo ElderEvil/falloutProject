@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.230.0 (2026-12-30)
+
+### Features
+
+* speed up wasteland dispatch, recall and loot collection ([#2171](https://github.com/ElderEvil/falloutProject/issues/2171)) d043e71
+
 ## 3.229.0 (2026-12-29)
 
 ### Features

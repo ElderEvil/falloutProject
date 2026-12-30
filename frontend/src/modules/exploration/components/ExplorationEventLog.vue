@@ -40,6 +40,13 @@ const goToSite = (siteId: string) => {
   void router.push({ query: { ...route.query, siteId } })
 }
 
+const effects = {
+  health_loss: { icon: 'mdi:heart-broken', sign: '−', unit: 'HP', color: 'text-danger' },
+  health_restored: { icon: 'mdi:heart-plus', sign: '+', unit: 'HP', color: 'text-success' },
+  radiation_gain: { icon: 'mdi:radioactive', sign: '+', unit: 'RAD', color: 'text-warning' },
+  radiation_removed: { icon: 'mdi:radioactive', sign: '−', unit: 'RAD', color: 'text-success' },
+}
+
 const orderedEvents = computed(() => {
   if (!props.reverse) return props.events
   return [...props.events].reverse()
@@ -91,11 +98,14 @@ const getLootClasses = (event: ExplorationEvent): string[] => {
         <Icon icon="mdi:clock-outline" class="h-10 w-10" />
         <p>No events yet. Adventure is just beginning...</p>
       </div>
-      <div v-else class="event-list flex flex-col gap-2">
+      <div
+        v-else
+        class="event-list flex flex-col gap-2 [--color-rarity-rare:var(--color-theme-primary)]"
+      >
         <div
           v-for="(event, index) in orderedEvents"
           :key="`${event.timestamp}-${event.type}-${event.description}-${index}`"
-          class="event-row grid grid-cols-[55px_28px_1fr] items-start gap-2 rounded border-l-[3px] bg-terminal-background p-2.5 transition-all duration-200 hover:translate-x-[3px] hover:bg-theme-primary/10 hover:shadow-[0_0_12px_rgba(var(--color-theme-primary-rgb),0.2)] md:grid-cols-[60px_30px_1fr] md:p-3"
+          class="event-row grid grid-cols-[45px_20px_minmax(0,1fr)] items-start gap-2 rounded border-l-[3px] bg-terminal-background p-2.5 transition-all duration-200 hover:translate-x-[3px] hover:bg-theme-primary/10 hover:shadow-[0_0_12px_rgba(var(--color-theme-primary-rgb),0.2)] md:grid-cols-[60px_30px_minmax(0,1fr)] md:p-3"
           :style="{
             borderLeftColor: getEventColor(event.type),
           }"
@@ -109,8 +119,8 @@ const getLootClasses = (event: ExplorationEvent): string[] => {
             class="mt-0.5 h-5 w-5 drop-shadow-[0_0_3px_currentColor]"
             :style="{ color: getEventColor(event.type) }"
           />
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center gap-1.5">
+          <div class="flex flex-col gap-1.5 wrap-anywhere">
+            <div class="flex flex-wrap items-center gap-1.5 text-xs font-semibold tabular-nums">
               <span
                 class="event-type-badge inline-block rounded-[3px] border px-1.5 py-0.5 text-[0.5625rem] font-bold tracking-[0.03em] [text-shadow:0_0_5px_currentColor]"
                 :style="{
@@ -119,8 +129,18 @@ const getLootClasses = (event: ExplorationEvent): string[] => {
                   color: getEventColor(event.type),
                 }"
               >
-                {{ event.type.toUpperCase() }}
+                {{ event.type.replaceAll('_', ' ').toUpperCase() }}
               </span>
+              <template v-for="(effect, key) in effects" :key="key">
+                <span
+                  v-if="event[key]"
+                  class="inline-flex items-center gap-1 whitespace-nowrap"
+                  :class="effect.color"
+                >
+                  <Icon :icon="effect.icon" class="size-4" aria-hidden="true" />
+                  {{ effect.sign }}{{ event[key] }} {{ effect.unit }}
+                </span>
+              </template>
             </div>
             <span class="text-[0.8125rem] leading-[1.4] text-theme-primary/90">{{
               event.description

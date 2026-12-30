@@ -36,6 +36,21 @@ const mountLog = (props: Record<string, unknown> = {}) =>
   mount(ExplorationEventLog, { props, global: { stubs: { Icon: true } } })
 
 describe('ExplorationEventLog', () => {
+  it('shows each recorded HP and radiation change with its sign and skips zero effects', () => {
+    const rows = mountLog({
+      events: [
+        { ...makeEvent({ type: 'danger' }), health_loss: 7, radiation_gain: 12 },
+        { ...makeEvent({ type: 'item_use' }), health_restored: 24, radiation_removed: 10 },
+        { ...makeEvent(), health_loss: 0 },
+      ],
+    }).findAll('.event-row')
+    expect(rows[0].text()).toContain('−7 HP')
+    expect(rows[0].text()).toContain('+12 RAD')
+    expect(rows[1].text()).toContain('+24 HP')
+    expect(rows[1].text()).toContain('−10 RAD')
+    expect(rows[2].text()).not.toMatch(/HP|RAD/)
+  })
+
   it('renders event rows when events are provided', () => {
     const events = [
       makeEvent({ type: 'combat', description: 'A raider attacked.', time_elapsed_hours: 1.25 }),

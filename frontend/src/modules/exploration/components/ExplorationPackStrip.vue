@@ -73,35 +73,35 @@ const fillPercentage = computed(() =>
       </span>
     </div>
 
-    <div v-if="detailed" class="pack-detail">
+    <div v-if="detailed" class="pack-detail [--color-rarity-rare:var(--color-theme-primary)]">
       <p v-if="packItems.length === 0" class="text-[0.6875rem] italic opacity-70">Pack is empty.</p>
       <ul
         v-else
-        class="flex max-h-[260px] flex-col gap-1.5 overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary"
+        class="grid max-h-[260px] grid-cols-[repeat(auto-fill,minmax(min(100%,8.5rem),1fr))] gap-1.5 overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary"
         tabindex="0"
         aria-label="Pack items"
       >
         <li
           v-for="(item, index) in packItems"
           :key="`${item.item_name}-${item.found_at}-${index}`"
-          class="pack-detail-item flex items-center justify-between gap-2 rounded border-l-[3px] bg-black/30 py-1.5 pr-2 pl-2"
+          class="pack-detail-item flex min-w-0 flex-col justify-between gap-1 rounded border-l-[3px] bg-black/30 px-2 py-1.5"
           :class="getRarityBorderClass(item.rarity)"
         >
-          <span class="flex min-w-0 items-center gap-1.5">
+          <span class="flex items-start gap-1.5">
             <Icon
               :icon="getItemIcon(item.item_type ?? 'item', { name: item.item_name })"
               class="size-4 shrink-0"
               :class="getRarityTextClass(item.rarity)"
             />
-            <span class="truncate font-semibold" :class="getRarityTextClass(item.rarity)">
+            <span class="font-semibold wrap-anywhere" :class="getRarityTextClass(item.rarity)">
               {{ item.item_name }}
             </span>
           </span>
-          <span class="flex shrink-0 items-center gap-1.5 text-[0.6875rem]">
+          <span class="flex items-center justify-between gap-1 pl-5.5 text-[0.6875rem]">
             <span class="font-semibold" :class="getRarityTextClass(item.rarity)">
               {{ item.rarity }}
             </span>
-            <span class="tabular-nums opacity-70">x{{ item.quantity }}</span>
+            <span class="font-semibold tabular-nums text-foreground">x{{ item.quantity }}</span>
           </span>
         </li>
       </ul>

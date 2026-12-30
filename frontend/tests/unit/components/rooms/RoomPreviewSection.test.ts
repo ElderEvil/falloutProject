@@ -51,13 +51,7 @@ describe('RoomPreviewSection image aspect', () => {
 })
 
 describe('RoomPreviewSection workstations', () => {
-  const pose = (station?: 'panel' | 'planter') => ({
-    activity: 'bubble',
-    slot: 0,
-    station,
-    style: { '--wander-face': '-1', '--route-share': '0.1' },
-  })
-  const mountLive = (station?: 'panel' | 'planter') =>
+  const mountLive = (planter = false) =>
     mount(RoomPreviewSection, {
       props: { ...baseProps, assignedDwellers: [{ ...dweller('d1', 'Ada'), room_id: 'r1' }] },
       global: {
@@ -66,22 +60,25 @@ describe('RoomPreviewSection workstations', () => {
             enabled: ref(false),
             paused: ref(false),
             speed: ref(1),
-            roomPoses: new Map([['r1', () => pose(station)]]),
+            roomPoses: new Map([
+              [
+                'r1',
+                () => ({
+                  activity: planter ? 'water' : 'bubble',
+                  slot: 0,
+                  planter,
+                  style: { '--wander-face': '-1', '--route-share': '0.1' },
+                }),
+              ],
+            ]),
           },
         },
       },
     })
 
-  it.each([
-    ['panel', '.work-panel'],
-    ['planter', '.planter'],
-  ] as const)('shows the %s the resident works at in the vault grid', (station, selector) => {
-    const prop = mountLive(station).get(selector)
-    expect(prop.attributes('style')).toContain('--wander-face: -1')
-  })
-
-  it('leaves the slot clear when the grid has no station', () => {
-    expect(mountLive().find('.scene-station').exists()).toBe(false)
+  it('keeps the garden planter aligned and leaves lab workers free of props', () => {
+    expect(mountLive(true).get('.planter').attributes('style')).toContain('--wander-face: -1')
+    expect(mountLive().find('.work-panel, .planter').exists()).toBe(false)
   })
 })
 

@@ -19,7 +19,7 @@ import {
   orderRoomDwellers,
 } from '../models/dweller'
 import { workPoints } from '../models/roomWorkPoints'
-import WorkStation from './WorkStation.vue'
+import RoomPlanter from './RoomPlanter.vue'
 import RoomIncidentLife from './RoomIncidentLife.vue'
 import {
   cameThroughDoor,
@@ -382,7 +382,7 @@ type WanderBounds = {
   span: number
   stride: number
   anchor?: number
-  station?: { left: string; width: string; height: string }
+  planterStyle?: { left: string; width: string; height: string }
 }
 const band = ref<Element | null>(null)
 const inView = useElementVisibility(() => (fighting.value ? bandElement() : null))
@@ -468,9 +468,8 @@ function measureWander() {
           ? neighbour.offsetLeft - el.offsetLeft - avatarWidth
           : el.offsetLeft - neighbour.offsetLeft - neighbour.offsetWidth) / 2
       : edge
-    const panel = (task === 'power' || task === 'bubble') && clearance >= avatarWidth * 0.22
     const planter = task === 'water' && clearance >= avatarWidth * 0.55
-    const reserve = avatarWidth * (planter ? 0.55 : panel ? 0.22 : 0)
+    const reserve = planter ? avatarWidth * 0.55 : 0
     const reach =
       task === 'speaker' || task === 'listener'
         ? Math.max(cap, clearance - avatarWidth * 0.35)
@@ -482,21 +481,20 @@ function measureWander() {
       Math.min(reach, clearance - reserve, edge - Math.max(overhang + buffer, margin))
     )
     const span = wanderStride(travel, duration) ? travel : 0
-    const station =
-      panel || planter
-        ? {
-            left: `${left + avatarWidth / 2 + out * (span + handReach)}px`,
-            width: `${avatarWidth * 0.4}px`,
-            height: `${el.offsetHeight * (planter ? 0.11 : 0.5)}px`,
-          }
-        : undefined
+    const planterStyle = planter
+      ? {
+          left: `${left + avatarWidth / 2 + out * (span + handReach)}px`,
+          width: `${avatarWidth * 0.4}px`,
+          height: `${el.offsetHeight * 0.11}px`,
+        }
+      : undefined
     next[dweller.id] = {
       routeShare: span / width,
       facing: out,
       span,
       stride: wanderStride(span, duration),
       anchor,
-      station,
+      planterStyle,
     }
   }
   for (const key of Object.keys(wanderBounds)) if (!(key in next)) delete wanderBounds[key]
@@ -523,9 +521,7 @@ watch(
         activity: activity(resident),
         ambient: ambientOf(id),
         slot: roomSlot(resident),
-        station: fighting.value
-          ? undefined
-          : bounds.station && (activity(resident) === 'water' ? 'planter' : 'panel'),
+        planter: !fighting.value && !!bounds.planterStyle,
         style,
       }
     })
@@ -659,10 +655,9 @@ const handleDragEnd = () => {
     />
     <template v-if="livingVault">
       <template v-for="resident in roomDwellers" :key="resident.id">
-        <WorkStation
-          v-if="!fighting && wanderBounds[resident.id]?.station"
-          :planter="activity(resident) === 'water'"
-          :style="wanderBounds[resident.id].station"
+        <RoomPlanter
+          v-if="!fighting && wanderBounds[resident.id]?.planterStyle"
+          :style="wanderBounds[resident.id].planterStyle"
         />
       </template>
     </template>

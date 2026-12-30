@@ -14,7 +14,7 @@ import DwellerNameBadge from '@/modules/dwellers/components/DwellerNameBadge.vue
 import DwellerPortrait from '@/modules/dwellers/components/DwellerPortrait.vue'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
-import WorkStation from '@/modules/dwellers/components/WorkStation.vue'
+import RoomPlanter from '@/modules/dwellers/components/RoomPlanter.vue'
 import CombatPet from '@/modules/combat/components/CombatPet.vue'
 
 const props = withDefaults(
@@ -88,11 +88,9 @@ const activate = () => {
         :full-name="name"
       />
       <span v-else-if="isClient" class="h-4" aria-hidden="true" />
-      <WorkStation
-        v-if="dweller && pose?.station && !clip"
-        class="scene-station"
-        :class="`scene-station--${pose.station}`"
-        :planter="pose.station === 'planter'"
+      <RoomPlanter
+        v-if="dweller && pose?.planter && !clip"
+        class="scene-planter"
         :style="{ ...pose.style, '--figure-scale': getDwellerFigureScale(dweller) }"
       />
       <div
@@ -262,7 +260,7 @@ const activate = () => {
 }
 
 .scene-walker,
-.scene-station {
+.scene-planter {
   --wander-span: calc(
     var(--wander-face) *
       min(
@@ -274,21 +272,10 @@ const activate = () => {
 
 /* Stand where the worker's hands stop. The grid measures reach in its narrower 1:2
    frame, so these are the same distances in shares of this 2:3 slot. */
-.scene-station {
+.scene-planter {
   bottom: 0;
-  left: calc(
-    50% + var(--wander-span) + var(--wander-face) * var(--hand-reach) * var(--figure-scale)
-  );
+  left: calc(50% + var(--wander-span) + var(--wander-face) * 61% * var(--figure-scale));
   width: calc(30% * var(--figure-scale));
-}
-
-.scene-station--panel {
-  --hand-reach: 38%;
-  height: calc(50% * var(--figure-scale));
-}
-
-.scene-station--planter {
-  --hand-reach: 61%;
   height: calc(11% * var(--figure-scale));
 }
 

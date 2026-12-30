@@ -45,7 +45,7 @@ export interface RoomPose {
   activity: string
   ambient?: string
   slot: number
-  station?: 'panel' | 'planter'
+  planter?: boolean
   style: Record<string, string>
 }
 

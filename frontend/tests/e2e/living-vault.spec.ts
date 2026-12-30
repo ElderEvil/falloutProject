@@ -853,15 +853,16 @@ test('room routines share the walk clock and yield to fire response', async ({ p
   await seek(0.6)
   await expect(actor('amata')).toHaveAttribute('data-clip', 'idle')
   await expect(actor('james')).toHaveAttribute('data-clip', 'talk')
-  const panel = page
-    .locator('section[data-units]')
-    .filter({ has: actor('piper') })
-    .locator('.work-panel')
-  const station = await panel.boundingBox()
+  const route = () =>
+    actor('piper').evaluate((canvas) =>
+      getComputedStyle(canvas.closest('.dweller-avatar')!).getPropertyValue('--wander-span')
+    )
+  const initialRoute = await route()
+  await expect(page.locator('.work-panel')).toHaveCount(0)
   await seek(0.8)
   await expect(actor('amata')).toHaveAttribute('data-clip', 'walkHappy')
   await expect(page.locator('canvas[data-pet="cat"]')).toHaveAttribute('data-clip', 'Walk')
-  expect(await panel.boundingBox()).toEqual(station)
+  expect(await route()).toBe(initialRoute)
   await seek(1.4)
   await expect(actor('betty')).toHaveAttribute('data-clip', 'workComputer')
   await expect(actor('amata')).toHaveAttribute('data-clip', 'talk')
@@ -878,7 +879,8 @@ test('room routines share the walk clock and yield to fire response', async ({ p
   await expect(actor('piper')).toHaveAttribute('data-expression', 'smile')
   await page.getByRole('button', { name: 'Tier 3' }).click()
   await expect(page.getByRole('button', { name: 'Tier 3', pressed: true })).toBeVisible()
-  await expect.poll(async () => (await panel.boundingBox())?.x).not.toBe(station!.x)
+  await expect.poll(route).not.toBe(initialRoute)
+  await expect(page.locator('.work-panel')).toHaveCount(0)
 })
 
 for (const [incident, key] of [

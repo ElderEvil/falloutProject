@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { Input } from '@/core/components/ui/input'
 import { Button } from '@/core/components/ui/button'
 import {
   Dialog,
@@ -17,7 +18,7 @@ const props = defineProps<{
   disabled: boolean
 }>()
 const emit = defineEmits<{ cancel: []; confirm: [quantity: number] }>()
-const quantity = ref<number | ''>(1)
+const quantity = ref('1')
 const amount = computed(() => Number(quantity.value))
 const valid = computed(
   () => Number.isInteger(amount.value) && amount.value >= 1 && amount.value <= props.count
@@ -42,12 +43,13 @@ const valid = computed(
             variant="outline"
             aria-label="Decrease quantity"
             :disabled="amount <= 1"
-            @click="quantity = amount - 1"
+            @click="quantity = String(amount - 1)"
             >−</Button
           >
-          <input
+          <Input
             id="sale-count"
-            v-model.number="quantity"
+            :model-value="quantity"
+            @update:model-value="quantity = String($event)"
             type="number"
             inputmode="numeric"
             min="1"
@@ -61,10 +63,14 @@ const valid = computed(
             variant="outline"
             aria-label="Increase quantity"
             :disabled="amount >= count"
-            @click="quantity = amount + 1"
+            @click="quantity = String(amount + 1)"
             >+</Button
           >
-          <Button type="button" variant="outline" aria-label="Select all" @click="quantity = count"
+          <Button
+            type="button"
+            variant="outline"
+            aria-label="Select all"
+            @click="quantity = String(count)"
             >All</Button
           >
         </div>

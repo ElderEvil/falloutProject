@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.235.0 (2026-12-30)
+
+### Features
+
+* track interactive quest parties on the world map ([#2179](https://github.com/ElderEvil/falloutProject/issues/2179)) e0b6e83
+
 ## 3.234.0 (2026-12-30)
 
 ### Features

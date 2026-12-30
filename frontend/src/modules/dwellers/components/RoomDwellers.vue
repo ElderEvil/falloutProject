@@ -560,6 +560,12 @@ watch(
 )
 onScopeDispose(() => bandObserver?.disconnect())
 
+// Each figure is half as wide as it is tall. Fit the actual mix of bodies
+// instead of shrinking everyone as if the room were full of behemoths.
+const rowWidth = computed(() =>
+  roomDwellers.value.reduce((width, dweller) => width + getDwellerFigureScale(dweller) / 2, 0)
+)
+
 function wanderStyle(dweller: DwellerShort): Record<string, string> {
   const occupants = Math.max(1, roomDwellers.value.length)
   const seed = motionSeed(dweller)
@@ -571,7 +577,7 @@ function wanderStyle(dweller: DwellerShort): Record<string, string> {
   const out = bounds?.facing ?? direction(dweller, seed)
   const stride = bounds?.stride ?? wanderStride(spanRem * 16, duration)
   const style: Record<string, string> = {
-    '--occupants': String(occupants),
+    '--row-width': String(rowWidth.value),
     '--figure-scale': String(getDwellerFigureScale(dweller)),
     '--play':
       motion?.paused.value || (!fighting.value && reactionClip(dweller.id)) ? 'paused' : 'running',
@@ -857,7 +863,7 @@ const handleDragEnd = () => {
   position: absolute;
   inset: auto 0 0;
   z-index: 3;
-  --adult-height: calc(var(--resident-share) * 100%);
+  --adult-height: calc(var(--worker-share) * 100%);
   height: 100%;
   margin: 0;
   align-items: flex-end;
@@ -872,9 +878,7 @@ const handleDragEnd = () => {
 }
 .dweller-avatar.dweller-avatar--figure {
   flex: none;
-  /* Fit even a row of tall behemoths (1.3 × 1.04) at a 1:2 aspect ratio.
-     Only phone-width cells are tight enough to go below the shared adult height. */
-  --fitted-height: min(var(--adult-height), calc((100cqw - 8px) * 1.45 / var(--occupants)));
+  --fitted-height: min(var(--adult-height), calc((100cqw - 8px) / var(--row-width)));
   /* Reserve the trailing pet's mirrored canvas overhang at both walls. */
   --wander-limit: max(0px, calc(50cqw - 4px - 0.56 * var(--fitted-height) * var(--figure-scale)));
   height: calc(var(--fitted-height) * var(--figure-scale));
@@ -1307,8 +1311,8 @@ const handleDragEnd = () => {
   position: absolute;
   bottom: 0;
   right: 0;
-  background: rgba(0, 0, 0, 0.8);
-  color: var(--color-theme-primary);
+  background: var(--color-surface-sunken);
+  color: color-mix(in srgb, var(--color-theme-primary) 35%, white);
   font-size: 0.625rem;
   font-weight: bold;
   padding: 0 2px;

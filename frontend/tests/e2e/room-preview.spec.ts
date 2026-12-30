@@ -167,7 +167,9 @@ test('touch users see unassign controls for workers and apprentices', async ({
     }
     expect(buttonSizes[0]!.width / buttonSizes[0]!.height).toBeCloseTo(2 / 3, 2)
     expect(buttonSizes[0]!.height).toBeGreaterThan(100)
-    expect(buttonSizes[1]).toEqual(buttonSizes[0])
+    // Firefox reports slightly different fractional bounds at different x positions.
+    expect(buttonSizes[1]!.width).toBeCloseTo(buttonSizes[0]!.width, 3)
+    expect(buttonSizes[1]!.height).toBeCloseTo(buttonSizes[0]!.height, 3)
     await worker.tap()
     await expect(page.getByRole('button', { name: 'Assign worker', exact: true })).toHaveCount(2)
     await apprentice.tap()

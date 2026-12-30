@@ -965,8 +965,8 @@ test('room details preserve grid workstation directions, heights and worker acti
     }))
   )
   expect(work.some((w) => w.face < 0)).toBe(true)
-  // An adult stands just under the painted doors, however crowded the room is.
-  expect(work[1]!.ratio).toBeCloseTo(0.446, 2)
+  // Grid and details share the larger worker height when space permits.
+  expect(work[1]!.ratio).toBeCloseTo(0.552, 2)
   await room.click({ position: { x: 10, y: 10 } })
   const actors = page.locator('.room-image-frame canvas[data-body]:visible')
   await expect(actors).toHaveCount(3, { timeout: 15000 })

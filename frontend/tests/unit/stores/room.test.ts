@@ -460,7 +460,8 @@ describe('Room Store', () => {
     }
 
     it('upgrades the targeted room and leaves its neighbor unchanged', async () => {
-      const original = makeRoom({ tier: 1, capacity: 10, output: 20 })
+      // An upgrade response without footprint data must not signal a merge.
+      const original = makeRoom({ tier: 1, capacity: 10, output: 20, size: undefined })
       const neighbor = makeRoom({ id: 'room-2', name: 'Diner', tier: 1 })
       const upgraded = { ...original, tier: 2, capacity: 12, output: 24 }
       mockUpgradeFlow(upgraded, [upgraded, neighbor])

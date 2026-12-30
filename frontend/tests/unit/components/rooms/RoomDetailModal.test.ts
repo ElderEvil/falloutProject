@@ -888,9 +888,16 @@ describe('RoomDetailModal', () => {
       vi.spyOn(useRoomStore(), 'upgradeRoom').mockResolvedValue()
 
       const wrapper = mountRoom()
-      await click(wrapper, 'Upgrade to Tier')
-
-      expect(wrapper.emitted('roomUpdated')).toBeTruthy()
+      vi.useFakeTimers()
+      try {
+        await click(wrapper, 'Upgrade to Tier')
+        expect(wrapper.emitted('roomUpdated')).toHaveLength(1)
+        expect(wrapper.emitted('close')).toBeUndefined()
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(wrapper.emitted('close')).toHaveLength(1)
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('displays and then clears the action error on close', async () => {
@@ -964,18 +971,29 @@ describe('RoomDetailModal', () => {
       expect(recruit().attributes('disabled')).toBeUndefined()
       expect(recruit().text()).toContain('100 caps')
       expect(wrapper.get('.beacon-warning').text()).toContain('every 7 h')
+
+      vi.mocked(axios.get).mockClear()
+      seedDwellers([])
+      await flushPromises()
+      expect(vi.mocked(axios.get).mock.calls.map(([url]) => url)).toContain(
+        '/api/v1/radio/vault/vault-123/stats'
+      )
+      expect(button(wrapper, 'Recruit Dweller')).toBeUndefined()
     })
   })
 
   describe('Vault Door Edge Cases', () => {
     it('protects the door and updates its defense description through the final tier', async () => {
+      const costs = { t2_upgrade_cost: 500, t3_upgrade_cost: 2000 }
+
+      const wrapper = mountRoom({ ...vaultDoor, ...costs, tier: 1 })
+      expect(wrapper.text()).toContain('Guards here meet attackers first.')
+      expect(wrapper.text()).not.toContain('holds attackers outside')
       useRoomStore().gridConfig = {
         door_hold_seconds_per_tier: 15,
         door_difficulty_per_tier: 1,
       } as never
-      const costs = { t2_upgrade_cost: 500, t3_upgrade_cost: 2000 }
-
-      const wrapper = mountRoom({ ...vaultDoor, ...costs, tier: 1 })
+      await wrapper.vm.$nextTick()
       expect(wrapper.text()).toContain('Attackers break straight through this door.')
       expect(wrapper.text()).toContain(
         'Tier 2 holds attackers outside for 15 s and lowers their strength by 1.'
@@ -1082,13 +1100,22 @@ describe('RoomDetailModal', () => {
       expect(wrapper.text()).not.toContain('RAIDER ATTACK')
     })
 
-    it('keeps arena precedence when an arena room has a live incident', () => {
+    it('keeps arena precedence through a live incident and a background poll', async () => {
       seedIncident()
-
-      const wrapper = mountRoom({ name: 'Arena', category: 'ARENA' }, { vaultId: 'vault-1' })
-
-      expect(wrapper.text()).not.toContain('RAIDER ATTACK')
-      expect(wrapper.text()).toContain('Arena')
+      useAuthStore().token = 'test-token'
+      const fetchState = vi.spyOn(useArenaStore(), 'fetchState')
+      vi.useFakeTimers()
+      try {
+        const wrapper = mountRoom({ name: 'Arena', category: 'ARENA' }, { vaultId: 'vault-1' })
+        await flushPromises()
+        expect(fetchState).toHaveBeenCalledWith('vault-1', false)
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(fetchState).toHaveBeenLastCalledWith('vault-1', true)
+        expect(wrapper.text()).not.toContain('RAIDER ATTACK')
+        expect(wrapper.text()).toContain('Arena')
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('replaces the generic sections with the aftermath once the incident is over', () => {

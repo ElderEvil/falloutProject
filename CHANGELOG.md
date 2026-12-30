@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.234.0 (2026-12-30)
+
+### Features
+
+* enable the three interactive quest dungeons on Hetzner ([#2178](https://github.com/ElderEvil/falloutProject/issues/2178)) a2ce447
+
 ## 3.233.0 (2026-12-30)
 
 ### Features

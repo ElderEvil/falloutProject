@@ -314,8 +314,8 @@ detailed damage previews until their underlying backend state exists.
 
 ### Quest party pilot (#1649)
 
-**Proposed contract for review.** Start with three existing side quests. Preserve
-their eligibility gates, travel times and reward budgets. Each follows a linear
+**Pilot scope.** Three existing side quests keep their eligibility gates,
+travel times and reward budgets. Each follows a linear
 sequence with an explicit decision before the finale.
 
 | Quest | Rooms in order |
@@ -365,10 +365,14 @@ site responses. Quest responses use their own run identity with the shared
 room fields. Render the saved party, supplies and turn after reload. See the
 [combat layout](COMBAT_SURFACE_MATRIX.md#quest-party-layout-1649).
 
-**Release gate.** The maintainer owns `FEATURE_QUEST_DUNGEONS`, off by
-default. Disabling it stops new dungeon dispatches while existing runs can
-finish. Ordinary quests and solo sites keep their current behavior. Before
-enabling, play with parties of one, two and three. Verify mixed knockouts,
+**Release gate.** The maintainer owns `FEATURE_QUEST_DUNGEONS`. The Hetzner
+deployment enables it for new dispatches. Other environments default to off.
+To pause the pilot, set the flag to `"false"` in the Hetzner workflow and
+redeploy. For an immediate pause, also update the running `backend-env`
+secret and restart both `backend` and `dramatiq-worker`. Existing dungeon
+runs can finish. Ordinary quests and solo sites keep their current behavior.
+
+Playtest with parties of one, two and three. Verify mixed knockouts,
 a wipe, retreat, reconnect mid-turn, and exactly one payout after a repeated
 claim. After the first cohort the maintainer decides whether to expand or
 retire the pilot. Remove the flag after conversion or retirement.

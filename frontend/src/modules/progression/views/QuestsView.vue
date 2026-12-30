@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalStorage } from '@vueuse/core'
 import { useQuestStore } from '@/modules/progression/stores/quest'
@@ -169,6 +169,9 @@ const activeQuestsList = computed(() => [
 const isLoadingBoard = ref(false)
 const loadFailed = ref(false)
 let latestLoad = 0
+onBeforeUnmount(() => {
+  latestLoad++
+})
 
 const selectAvailableIfEmpty = () => {
   // Switching vaults empties the list until the new board arrives; that says nothing about its tabs.
@@ -249,6 +252,7 @@ const loadPartyMembers = async (requestedVault: string | null = vaultId.value) =
 }
 
 // Handle opening party selection modal
+const slotsFullMessage = 'All timed quest slots are occupied. Wait for a party to return.'
 const handleAssignParty = (questId: string) => {
   const quest = questStore.vaultQuests.find((q) => q.id === questId)
   if (!quest || !vaultId.value) return
@@ -262,7 +266,7 @@ const handleAssignAndStart = async (dwellerIds: string[], supplies?: QuestSuppli
   const quest = selectedQuest.value
   if (!id || !quest || sending.value) return
   if (questStore.timedQuestLimitReached) {
-    toast.error('All timed quest slots are occupied. Wait for a party to return.')
+    toast.error(slotsFullMessage)
     return
   }
   sending.value = true
@@ -404,6 +408,26 @@ function openOverseersOffice(): void {
   router.push({ path: `/vault/${vaultId.value}`, query: office ? { roomId: office.id } : {} })
 }
 
+// Recheck the board after travel. A party can arrive between the map click and this read.
+function openMapQuest() {
+  const target = route.query.quest
+  if (typeof target === 'string') {
+    void router.replace({ query: { ...route.query, quest: undefined } })
+    const quest = questStore.vaultQuests.find(
+      (q) => q.id === target && q.is_visible && !q.is_completed
+    )
+    if (!quest) return
+    if (quest.is_reward_ready) handleClaimRewards(target)
+    else if (quest.dungeon_status === 'waiting' || quest.dungeon_status === 'playing') {
+      dungeonQuest.value = quest
+    } else if (!quest.started_at && !quest.is_locked && quest.can_pack_supplies) {
+      activeTab.value = 'available'
+      if (!questStore.timedQuestLimitReached) handleAssignParty(target)
+      else toast.error(slotsFullMessage)
+    } else if (quest.started_at) activeTab.value = 'active'
+  }
+}
+
 /** Load the board; only the newest load may report its outcome. */
 async function loadVault(id: string): Promise<void> {
   const load = ++latestLoad
@@ -411,10 +435,13 @@ async function loadVault(id: string): Promise<void> {
   questStore.adoptVault(id)
   loadFailed.value = false
   try {
+    const session = authStore.sessionGeneration
     await fetchBoard(id)
-    if (load !== latestLoad) return
+    if (load !== latestLoad || id !== vaultId.value || session !== authStore.sessionGeneration)
+      return
     isLoadingBoard.value = false
     selectAvailableIfEmpty()
+    openMapQuest()
   } catch {
     // The stores already announced the cause.
     if (load === latestLoad) loadFailed.value = true

@@ -236,6 +236,10 @@ describe('Quest Store', () => {
       await expect(store.fetchVaultQuests('vault-123', { silent: true })).rejects.toThrow(
         'Expected a list of vault quests'
       )
+      expect(axios.get).toHaveBeenCalledWith(
+        '/api/v1/quests/vault-123/',
+        expect.objectContaining({ _skipErrorNotification: true })
+      )
       expect(store.vaultQuests).toEqual([{ id: 'cached' }])
     })
 
@@ -514,7 +518,10 @@ describe('Quest Store', () => {
 
       await expect(store.rushQuest('vault-1', '1')).resolves.toBeNull()
 
-      expect(axios.get).toHaveBeenCalledWith('/api/v1/quests/vault-1/', { params: { limit: 1000 } })
+      expect(axios.get).toHaveBeenCalledWith('/api/v1/quests/vault-1/', {
+        _skipErrorNotification: true,
+        params: { limit: 1000 },
+      })
       expect(store.vaultQuests).toMatchObject([{ id: '1', is_reward_ready: true }])
       expect(toasts()).toEqual([expect.objectContaining({ variant: 'info' })])
       expect(toasts().some((entry) => entry.variant === 'error')).toBe(false)
@@ -565,6 +572,7 @@ describe('Quest Store', () => {
       })
       // The requote refreshes the list so the dialog can show the server's number.
       expect(axios.get).toHaveBeenCalledWith('/api/v1/quests/vault-1/', {
+        _skipErrorNotification: true,
         params: { limit: 1000 },
       })
       expect(store.vaultQuests[0]?.rush_price_bottles).toBe(5)

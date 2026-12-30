@@ -4,6 +4,8 @@ import { Icon } from '@iconify/vue/offline'
 import type { Raid } from '@/modules/envoy/models/envoy'
 import { parseUtcMs } from '@/core/utils/time'
 import { useMediaQuery } from '@vueuse/core'
+import type { VaultQuest } from '@/modules/progression/models/quest'
+import { questTracks } from '../utils/questTracks'
 import { useNow } from '@/core/composables/useNow'
 import {
   Select,
@@ -61,6 +63,7 @@ interface Props {
   vaultMarkers: VaultMarkerRead[]
   raidsEnabled?: boolean
   travelling?: Raid[]
+  quests?: VaultQuest[]
   playerVaults?: PlayerVaultMarkerRead[]
   discoveryRoutes?: DiscoveryRouteRead[]
   expeditionSites?: ExpeditionSiteMarkerRead[]
@@ -80,6 +83,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   travelling: () => [],
+  quests: () => [],
   playerVaults: () => [],
   discoveryRoutes: () => [],
   expeditionSites: () => [],
@@ -100,6 +104,7 @@ const emit = defineEmits<{
   (e: 'vault-info', vaultId: string): void
   /** Another player's vault clicked: open its identity record. */
   (e: 'player-vault-info', vault: PlayerVaultMarkerRead): void
+  (e: 'quest-click', id: string): void
   /** Dispatched party clicked: open its exploration details. */
   (e: 'party-click', explorationId: string): void
   /** Free-roam explorer clicked: open its dweller popover at screen x/y. */
@@ -203,6 +208,7 @@ const homeCoords = computed<[number, number]>(() => {
 
 // Draw only between discovered endpoints. Travel must never reveal an attacker's tile.
 const now = useNow()
+const questsOnMap = computed(() => questTracks(props.quests, now.value))
 const raidRoutes = computed(() => {
   const home = homeVault.value
   if (!props.raidsEnabled || !home) return []
@@ -468,6 +474,14 @@ function openCollectibleSite(location: WastelandLocationWithDwellers) {
 const jumpGroups = computed(() =>
   [
     {
+      label: 'Quests',
+      items: questsOnMap.value.map(({ quest, point, status }) => ({
+        id: `quest-${quest.id}`,
+        name: `${quest.title} · ${status}`,
+        point,
+      })),
+    },
+    {
       label: 'In the field',
       items: movingTracks.value.map((track) => ({
         id: `explorer-${track.explorationId}`,
@@ -696,6 +710,19 @@ function onGroundClick(event: MouseEvent) {
         </SelectContent>
       </Select>
       <slot name="filters" />
+      <template v-for="{ quest, status, arrived } in questsOnMap" :key="quest.id">
+        <Button
+          v-if="quest.started_at"
+          size="sm"
+          variant="outline"
+          class="h-auto max-w-full whitespace-normal text-left"
+          :aria-label="`${quest.title} · ${status}`"
+          :class="arrived ? 'text-warning' : ''"
+          @click="emit('quest-click', quest.id)"
+        >
+          <Icon icon="mdi:flag" />{{ quest.title.replace('Wonders of ', '') }} · {{ status }}
+        </Button>
+      </template>
     </div>
     <div
       ref="containerRef"
@@ -931,6 +958,49 @@ function onGroundClick(event: MouseEvent) {
           :selected="selectedMarkerId === `site-${site.id}`"
           @click="onSiteClick(site)"
         />
+
+        <g v-for="{ quest, point, position, arrived, status } in questsOnMap" :key="quest.id">
+          <g
+            v-if="position !== null && homeVault"
+            class="pointer-events-none text-warning"
+            aria-hidden="true"
+          >
+            <line
+              :x1="homeVault.coord_x"
+              :y1="homeVault.coord_y"
+              :x2="point.coord_x"
+              :y2="point.coord_y"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-dasharray="5 5"
+              vector-effect="non-scaling-stroke"
+            />
+            <MapMarker
+              v-if="position > 0 && position < 1"
+              :x="homeVault.coord_x + position * (point.coord_x - homeVault.coord_x)"
+              :y="homeVault.coord_y + position * (point.coord_y - homeVault.coord_y)"
+              :name="`Party · ${quest.title}`"
+              type="explorer"
+              icon="mdi:account-group"
+              :scale="explorerScale"
+              :interactive="false"
+              color="var(--color-warning)"
+            />
+          </g>
+          <MapMarker
+            :x="point.coord_x"
+            :y="point.coord_y"
+            :scale="markerScale"
+            :name="quest.title"
+            type="origin"
+            label="Quest"
+            :status="status"
+            :pulse="arrived"
+            color="var(--color-warning)"
+            :selected="selectedMarkerId === `quest-${quest.id}`"
+            @click="!hasDragMoved && emit('quest-click', quest.id)"
+          />
+        </g>
 
         <!-- Moving parties open exploration details; solo explorers retain their popover. -->
         <MapMarker

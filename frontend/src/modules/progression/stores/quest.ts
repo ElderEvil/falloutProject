@@ -183,7 +183,7 @@ export const useQuestStore = defineStore('quest', () => {
     const session = authStore.sessionGeneration
     try {
       if (!silent) pendingReads.value++
-      const quests = await questApi.listVaultQuests(vaultId)
+      const quests = await questApi.listVaultQuests(vaultId, { silent })
       if (request !== vaultRequest || session !== authStore.sessionGeneration) return
       // The board read settles elapsed legs. A successful or failed return
       // releases the team and can change health, so reconcile both roster views.

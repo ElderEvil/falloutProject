@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick, reactive } from 'vue'
 import { createPinia, disposePinia, getActivePinia, setActivePinia } from 'pinia'
@@ -135,6 +135,7 @@ describe('QuestsView', () => {
 
     vi.clearAllMocks()
     routeQuery.claimQuest = undefined
+    routeQuery.quest = undefined
     routeParams.id = 'vault-123'
 
     // Tooltip content is teleported to <body>; drop leftovers between tests.
@@ -153,6 +154,38 @@ describe('QuestsView', () => {
     if (pinia) disposePinia(pinia)
     vi.useRealTimers()
     document.querySelectorAll('[role="tooltip"]').forEach((element) => element.remove())
+  })
+
+  it('leaves a new map link untouched when a previous board finishes after unmount', async () => {
+    signedIn()
+    let finish!: (status: 'loaded') => void
+    vi.spyOn(roomStore, 'fetchRooms').mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve
+      })
+    )
+    const previous = mountView()
+    await flushPromises()
+    previous.unmount()
+    routeQuery.quest = 'quest-1'
+    finish('loaded')
+    await flushPromises()
+    expect(routerReplaceMock).not.toHaveBeenCalled()
+  })
+
+  it('opens a map arrival only after refreshing the quest and consumes the link', async () => {
+    signedIn()
+    routeQuery.quest = 'quest-1'
+    vi.spyOn(roomStore, 'fetchRooms').mockResolvedValue('loaded')
+    vi.spyOn(useDwellerStore().filter, 'fetchAllDwellers').mockResolvedValue()
+    vi.mocked(questStore.fetchVaultQuests).mockImplementation(async () => {
+      questStore.vaultQuests = [travelling({ dungeon_status: 'waiting' })] as never
+    })
+    await mountWithQuests([travelling({ dungeon_status: 'outbound' })], { QuestDungeonModal: true })
+    expect(wrapper.findComponent({ name: 'QuestDungeonModal' }).exists()).toBe(true)
+    expect(routerReplaceMock).toHaveBeenCalledWith({
+      query: { quest: undefined, claimQuest: undefined },
+    })
   })
 
   it('starts the catalog and vault board alongside the room read', async () => {

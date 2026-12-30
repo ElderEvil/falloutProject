@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createPinia, disposePinia, getActivePinia, setActivePinia } from 'pinia'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -93,7 +93,7 @@ describe('QuestsView vault-switch orchestration', () => {
     await router.isReady()
     mount(QuestsView, { global: { plugins: [router], stubs } })
     await flushPromises()
-    expect(fetchVaultQuests).toHaveBeenCalledWith('vault-a')
+    expect(fetchVaultQuests).toHaveBeenCalledWith('vault-a', { silent: false })
 
     await router.push('/vault/vault-b/quests')
     await flushPromises()
@@ -106,7 +106,7 @@ describe('QuestsView vault-switch orchestration', () => {
     expect(questStore.vaultQuests.map((quest) => quest.id)).toEqual(['quest-b'])
     expect(fetchAllQuests).toHaveBeenCalledTimes(2)
     expect(fetchVaultQuests).toHaveBeenCalledTimes(2)
-    expect(fetchVaultQuests).toHaveBeenCalledWith('vault-b')
+    expect(fetchVaultQuests).toHaveBeenCalledWith('vault-b', { silent: false })
   })
 
   /** Two routed vaults whose quest request is answered per test. */

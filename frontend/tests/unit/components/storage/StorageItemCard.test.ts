@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { createIconifyMock } from '../../helpers/mocks'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import StorageItemCard from '@/modules/storage/components/StorageItemCard.vue'
 import PetFigure from '@/modules/pets/components/PetFigure.vue'
+vi.mock('@iconify/vue/offline', () => createIconifyMock())
 
 // jsdom lacks ResizeObserver, which reka-ui's TooltipContent uses to measure
 // itself on mount (same polyfill pattern as AISettingsPanel.test.ts for
@@ -21,7 +23,6 @@ type CardProps = InstanceType<typeof StorageItemCard>['$props']
 function renderCard(item: CardProps['item'], props: Partial<CardProps> = {}): VueWrapper {
   return mount(StorageItemCard, {
     props: { item, itemType: 'weapon', ...props } as CardProps,
-    global: { stubs: { Icon: true } },
   })
 }
 
@@ -59,6 +60,21 @@ describe('StorageItemCard', () => {
     document.querySelectorAll('[role="tooltip"]').forEach((element) => element.remove())
   })
 
+  it('distinguishes known and locked recipes while leaving other descriptions alone', async () => {
+    const wrapper = renderCard({ name: 'Pipe rifle', description: 'Craftable — recipe known' })
+    expect(wrapper.find('[data-icon="mdi:check-circle"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Craftable — recipe known')
+    await wrapper.setProps({
+      item: { name: 'Pipe rifle', description: 'Recipe locked — scrap 2 to learn it' },
+    })
+    expect(wrapper.find('[data-icon="mdi:alert"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('scrap 2 to learn it')
+    await wrapper.setProps({ item: { name: 'Pipe rifle', description: 'Not craftable' } })
+    expect(wrapper.find('[data-icon="mdi:check-circle"], [data-icon="mdi:alert"]').exists()).toBe(
+      false
+    )
+  })
+
   it.each(['weapon', 'junk', 'lunchbox', 'pet_carrier'])(
     'disables all %s actions until the refresh finishes',
     async (itemType) => {
@@ -73,7 +89,7 @@ describe('StorageItemCard', () => {
         expect(button.attributes('disabled')).toBeDefined()
         await button.trigger('click')
       }
-      for (const event of ['sell', 'sellAll', 'scrap', 'open']) {
+      for (const event of ['sell', 'sellQuantity', 'scrap', 'open']) {
         expect(wrapper.emitted(event)).toBeUndefined()
       }
       await wrapper.setProps({ disabled: false })
@@ -116,20 +132,20 @@ describe('StorageItemCard', () => {
     expect(actions.indexOf('Sell')).toBeLessThan(actions.indexOf('Scrap'))
   })
 
-  it('includes the junk quantity in the sell-all tooltip on hover', async () => {
+  it('includes the junk quantity in the quantity tooltip on hover', async () => {
     const wrapper = renderCard({ name: 'Desk Fan', value: 10 }, { itemType: 'junk', count: 3 })
 
     // The single-sell tooltip distinguishes the count>1 case.
     await expectTooltip(findButton(wrapper, 'Sell'), 'Sell one')
 
-    const sellAll = findButton(wrapper, 'Sell all')
+    const sellQuantity = findButton(wrapper, 'Sell…')
     // reka-ui opens on pointermove (not pointerenter); the open is delayed by
     // TooltipProvider's delayDuration (200ms, matching the old UTooltip delay).
-    sellAll.element.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }))
+    sellQuantity.element.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }))
     await vi.waitFor(() => {
-      expect(renderedTooltip().textContent).toContain('Sell all (3)')
+      expect(renderedTooltip().textContent).toContain('Choose how many to sell (3 available)')
     })
-    expect(sellAll.attributes('aria-describedby')).toBe(renderedTooltip().id)
+    expect(sellQuantity.attributes('aria-describedby')).toBe(renderedTooltip().id)
   })
 
   it('emits the inventory actions on click', async () => {
@@ -150,8 +166,8 @@ describe('StorageItemCard', () => {
     expect(lunchbox.emitted('open')).toHaveLength(1)
 
     const junk = renderCard({ name: 'Desk Fan', value: 10 }, { itemType: 'junk', count: 3 })
-    await findButton(junk, 'Sell all').trigger('click')
-    expect(junk.emitted('sellAll')).toHaveLength(1)
+    await findButton(junk, 'Sell…').trigger('click')
+    expect(junk.emitted('sellQuantity')).toHaveLength(1)
   })
 
   it('renders the unified weapon stats including accuracy', () => {

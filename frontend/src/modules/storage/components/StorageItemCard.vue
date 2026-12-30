@@ -24,7 +24,7 @@ const { count = 1, disabled = false, item, itemType } = defineProps<Props>()
 
 const emit = defineEmits<{
   sell: []
-  sellAll: []
+  sellQuantity: []
   scrap: []
   open: []
 }>()
@@ -35,8 +35,8 @@ const isActionable = computed(
   () => itemType === 'weapon' || itemType === 'outfit' || itemType === 'junk'
 )
 
-// Junk, weapons and outfits can be identical in bulk, so a stack offers "Sell all".
-const showSellAll = computed(() => count > 1 && isActionable.value)
+// Junk, weapons and outfits can be identical in bulk, so a stack offers "Sell…".
+const showQuantity = computed(() => count > 1 && isActionable.value)
 
 const isOpenable = computed(() => itemType === 'lunchbox' || itemType === 'pet_carrier')
 </script>
@@ -105,7 +105,7 @@ const isOpenable = computed(() => itemType === 'lunchbox' || itemType === 'pet_c
                     class="border-2 border-(--color-caps) font-mono text-(--color-caps) hover:bg-(--color-caps)/20 hover:text-(--color-caps)"
                   >
                     <Icon icon="mdi:coins" class="h-4 w-4" />
-                    Sell
+                    {{ count > 1 ? 'Sell 1' : 'Sell' }}
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>{{ count > 1 ? 'Sell one' : 'Sell' }}</TooltipContent>
@@ -125,20 +125,21 @@ const isOpenable = computed(() => itemType === 'lunchbox' || itemType === 'pet_c
                 </TooltipTrigger>
                 <TooltipContent>Scrap</TooltipContent>
               </Tooltip>
-              <Tooltip v-if="showSellAll">
+              <Tooltip v-if="showQuantity">
                 <TooltipTrigger as-child>
                   <Button
                     variant="default"
                     size="sm"
                     :disabled="disabled"
-                    @click="emit('sellAll')"
+                    aria-haspopup="dialog"
+                    @click="emit('sellQuantity')"
                     class="border-2 border-(--color-caps) bg-(--color-caps)/20 font-mono text-(--color-caps) hover:bg-(--color-caps)/30"
                   >
                     <Icon icon="mdi:coins" class="h-4 w-4" />
-                    Sell all
+                    Sell…
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Sell all ({{ count }})</TooltipContent>
+                <TooltipContent>Choose how many to sell ({{ count }} available)</TooltipContent>
               </Tooltip>
             </TooltipProvider>
           </div>

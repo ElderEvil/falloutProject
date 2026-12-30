@@ -1111,6 +1111,10 @@ describe('RoomDetailModal', () => {
         expect(fetchState).toHaveBeenCalledWith('vault-1', false)
         await vi.advanceTimersByTimeAsync(1000)
         expect(fetchState).toHaveBeenLastCalledWith('vault-1', true)
+        useAuthStore().token = null
+        fetchState.mockClear()
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(fetchState).not.toHaveBeenCalled()
         expect(wrapper.text()).not.toContain('RAIDER ATTACK')
         expect(wrapper.text()).toContain('Arena')
       } finally {

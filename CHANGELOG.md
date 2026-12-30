@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.231.0 (2026-12-30)
+
+### Features
+
+* choose storage sale quantities and flag locked recipes ([#2175](https://github.com/ElderEvil/falloutProject/issues/2175)) 95abdbe
+
 ## 3.230.0 (2026-12-30)
 
 ### Features

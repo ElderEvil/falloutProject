@@ -1,5 +1,5 @@
-import { describe, expect, it, vi, beforeEach } from 'vite-plus/test'
-import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vite-plus/test'
+import { enableAutoUnmount, mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import { withBottomBar } from '../../helpers/roomPanel'
@@ -7,6 +7,8 @@ import RoomIncidentDetail from '@/modules/rooms/components/RoomIncidentDetail.vu
 import IncidentScene from '@/modules/rooms/components/IncidentScene.vue'
 import DwellerListRow from '@/modules/dwellers/components/DwellerListRow.vue'
 import type { Incident, IncidentTeamMember } from '@/modules/combat/models/incident'
+
+enableAutoUnmount(afterEach)
 
 const assignResponders = vi.fn()
 const fetchIncidentTeam = vi.fn()
@@ -179,16 +181,28 @@ describe('RoomIncidentDetail', () => {
     expect(wrapper.getComponent(IncidentScene).props('threatSide')).toBe(side)
   })
 
-  it('names the threat above the scene progress', async () => {
-    const text = (await mountDetail()).text()
-    expect(text).toContain('RAIDER ATTACK')
-    expect(text).toContain('Threat · 30 / 100')
-  })
-
-  it('composes the scene and the battle log', async () => {
+  it('loads the empty incident, shows arriving residents and offers only outside help', async () => {
     const wrapper = await mountDetail()
-    expect(wrapper.find('section[aria-label="Incident live status"]').exists()).toBe(true)
+    expect(fetchIncidentTeam).toHaveBeenCalledWith('vault-1', 'incident-1')
+    expect(wrapper.text()).toContain('RAIDER ATTACK')
+    expect(wrapper.text()).toContain('Threat · 30 / 100')
+    expect(wrapper.text()).toContain('No responders in the room')
+    const scene = 'section[aria-label="Incident live status"]'
+    expect(wrapper.find(scene).exists()).toBe(true)
     expect(wrapper.find('[aria-label="Battle log"]').exists()).toBe(true)
+
+    const resident = dweller({ room_id: 'room-1' })
+    await wrapper.setProps({ dwellers: [resident] })
+    expect(wrapper.get(scene).text()).toContain('Alice')
+    expect(wrapper.text()).not.toContain('RESIDENT')
+    expect(suggestedNames(wrapper)).toEqual([])
+
+    await wrapper.setProps({
+      dwellers: [resident, dweller({ id: 'd2', first_name: 'Bob' })],
+    })
+    expect(suggestedNames(wrapper)).toEqual(['Bob Smith'])
+    await suggestAndSend(wrapper, 1)
+    expectSent(['d2'])
   })
 
   it('suggests the strongest adults, then sends the reviewed squad', async () => {
@@ -280,18 +294,23 @@ describe('RoomIncidentDetail', () => {
     expectSent(['d2', 'd4', 'd1'])
   })
 
-  it('backfills the best three after excluding an already rostered dweller with stale room data', async () => {
+  it('never re-sends an assigned helper with stale room data and backfills three new candidates', async () => {
     getIncidentTeam.mockReturnValue([teamMember('d1')])
-    const wrapper = await mountDetail({
+    const assigned = dweller({ first_name: 'Assigned', combat_power: 100 })
+    const wrapper = await mountDetail({ dwellers: [assigned] })
+    expect(suggestedNames(wrapper)).toEqual([])
+    expect(wrapper.text()).not.toContain('Suggest squad')
+    expect(assignResponders).not.toHaveBeenCalled()
+
+    await wrapper.setProps({
       dwellers: [
-        dweller({ id: 'd1', first_name: 'Assigned', combat_power: 100 }),
+        assigned,
         dweller({ id: 'd2', first_name: 'Bob', combat_power: 90 }),
         dweller({ id: 'd3', first_name: 'Cara', combat_power: 50 }),
         dweller({ id: 'd4', first_name: 'Dan', combat_power: 10 }),
       ],
     })
-
-    expect(wrapper.findAllComponents(DwellerListRow)).toHaveLength(3)
+    expect(suggestedNames(wrapper)).toEqual(['Bob Smith', 'Cara Smith', 'Dan Smith'])
     await suggestAndSend(wrapper, 3)
     expectSent(['d2', 'd3', 'd4'])
   })
@@ -321,20 +340,6 @@ describe('RoomIncidentDetail', () => {
     expectSent(['d3', 'd4'])
   })
 
-  it('keeps a dweller already in the incident room out of the send list', async () => {
-    const wrapper = await mountDetail({
-      dwellers: [
-        dweller({ id: 'd1', first_name: 'Alice', room_id: 'room-1' }),
-        dweller({ id: 'd2', first_name: 'Bob', room_id: 'room-2' }),
-      ],
-    })
-
-    expect(wrapper.text()).toContain('Suggest squad')
-    expect(wrapper.text()).toContain('Bob')
-    await suggestAndSend(wrapper, 1)
-    expectSent(['d2'])
-  })
-
   it('excludes dead, away and child dwellers from the send list', async () => {
     const wrapper = await mountDetail({
       dwellers: [
@@ -348,85 +353,69 @@ describe('RoomIncidentDetail', () => {
     expect(wrapper.text()).toContain('All available adults are already defending or away.')
   })
 
-  it('sends a selected single dweller from the responder list', async () => {
-    const wrapper = await mountDetail({ dwellers: [dweller({ id: 'd1', first_name: 'Alice' })] })
-
-    await clickButton(wrapper, 'Select')
-    await clickButton(wrapper, 'Send 1 selected')
-
-    expectSent(['d1'])
-  })
-
-  it('keeps the helpers and the battle log in tabs under the fight', async () => {
-    const wrapper = await mountDetail({ dwellers: [dweller({ id: 'd1', first_name: 'Alice' })] })
-
+  it('lists the free responder and level beside the battle log and sends a manual pick', async () => {
+    const wrapper = await mountDetail({ dwellers: [dweller({ level: 9 })] })
     const tabs = wrapper.findAll('[role="tab"]').map((tab) => tab.text())
     expect(tabs).toEqual(['Helpers · 1 free', 'Battle log 0'])
     expect(wrapper.find('[aria-label="Battle log"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('Room management is locked')
+    expect(wrapper.text()).toContain('· Lv 9')
+
+    await clickButton(wrapper, 'Select')
+    await clickButton(wrapper, 'Send 1 selected')
+    expectSent(['d1'])
   })
 
-  it('blocks a second assignment while one is in flight', async () => {
-    let release: (() => void) | undefined
-    assignResponders.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          release = resolve
-        })
+  it('locks controls while loading the team and again while sending the squad', async () => {
+    const load = Promise.withResolvers<void>()
+    const send = Promise.withResolvers<void>()
+    fetchIncidentTeam.mockReturnValueOnce(load.promise)
+    assignResponders.mockReturnValueOnce(send.promise)
+    const wrapper = await mountDetail(
+      {
+        dwellers: [
+          dweller({ combat_power: 90 }),
+          dweller({ id: 'd2', first_name: 'Bob', combat_power: 50 }),
+        ],
+      },
+      false
     )
+    const controls = () => wrapper.findAll('button:not([role="tab"])')
+    expect(controls()).toHaveLength(0)
+    expect(wrapper.text()).toContain('Waiting for incident teams')
+    expect(assignResponders).not.toHaveBeenCalled()
 
-    const wrapper = await mountDetail({
-      dwellers: [
-        dweller({ id: 'd1', first_name: 'Alice', combat_power: 90 }),
-        dweller({ id: 'd2', first_name: 'Bob', combat_power: 50 }),
-      ],
-    })
-
-    await clickButton(wrapper, 'Suggest squad')
+    load.resolve()
+    await flushPromises()
+    expect(controls().some((button) => button.attributes('disabled') === undefined)).toBe(true)
+    await suggestAndSend(wrapper, 2)
+    expectSent(['d1', 'd2'])
+    expect(controls().length).toBeGreaterThan(0)
+    expect(controls().every((button) => button.attributes('disabled') !== undefined)).toBe(true)
     await clickButton(wrapper, 'Send 2 selected')
-    await wrapper.vm.$nextTick()
+    expect(assignResponders).toHaveBeenCalledOnce()
 
-    // Every control must be inert until the first request settles.
-    expect(
-      wrapper
-        .findAll('button:not([role="tab"])')
-        .every((button) => button.attributes('disabled') !== undefined)
-    ).toBe(true)
-    expect(assignResponders).toHaveBeenCalledTimes(1)
-
-    release?.()
-    await wrapper.vm.$nextTick()
-  })
-
-  it('fetches the designated team on mount', async () => {
-    await mountDetail()
-
-    expect(fetchIncidentTeam).toHaveBeenCalledWith('vault-1', 'incident-1')
+    send.resolve()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Suggest squad')
   })
 
   it.each([
-    ['an assigned responder', teamMember('d1'), ['POW 10', 'HELPER', 'Lv 7']],
+    [
+      'an assigned responder',
+      { ...teamMember('d1'), origin_room_id: 'origin' },
+      ['POW 10', 'HELPER', 'Lv 7', 'Returns to'],
+    ],
     ['a dispatched responder', { ...teamMember('d1'), status: 'dispatched' }, ['DISPATCHED']],
   ])('renders %s by name only', async (_label, member, forbidden) => {
     getIncidentTeam.mockReturnValue([member])
     const wrapper = await mountDetail({
+      rooms: [{ id: 'origin', name: 'Original Diner' }],
       dwellers: [dweller({ room_id: 'room-1', id: 'd1', first_name: 'Alice', level: 7 })],
     })
 
     expect(wrapper.text()).toContain('Alice')
     forbidden.forEach((fragment) => expect(wrapper.text()).not.toContain(fragment))
-  })
-
-  it('shows a helper once, in the scene, without a return note', async () => {
-    getIncidentTeam.mockReturnValue([{ ...teamMember('d1'), origin_room_id: 'origin' }])
-    const wrapper = await mountDetail({
-      rooms: [{ id: 'origin', name: 'Original Diner' }],
-      dwellers: [dweller({ room_id: 'room-1' })],
-    })
-
-    expect(wrapper.text()).toContain('Alice')
-    expect(wrapper.text()).not.toContain('HELPER')
-    expect(wrapper.text()).not.toContain('Returns to')
   })
 
   it('keeps a named placeholder for team members missing from the dweller list', async () => {
@@ -436,7 +425,7 @@ describe('RoomIncidentDetail', () => {
     expect(wrapper.text()).toContain('Responder 1')
   })
 
-  it('sends only the newly chosen dweller, not the current team', async () => {
+  it('offers only new helpers for manual selection', async () => {
     getIncidentTeam.mockReturnValue([teamMember('d1')])
     const wrapper = await mountDetail({
       dwellers: [
@@ -445,13 +434,14 @@ describe('RoomIncidentDetail', () => {
       ],
     })
 
+    expect(suggestedNames(wrapper)).toEqual(['Bob Smith'])
     await clickButton(wrapper, 'Select')
     await clickButton(wrapper, 'Send 1 selected')
 
     expectSent(['d2'])
   })
 
-  it('sends only the best defenders, not the current team', async () => {
+  it('suggests the strongest available defenders outside the current team', async () => {
     getIncidentTeam.mockReturnValue([teamMember('d1')])
     const wrapper = await mountDetail({
       dwellers: [
@@ -461,89 +451,34 @@ describe('RoomIncidentDetail', () => {
       ],
     })
 
+    expect(suggestedNames(wrapper)).toEqual(['Bob Smith', 'Cara Smith'])
     await suggestAndSend(wrapper, 2)
 
     expectSent(['d2', 'd3'])
   })
 
-  it('does not re-send a dweller already on the team', async () => {
-    getIncidentTeam.mockReturnValue([teamMember('d2')])
-    const wrapper = await mountDetail({
-      dwellers: [dweller({ id: 'd2', first_name: 'Bob', room_id: 'room-2' })],
-    })
-
-    expect(wrapper.findAllComponents(DwellerListRow)).toHaveLength(0)
-    expect(wrapper.text()).not.toContain('Suggest squad')
-    expect(assignResponders).not.toHaveBeenCalled()
-  })
-
-  it('offers only the best responders that fit in the remaining roster slots', async () => {
-    getIncidentTeam.mockReturnValue(['d1', 'd2', 'd3', 'd4', 'd5'].map((id) => teamMember(id)))
+  it('suggests only the strongest for the last place and blocks sending once it fills', async () => {
+    const team = ['d1', 'd2', 'd3', 'd4', 'd5'].map(teamMember)
+    getIncidentTeam.mockReturnValue(team)
+    const gus = dweller({ id: 'd7', first_name: 'Gus', combat_power: 80 })
     const wrapper = await mountDetail({
       dwellers: [
         dweller({ id: 'd6', first_name: 'Fay', combat_power: 90 }),
-        dweller({ id: 'd7', first_name: 'Gus', combat_power: 80 }),
+        gus,
         dweller({ id: 'd8', first_name: 'Hal', combat_power: 70 }),
       ],
     })
-
-    expect(wrapper.text()).toContain('Suggest squad')
     await suggestAndSend(wrapper, 1)
-
     expectSent(['d6'])
-  })
 
-  it('does not send when the roster is already full', async () => {
-    getIncidentTeam.mockReturnValue(
-      ['d1', 'd2', 'd3', 'd4', 'd5', 'd6'].map((id) => teamMember(id))
-    )
-    const wrapper = await mountDetail({
-      dwellers: [dweller({ id: 'd7', first_name: 'Gus', room_id: 'room-2' })],
-    })
-
-    const suggest = wrapper
-      .findAll('button:not([role="tab"])')
-      .find((button) => button.text() === 'Suggest squad')
+    getIncidentTeam.mockReturnValue([...team, teamMember('d6')])
+    await wrapper.setProps({ incident: incident(), dwellers: [gus] })
+    await flushPromises()
+    const suggest = wrapper.findAll('button').find((button) => button.text() === 'Suggest squad')
     expect(suggest?.attributes('disabled')).toBeDefined()
     await suggest!.trigger('click')
-
     expect(wrapper.text()).not.toContain('selected')
-    expect(assignResponders).not.toHaveBeenCalled()
-  })
-
-  it('disables the send controls until the team has loaded', async () => {
-    let resolveTeam: (() => void) | undefined
-    fetchIncidentTeam.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveTeam = resolve
-        })
-    )
-
-    const wrapper = await mountDetail(
-      {
-        dwellers: [
-          dweller({ id: 'd1', first_name: 'Alice', combat_power: 90 }),
-          dweller({ id: 'd2', first_name: 'Bob', combat_power: 50 }),
-        ],
-      },
-      false
-    )
-
-    // Pending team load: availability is unknown, so there are no send controls.
-    expect(wrapper.findAll('button:not([role="tab"])')).toHaveLength(0)
-    expect(wrapper.text()).toContain('Waiting for incident teams')
-    expect(assignResponders).not.toHaveBeenCalled()
-
-    resolveTeam?.()
-    await flushPromises()
-
-    // Load resolved: the controls are usable again.
-    expect(
-      wrapper
-        .findAll('button:not([role="tab"])')
-        .some((button) => button.attributes('disabled') === undefined)
-    ).toBe(true)
+    expect(assignResponders).toHaveBeenCalledOnce()
   })
 
   it.each(['incident-1', 'incident-2'])(
@@ -578,16 +513,9 @@ describe('RoomIncidentDetail', () => {
     unloadedTeams.add('incident-2')
     const wrapper = await mountDetail({ dwellers: [dweller()] })
 
+    expect(wrapper.text()).not.toContain('Waiting for incident teams')
     await suggestAndSend(wrapper, 1)
     expectSent(['d1'])
-  })
-
-  it('shows the level of available responders', async () => {
-    const wrapper = await mountDetail({
-      dwellers: [dweller({ id: 'd1', first_name: 'Alice', level: 9 })],
-    })
-
-    expect(wrapper.text()).toContain('· Lv 9')
   })
 
   it.each([
@@ -606,19 +534,6 @@ describe('RoomIncidentDetail', () => {
     })
 
     expect(wrapper.text().includes('Waiting for the first round.')).toBe(pending)
-  })
-
-  it('asks for help when the room has no responders yet', async () => {
-    const wrapper = await mountDetail({ dwellers: [] })
-
-    expect(wrapper.text()).toContain('No responders in the room')
-  })
-
-  it('shows occupants alongside helpers even when the helper team is empty', async () => {
-    const wrapper = await mountDetail({ dwellers: [dweller({ room_id: 'room-1' })] })
-    expect(wrapper.text()).not.toContain('RESIDENT')
-    expect(wrapper.get('[aria-label="Incident live status"]').text()).toContain('Alice')
-    expect(wrapper.findAllComponents(DwellerListRow)).toHaveLength(0)
   })
 
   it('shows status, posting and proximity in list order, then suggests by combat power', async () => {

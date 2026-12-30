@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vite-plus/test'
 import { createRouterMock } from '../../helpers/mocks'
-import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
+import { enableAutoUnmount, mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { useRoute } from 'vue-router'
 import { setActivePinia, createPinia } from 'pinia'
 import RoomGrid from '@/modules/rooms/components/RoomGrid.vue'
@@ -178,6 +178,11 @@ const mockCompactViewport = () => {
   }
 }
 
+// Tap selection is shared by the grid, tray and wasteland. Dispose each grid's watchers.
+enableAutoUnmount(afterEach)
+
+const ada = { id: 'dweller-1', first_name: 'Ada', last_name: 'Lovelace' }
+
 describe('RoomGrid', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -202,136 +207,91 @@ describe('RoomGrid', () => {
       HTMLElement.prototype.scrollIntoView = originalScrollIntoView
     })
 
-    const pickFromTray = (currentRoomId?: string) =>
-      useDwellerTapMove().select(
-        { id: 'dweller-1', first_name: 'Ada', last_name: 'Lovelace' },
-        currentRoomId
-      )
-
-    it('scrolls the grid into view when a tray dweller is picked on a phone', async () => {
+    it('on a phone scrolls to a tray selection but leaves an in-room pick in place', async () => {
       useRoomStore().rooms = [mockRoom]
       const restore = mockCompactViewport()
-      const wrapper = render()
       try {
-        pickFromTray()
+        render()
+        const tap = useDwellerTapMove()
+        tap.select(ada, mockRoom.id)
         await flushPromises()
-
-        expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: 'start' }))
-      } finally {
-        wrapper.unmount()
-        restore()
-      }
-    })
-
-    it('keeps its scroll position when the pick came from a room', async () => {
-      useRoomStore().rooms = [mockRoom]
-      const restore = mockCompactViewport()
-      const wrapper = render()
-      try {
-        pickFromTray('room-123')
-        await flushPromises()
-
         expect(scrollIntoView).not.toHaveBeenCalled()
+
+        tap.clear()
+        await flushPromises()
+        tap.select(ada)
+        await flushPromises()
+        expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ block: 'start' })
+        )
       } finally {
-        wrapper.unmount()
         restore()
       }
     })
 
     it('does not scroll on a desktop viewport', async () => {
       useRoomStore().rooms = [mockRoom]
-      const wrapper = render()
-
-      try {
-        pickFromTray()
-        await flushPromises()
-
-        expect(scrollIntoView).not.toHaveBeenCalled()
-      } finally {
-        wrapper.unmount()
-      }
+      render()
+      useDwellerTapMove().select(ada)
+      await flushPromises()
+      expect(scrollIntoView).not.toHaveBeenCalled()
     })
   })
 
-  it('keeps the assignment hint active while dragging between room children', async () => {
+  it('keeps the drop hint and main stat highlighted until the drag leaves the room', async () => {
     useRoomStore().rooms = [mockRoom]
-    const wrapper = render()
-    const room = wrapper.get('.built-room')
+    const room = render().get('.built-room')
+    const highlighted = () => room.find('.ability-icon--drag-over').exists()
+    expect(highlighted()).toBe(false)
     await room.trigger('dragover', { dataTransfer: { dropEffect: '' } })
     expect(room.text()).toContain('Drop to assign')
+    expect(highlighted()).toBe(true)
+    expect(room.text()).toContain('S · Strength')
 
     await room.trigger('dragleave', { relatedTarget: room.get('.room-name').element })
     expect(room.text()).toContain('Drop to assign')
+    expect(highlighted()).toBe(true)
 
     await room.trigger('dragleave', { relatedTarget: document.body })
     expect(room.text()).not.toContain('Drop to assign')
+    expect(highlighted()).toBe(false)
   })
 
-  it('highlights the room main stat while a dweller is dragged over it', async () => {
-    useRoomStore().rooms = [mockRoom]
-    const wrapper = render()
-    const room = wrapper.get('.built-room')
-
-    expect(room.find('.ability-icon--drag-over').exists()).toBe(false)
-
-    await room.trigger('dragover', { dataTransfer: { dropEffect: '' } })
-    expect(room.find('.ability-icon--drag-over').exists()).toBe(true)
-    expect(room.text()).toContain('S · Strength')
-
-    await room.trigger('dragleave', { relatedTarget: document.body })
-    expect(room.find('.ability-icon--drag-over').exists()).toBe(false)
-  })
-
-  it('names empty room cells for screen-reader users', () => {
+  it('names the first empty cell and draws ten locked rows below the buildable area', () => {
     const wrapper = render()
 
     expect(wrapper.find('.room.empty').attributes('aria-label')).toBe(
       'Empty room cell at row 1, column 1'
     )
     expect(wrapper.find('.room.empty').attributes('role')).toBe('img')
+    expect(wrapper.findAll('.locked-row')).toHaveLength(10)
   })
 
-  it('assigns a tapped dweller to the tapped room without opening the detail modal', async () => {
+  it('moves a tapped worker without opening details, then releases them from the banner', async () => {
     useRoomStore().rooms = [mockRoom]
-    const assignSpy = vi
-      .spyOn(useDwellerStore().management, 'assignDwellerToRoom')
+    const { management } = useDwellerStore()
+    const assign = vi.spyOn(management, 'assignDwellerToRoom').mockResolvedValue(undefined as never)
+    const unassign = vi
+      .spyOn(management, 'unassignDwellerFromRoom')
       .mockResolvedValue(undefined as never)
-    useDwellerTapMove().select(
-      { id: 'dweller-1', first_name: 'Ada', last_name: 'Lovelace' },
-      'other-room'
-    )
-
+    const tap = useDwellerTapMove()
+    tap.select(ada, 'other-room')
     const wrapper = render()
     expect(wrapper.text()).toContain('Moving Ada Lovelace')
 
     await wrapper.get('.built-room').trigger('click')
     await flushPromises()
-
-    expect(assignSpy).toHaveBeenCalledWith('dweller-1', 'room-123')
+    expect(assign).toHaveBeenCalledWith(ada.id, mockRoom.id)
     expect(wrapper.find('[data-testid="room-detail-modal"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Moving Ada Lovelace')
-  })
 
-  it('unassigns the selected dweller from the tap-move banner', async () => {
-    useRoomStore().rooms = [mockRoom]
-    const unassignSpy = vi
-      .spyOn(useDwellerStore().management, 'unassignDwellerFromRoom')
-      .mockResolvedValue(undefined as never)
-    useDwellerTapMove().select(
-      { id: 'dweller-1', first_name: 'Ada', last_name: 'Lovelace' },
-      'room-123'
-    )
-
-    const wrapper = render()
-    const unassign = wrapper
-      .findAll('.touch-move-banner button')
-      .find((button) => button.text() === 'Unassign')
-    expect(unassign).toBeTruthy()
-
-    await unassign!.trigger('click')
+    tap.select(ada, mockRoom.id)
+    await wrapper.vm.$nextTick()
+    const button = wrapper.findAll('.touch-move-banner button').find((b) => b.text() === 'Unassign')
+    expect(button).toBeTruthy()
+    await button!.trigger('click')
     await flushPromises()
-
-    expect(unassignSpy).toHaveBeenCalledWith('dweller-1')
+    expect(unassign).toHaveBeenCalledWith(ada.id)
     expect(wrapper.find('.touch-move-banner').exists()).toBe(false)
   })
 
@@ -354,7 +314,7 @@ describe('RoomGrid', () => {
     expect(unassignSpy).toHaveBeenCalledTimes(calls)
   })
 
-  it('shows the countdown instead of a fight while the vault door holds', () => {
+  it('replaces the vault door countdown with Fight when the hold ends', async () => {
     const raid = {
       id: 'r1',
       room_id: 'room-123',
@@ -362,25 +322,23 @@ describe('RoomGrid', () => {
       difficulty: 4,
       rooms_affected: ['room-123'],
     }
-    const label = (holdSeconds: number) =>
-      renderCell(mockRoom, { incident: raid, holdSeconds }).get('.incident-badge-label').text()
-    expect(label(12)).toBe('HOLDS 12s')
-    expect(label(0)).toBe('FIGHT')
+    const cell = renderCell(mockRoom, { incident: raid, holdSeconds: 12 })
+    expect(cell.get('.incident-badge-label').text()).toBe('HOLDS 12s')
+    await cell.setProps({ holdSeconds: 0 })
+    expect(cell.get('.incident-badge-label').text()).toBe('FIGHT')
   })
 
-  it('defers the room detail modal until a room is opened', async () => {
-    useRoomStore().rooms = [mockRoom]
-    const wrapper = render()
-    expect(wrapper.find('[data-testid="room-detail-modal"]').exists()).toBe(false)
-    await wrapper.get('.built-room').trigger('click')
-    expect(wrapper.find('[data-testid="room-detail-modal"]').exists()).toBe(true)
-  })
-
-  it('updates open details when the grid receives a new tier, size and scene', async () => {
+  it('opens details from the visibly labelled room and updates them on upgrade', async () => {
     const store = useRoomStore()
     store.rooms = [mockRoom]
     const wrapper = render()
-    await wrapper.get('.built-room').trigger('click')
+    const room = wrapper.get('.built-room')
+    expect(room.attributes('aria-label')).toBeUndefined()
+    expect(room.text()).toContain('T1')
+    expect(wrapper.find('[data-testid="room-detail-modal"]').exists()).toBe(false)
+    await room.trigger('click')
+    expect(wrapper.find('[data-testid="room-detail-modal"]').exists()).toBe(true)
+
     const upgraded = { ...mockRoom, tier: 2, size: 6, image_url: '/static/upgraded.png' }
     store.rooms = [upgraded]
     await wrapper.vm.$nextTick()
@@ -399,13 +357,6 @@ describe('RoomGrid', () => {
     } finally {
       window.removeEventListener('onboarding:room-opened', listener)
     }
-  })
-
-  it('uses the visible room text as its accessible name', () => {
-    useRoomStore().rooms = [mockRoom]
-    const wrapper = render()
-    expect(wrapper.get('.built-room').attributes('aria-label')).toBeUndefined()
-    expect(wrapper.get('.built-room').text()).toContain('T1')
   })
 
   describe('Room Highlighting', () => {
@@ -434,44 +385,27 @@ describe('RoomGrid', () => {
       expect(wrapper.find('.office-mark').exists()).toBe(false)
     })
 
-    it.each([
-      ['room-123', null, true],
-      ['different-room-id', null, false],
-      [null, null, false],
-      ['room-123', 'FIRE', true],
-    ])(
-      'marks room %s (incident %s) as highlighted=%s',
-      (highlightedRoomId, incidentType, highlighted) => {
-        useRoomStore().rooms = [mockRoom]
-
-        const wrapper = render({
-          highlightedRoomId,
-          incidents: incidentType ? [{ ...incident, type: incidentType }] : [],
-        })
-        const builtRoom = wrapper.find('.built-room')
-
-        expect(builtRoom.classes().includes('highlighted')).toBe(highlighted)
-      }
-    )
-
-    it('only highlights the matching room when several exist', () => {
-      useRoomStore().rooms = [mockRoom, { ...mockRoom, id: 'room-456', name: 'Diner' }]
-
-      const builtRooms = render({ highlightedRoomId: 'room-123' }).findAll('.built-room')
-
-      expect(builtRooms).toHaveLength(2)
-      expect(builtRooms[0].classes()).toContain('highlighted')
-      expect(builtRooms[1].classes()).not.toContain('highlighted')
-    })
-
-    it('marks a highlighted room that also has a live incident', () => {
-      useRoomStore().rooms = [mockRoom]
-
-      const wrapper = render({ highlightedRoomId: 'room-123', incidents: [incident] })
-
-      expect(wrapper.find('.built-room').classes()).toEqual(
+    it('tracks the highlighted room through selection changes and a live fire', async () => {
+      const store = useRoomStore()
+      store.rooms = [mockRoom]
+      const wrapper = render({ highlightedRoomId: null })
+      const highlighted = () => wrapper.get('.built-room').classes().includes('highlighted')
+      expect(highlighted()).toBe(false)
+      await wrapper.setProps({ highlightedRoomId: 'different-room-id' })
+      expect(highlighted()).toBe(false)
+      await wrapper.setProps({ highlightedRoomId: mockRoom.id })
+      expect(highlighted()).toBe(true)
+      await wrapper.setProps({ incidents: [incident] })
+      expect(wrapper.get('.built-room').classes()).toEqual(
         expect.arrayContaining(['highlighted', 'has-incident'])
       )
+
+      store.rooms = [mockRoom, { ...mockRoom, id: 'room-456', name: 'Diner' }]
+      await wrapper.setProps({ incidents: [] })
+      const rooms = wrapper.findAll('.built-room')
+      expect(rooms).toHaveLength(2)
+      expect(rooms[0].classes()).toContain('highlighted')
+      expect(rooms[1].classes()).not.toContain('highlighted')
     })
 
     it.each(['enter', 'space'] as const)(
@@ -490,50 +424,37 @@ describe('RoomGrid', () => {
   })
 
   describe('Elevator Gating', () => {
-    it('renders empty cells on all levels but locks levels without an elevator', () => {
-      useRoomStore().rooms = [mockRoom]
-
+    it('locks lower levels until an elevator opens a floor', async () => {
+      const store = useRoomStore()
+      store.rooms = [mockRoom]
       const wrapper = render()
-
-      // Cells render on every level …
+      const unlockedRows = () =>
+        wrapper
+          .findAll('.empty:not(.level-locked)')
+          .map((cell) => (cell.element as HTMLElement).style.gridRow)
       expect(wrapper.findAll('.empty').length).toBeGreaterThan(8)
-      // … but only row 0 is unlocked.
-      const unlockedRows = wrapper
-        .findAll('.empty:not(.level-locked)')
-        .map((cell) => (cell.element as HTMLElement).style.gridRow)
-      expect(unlockedRows.every((row) => row === '1')).toBe(true)
-    })
+      expect(new Set(unlockedRows())).toEqual(new Set(['1']))
 
-    it('unlocks a level when an elevator is built on it', () => {
-      useRoomStore().rooms = [
+      store.rooms = [
         mockRoom,
         { ...mockRoom, id: 'elev-1', name: 'Elevator', coordinate_x: 0, coordinate_y: 3 },
       ]
-
-      const unlockedRows = render()
-        .findAll('.empty:not(.level-locked)')
-        .map((cell) => (cell.element as HTMLElement).style.gridRow)
-
-      expect(unlockedRows).toContain('4')
+      await wrapper.vm.$nextTick()
+      expect(unlockedRows()).toContain('4')
     })
 
-    it('allows a standard room beside a one-unit elevator on the same level', async () => {
-      placing(dinerTemplate, [
-        mockRoom,
-        {
-          ...mockRoom,
-          id: 'elev-1',
-          name: 'Elevator',
-          coordinate_x: 6,
-          coordinate_y: 1,
-          size: 1,
-          size_min: 1,
-        },
-      ])
+    it('previews a diner beside a one-unit elevator only after the level unlocks', async () => {
+      const store = placing(dinerTemplate)
+      const wrapper = render()
+      const locked = wrapper.get('.empty.level-locked')
+      await locked.trigger('mouseenter')
+      expect(locked.classes()).toContain('level-locked')
+      expect(locked.classes()).not.toContain('hover-preview')
 
-      const cell = cellAt(render(), 2, 8)
+      store.rooms = [mockRoom, { ...elevatorRoom, coordinate_x: 6 }]
+      await wrapper.vm.$nextTick()
+      const cell = cellAt(wrapper, 2, 8)
       await cell.trigger('mouseenter')
-
       expect(cell.classes()).toContain('hover-preview')
       expect(cell.classes()).toContain('valid-placement')
     })
@@ -565,15 +486,11 @@ describe('RoomGrid', () => {
       expect(cell.classes()).toContain('valid-placement')
     })
 
-    it('marks a non-elevator preview as invalid on a level without an elevator', async () => {
-      placing(dinerTemplate)
-
-      // Hover the first cell on a locked level (row 1+, no elevator)
-      const cell = render().findAll('.empty.level-locked')[0]!
-      await cell.trigger('mouseenter')
-
-      expect(cell.classes()).toContain('level-locked')
-      expect(cell.classes()).not.toContain('hover-preview')
+    it('rejects a regular room preview on the elevator shaft column', async () => {
+      placing(dinerTemplate, [])
+      const shaftCell = cellAt(render(), 2, 7)
+      await shaftCell.trigger('mouseenter')
+      expect(shaftCell.classes()).not.toContain('valid-placement')
     })
   })
 
@@ -645,28 +562,10 @@ describe('RoomGrid', () => {
       expect(roomStore.isPlacingRoom).toBe(true)
     })
 
-    it('exits placement mode after a normal click build', async () => {
+    it('ignores a second click in flight and exits placement when the build settles', async () => {
       const roomStore = placingDiner()
-      vi.spyOn(roomStore, 'buildRoom').mockResolvedValue('built')
-
-      const wrapper = render()
-      await wrapper.get('[aria-label="Build room at row 1, column 8"]').trigger('click')
-      await flushPromises()
-
-      expect(roomStore.selectedRoom).toBeNull()
-      expect(roomStore.isPlacingRoom).toBe(false)
-    })
-
-    it('ignores a second click while a build is still in flight', async () => {
-      const roomStore = placingDiner()
-
-      let resolveBuild: ((result: 'built' | 'extended') => void) | undefined
-      const build = vi.spyOn(roomStore, 'buildRoom').mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            resolveBuild = resolve
-          })
-      )
+      const pending = Promise.withResolvers<'built'>()
+      const build = vi.spyOn(roomStore, 'buildRoom').mockReturnValue(pending.promise)
 
       const wrapper = render()
       const cell = wrapper.get('[aria-label="Build room at row 1, column 8"]')
@@ -678,8 +577,10 @@ describe('RoomGrid', () => {
 
       expect(build).toHaveBeenCalledTimes(1)
 
-      resolveBuild?.('built')
+      pending.resolve('built')
       await flushPromises()
+      expect(roomStore.selectedRoom).toBeNull()
+      expect(roomStore.isPlacingRoom).toBe(false)
     })
   })
 
@@ -740,48 +641,31 @@ describe('RoomGrid', () => {
       expect(wrapper.find('.small-cell-icon-svg').exists()).toBe(true)
     })
 
-    it('applies the merge pulse to the upgraded survivor', () => {
-      const wrapper = renderCell(mockRoom, { merged: true })
-
-      expect(wrapper.find('.room-merge-pulse').exists()).toBe(true)
-    })
-
-    it('renders a compact info overlay for regular 3-unit rooms', () => {
+    it('shows a regular room name and updates its accessible tier and pulse on upgrade', async () => {
       const wrapper = renderCell(mockRoom)
-
       expect(wrapper.find('.room-info-overlay').exists()).toBe(true)
       expect(wrapper.find('.small-cell-icon').exists()).toBe(false)
-      expect(wrapper.find('.room-name').text()).toBe('Power Generator')
-    })
+      expect(wrapper.get('.room-name').text()).toBe('Power Generator')
 
-    it('exposes room name and tier as the root accessible name with no native title', () => {
-      const wrapper = renderCell({ ...mockRoom, tier: 2 })
-
-      const root = wrapper.find('.built-room')
+      await wrapper.setProps({ merged: true })
+      expect(wrapper.find('.room-merge-pulse').exists()).toBe(true)
+      await wrapper.setProps({ room: { ...mockRoom, tier: 2 }, merged: false })
+      const root = wrapper.get('.built-room')
       expect(root.attributes('aria-label')).toBeUndefined()
       expect(root.text()).toContain('Power Generator')
       expect(root.text()).toContain('T2')
       expect(root.attributes('title')).toBeUndefined()
-      // The overlay tooltip conveys the same name and tier.
-      expect(wrapper.find('.tooltip-label').text()).toBe('Power Generator (Tier 2)')
+      expect(wrapper.get('.tooltip-label').text()).toBe('Power Generator (Tier 2)')
     })
 
-    it('gives the fight button the tier slot instead of covering the room title', () => {
+    it('gives Fight the tier slot, keeping the name and selected action tooltips', async () => {
       const wrapper = renderCell({ ...mockRoom, tier: 1, t2_upgrade_cost: 200 }, { incident })
-
       expect(wrapper.find('.incident-badge').exists()).toBe(true)
       expect(wrapper.find('.room-tier').exists()).toBe(false)
-      expect(wrapper.find('.room-name').text()).toBe('Power Generator')
-    })
+      expect(wrapper.get('.room-name').text()).toBe('Power Generator')
 
-    it('conveys the upgrade, destroy and incident tooltip strings', () => {
-      const labels = renderCell(
-        { ...mockRoom, tier: 1, t2_upgrade_cost: 200 },
-        { selected: true, incident }
-      )
-        .findAll('.tooltip-label')
-        .map((label) => label.text())
-
+      await wrapper.setProps({ selected: true })
+      const labels = wrapper.findAll('.tooltip-label').map((label) => label.text())
       expect(labels).toContain('Power Generator (Tier 1)')
       expect(labels).toContain('Upgrade to Tier 2 (200 caps)')
       expect(labels).toContain('Destroy Room')
@@ -889,21 +773,6 @@ describe('RoomGrid', () => {
     })
   })
 
-  describe('Slot and row geometry', () => {
-    it('rejects a regular room preview on the elevator shaft column', async () => {
-      placing(dinerTemplate, [])
-
-      const shaftCell = cellAt(render(), 2, 7)
-      await shaftCell.trigger('mouseenter')
-
-      expect(shaftCell.classes()).not.toContain('valid-placement')
-    })
-
-    it('renders the locked rows below the buildable area', () => {
-      expect(render().findAll('.locked-row')).toHaveLength(10)
-    })
-  })
-
   describe('Room overlay requests', () => {
     it('opens a room requested before the grid mounted', async () => {
       useRoomStore().rooms = [mockRoom]
@@ -928,7 +797,6 @@ describe('RoomGrid', () => {
       roomStore.rooms = [{ ...mockRoom }]
       await wrapper.vm.$nextTick()
       expect(wrapper.emitted('roomOpened')).toHaveLength(1)
-      wrapper.unmount()
     })
 
     it('restores a requested room after its data finishes loading', async () => {
@@ -941,7 +809,6 @@ describe('RoomGrid', () => {
       roomStore.rooms = [mockRoom]
       await wrapper.vm.$nextTick()
       expect(wrapper.emitted('roomOpened')).toHaveLength(1)
-      wrapper.unmount()
     })
   })
 })

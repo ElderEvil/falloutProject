@@ -30,10 +30,10 @@ export const EVENT_ICON_MAP: EventMap = {
 export const EVENT_COLOR_MAP: EventMap = {
   combat: 'var(--color-danger)',
   loot: 'var(--color-rarity-legendary)',
-  discovery: 'var(--color-info)',
+  discovery: 'var(--color-quest-main)',
   danger: 'var(--color-danger)',
-  rest: 'var(--color-rarity-rare)',
-  item_use: 'var(--color-rarity-rare)',
+  rest: 'var(--color-success)',
+  item_use: 'var(--color-success)',
   equip: 'var(--color-warning)',
   site: 'var(--color-theme-accent)',
   tollbooth: 'var(--color-warning)',

@@ -44,7 +44,7 @@ const effects = {
   health_loss: { icon: 'mdi:heart-broken', sign: '−', unit: 'HP', color: 'text-danger' },
   health_restored: { icon: 'mdi:heart-plus', sign: '+', unit: 'HP', color: 'text-success' },
   radiation_gain: { icon: 'mdi:radioactive', sign: '+', unit: 'RAD', color: 'text-warning' },
-  radiation_removed: { icon: 'mdi:radioactive', sign: '−', unit: 'RAD', color: 'text-info' },
+  radiation_removed: { icon: 'mdi:radioactive', sign: '−', unit: 'RAD', color: 'text-success' },
 }
 
 const orderedEvents = computed(() => {
@@ -98,7 +98,10 @@ const getLootClasses = (event: ExplorationEvent): string[] => {
         <Icon icon="mdi:clock-outline" class="h-10 w-10" />
         <p>No events yet. Adventure is just beginning...</p>
       </div>
-      <div v-else class="event-list flex flex-col gap-2">
+      <div
+        v-else
+        class="event-list flex flex-col gap-2 [--color-rarity-rare:var(--color-theme-primary)]"
+      >
         <div
           v-for="(event, index) in orderedEvents"
           :key="`${event.timestamp}-${event.type}-${event.description}-${index}`"

@@ -73,7 +73,7 @@ const fillPercentage = computed(() =>
       </span>
     </div>
 
-    <div v-if="detailed" class="pack-detail">
+    <div v-if="detailed" class="pack-detail [--color-rarity-rare:var(--color-theme-primary)]">
       <p v-if="packItems.length === 0" class="text-[0.6875rem] italic opacity-70">Pack is empty.</p>
       <ul
         v-else

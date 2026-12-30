@@ -185,7 +185,12 @@ test('desktop unassign controls appear on hover and keyboard focus', async ({ pa
   await page.goto('/tests/e2e/fixtures/room-preview.html')
   const worker = page.getByRole('button', { name: 'Unassign Ada Worker', exact: true })
   await expect(worker).toHaveCSS('opacity', '0')
-  await page.getByRole('button', { name: 'Open Ada Worker', exact: true }).hover()
+  const portrait = page.getByRole('button', { name: 'Open Ada Worker', exact: true })
+  await portrait.hover()
+  await expect(page.getByRole('tooltip')).toContainText('Ada Worker')
+  expect(
+    await portrait.evaluate((el) => getComputedStyle(el, '::before').backgroundImage)
+  ).toContain('radial-gradient')
   await expect(worker).toHaveCSS('opacity', '1')
   await page.mouse.move(0, 0)
   await expect(worker).toHaveCSS('opacity', '0')

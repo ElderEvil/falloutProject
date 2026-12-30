@@ -38,7 +38,7 @@ async function openVault(
     room('Vault Door', 0, 0, 6),
     room('Elevator', SHAFT_X, 0, 1),
     room('Elevator', SHAFT_X, 1, 1),
-    room('Diner', SHAFT_X + 1, 0, 6),
+    { ...room('Diner', SHAFT_X + 1, 0, 6), ability: 'agility' },
     room('Medbay', 0, 1, 6),
   ]
   const roster = [
@@ -959,6 +959,8 @@ test('room details preserve grid workstation directions, heights and worker acti
   const room = page.locator('.room-content').filter({ hasText: 'Diner' }).first()
   const grid = room.locator('[data-dweller-id]')
   await expect(room.locator('canvas[data-body]:visible')).toHaveCount(3, { timeout: 15000 })
+  await grid.nth(1).focus()
+  await expect(page.getByRole('tooltip')).toContainText('Cooking')
   const work = await grid.evaluateAll((avatars) =>
     avatars.map((el) => ({
       ratio: el.clientHeight / el.parentElement!.clientHeight,
@@ -972,6 +974,10 @@ test('room details preserve grid workstation directions, heights and worker acti
   await room.click({ position: { x: 10, y: 10 } })
   const actors = page.locator('.room-image-frame canvas[data-body]:visible')
   await expect(actors).toHaveCount(3, { timeout: 15000 })
+  const workerButton = page.locator('.room-image-frame .scene-dweller').nth(1)
+  await workerButton.focus()
+  await expect(page.getByRole('tooltip')).toContainText('Cooking')
+  await workerButton.blur()
   // Weapon and pose padding changes the canvas transform, not the figure's standing height.
   const detail = await actors.evaluateAll((nodes) =>
     nodes.map((el) => ({

@@ -92,14 +92,16 @@ const chargeLabel = computed(() => {
     <Button
       v-if="action"
       type="button"
-      variant="ghost"
+      variant="secondary"
       size="xs"
-      class="min-h-4 h-auto w-full justify-start gap-1 p-0 text-left hover:bg-transparent disabled:cursor-default"
+      class="min-h-4 h-auto w-full justify-start gap-1 p-0 text-left hover:bg-surface-hover disabled:cursor-default"
       :class="{
-        'animate-pulse motion-reduce:animate-none': !fixed && !actionDisabled,
+        'animate-pulse hover:animate-none focus-visible:animate-none motion-reduce:animate-none':
+          !fixed && !actionDisabled,
         'min-h-11 flex-col justify-center gap-0.5 disabled:opacity-100 lg:col-start-2 lg:row-start-1 lg:row-span-3':
           fixed,
-        'bg-theme-primary text-black hover:bg-theme-primary/80': fixed && !actionDisabled,
+        'bg-theme-primary text-black hover:bg-surface-hover hover:text-theme-primary':
+          fixed && !actionDisabled,
         'text-warning': fixed && (action.queued || action.executing),
       }"
       :title="

@@ -43,6 +43,7 @@ interface Controls {
 export interface RoomPose {
   clip?: string
   activity: string
+  activityLabel?: string
   ambient?: string
   slot: number
   planter?: boolean

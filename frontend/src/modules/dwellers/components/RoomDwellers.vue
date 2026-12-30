@@ -15,6 +15,7 @@ import {
   getAbilityConfig,
   getDwellerDisplayName,
   getDwellerFigureScale,
+  getStatusConfig,
   isApprentice,
   orderRoomDwellers,
 } from '../models/dweller'
@@ -341,6 +342,43 @@ function activity(dweller: DwellerShort) {
   return 'look'
 }
 
+const routineLabels: Record<ReturnType<typeof activity>, string> = {
+  speaker: 'Chatting',
+  listener: 'Chatting',
+  rest: 'Resting',
+  look: 'Looking around',
+  glint: 'Working',
+  power: 'Generating power',
+  bubble: 'Lab work',
+  water: 'Watering plants',
+  cook: 'Cooking',
+  broadcast: 'Broadcasting',
+  repair: 'Maintaining equipment',
+  lift: 'Lifting weights',
+  read: 'Studying',
+  dance: 'Dancing',
+  box: 'Boxing',
+  play: 'Playing cards',
+  exercise: 'Exercising',
+}
+
+function activityLabel(dweller: DwellerShort, index: number) {
+  if (dweller.status === 'dead' || dweller.health <= 0) return 'Deceased'
+  if (fighting.value) {
+    if (isIncidentPanicClip(defenderAction(index).clip)) return 'Taking cover'
+    return firefighting.value ? 'Putting out a fire' : 'Defending the vault'
+  }
+  if (outcome.value === 'victory') return 'Celebrating'
+  if (outcome.value === 'defeat') return 'Recovering'
+  if (ambientOf(dweller.id) === LEAVING) return 'Waiting to leave'
+  if (!dweller.room_id) return 'Waiting outside'
+  if (!livingVault.value || !props.room) return getStatusConfig(dweller.status).label
+  if (dweller.status === 'idle') return routineLabels[activity(dweller)]
+  if (isStorageRoom(props.room)) return 'Checking inventory'
+  if (props.room?.category === 'crafting') return 'Crafting'
+  return routineLabels[activity(dweller)]
+}
+
 function wanderSeed(id: string) {
   let seed = 0
   for (const char of id) seed = (seed * 31 + char.charCodeAt(0)) >>> 0
@@ -519,6 +557,7 @@ watch(
       return {
         clip: defenderAction(index).clip,
         activity: activity(resident),
+        activityLabel: activityLabel(resident, index),
         ambient: ambientOf(id),
         slot: roomSlot(resident),
         planter: !fighting.value && !!bounds.planterStyle,
@@ -787,7 +826,8 @@ const handleDragEnd = () => {
         </div>
       </TooltipTrigger>
       <TooltipContent>
-        {{ getDwellerDisplayName(dweller) }} (Lv{{ dweller.level }})
+        {{ getDwellerDisplayName(dweller) }} (Lv{{ dweller.level }}) ·
+        {{ activityLabel(dweller, index) }}
         <template v-if="isApprentice(dweller)">
           · Apprentice {{ apprenticeLabel(dweller) }}
         </template>

@@ -32,3 +32,10 @@ img.room-background-image:has(~ .room-dwellers--living),
 section:has(> .room-dwellers--living) > img {
   filter: saturate(0.72) brightness(0.88);
 }
+
+/* Follow the visible body, even when the worker turns away from the pointer. */
+.dweller-avatar:is(:hover, :focus-visible) .dweller-figure,
+.scene-dweller:is(:hover, :focus-visible) {
+  --color-actor-rim: var(--color-theme-primary);
+  --color-actor-shadow: var(--color-theme-primary);
+}

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.233.0 (2026-12-30)
+
+### Features
+
+* improve dweller visibility and encounter readability ([#2177](https://github.com/ElderEvil/falloutProject/issues/2177)) ddd23d6
+
 ## 3.232.0 (2026-12-30)
 
 ### Features

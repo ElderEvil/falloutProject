@@ -314,77 +314,53 @@ it.each([
   expect(animateRig.mock.lastCall?.[1].skeleton.skin).toBe(id)
 })
 
-describe('animateVaultActor weapon clips', () => {
-  beforeEach(() => {
-    animateRig.mockClear()
-  })
-
-  const equipped = (clip: string, weapon: Parameters<typeof animateVaultActor>[4]): string => {
-    animateVaultActor(canvas(), 'cleric-male', () => ({ clip, speed: 1 }), undefined, weapon)
-    const state = animateRig.mock.lastCall?.[2] as () => { clip: string }
-    return state().clip
+it.each([
+  ['bat', { hit: 'hitBat', kick: 'kick' }],
+  [
+    'cleaver',
+    { hitMelee: 'hitCleaver', attackSword2: 'attackCleaver2', attackSword3: 'attackCleaver3' },
+  ],
+  ['pipe', { hitRifle: 'hitPipe' }],
+  [
+    'pickaxe',
+    {
+      hit: 'hitPickaxe',
+      idle: 'idlePickaxe',
+      attackBat: 'attackPickaxe',
+      attackBat2: 'attackPickaxe2',
+      attackBat3: 'attackPickaxe3',
+    },
+  ],
+  ['hydrant', { hit: 'hitHydrant', walk: 'walkHydrant' }],
+  ['knife', { hit: 'hitKnife', run: 'runKnife' }],
+  ['sword', { hitMelee: 'hitMelee' }],
+  ['minigun', { hit: 'hitMinigun', kick: 'kickMinigun', run: 'runMinigun' }],
+  ['gatlingLaser', { hit: 'hitGatlin', kick: 'kickGatlin' }],
+  ['missile', { hit: 'hitMissile', kick: 'kickMissile' }],
+  ['fatMan', { hit: 'hitFatMan', kick: 'kickFatMan' }],
+  ['flamer', { hit: 'hitFlamer', kick: 'kickFlamer' }],
+  ['junkJet', { hit: 'hitJunkJet', kick: 'kickJunkJet' }],
+  ['laserPistol', { hitGun: 'hitInstitutePistol', kick: 'kickInstitutePistol' }],
+  ['alienBlaster', { hitGun: 'hitInstitutePistol', kick: 'kickInstitutePistol' }],
+  ['institutePistol', { hitGun: 'hitInstitutePistol', kick: 'kickInstitutePistol' }],
+  [
+    'laserRifle',
+    { hitRifle: 'hitInstituteRifle', kick: 'kickInstituteRifle', walk: 'walkInstituteRifle' },
+  ],
+  ['pistol', { kick: 'kick', walk: 'walkGun' }],
+  ['rifle', { kick: 'kickRifle', run: 'runRifle' }],
+  ['shotgun', { kick: 'kickRifle' }],
+] as const)('updates playback as the actor with %s changes clips', (weapon, clips) => {
+  animateRig.mockClear()
+  const playback = { clip: 'idle', speed: 1 }
+  animateVaultActor(canvas(), 'cleric-male', () => playback, undefined, weapon)
+  const state = animateRig.mock.lastCall![2] as () => { clip: string }
+  const played: Record<string, string> = {}
+  for (const clip of Object.keys(clips)) {
+    playback.clip = clip
+    played[clip] = state().clip
   }
-
-  it.each([
-    ['hit', 'bat', 'hitBat'],
-    ['hitMelee', 'cleaver', 'hitCleaver'],
-    ['hitRifle', 'pipe', 'hitPipe'],
-    ['hit', 'pickaxe', 'hitPickaxe'],
-    ['hit', 'hydrant', 'hitHydrant'],
-    ['hit', 'knife', 'hitKnife'],
-    ['hitMelee', 'sword', 'hitMelee'],
-    ['hit', 'minigun', 'hitMinigun'],
-    ['hit', 'gatlingLaser', 'hitGatlin'],
-    ['hit', 'missile', 'hitMissile'],
-    ['hit', 'fatMan', 'hitFatMan'],
-    ['hit', 'flamer', 'hitFlamer'],
-    ['hit', 'junkJet', 'hitJunkJet'],
-    ['hitGun', 'laserPistol', 'hitInstitutePistol'],
-    ['hitGun', 'alienBlaster', 'hitInstitutePistol'],
-    ['hitGun', 'institutePistol', 'hitInstitutePistol'],
-    ['hitRifle', 'laserRifle', 'hitInstituteRifle'],
-  ] as const)('maps %s with %s to %s', (clip, weapon, expected) => {
-    expect(equipped(clip, weapon)).toBe(expected)
-  })
-
-  it.each([
-    ['bat', 'kick'],
-    ['pistol', 'kick'],
-    ['rifle', 'kickRifle'],
-    ['shotgun', 'kickRifle'],
-    ['minigun', 'kickMinigun'],
-    ['gatlingLaser', 'kickGatlin'],
-    ['missile', 'kickMissile'],
-    ['fatMan', 'kickFatMan'],
-    ['flamer', 'kickFlamer'],
-    ['junkJet', 'kickJunkJet'],
-    ['laserPistol', 'kickInstitutePistol'],
-    ['alienBlaster', 'kickInstitutePistol'],
-    ['institutePistol', 'kickInstitutePistol'],
-    ['laserRifle', 'kickInstituteRifle'],
-  ] as const)('maps kick with %s to %s', (weapon, expected) => {
-    expect(equipped('kick', weapon)).toBe(expected)
-  })
-
-  it.each([
-    ['walk', 'pistol', 'walkGun'],
-    ['run', 'rifle', 'runRifle'],
-    ['run', 'minigun', 'runMinigun'],
-    ['walk', 'laserRifle', 'walkInstituteRifle'],
-  ] as const)('uses %s with %s', (clip, weapon, expected) => {
-    expect(equipped(clip, weapon)).toBe(expected)
-  })
-
-  it('keeps melee locomotion and attack variant suffixes on equipped weapons', () => {
-    expect(equipped('idle', 'pickaxe')).toBe('idlePickaxe')
-    expect(equipped('walk', 'hydrant')).toBe('walkHydrant')
-    expect(equipped('run', 'knife')).toBe('runKnife')
-    expect(equipped('attackBat', 'pickaxe')).toBe('attackPickaxe')
-    expect(equipped('attackBat2', 'pickaxe')).toBe('attackPickaxe2')
-    expect(equipped('attackBat3', 'pickaxe')).toBe('attackPickaxe3')
-    expect(equipped('attackSword2', 'cleaver')).toBe('attackCleaver2')
-    expect(equipped('attackSword3', 'cleaver')).toBe('attackCleaver3')
-  })
+  expect(played).toEqual(clips)
 })
 
 it.each([
@@ -496,10 +472,7 @@ it('gives an ordinary elder a vault suit and gray hair and dresses named residen
   })
   expect(rig.pages).toContain('gray.webp')
   expect(rig.pages).toContain('wardrobe/male-jumpsuit.webp')
-  const pose = new Pose(rig.skeleton)
-  pose.reset(rig.skeleton)
-  const torso = rig.skeleton.slots.findIndex((slot) => slot.name === 'torso')
-  expect(pose.slotAttachment(rig.skeleton, torso)?.image).toBe('wear-male-jumpsuit-torso')
+  expect(attachmentImage(rig.skeleton)('torso')).toBe('wear-male-jumpsuit-torso')
   expect(renderResident('Frank Blitzer', '').pages).toContain('wardrobe/male-jumpsuit.webp')
 })
 
@@ -527,10 +500,7 @@ it.each([
     hair_style,
     hair_color: 'red',
   })
-  const pose = new Pose(skeleton)
-  pose.reset(skeleton)
-  const index = skeleton.slots.findIndex((slot: { name: string }) => slot.name === 'headwear')
-  expect(pose.slotAttachment(skeleton, index)?.image).toBe(expected)
+  expect(attachmentImage(skeleton)('headwear')).toBe(expected)
   expect(pages).toContain('red.webp')
 })
 
@@ -545,10 +515,7 @@ it('keeps named portrait hair layers for styles already extracted from presets',
     hair_style: 'Long Hair',
     hair_color: 'red',
   })
-  const pose = new Pose(skeleton)
-  pose.reset(skeleton)
-  const index = skeleton.slots.findIndex((slot: { name: string }) => slot.name === 'headwear')
-  expect(pose.slotAttachment(skeleton, index)?.image).toBe('bittercup-dye-red')
+  expect(attachmentImage(skeleton)('headwear')).toBe('bittercup-dye-red')
   expect(pages).toContain('red.webp')
 })
 
@@ -558,10 +525,7 @@ it('keeps saved layered styles under an elder gray tint and lets headgear cover 
     hair_style: 'Long Hair',
     hair_color: 'black',
   })
-  const pose = new Pose(skeleton)
-  pose.reset(skeleton)
-  const index = skeleton.slots.findIndex((slot: { name: string }) => slot.name === 'headwear')
-  expect(pose.slotAttachment(skeleton, index)?.image).toBe('hair-style-male-long-dye-gray')
+  expect(attachmentImage(skeleton)('headwear')).toBe('hair-style-male-long-dye-gray')
   expect(pages).toContain('gray.webp')
 
   const covered = renderResident('greaser-male', '', {
@@ -592,19 +556,43 @@ it.each([
       facial_hair,
       hair_color: 'red',
     })
-    const pose = new Pose(skeleton)
-    pose.reset(skeleton)
-    const image = (name: string) => {
-      const index = skeleton.slots.findIndex((slot: { name: string }) => slot.name === name)
-      return index < 0 ? undefined : pose.slotAttachment(skeleton, index)?.image
-    }
+    const image = attachmentImage(skeleton)
     expect(image('hair') ?? image('headwear')).toBe(hair)
     expect(image('features')).toBe(features)
     expect(pages.includes('raider-hair.webp')).toBe(Boolean(features || image('hair')))
   }
 )
 
-const humanHeadwear = [
+it('maps saved headgear names and aliases to their rig attachments', () => {
+  const expected = {
+    'Baseball Cap': 'baseballUniform',
+    'Combat Helmet': 'combat_armor',
+    'Gas Mask': 'hazmat',
+    'Cowboy Hat': 'cowboy_hat',
+    'Cowboy hat': 'cowboy_hat',
+    'Military Beret': 'military_cap',
+    'Security Helmet': 'VaultSecurityOutfit_{sex}_helmet',
+    'Vault-Tec Helmet': 'VaultSecurityOutfit_{sex}_helmet',
+    'NCR ranger helmet': 'ncr_ranger',
+    'T-51 helmet': 'PowerArmor_51',
+    'Power Armor Helmet': 'PowerArmor_51',
+    'Enclave officer cap': 'EnclaveOfficerUniform',
+    'Pre-war cowboy hat': 'PrewarCowboyOutfit',
+    'Hazmat helmet': 'hazmat',
+  }
+  const mapped = Object.keys(expected).map((name) => [name, rigHeadgearForName(name)])
+  expect(Object.fromEntries(mapped)).toEqual(expected)
+})
+
+it.each([
+  ['blank', [null, undefined, '', '   ']],
+  ['placeholder', ['None', 'Normal']],
+  ['unmapped', ['Tattered Bandana', 'Institute Hood', 'Scrapped Metal Helmet']],
+] as const)('leaves %s headgear unwired', (_, names) => {
+  expect(names.filter((name) => rigHeadgearForName(name) !== undefined)).toEqual([])
+})
+
+it.each([
   ['Bandana', 'bandana'],
   ['Bowler Hat', 'bowler_hat'],
   ['Fedora', 'fedora'],
@@ -612,49 +600,12 @@ const humanHeadwear = [
   ['Beanie', 'beanie'],
   ['Newsboy Cap', 'newsboy_cap'],
   ['Hooded Coat', 'hooded_coat'],
-] as const
-
-it.each([
-  ['Baseball Cap', 'baseballUniform'],
-  ['Combat Helmet', 'combat_armor'],
-  ['Gas Mask', 'hazmat'],
-  ['Cowboy Hat', 'cowboy_hat'],
-  ['Cowboy hat', 'cowboy_hat'],
-  ['Military Beret', 'military_cap'],
-  ['Security Helmet', 'VaultSecurityOutfit_{sex}_helmet'],
-  ['Vault-Tec Helmet', 'VaultSecurityOutfit_{sex}_helmet'],
-  ['NCR ranger helmet', 'ncr_ranger'],
-  ['T-51 helmet', 'PowerArmor_51'],
-  ['Power Armor Helmet', 'PowerArmor_51'],
-  ['Enclave officer cap', 'EnclaveOfficerUniform'],
-  ['Pre-war cowboy hat', 'PrewarCowboyOutfit'],
-  ['Hazmat helmet', 'hazmat'],
-  ...humanHeadwear,
-])('maps persisted headgear %s to rig headwear %s', (name, expected) => {
-  expect(rigHeadgearForName(name)).toBe(expected)
-})
-
-it.each([
-  null,
-  undefined,
-  '',
-  '   ',
-  'None',
-  'Normal',
-  'Tattered Bandana',
-  'Institute Hood',
-  'Scrapped Metal Helmet',
-])('leaves unsupported headgear %s unwired', (name) => {
-  expect(rigHeadgearForName(name)).toBeUndefined()
-})
-
-it.each(humanHeadwear)('keeps %s off race rigs', (name) => {
+])('renders saved %s over human hair and keeps it off race rigs', (name, key) => {
+  expect(rigHeadgearForName(name)).toBe(key)
   expect(rigHeadgearForName(name, false)).toBeUndefined()
-  const rig = renderResident('ghoul-male-feral', '', { headgear: name })
-  expect(rig.pages).not.toContain('race-hats.webp')
-})
+  const ghoul = renderResident('ghoul-male-feral', '', { headgear: name })
+  expect(ghoul.pages).not.toContain('race-hats.webp')
 
-it.each(humanHeadwear)('renders persisted human headgear %s as %s', (name, key) => {
   const rig = renderResident('engineer-female', '', {
     headgear: name,
     facial_hair: 'Full Beard',
@@ -678,12 +629,7 @@ it('applies saved makeup, distinguishing features and build to human rigs', () =
     },
     'Combat armor'
   )
-  const pose = new Pose(rig.skeleton)
-  pose.reset(rig.skeleton)
-  const image = (name: string) => {
-    const index = rig.skeleton.slots.findIndex((slot: { name: string }) => slot.name === name)
-    return index < 0 ? undefined : pose.slotAttachment(rig.skeleton, index)?.image
-  }
+  const image = attachmentImage(rig.skeleton)
   expect(image('faceDetail0')).toBe('face-detail-female-glitter')
   expect(image('faceDetail1')).toBe('face-detail-female-scar')
   expect(rig.pages).toContain('face-details.webp')
@@ -779,15 +725,13 @@ it('widens the human rig for heavier builds without changing the average rig', (
   expect(torsoWidth(heavy)).toBeGreaterThan(torsoWidth(average))
 })
 
-it.each(['ear piercing', 'septum piercing', 'lip ring', 'rose tattoo'])(
-  'loads the adornment art for %s and skips it otherwise',
-  (feature) => {
-    const pages = (distinguishing_features: string[]) =>
-      renderResident('greaser-male', '', { distinguishing_features }).pages
-    expect(pages([feature])).toContain('adornments.svg')
-    expect(pages(['scar'])).not.toContain('adornments.svg')
-  }
-)
+it('loads adornment art only for piercings and tattoos', () => {
+  const pages = (feature: string) =>
+    renderResident('greaser-male', '', { distinguishing_features: [feature] }).pages
+  expect(pages('scar')).not.toContain('adornments.svg')
+  const features = ['ear piercing', 'septum piercing', 'lip ring', 'rose tattoo']
+  expect(features.filter((feature) => pages(feature).includes('adornments.svg'))).toEqual(features)
+})
 
 it('draws ink on the skin and under the clothes', () => {
   const { skeleton } = renderResident(
@@ -911,10 +855,7 @@ it('drops persisted headgear under the maternity outfit', () => {
     null,
     true
   )
-  const pose = new Pose(rig.skeleton)
-  pose.reset(rig.skeleton)
-  const index = rig.skeleton.slots.findIndex((slot: { name: string }) => slot.name === 'headwear')
-  expect(pose.slotAttachment(rig.skeleton, index)?.image).toBe('piper-faces-none')
+  expect(attachmentImage(rig.skeleton)('headwear')).toBe('piper-faces-none')
   expect(rig.pages).toContain('wardrobe/female-pregnant.webp')
 })
 
@@ -928,16 +869,12 @@ it('keeps paid gradients when older generated traits conflict', () => {
 it.each(['Piper', 'Butch', 'Sarah Lyons', 'engineer-female', 'greaser-male'])(
   'returns %s to the classic jumpsuit after unequipping the Vault 33 suit',
   (model) => {
-    function torsoImage(outfit: string | null) {
-      const { skeleton } = renderResident(model, '', undefined, outfit)
-      const pose = new Pose(skeleton)
-      pose.reset(skeleton)
-      const torso = skeleton.slots.findIndex((slot) => slot.name === 'torso')
-      return pose.slotAttachment(skeleton, torso)?.image
-    }
+    const torsoImage = (outfit: string | null) =>
+      attachmentImage(renderResident(model, '', undefined, outfit).skeleton)('torso')
     expect(torsoImage('Vault 33 suit')).toContain('-vault33suit-torso')
-    expect(torsoImage(null)).toContain('-jumpsuit-torso')
-    expect(torsoImage('Vault jumpsuit')).toBe(torsoImage(null))
+    const unequipped = torsoImage(null)
+    expect(unequipped).toContain('-jumpsuit-torso')
+    expect(torsoImage('Vault jumpsuit')).toBe(unequipped)
   }
 )
 
@@ -1031,8 +968,9 @@ it('draws a saved accessory and wrinkles for elders', () => {
     '/static/dweller_images/variants/elder/FOS_Dw_Default_Human_Elder_Male_SkinPale_HairGray.webp',
     { accessory: 'Monocle' }
   )
-  expect(attachmentImage(rig.skeleton)('faceDetail0')).toBe('face-detail-male-wrinkles')
-  expect(attachmentImage(rig.skeleton)('faceDetail1')).toBe('face-detail-male-monocle')
+  const image = attachmentImage(rig.skeleton)
+  expect(image('faceDetail0')).toBe('face-detail-male-wrinkles')
+  expect(image('faceDetail1')).toBe('face-detail-male-monocle')
   expect(rig.pages).toContain('face-details.webp')
 })
 
@@ -1040,8 +978,9 @@ it.each(['survivor-male', 'greaser-male'])(
   'does not bake the glasses or beard of %s into a hat',
   (model) => {
     const { skeleton } = renderResident(model, '', { headgear: 'cowboy hat', accessory: 'Glasses' })
-    expect(attachmentImage(skeleton)('headwear')).toBe('comedian-male-faces-cowboy_hat')
-    expect(attachmentImage(skeleton)('faceDetail0')).toBe('face-detail-male-glasses')
+    const image = attachmentImage(skeleton)
+    expect(image('headwear')).toBe('comedian-male-faces-cowboy_hat')
+    expect(image('faceDetail0')).toBe('face-detail-male-glasses')
   }
 )
 

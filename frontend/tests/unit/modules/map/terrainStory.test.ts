@@ -1,5 +1,5 @@
 import { landmarks, landmarkKinds } from '@/modules/map/terrain/assets/landmarks'
-import { describe, expect, it } from 'vite-plus/test'
+import { beforeAll, describe, expect, it } from 'vite-plus/test'
 import * as THREE from 'three'
 import {
   STORY_DETAIL_KINDS,
@@ -55,21 +55,15 @@ describe('M9a atomic-age roadside story geometry', () => {
       expect(size.z).toBeGreaterThan(minimum.z)
       expect(box!.min.z).toBeLessThan(-0.07)
       expect(box!.max.z).toBeGreaterThan(0.07)
-      for (let index = 0; index < position.count; index++) {
-        expect(Number.isFinite(position.getX(index))).toBe(true)
-        expect(Number.isFinite(position.getY(index))).toBe(true)
-        expect(Number.isFinite(position.getZ(index))).toBe(true)
-        expect(Math.abs(position.getX(index))).toBeLessThan(5)
-        expect(Math.abs(position.getY(index))).toBeLessThan(5)
-        expect(Math.abs(position.getZ(index))).toBeLessThan(5)
-      }
-      for (let index = 0; index < color.count; index++) {
-        expect(color.getX(index)).toBeGreaterThanOrEqual(0)
-        expect(color.getX(index)).toBeLessThanOrEqual(1)
-        expect(color.getY(index)).toBeGreaterThanOrEqual(0)
-        expect(color.getY(index)).toBeLessThanOrEqual(1)
-        expect(color.getZ(index)).toBeGreaterThanOrEqual(0)
-        expect(color.getZ(index)).toBeLessThanOrEqual(1)
+      for (const axis of ['getX', 'getY', 'getZ'] as const) {
+        for (let index = 0; index < position.count; index++) {
+          const value = position[axis](index)
+          if (!(Math.abs(value) < 5))
+            throw new Error(`vertex ${index} ${axis} out of bounds: ${value}`)
+          const channel = color[axis](index)
+          if (!(channel >= 0 && channel <= 1))
+            throw new Error(`color ${index} ${axis} out of bounds: ${channel}`)
+        }
       }
       geometry.dispose()
     })
@@ -77,6 +71,11 @@ describe('M9a atomic-age roadside story geometry', () => {
 })
 
 describe('M9a deterministic scatter placement', () => {
+  let items: ReturnType<typeof collectDetailScatterData>
+  beforeAll(() => {
+    items = collectDetailScatterData(sampleDataset)
+  })
+
   it('rejects rotated, scaled footprints and portal zones that clip structures', () => {
     const sideRoad: RouteFootprintCorridor[] = [{ ax: -4, ay: 0.6, bx: 4, by: 0.6, clearance: 0.2 }]
     expect(footprintClearOfRoutes(0, 0, 0, 'house', 1, sideRoad)).toBe(true)
@@ -92,7 +91,6 @@ describe('M9a deterministic scatter placement', () => {
   })
 
   it('maps horizontal vault hatches to quieter vault sites and keeps vertical portals for threats', () => {
-    const items = collectDetailScatterData(sampleDataset)
     const vaults = terrainAtlas.places.filter((place) => place.role === 'vault')
     const expectedHatches = vaults.filter((place) => !place.home && place.family !== 'threat')
     const expectedPortals = vaults.filter((place) => place.home || place.family === 'threat')
@@ -151,9 +149,7 @@ describe('M9a deterministic scatter placement', () => {
   })
 
   it('connects only the isolated Buried Silo apron to its trail on dry ground', () => {
-    const connected = collectDetailScatterData(sampleDataset).vaultHatch.filter(
-      (item) => item.accessSpur
-    )
+    const connected = items.vaultHatch.filter((item) => item.accessSpur)
     expect(connected).toHaveLength(1)
     const hatch = connected[0]
     const path = hatch.accessSpur!
@@ -184,7 +180,6 @@ describe('M9a deterministic scatter placement', () => {
   })
 
   it('spawns seeded structures, signal masts and story assets clear of roads', () => {
-    const items = collectDetailScatterData(sampleDataset)
     for (const [id, kind] of landmarks) {
       const place = terrainAtlas.places.find((p) => p.id === id)!
       expect(items[kind]).toHaveLength(1)

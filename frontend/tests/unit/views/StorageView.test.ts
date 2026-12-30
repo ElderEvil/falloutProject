@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vite-plus/test'
 import { createIconifyMock, createToastMock } from '../helpers/mocks'
-import { mount, flushPromises, enableAutoUnmount, type VueWrapper } from '@vue/test-utils'
+import {
+  DOMWrapper,
+  mount,
+  flushPromises,
+  enableAutoUnmount,
+  type VueWrapper,
+} from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { useStorageStore } from '@/modules/storage/stores/storage'
@@ -299,6 +305,79 @@ describe('StorageView', () => {
 
   const soldUrls = () => vi.mocked(axios.post).mock.calls.map(([url]) => url)
 
+  const openSale = async (wrapper: VueWrapper) => {
+    await cardOf(wrapper)
+      .findAll('button')
+      .find((b) => b.text() === 'Sell…')!
+      .trigger('click')
+    await flushPromises()
+    return new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"]')!)
+  }
+
+  const sellStack = async (wrapper: VueWrapper) => {
+    const dialog = await openSale(wrapper)
+    await dialog.get('[aria-label="Select all"]').trigger('click')
+    await dialog.get('button[type="submit"]').trigger('click')
+    await flushPromises()
+  }
+
+  it('previews a partial sale, rejects invalid quantities and cancels without selling', async () => {
+    const wrapper = await mountWith(withWeapons(['a', 'b', 'c'].map((id) => weaponFixture({ id }))))
+    const dialog = await openSale(wrapper)
+    const quantity = dialog.get('input[type="number"]')
+    const confirm = dialog.get('button[type="submit"]')
+    for (const invalid of ['0', '4', '1.5', '']) {
+      await quantity.setValue(invalid)
+      expect(confirm.attributes('disabled')).toBeDefined()
+    }
+    await quantity.setValue('2')
+    expect(dialog.text()).toContain('1 left in storage')
+    expect(dialog.text()).toContain('20 caps')
+    await dialog
+      .findAll('button')
+      .find((b) => b.text() === 'Cancel')!
+      .trigger('click')
+    await flushPromises()
+    expect(soldUrls()).toEqual([])
+    vi.mocked(axios.post).mockResolvedValue({ data: {} })
+    const reopened = await openSale(wrapper)
+    expect(reopened.get('input').element.value).toBe('1')
+    await reopened.get('[aria-label="Increase quantity"]').trigger('click')
+    await reopened.get('button[type="submit"]').trigger('click')
+    await flushPromises()
+    expect(soldUrls()).toEqual(['/api/v1/weapons/a/sell/', '/api/v1/weapons/b/sell/'])
+  })
+
+  it('rechecks a junk stack after a refresh and sells only the adjusted amount', async () => {
+    const junk = ['j1', 'j2', 'j3'].map((id) => ({
+      id,
+      name: 'Desk fan',
+      value: 5,
+      rarity: 'common',
+    }))
+    const wrapper = await mountWith({ ...noItems(), junk })
+    await clickTab(wrapper, 'Junk')
+    const dialog = await openSale(wrapper)
+    await dialog.get('[aria-label="Select all"]').trigger('click')
+    expect(dialog.text()).toContain('0 left in storage')
+    const previousGet = vi.mocked(axios.get).getMockImplementation()!
+    vi.mocked(axios.get).mockImplementation((url, config) =>
+      url.includes('/items')
+        ? Promise.resolve({ data: { ...noItems(), junk: junk.slice(0, 2) } })
+        : previousGet(url, config)
+    )
+    await useStorageStore().refresh('vault-1')
+    await flushPromises()
+    const confirm = dialog.get('button[type="submit"]')
+    expect(confirm.attributes('disabled')).toBeDefined()
+    await dialog.get('[aria-label="Decrease quantity"]').trigger('click')
+    expect(dialog.text()).toContain('10 caps')
+    vi.mocked(axios.post).mockResolvedValue({ data: {} })
+    await confirm.trigger('click')
+    await flushPromises()
+    expect(soldUrls()).toEqual(['/api/v1/junk/j1/sell/', '/api/v1/junk/j2/sell/'])
+  })
+
   it('stacks weapons whose rendered stats are identical and sells the whole stack', async () => {
     const items = withWeapons([
       weaponFixture({ id: 'w1' }),
@@ -314,8 +393,7 @@ describe('StorageView', () => {
     expect(cards[1]!.props('count')).toBe(1)
 
     vi.mocked(axios.post).mockResolvedValue({ data: {} })
-    cards[0]!.vm.$emit('sellAll')
-    await flushPromises()
+    await sellStack(wrapper)
     expect(soldUrls()).toEqual(['/api/v1/weapons/w1/sell/', '/api/v1/weapons/w2/sell/'])
   })
 
@@ -328,8 +406,7 @@ describe('StorageView', () => {
       .mockResolvedValueOnce({ data: {} })
       .mockRejectedValueOnce(new Error('Network Error'))
 
-    cardOf(wrapper).vm.$emit('sellAll')
-    await flushPromises()
+    await sellStack(wrapper)
 
     expect(mockToast.success).not.toHaveBeenCalled()
     expect(mockToast.warning).toHaveBeenCalledWith(
@@ -363,11 +440,11 @@ describe('StorageView', () => {
     expect(cards.every((card) => card.props('count') === 1)).toBe(true)
     expect(cards[0]!.text()).toContain('10-14')
     expect(cards[1]!.text()).toContain('30-40')
-    // A single-instance row offers no "Sell all", so the better rifle cannot be swept up unseen.
-    expect(wrapper.text()).not.toContain('Sell all')
+    // A single-instance row offers no "Sell…", so the better rifle cannot be swept up unseen.
+    expect(wrapper.text()).not.toContain('Sell…')
 
     vi.mocked(axios.post).mockResolvedValue({ data: {} })
-    cards[1]!.vm.$emit('sellAll')
+    cards[1]!.vm.$emit('sell')
     await flushPromises()
     expect(soldUrls()).toEqual(['/api/v1/weapons/w2/sell/'])
   })
@@ -388,9 +465,8 @@ describe('StorageView', () => {
     expect(cards[1]!.text()).toContain('+3')
 
     vi.mocked(axios.post).mockResolvedValue({ data: {} })
-    cards[0]!.vm.$emit('sellAll')
-    await flushPromises()
-    cards[1]!.vm.$emit('sellAll')
+    await sellStack(wrapper)
+    cards[1]!.vm.$emit('sell')
     await flushPromises()
     expect(soldUrls()).toEqual([
       '/api/v1/outfits/o1/sell/',

@@ -34,6 +34,13 @@ const {
 
 const rarityTextClass = computed(() => getRarityTextClass(item.rarity ?? undefined))
 
+// Storage returns workshop status as the description, including the scrap requirement.
+const recipeIcon = computed(() => {
+  if (itemType !== 'weapon' && itemType !== 'outfit') return null
+  if (item.description === 'Craftable — recipe known') return 'mdi:check-circle'
+  return item.description?.startsWith('Recipe locked —') ? 'mdi:alert' : null
+})
+
 const stats = computed<ItemStat[]>(() => {
   if (itemType === 'pet') return getPetStats(item.effect ?? {})
   if (itemType !== 'weapon' && itemType !== 'outfit') return []
@@ -110,9 +117,16 @@ const itemTypeDisplay = computed(() => {
         </p>
       </div>
       <p
-        class="line-clamp-2 text-xs leading-4 text-(--color-theme-primary)/70"
+        class="line-clamp-2 text-xs leading-4"
+        :class="recipeIcon === 'mdi:alert' ? 'text-warning' : 'text-(--color-theme-primary)/70'"
         :title="item.description || 'No description available'"
       >
+        <Icon
+          v-if="recipeIcon"
+          :icon="recipeIcon"
+          class="inline-block size-4 align-text-bottom"
+          aria-hidden="true"
+        />
         {{ item.description || 'No description available' }}
       </p>
     </div>

@@ -9,6 +9,10 @@ const props = defineProps<{
   class?: HTMLAttributes['class']
   id?: string
   type?: string
+  inputmode?: HTMLAttributes['inputmode']
+  min?: number | string
+  max?: number | string
+  step?: number | string
   placeholder?: string
   autocomplete?: string
   disabled?: boolean
@@ -34,6 +38,10 @@ const modelValue = useVModel(props, 'modelValue', emits, {
     data-slot="input"
     :id="id"
     :type="type"
+    :inputmode="inputmode"
+    :min="min"
+    :max="max"
+    :step="step"
     :placeholder="placeholder"
     :autocomplete="autocomplete"
     :disabled="disabled"

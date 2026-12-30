@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/core/components/ui/t
 import PageHeader from '@/core/components/common/PageHeader.vue'
 import VaultPageShell from '@/core/components/common/VaultPageShell.vue'
 import PageHeaderMetric from '@/core/components/common/PageHeaderMetric.vue'
+import SellQuantityDialog from '../components/SellQuantityDialog.vue'
 import StorageItemCard from '../components/StorageItemCard.vue'
 import GearPlanBar from '../components/GearPlanBar.vue'
 import LunchboxOpenModal from '../components/LunchboxOpenModal.vue'
@@ -121,7 +122,7 @@ const totalItems = computed(
 )
 
 // Every field StorageItemCard/ItemCard renders, in a fixed order. A stack may
-// only merge instances the player cannot tell apart, because "Sell all" sells
+// only merge instances the player cannot tell apart, because a sale can include
 // the whole row: two pipe rifles with different damage must stay separate rows.
 // Add any newly displayed field here.
 const STACK_KEY_FIELDS = [
@@ -219,7 +220,7 @@ const sortOptions = computed<Array<{ value: StorageSortKey | 'none'; label: stri
   { value: 'rarity', label: 'Rarity' },
 ])
 
-/** The grid shows the filtered view; tab counts and sell-all groups stay on the full list. */
+/** The grid shows the filtered view; tab counts and stacks stay on the full list. */
 const visibleItems = computed(() =>
   filterStorageItems(activeItems.value, {
     query: searchQuery.value,
@@ -229,28 +230,37 @@ const visibleItems = computed(() =>
   })
 )
 
-// Sell item handler
-const handleSellItem = async (itemId: string | string[], itemType: string) => {
-  const itemIds = Array.isArray(itemId) ? itemId : [itemId]
+const saleId = ref<string | null>(null)
+const sale = computed(() => activeItems.value.find((row) => row.id === saleId.value))
+const selling = ref(false)
+watch([vaultId, activeTab, () => authStore.sessionGeneration], () => {
+  saleId.value = null
+})
+watch(sale, (row) => {
+  if (!row || row.count < 2) saleId.value = null
+})
+
+async function handleSellItem(row: DisplayStorageItem | undefined, quantity = 1) {
+  if (!row || isLoading.value || selling.value) return
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > row.count) return
+  const tab = activeTab.value
+  if (tab !== 'weapons' && tab !== 'outfits' && tab !== 'junk') return
+  const sell = {
+    weapons: storageStore.sellWeapon,
+    outfits: storageStore.sellOutfit,
+    junk: storageStore.sellJunk,
+  }[tab]
+  const session = authStore.sessionGeneration
+  const vault = vaultId.value
+  const current = () => vault === vaultId.value && session === authStore.sessionGeneration
+  const itemIds = row.ids.slice(0, quantity)
+  saleId.value = null
+  selling.value = true
   let sold = 0
   try {
-    // Normalize type
-    const normalizedType =
-      itemType === 'weapons' ? 'weapon' : itemType === 'outfits' ? 'outfit' : itemType
-
-    // Sell all items
     for (const id of itemIds) {
-      switch (normalizedType) {
-        case 'weapon':
-          await storageStore.sellWeapon(id)
-          break
-        case 'outfit':
-          await storageStore.sellOutfit(id)
-          break
-        case 'junk':
-          await storageStore.sellJunk(id)
-          break
-      }
+      await sell(id)
+      if (!current()) return
       sold += 1
     }
 
@@ -258,14 +268,16 @@ const handleSellItem = async (itemId: string | string[], itemType: string) => {
       itemIds.length > 1 ? `Sold ${itemIds.length} items successfully` : 'Item sold successfully'
     )
   } catch (error) {
+    if (!current()) return
     notifyErrorOnce(error, 'Failed to sell item')
     if (sold > 0) {
       toast.warning(`Sold ${sold} of ${itemIds.length} items. Check your storage for the rest.`)
     }
+  } finally {
+    // A lost reply can hide a completed sale. Reload both balances and inventory.
+    if (current()) await refreshAfterSale()
+    selling.value = false
   }
-
-  // Each item sells on its own, and a lost reply can hide a finished sale: always reread both.
-  await refreshAfterSale()
 }
 
 const refreshAfterSale = async () => {
@@ -583,15 +595,24 @@ const closePetCarrierModal = async () => {
             :item="item.item"
             :item-type="cardItemType(item)"
             :count="item.count"
-            :disabled="isLoading"
-            @sell="handleSellItem(item.ids[0], activeTab)"
-            @sell-all="handleSellItem(item.ids, activeTab)"
+            :disabled="isLoading || selling"
+            @sell="handleSellItem(item)"
+            @sell-quantity="saleId = item.id"
             @scrap="handleScrapItem(item.id, activeTab as 'weapon' | 'outfit')"
             @open="handleOpenContainer(item.ids[0], cardItemType(item))"
           />
         </div>
       </TabsContent>
     </Tabs>
+    <SellQuantityDialog
+      v-if="sale && sale.count > 1"
+      :name="sale.item.name"
+      :count="sale.count"
+      :price="sale.item.value"
+      :disabled="isLoading || selling"
+      @cancel="saleId = null"
+      @confirm="handleSellItem(sale, $event)"
+    />
     <LunchboxOpenModal
       :show="showLunchboxModal"
       :result="lunchboxResult"

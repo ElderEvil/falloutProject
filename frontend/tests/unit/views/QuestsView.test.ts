@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick, reactive } from 'vue'
 import { createPinia, disposePinia, getActivePinia, setActivePinia } from 'pinia'
@@ -154,6 +154,23 @@ describe('QuestsView', () => {
     if (pinia) disposePinia(pinia)
     vi.useRealTimers()
     document.querySelectorAll('[role="tooltip"]').forEach((element) => element.remove())
+  })
+
+  it('leaves a new map link untouched when a previous board finishes after unmount', async () => {
+    signedIn()
+    let finish!: (status: 'loaded') => void
+    vi.spyOn(roomStore, 'fetchRooms').mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve
+      })
+    )
+    const previous = mountView()
+    await flushPromises()
+    previous.unmount()
+    routeQuery.quest = 'quest-1'
+    finish('loaded')
+    await flushPromises()
+    expect(routerReplaceMock).not.toHaveBeenCalled()
   })
 
   it('opens a map arrival only after refreshing the quest and consumes the link', async () => {

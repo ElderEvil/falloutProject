@@ -227,13 +227,28 @@ describe('MapView', () => {
     return wrapper
   }
 
+  it('retries a failed quest read on the next map update and accepts an empty board', async () => {
+    seed()
+    vi.mocked(questApi.listVaultQuests).mockRejectedValueOnce(new Error('offline'))
+    vi.spyOn(useExplorationStore(), 'fetchExplorationsByVault').mockResolvedValue([])
+    const wrapper = await mountReady()
+    expect(questApi.listVaultQuests).toHaveBeenCalledTimes(1)
+    mapStore.locations = [...mapStore.locations]
+    await flushPromises()
+    expect(questApi.listVaultQuests).toHaveBeenCalledTimes(2)
+    mapStore.locations = [...mapStore.locations]
+    await flushPromises()
+    expect(questApi.listVaultQuests).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
   it('loads map quests once and forwards marker clicks to the current vault board', async () => {
     seed()
     const quests = [{ id: 'science', can_pack_supplies: true }]
     vi.mocked(questApi.listVaultQuests).mockResolvedValue(quests as never)
     const wrapper = await mountReady()
     expect(map(wrapper).props('quests')).toEqual(quests)
-    expect(questApi.listVaultQuests).toHaveBeenCalledExactlyOnceWith('vault-1')
+    expect(questApi.listVaultQuests).toHaveBeenCalledExactlyOnceWith('vault-1', { silent: true })
     map(wrapper).vm.$emit('quest-click', 'science')
     expect(mockPush).toHaveBeenCalledWith({
       name: 'quests',

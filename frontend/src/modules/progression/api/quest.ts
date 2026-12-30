@@ -85,9 +85,13 @@ export function listQuests(): Promise<QuestRead[]> {
   return apiGet<QuestRead[]>('/api/v1/quests/', { params: { limit: QUEST_LIST_LIMIT } })
 }
 
-export async function listVaultQuests(vaultId: string): Promise<VaultQuest[]> {
+export async function listVaultQuests(
+  vaultId: string,
+  { silent = false } = {}
+): Promise<VaultQuest[]> {
   const data = await apiGet(`/api/v1/quests/${vaultId}/`, {
     params: { limit: QUEST_LIST_LIMIT },
+    skipErrorNotification: silent,
   })
   if (!Array.isArray(data)) {
     throw new TypeError('Expected a list of vault quests')

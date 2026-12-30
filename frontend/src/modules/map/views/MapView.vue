@@ -735,8 +735,12 @@ function handleMarkerClick(
   showModal.value = true
 }
 
+let retryQuestRead = false
+
 function refreshQuestMap() {
+  retryQuestRead = false
   void questStore.fetchVaultQuests(vaultId.value, { silent: true }).catch((error: unknown) => {
+    retryQuestRead = true
     console.warn('Map quest refresh failed', getErrorMessage(error))
   })
 }
@@ -796,8 +800,9 @@ watch(
   () => mapStore.locations,
   () => {
     if (vaultId.value && authStore.token) {
-      // The board read settles travel. Reuse the map poll only when a leg is due.
+      // The board read settles travel. Reuse the map poll for retries and due legs.
       if (
+        retryQuestRead ||
         questStore.vaultQuests.some(
           (q) =>
             (q.dungeon_status === 'outbound' ||

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalStorage } from '@vueuse/core'
 import { useQuestStore } from '@/modules/progression/stores/quest'
@@ -169,6 +169,9 @@ const activeQuestsList = computed(() => [
 const isLoadingBoard = ref(false)
 const loadFailed = ref(false)
 let latestLoad = 0
+onBeforeUnmount(() => {
+  latestLoad++
+})
 
 const selectAvailableIfEmpty = () => {
   // Switching vaults empties the list until the new board arrives; that says nothing about its tabs.

@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.232.0 (2026-12-30)
+
+### Features
+
+* equip recommended dwellers from storage cards 6aebfd3
+* equip recommended dwellers from storage cards ([#2176](https://github.com/ElderEvil/falloutProject/issues/2176)) d9762f6
+
 ## 3.231.0 (2026-12-30)
 
 ### Features

@@ -185,5 +185,227 @@
         "prompt": "Secure the prototype and head home."
       }
     }
+  ],
+  "Can't Stop the Signal": [
+    {
+      "id": "dial",
+      "name": "Listening post",
+      "flavor": "A battered receiver squeals.",
+      "node": {
+        "kind": "trivia",
+        "prompt": "Tune the receiver.",
+        "trivia_questions": [
+          {
+            "id": "frequency",
+            "prompt": "The distress call repeats twice every second. Which frequency will isolate it?",
+            "difficulty": 1,
+            "options": [
+              {
+                "id": "first",
+                "label": "2 kHz"
+              },
+              {
+                "id": "second",
+                "label": "2 Hz"
+              }
+            ],
+            "correct_option_id": "second"
+          }
+        ],
+        "enemies": [
+          {
+            "name": "Bloatfly",
+            "arena_key": "bloatfly"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aerial",
+      "name": "Roof access",
+      "flavor": "The storm left the roof live.",
+      "node": {
+        "kind": "trap",
+        "prompt": "A bare cable sparks across the ladder. How will you reach the aerial?",
+        "options": [
+          {
+            "id": "ground",
+            "label": "Ground the cable",
+            "stat": "intelligence",
+            "difficulty": 1,
+            "failure": {
+              "trap_damage_min": 2,
+              "trap_damage_max": 4
+            }
+          },
+          {
+            "id": "swing",
+            "label": "Swing around it",
+            "stat": "agility",
+            "difficulty": 1,
+            "failure": {
+              "trap_damage_min": 2,
+              "trap_damage_max": 4
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "relay",
+      "name": "Repeater box",
+      "flavor": "A wind-up toy is wedged against the talk switch.",
+      "node": {
+        "kind": "finale",
+        "prompt": "A toy whistle has been broadcasting for years. Free the switch and bring the whistle home."
+      }
+    }
+  ],
+  "The De-Buggers": [
+    {
+      "id": "lab",
+      "name": "Vault 505 playtest lab",
+      "flavor": "High scores scroll past on the monitors.",
+      "node": {
+        "kind": "choice",
+        "prompt": "The consoles are warm enough to hatch eggs. How will you flush the nest?",
+        "options": [
+          {
+            "id": "fans",
+            "label": "Reverse the cooling fans",
+            "stat": "intelligence",
+            "difficulty": 2,
+            "failure": {
+              "trap_damage_min": 2,
+              "trap_damage_max": 6
+            }
+          },
+          {
+            "id": "bait",
+            "label": "Lay a trail of crumbs",
+            "stat": "perception",
+            "difficulty": 1,
+            "failure": {
+              "trap_damage_min": 2,
+              "trap_damage_max": 5
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "nest",
+      "name": "Cooling duct",
+      "flavor": "The grating rattles loose.",
+      "node": {
+        "kind": "combat",
+        "prompt": "Clear the duct.",
+        "enemies": [
+          {
+            "name": "Radroach swarm",
+            "arena_key": "radroach-swarm"
+          }
+        ]
+      }
+    },
+    {
+      "id": "debug",
+      "name": "Test bench",
+      "flavor": "The build finally boots.",
+      "node": {
+        "kind": "finale",
+        "prompt": "The first bug-free game is running. Hand the controls back to the testers."
+      }
+    }
+  ],
+  "Vault 789": [
+    {
+      "id": "tour",
+      "name": "Model apartment",
+      "flavor": "The welcome film is still looping.",
+      "node": {
+        "kind": "trivia",
+        "prompt": "Start the tour.",
+        "trivia_questions": [
+          {
+            "id": "tour",
+            "prompt": "The advertisement promises eight wings of nine suites. How many keys should be on the rack?",
+            "difficulty": 1,
+            "options": [
+              {
+                "id": "first",
+                "label": "63"
+              },
+              {
+                "id": "second",
+                "label": "72"
+              }
+            ],
+            "correct_option_id": "second"
+          }
+        ],
+        "enemies": [
+          {
+            "name": "Feral Ghoul",
+            "arena_key": "feral-ghoul"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lift",
+      "name": "Freight lift",
+      "flavor": "The display floor is a painted facade.",
+      "node": {
+        "kind": "choice",
+        "prompt": "The showroom hides a shaft. Which way down?",
+        "options": [
+          {
+            "id": "brake",
+            "label": "Hold the brake",
+            "stat": "strength",
+            "difficulty": 2,
+            "failure": {
+              "trap_damage_min": 2,
+              "trap_damage_max": 7
+            }
+          },
+          {
+            "id": "climb",
+            "label": "Climb the service rail",
+            "stat": "agility",
+            "difficulty": 2,
+            "failure": {
+              "trap_damage_min": 2,
+              "trap_damage_max": 7
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "archive",
+      "name": "Records office",
+      "flavor": "Someone has been selling the same suite to every visitor.",
+      "node": {
+        "kind": "combat",
+        "prompt": "Clear the records office.",
+        "enemies": [
+          {
+            "name": "Raider",
+            "arena_key": "raider"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ledger",
+      "name": "Sales desk",
+      "flavor": "Every lease lists the same address.",
+      "node": {
+        "kind": "finale",
+        "prompt": "All 72 leases point to one apartment. Take the ledger back as proof of the scam."
+      }
+    }
   ]
 }

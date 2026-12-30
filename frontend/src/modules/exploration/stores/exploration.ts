@@ -36,6 +36,7 @@ export interface ExplorationEvent {
   location_id?: string
   coord_x?: number
   coord_y?: number
+  victory?: boolean
   health_loss?: number
   health_restored?: number
   radiation_gain?: number

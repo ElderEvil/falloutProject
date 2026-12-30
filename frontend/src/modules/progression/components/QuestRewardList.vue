@@ -47,13 +47,15 @@ withDefaults(defineProps<{ rewards: QuestReward[]; fallbackText?: string }>(), {
 
 .rewards-list {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 4px 16px;
 }
 
 .reward-item,
 .reward-fallback {
   display: flex;
+  min-width: 0;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 8px;
   padding: 4px 0;
@@ -62,6 +64,7 @@ withDefaults(defineProps<{ rewards: QuestReward[]; fallbackText?: string }>(), {
 }
 
 .reward-icon {
+  flex-shrink: 0;
   color: var(--color-theme-accent);
 }
 

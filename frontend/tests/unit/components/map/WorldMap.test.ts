@@ -295,10 +295,12 @@ describe('WorldMap', () => {
       duration_minutes: 60,
       dungeon_status: 'outbound',
     }
-    await wrapper.setProps({ quests: [away] })
+    await wrapper.setProps({ quests: [away], track: 'quest-q' })
     const x = () => explorerMarker(wrapper).props('x')
     const distance = flag().props('x') - home.coord_x
     expect(x()).toBeCloseTo(home.coord_x + distance * 0.25, 1)
+    const viewX = Number(wrapper.get('.world-map-svg').attributes('viewBox')?.split(' ')[0])
+    expect(viewX + 40).toBeCloseTo(x(), 1)
     await wrapper.setProps({ quests: [{ ...away, duration_minutes: 10 }] })
     expect(flag().props('status')).toBe('Confirming arrival')
     await wrapper.setProps({ quests: [{ ...away, dungeon_status: 'waiting' }] })
@@ -740,6 +742,17 @@ describe('WorldMap', () => {
       expect(wrapper.emitted('player-vault-info')).toEqual([[foreign]])
       expect(wrapper.emitted('marker-click')).toBeUndefined()
     })
+  })
+
+  it('centres a linked explorer once after data arrives without snapping back during polling', async () => {
+    const wrapper = mountMap({ locations: [home], track: 'explorer-expl-2' })
+    await wrapper.setProps({ explorerTracks: [freeRoamTrack()] })
+    expect(wrapper.get('.world-map-svg').attributes('viewBox')).toBe('2 3 80 80')
+    await wrapper.setProps({
+      explorerTracks: [freeRoamTrack({ lastKnown: { coord_x: 90, coord_y: 85 } })],
+    })
+    expect(wrapper.get('.world-map-svg').attributes('viewBox')).toBe('2 3 80 80')
+    wrapper.unmount()
   })
 
   it('jumps to a party at its current position and omits tracks with no position', async () => {

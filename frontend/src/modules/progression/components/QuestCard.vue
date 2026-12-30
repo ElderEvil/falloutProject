@@ -22,6 +22,7 @@ import {
   questTypeLabel,
   rushBottlesLabel,
 } from '../models/quest'
+import { questDestinations } from '@/modules/map/utils/questTracks'
 import { getQuestPlace } from '../models/questPlaces'
 import type { QuestPartyMember, QuestRequirement, VaultQuest } from '../models/quest'
 import QuestRewardList from './QuestRewardList.vue'
@@ -328,6 +329,18 @@ const handleAction = () => {
       />
 
       <QuestRewardList :rewards="quest.quest_rewards ?? []" :fallback-text="quest.rewards" />
+
+      <RouterLink
+        v-if="
+          (status === 'active' || status === 'returning') &&
+          questDestinations.has(quest.title) &&
+          (quest.dungeon_status || quest.return_started_at)
+        "
+        class="mb-3 inline-flex items-center gap-1 text-sm text-theme-primary hover:underline"
+        :to="{ name: 'vault-map', params: { id: vaultId }, query: { track: `quest-${quest.id}` } }"
+      >
+        <Icon icon="mdi:map-marker" /> Track party
+      </RouterLink>
 
       <!-- Party Members (for active/available quests) -->
       <div v-if="status !== 'completed' && (partyMembers?.length ?? 0) > 0" class="quest-section">

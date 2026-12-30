@@ -392,7 +392,33 @@ describe('ExplorationDetailView', () => {
     })
 
     it('renders the summary grid with every journey metric', async () => {
+      explorationStore.activeExplorations['expl-1'] = makeExploration({
+        events: [
+          { type: 'combat', victory: true, health_loss: 5 },
+          { type: 'combat', victory: false, health_loss: 7 },
+          { type: 'combat', health_loss: 1 },
+          { type: 'rest', health_restored: 9 },
+        ].map((event, i) => ({
+          ...event,
+          description: 'Event ' + i,
+          timestamp: String(i),
+          time_elapsed_hours: i,
+        })),
+        loot_collected: [{ item_name: 'Fan', quantity: 3, rarity: 'common' }],
+      })
       await mountView()
+      const metrics = Object.fromEntries(
+        wrapper
+          .findAll('dl dt')
+          .map((term) => [term.text(), term.element.nextElementSibling?.textContent?.trim()])
+      )
+      expect(metrics).toMatchObject({
+        'Damage taken': '13',
+        'HP healed': '9',
+        Defeated: '1+',
+        Items: '3',
+        Caps: '42',
+      })
 
       const text = wrapper.text()
       expect(text).toContain('Miles')

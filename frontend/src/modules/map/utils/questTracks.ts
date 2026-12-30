@@ -6,7 +6,10 @@ import {
 } from '@/modules/progression/models/quest'
 
 // Authored map pins only. Quest travel is timed and never uncovers terrain.
-const destinations = new Map([
+export const questDestinations = new Map([
+  ["Can't Stop the Signal", { coord_x: 91, coord_y: 43 }],
+  ['The De-Buggers', { coord_x: 41, coord_y: 92 }],
+  ['Vault 789', { coord_x: 121, coord_y: 118 }],
   ['Wonders of Science', { coord_x: 57, coord_y: 61 }],
   ['Wonders of Nature', { coord_x: 113, coord_y: 75 }],
   ['Wonders of Technology', { coord_x: 75, coord_y: 113 }],
@@ -14,7 +17,7 @@ const destinations = new Map([
 
 export function questTracks(quests: VaultQuest[], now: number) {
   return quests.flatMap((quest) => {
-    const point = destinations.get(quest.title)
+    const point = questDestinations.get(quest.title)
     if (!point || !quest.is_visible || quest.is_completed || quest.is_reward_ready) return []
     const returning = isQuestReturning(quest)
     const available = !quest.started_at && !quest.is_locked && quest.can_pack_supplies

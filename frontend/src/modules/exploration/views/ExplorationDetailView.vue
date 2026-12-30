@@ -420,7 +420,24 @@ watch(isReady, (ready) => {
               Expedition site
             </Button>
 
-            <ExplorerStatsGrid v-if="exploration" :exploration="exploration" />
+            <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-bold text-theme-primary">Journey summary</h3>
+              <Button
+                v-if="isInProgressExploration"
+                variant="outline"
+                size="sm"
+                @click="
+                  router.push({
+                    name: 'vault-map',
+                    params: { id: vaultId },
+                    query: { track: `explorer-${exploration.id}` },
+                  })
+                "
+              >
+                <Icon icon="mdi:map-marker" /> Track on map
+              </Button>
+            </div>
+            <ExplorerStatsGrid :exploration="exploration" />
 
             <!-- Pack contents: the list card carries only the slot count. -->
             <section

@@ -189,7 +189,8 @@ export function formatQuestReward(reward: QuestReward): string {
         category === 'consumable' || lowerName.includes('stimpak') || lowerName.includes('radaway')
       const rarityValue = rewardText(itemData.rarity) || rewardText(data.rarity)
       const rarity = !isConsumable && rarityValue ? ` (${rarityValue})` : ''
-      return `${itemName}${rarity}`
+      const quantity = rewardAmount(data.quantity ?? data.amount)
+      return `${quantity > 1 ? `${quantity} × ` : ''}${itemName}${rarity}`
     }
     case 'dweller': {
       const rarityValue = rewardText(data.rarity)

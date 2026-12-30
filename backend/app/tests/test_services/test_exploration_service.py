@@ -648,6 +648,7 @@ async def test_a_roam_fight_meets_another_vaults_fallen_dweller_once(
     met = run.events[-1]
     assert "Amy W." in met["description"]
     assert "Wong" not in met["description"]
+    assert met["victory"] is True
     assert met["health_loss"] == 3, "the rolled enemy's damage stands"
     await async_session.refresh(stranger)
     assert stranger.fallen_met_at is not None

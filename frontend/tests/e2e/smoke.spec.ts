@@ -22,3 +22,26 @@ test.describe('Smoke tests', () => {
     await expect(passwordInput.first()).toBeVisible({ timeout: 5000 })
   })
 })
+
+test('a stale lazy import offers one reload and lets the player keep edits', async ({ page }) => {
+  await page.goto('/login')
+  const email = page.locator('input[type="email"]').first()
+  await email.fill('unfinished@example.com')
+  await page.route('/', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<script type="module" src="/assets/index-new.js"></script>',
+    })
+  )
+  const prompts: string[] = []
+  page.on('dialog', async (dialog) => {
+    prompts.push(dialog.message())
+    await dialog.dismiss()
+  })
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('vite:preloadError'))
+    window.dispatchEvent(new Event('vite:preloadError'))
+  })
+  await expect.poll(() => prompts.length).toBe(1)
+  await expect(email).toHaveValue('unfinished@example.com')
+})

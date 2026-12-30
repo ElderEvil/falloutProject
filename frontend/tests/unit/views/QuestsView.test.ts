@@ -135,6 +135,7 @@ describe('QuestsView', () => {
 
     vi.clearAllMocks()
     routeQuery.claimQuest = undefined
+    routeQuery.quest = undefined
     routeParams.id = 'vault-123'
 
     // Tooltip content is teleported to <body>; drop leftovers between tests.
@@ -153,6 +154,21 @@ describe('QuestsView', () => {
     if (pinia) disposePinia(pinia)
     vi.useRealTimers()
     document.querySelectorAll('[role="tooltip"]').forEach((element) => element.remove())
+  })
+
+  it('opens a map arrival only after refreshing the quest and consumes the link', async () => {
+    signedIn()
+    routeQuery.quest = 'quest-1'
+    vi.spyOn(roomStore, 'fetchRooms').mockResolvedValue('loaded')
+    vi.spyOn(useDwellerStore().filter, 'fetchAllDwellers').mockResolvedValue()
+    vi.mocked(questStore.fetchVaultQuests).mockImplementation(async () => {
+      questStore.vaultQuests = [travelling({ dungeon_status: 'waiting' })] as never
+    })
+    await mountWithQuests([travelling({ dungeon_status: 'outbound' })], { QuestDungeonModal: true })
+    expect(wrapper.findComponent({ name: 'QuestDungeonModal' }).exists()).toBe(true)
+    expect(routerReplaceMock).toHaveBeenCalledWith({
+      query: { quest: undefined, claimQuest: undefined },
+    })
   })
 
   it('starts the catalog and vault board alongside the room read', async () => {

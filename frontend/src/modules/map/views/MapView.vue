@@ -5,6 +5,8 @@ import { useLocalStorage } from '@vueuse/core'
 import { Icon } from '@iconify/vue/offline'
 import type { AcceptableValue } from 'reka-ui'
 import { useAuthStore } from '@/modules/auth/stores/auth'
+import { questLegEndsAt } from '@/modules/progression/models/quest'
+import { useQuestStore } from '@/modules/progression/stores/quest'
 import { useMapStore } from '../stores/map'
 import { useExplorationStore } from '@/modules/exploration/stores/exploration'
 import type { RoutePreview } from '@/modules/exploration/api/exploration'
@@ -58,6 +60,7 @@ import { sortDepartureCandidates } from '../utils/departureOrder'
 import { isKnownLocation, isReadyToClear, lootDestinations } from '../utils/visibility'
 
 const authStore = useAuthStore()
+const questStore = useQuestStore()
 const mapStore = useMapStore()
 const explorationStore = useExplorationStore()
 const { filter: dwellerStore } = useDwellerStore()
@@ -732,9 +735,16 @@ function handleMarkerClick(
   showModal.value = true
 }
 
+function refreshQuestMap() {
+  void questStore.fetchVaultQuests(vaultId.value, { silent: true }).catch((error: unknown) => {
+    console.warn('Map quest refresh failed', getErrorMessage(error))
+  })
+}
+
 async function loadMap() {
   if (!authStore.isAuthenticated || !vaultId.value) return
   mapStore.stopPolling()
+  refreshQuestMap()
   // Snapshot first: terrain needs no vault context and is version-pinned, so it
   // loads independently of (and is never refetched by) the vault-map poll loop.
   await Promise.all([mapStore.fetchWorldSnapshot(), mapStore.fetchMap(vaultId.value)])
@@ -764,6 +774,7 @@ watch(
   vaultId,
   () => {
     closeExplorerPopover()
+    questStore.adoptVault(vaultId.value)
     loadMap()
   },
   { immediate: true }
@@ -785,6 +796,16 @@ watch(
   () => mapStore.locations,
   () => {
     if (vaultId.value && authStore.token) {
+      // The board read settles travel. Reuse the map poll only when a leg is due.
+      if (
+        questStore.vaultQuests.some(
+          (q) =>
+            (q.dungeon_status === 'outbound' ||
+              (q.return_completes_at && !q.is_completed && !q.is_reward_ready)) &&
+            (questLegEndsAt(q) ?? Infinity) <= Date.now()
+        )
+      )
+        refreshQuestMap()
       explorationStore
         .fetchExplorationsByVault(vaultId.value)
         .then(() => explorationStore.fetchPartiesForActiveExplorations(vaultId.value))
@@ -927,6 +948,10 @@ const hasNoData = computed(
               :expedition-sites="mapStore.expeditionSites"
               :combat-zone="mapStore.combatZone"
               :tollbooths="mapStore.tollbooths"
+              :quests="questStore.vaultQuests"
+              @quest-click="
+                router.push({ name: 'quests', params: { id: vaultId }, query: { quest: $event } })
+              "
               :explorer-tracks="explorerTracks"
               :preview-route="previewRoutePoints ?? null"
               :group-colors="groupColors"

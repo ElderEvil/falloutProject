@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
 import { reactive } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
+import * as questApi from '@/modules/progression/api/quest'
 import MapView from '@/modules/map/views/MapView.vue'
 import { useMapStore, VIEWED_LOCATIONS_STORAGE_KEY } from '@/modules/map/stores/map'
 import { useExplorationStore } from '@/modules/exploration/stores/exploration'
@@ -140,6 +141,7 @@ describe('MapView', () => {
     mapStore = useMapStore()
     mockRoute.query = {}
     vi.clearAllMocks()
+    vi.spyOn(questApi, 'listVaultQuests').mockResolvedValue([])
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
@@ -165,6 +167,7 @@ describe('MapView', () => {
               'locations',
               'vaultMarkers',
               'explorerTracks',
+              'quests',
               'siteTypeFilter',
               'selectedMarkerId',
               'fogDisabled',
@@ -173,6 +176,7 @@ describe('MapView', () => {
             ],
             emits: [
               'marker-click',
+              'quest-click',
               'update:selectedMarkerId',
               'vault-info',
               'player-vault-info',
@@ -222,6 +226,22 @@ describe('MapView', () => {
     await flushPromises()
     return wrapper
   }
+
+  it('loads map quests once and forwards marker clicks to the current vault board', async () => {
+    seed()
+    const quests = [{ id: 'science', can_pack_supplies: true }]
+    vi.mocked(questApi.listVaultQuests).mockResolvedValue(quests as never)
+    const wrapper = await mountReady()
+    expect(map(wrapper).props('quests')).toEqual(quests)
+    expect(questApi.listVaultQuests).toHaveBeenCalledExactlyOnceWith('vault-1')
+    map(wrapper).vm.$emit('quest-click', 'science')
+    expect(mockPush).toHaveBeenCalledWith({
+      name: 'quests',
+      params: { id: 'vault-1' },
+      query: { quest: 'science' },
+    })
+    wrapper.unmount()
+  })
 
   describe('?place= query param handling', () => {
     it.each([[undefined], ['nonexistent']])(

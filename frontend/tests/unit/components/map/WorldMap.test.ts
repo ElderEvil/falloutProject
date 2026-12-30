@@ -280,6 +280,50 @@ describe('WorldMap', () => {
     vi.restoreAllMocks()
   })
 
+  it('keeps quest travel in sync with each leg and requires server arrival before entry', async () => {
+    const title = 'Wonders of Science'
+    const quest = { id: 'q', title, is_visible: true, can_pack_supplies: true }
+    const wrapper = mountMap({ locations: [home], quests: [quest] })
+    const flag = () => markerNamed(wrapper, title)
+    expect(flag().props('status')).toBe('Choose party')
+    const now = Date.now()
+    const start = new Date(now - 900_000).toISOString()
+    const away = {
+      ...quest,
+      can_pack_supplies: false,
+      started_at: start,
+      duration_minutes: 60,
+      dungeon_status: 'outbound',
+    }
+    await wrapper.setProps({ quests: [away] })
+    const x = () => explorerMarker(wrapper).props('x')
+    const distance = flag().props('x') - home.coord_x
+    expect(x()).toBeCloseTo(home.coord_x + distance * 0.25, 1)
+    await wrapper.setProps({ quests: [{ ...away, duration_minutes: 10 }] })
+    expect(flag().props('status')).toBe('Confirming arrival')
+    await wrapper.setProps({ quests: [{ ...away, dungeon_status: 'waiting' }] })
+    expect(flag().props('pulse')).toBe(true)
+    flag().vm.$emit('click')
+    expect(wrapper.emitted('quest-click')).toEqual([['q']])
+    const back = {
+      ...away,
+      dungeon_status: null,
+      return_started_at: start,
+      return_completes_at: new Date(now + 2700_000).toISOString(),
+    }
+    await wrapper.setProps({ quests: [back] })
+    expect(x()).toBeCloseTo(home.coord_x + distance * 0.75, 1)
+    await wrapper.setProps({
+      quests: [
+        { ...back, is_reward_ready: true },
+        { ...quest, is_locked: true },
+        { ...quest, is_completed: true },
+      ],
+    })
+    expect(markerNames(wrapper)).not.toContain(title)
+    wrapper.unmount()
+  })
+
   describe('Marker rendering', () => {
     it('hides seeded vault signals until the area is explored', () => {
       const names = mountMap(

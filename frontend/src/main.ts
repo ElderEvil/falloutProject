@@ -5,16 +5,13 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
+import { systemService } from '@/modules/profile/services/systemService'
 import { loadOfflineIcons } from './core/icons/offline'
 
 // A deploy can retire lazy chunks while a tab is open. Check for a new entry
 // before offering a reload, and leave the original import error intact.
 async function checkForNewBuild() {
-  const response = await fetch('/', { cache: 'no-store' })
-  if (!response.ok) return
-  const latest = new DOMParser().parseFromString(await response.text(), 'text/html')
-  const entry = latest.querySelector<HTMLScriptElement>('script[type="module"][src^="/assets/"]')
-  if (!entry || Array.from(document.scripts).some((script) => script.src === entry.src)) return
+  if (!(await systemService.hasNewBuild())) return
   window.removeEventListener('vite:preloadError', onPreloadError)
   if (window.confirm('A new game version is available. Reload now? Unsaved edits will be lost.')) {
     window.location.reload()

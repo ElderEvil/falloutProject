@@ -322,3 +322,24 @@ test('missing room art leaves names and workers unobstructed', async ({ page }) 
   )
   expect(bottom).toBeLessThanOrEqual(top)
 })
+
+test('six mutants fit on both sides of the compact room breakpoint', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('visual-effects:living-vault-choice', 'true'))
+  await page.goto('/tests/e2e/fixtures/room-preview.html?grid&crowded')
+  const row = page.locator('.room-dwellers--living')
+  await expect(row.locator('.dweller-avatar')).toHaveCount(6)
+  for (const width of [200, 191, 190]) {
+    const slack = await row.evaluate((el, roomWidth) => {
+      el.parentElement!.style.width = roomWidth + 'px'
+      const avatars = [...el.querySelectorAll('.dweller-avatar')]
+      const occupied = avatars.reduce((sum, a) => sum + a.getBoundingClientRect().width, 0)
+      return (
+        el.clientWidth -
+        8 -
+        occupied -
+        (avatars.length - 1) * parseFloat(getComputedStyle(el).columnGap)
+      )
+    }, width)
+    expect(Math.abs(slack)).toBeLessThan(1)
+  }
+})

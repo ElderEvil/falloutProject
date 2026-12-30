@@ -200,6 +200,8 @@ test('someone waiting outside is dragged from the entrance into a room', async (
       page.locator(`[data-dweller-id="${id}"]`).evaluate((el) => el.offsetHeight)
     )
   )
+  await entrance.locator('[data-dweller-id="w0"]').focus()
+  await expect(page.getByRole('tooltip')).toContainText('Waiting outside')
   // Cells round their share of the row, so allow the odd pixel.
   expect(Math.abs(waiter! - worker!)).toBeLessThanOrEqual(1)
 
@@ -427,11 +429,12 @@ test('raiders stand in the raided room at a dweller-relative size and the reside
     'data-clip',
     /^attack/
   )
-  // Raiders share an adult's scale, so they stand about as tall as the adult resident.
+  // Invaders retain the door scale as they enter a room with larger workers.
+  const roomHeight = await diner.evaluate((el) => el.clientHeight)
   const adult = await page.locator('[data-dweller-id="d1"]').evaluate((el) => el.offsetHeight)
   const raider = await raiders.first().evaluate((el) => el.offsetHeight)
-  expect(raider / adult).toBeGreaterThan(0.8)
-  expect(raider / adult).toBeLessThan(1.25)
+  expect(Math.abs(raider - roomHeight * 0.446)).toBeLessThan(1)
+  expect(Math.abs(adult - roomHeight * 0.552)).toBeLessThan(1)
   await expect(
     page.getByRole('button', { name: 'Fight raider attack in Diner', exact: true })
   ).toBeVisible()
@@ -635,6 +638,7 @@ test('the vault grid renders APK scenes with residents on the floor baseline', a
   await expect
     .poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth))
     .toBeGreaterThan(0)
+  await expect(image).toHaveCSS('filter', /saturate.*brightness/)
   const geometry = await diner.evaluate((room) => {
     const image = room.querySelector<HTMLImageElement>('.room-background-image')!
     const avatar = room.querySelector('.dweller-avatar')!

@@ -27,7 +27,7 @@
     drop-shadow(0 0 1px var(--color-actor-shadow));
 }
 
-img.room-background-image:has(~ .room-dwellers--living),
+.room-content:has(.room-dwellers--living) > img.room-background-image,
 .room-image-frame:has(.scene-dweller) .room-image,
 section:has(> .room-dwellers--living) > img {
   filter: saturate(0.72) brightness(0.88);

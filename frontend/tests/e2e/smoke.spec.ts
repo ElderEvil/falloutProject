@@ -35,13 +35,28 @@ test('a stale lazy import offers one reload and lets the player keep edits', asy
   )
   const prompts: string[] = []
   page.on('dialog', async (dialog) => {
-    prompts.push(dialog.message())
     await dialog.dismiss()
+    prompts.push(dialog.message())
   })
   await page.evaluate(() => {
     window.dispatchEvent(new Event('vite:preloadError'))
     window.dispatchEvent(new Event('vite:preloadError'))
   })
   await expect.poll(() => prompts.length).toBe(1)
+  // The concurrent pair only exercises the in-flight guard. Once dismissed,
+  // a later error must not even start another check.
+  const checkedAgain = await page.evaluate(() => {
+    const original = window.fetch
+    let called = false
+    window.fetch = (...args) => {
+      called = true
+      return original(...args)
+    }
+    window.dispatchEvent(new Event('vite:preloadError'))
+    window.fetch = original
+    return called
+  })
+  expect(checkedAgain).toBe(false)
+  expect(prompts).toHaveLength(1)
   await expect(email).toHaveValue('unfinished@example.com')
 })

@@ -371,7 +371,7 @@ function activityLabel(dweller: DwellerShort, index: number) {
   if (outcome.value === 'victory') return 'Celebrating'
   if (outcome.value === 'defeat') return 'Recovering'
   if (ambientOf(dweller.id) === LEAVING) return 'Waiting to leave'
-  if (!dweller.room_id) return 'Waiting outside'
+  if (!dweller.room_id || dweller.room_id === VAULT_ENTRANCE) return 'Waiting outside'
   if (!livingVault.value || !props.room) return getStatusConfig(dweller.status).label
   if (dweller.status === 'idle') return routineLabels[activity(dweller)]
   if (isStorageRoom(props.room)) return 'Checking inventory'
@@ -613,6 +613,7 @@ function wanderStyle(dweller: DwellerShort): Record<string, string> {
   const stride = bounds?.stride ?? wanderStride(spanRem * 16, duration)
   const style: Record<string, string> = {
     '--row-width': String(rowWidth.value),
+    '--row-gaps': String(occupants - 1),
     '--figure-scale': String(getDwellerFigureScale(dweller)),
     '--play':
       motion?.paused.value || (!fighting.value && reactionClip(dweller.id)) ? 'paused' : 'running',
@@ -904,7 +905,8 @@ const handleDragEnd = () => {
   align-items: flex-end;
   padding: 0 4px;
   pointer-events: none;
-  gap: 2px;
+  --worker-gap: 2px;
+  gap: var(--worker-gap);
   scrollbar-width: none;
 }
 
@@ -913,7 +915,10 @@ const handleDragEnd = () => {
 }
 .dweller-avatar.dweller-avatar--figure {
   flex: none;
-  --fitted-height: min(var(--adult-height), calc((100cqw - 8px) / var(--row-width)));
+  --fitted-height: min(
+    var(--adult-height),
+    calc((100cqw - 8px - var(--row-gaps) * var(--worker-gap)) / var(--row-width))
+  );
   /* Reserve the trailing pet's mirrored canvas overhang at both walls. */
   --wander-limit: max(0px, calc(50cqw - 4px - 0.56 * var(--fitted-height) * var(--figure-scale)));
   height: calc(var(--fitted-height) * var(--figure-scale));
@@ -964,7 +969,7 @@ const handleDragEnd = () => {
 
 @container (max-width: 190px) {
   .room-dwellers--living {
-    gap: 0;
+    --worker-gap: 0px;
   }
   .dweller-avatar--figure .dweller-level {
     font-size: 9px;

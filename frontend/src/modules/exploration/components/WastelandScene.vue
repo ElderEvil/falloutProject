@@ -76,6 +76,7 @@ const { url: sceneImage, onError: imageFailed } = useFallbackImage(() => [fullIm
         :alt="artwork?.label ?? heading"
         :class="[
           'absolute inset-0 h-full w-full',
+          dwellerName && 'saturate-[.68] brightness-[.89] sepia-[.16]',
           frame === 'encounter' ? 'object-cover' : 'object-contain',
         ]"
         decoding="async"
@@ -91,8 +92,8 @@ const { url: sceneImage, onError: imageFailed } = useFallbackImage(() => [fullIm
       </div>
       <div
         v-if="dwellerName"
-        class="actor-ground-shadow absolute bottom-[8%] left-1/2 aspect-[1/2] -translate-x-1/2"
-        :class="compact ? 'h-[68%]' : 'h-[44%]'"
+        class="expedition-actor actor-ground-shadow absolute bottom-[8%] left-1/2 aspect-[1/2] -translate-x-1/2"
+        :class="compact ? 'h-[68%]' : 'h-[59%]'"
         :aria-label="`${dwellerName} on expedition`"
         role="group"
       >

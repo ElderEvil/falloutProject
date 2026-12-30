@@ -5,7 +5,33 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
+import { systemService } from '@/modules/profile/services/systemService'
 import { loadOfflineIcons } from './core/icons/offline'
+
+// A deploy can retire lazy chunks while a tab is open. Check for a new entry
+// before offering a reload, and leave the original import error intact.
+async function checkForNewBuild() {
+  if (!(await systemService.hasNewBuild())) return
+  window.removeEventListener('vite:preloadError', onPreloadError)
+  if (window.confirm('A new game version is available. Reload now? Unsaved edits will be lost.')) {
+    window.location.reload()
+  }
+}
+
+let checkingBuild = false
+function onPreloadError() {
+  if (checkingBuild) return
+  checkingBuild = true
+  void checkForNewBuild()
+    .catch((error) => console.warn('Unable to check for a new game version', error))
+    .finally(() => {
+      checkingBuild = false
+    })
+}
+
+if (!import.meta.env.MODE.startsWith('desktop')) {
+  window.addEventListener('vite:preloadError', onPreloadError)
+}
 
 // Register the bundled glyphs before the first render: icons resolve locally, and the
 // subset stays out of the critical path as a dynamic chunk.

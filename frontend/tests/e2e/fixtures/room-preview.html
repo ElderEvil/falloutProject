@@ -107,6 +107,15 @@
           pet: { id: 'pet-grid', name: 'Dogmeat', image_url: samplePet },
         },
       ]
+      if (params.has('crowded')) {
+        useDwellerFilterStore(pinia).dwellers = Array.from({ length: 6 }, (_, i) => ({
+          id: `mutant-${i}`,
+          room_id: 'grid-room',
+          first_name: `Worker ${i}`,
+          visual_attributes: { race: 'super_mutant' },
+          level: 10,
+        }))
+      }
       createApp({
         setup() {
           onMounted(() => {
@@ -119,7 +128,7 @@
           return () =>
             h('div', [
               params.has('grid')
-                ? h('div', { class: 'w-11' }, [
+                ? h('div', { class: 'w-11 @container relative h-[102px]' }, [
                     h(TooltipProvider, {}, () => h(RoomDwellers, { roomId: 'grid-room' })),
                   ])
                 : null,

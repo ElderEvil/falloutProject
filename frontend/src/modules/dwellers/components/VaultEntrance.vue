@@ -90,9 +90,6 @@ section :deep(.dweller-avatar.dweller-avatar--figure) {
   margin-inline: -5px;
 }
 /* Door attackers run straight past the queue; the vault door room picks them up. */
-.raid {
-  --adult-height: calc(var(--resident-share) * 100%);
-}
 .raid :deep(.pack) {
   animation: run-past calc(0.8s / var(--tempo)) linear both var(--play);
 }

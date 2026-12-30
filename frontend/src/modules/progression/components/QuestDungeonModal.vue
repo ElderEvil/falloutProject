@@ -163,6 +163,7 @@ onMounted(() => sync())
           <Button
             v-for="option in room.node.options"
             :key="option.id"
+            class="hover:bg-surface-hover hover:text-theme-primary"
             :disabled="locked"
             @click="sync('resolve', undefined, option.id)"
           >

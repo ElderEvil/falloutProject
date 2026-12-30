@@ -167,7 +167,9 @@ test('touch users see unassign controls for workers and apprentices', async ({
     }
     expect(buttonSizes[0]!.width / buttonSizes[0]!.height).toBeCloseTo(2 / 3, 2)
     expect(buttonSizes[0]!.height).toBeGreaterThan(100)
-    expect(buttonSizes[1]).toEqual(buttonSizes[0])
+    // Firefox reports slightly different fractional bounds at different x positions.
+    expect(buttonSizes[1]!.width).toBeCloseTo(buttonSizes[0]!.width, 3)
+    expect(buttonSizes[1]!.height).toBeCloseTo(buttonSizes[0]!.height, 3)
     await worker.tap()
     await expect(page.getByRole('button', { name: 'Assign worker', exact: true })).toHaveCount(2)
     await apprentice.tap()
@@ -183,7 +185,12 @@ test('desktop unassign controls appear on hover and keyboard focus', async ({ pa
   await page.goto('/tests/e2e/fixtures/room-preview.html')
   const worker = page.getByRole('button', { name: 'Unassign Ada Worker', exact: true })
   await expect(worker).toHaveCSS('opacity', '0')
-  await page.getByRole('button', { name: 'Open Ada Worker', exact: true }).hover()
+  const portrait = page.getByRole('button', { name: 'Open Ada Worker', exact: true })
+  await portrait.hover()
+  await expect(page.getByRole('tooltip')).toContainText('Ada Worker')
+  expect(
+    await portrait.evaluate((el) => getComputedStyle(el, '::before').backgroundImage)
+  ).toContain('radial-gradient')
   await expect(worker).toHaveCSS('opacity', '1')
   await page.mouse.move(0, 0)
   await expect(worker).toHaveCSS('opacity', '0')
@@ -314,4 +321,25 @@ test('missing room art leaves names and workers unobstructed', async ({ page }) 
     Math.min(...names.map((name) => name.getBoundingClientRect().top))
   )
   expect(bottom).toBeLessThanOrEqual(top)
+})
+
+test('six mutants fit on both sides of the compact room breakpoint', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('visual-effects:living-vault-choice', 'true'))
+  await page.goto('/tests/e2e/fixtures/room-preview.html?grid&crowded')
+  const row = page.locator('.room-dwellers--living')
+  await expect(row.locator('.dweller-avatar')).toHaveCount(6)
+  for (const width of [200, 191, 190]) {
+    const slack = await row.evaluate((el, roomWidth) => {
+      el.parentElement!.style.width = roomWidth + 'px'
+      const avatars = [...el.querySelectorAll('.dweller-avatar')]
+      const occupied = avatars.reduce((sum, a) => sum + a.getBoundingClientRect().width, 0)
+      return (
+        el.clientWidth -
+        8 -
+        occupied -
+        (avatars.length - 1) * parseFloat(getComputedStyle(el).columnGap)
+      )
+    }, width)
+    expect(Math.abs(slack)).toBeLessThan(1)
+  }
 })

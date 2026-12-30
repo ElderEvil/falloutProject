@@ -242,7 +242,9 @@ for (const width of [390, 1280]) {
     expect(after!.height).toBeCloseTo(before!.height, 1)
     const actor = journey.getByRole('group', { name: 'Lucy MacLean on expedition' })
     const actorBounds = await actor.boundingBox()
-    expect(actorBounds!.height / after!.height).toBeCloseTo(0.44, 2)
+    expect(actorBounds!.height / after!.height).toBeCloseTo(0.59, 2)
+    await expect(actor.locator('canvas[data-body]')).toBeVisible()
+    await expect(actor.locator('.portrait-fallback')).toHaveCount(0)
     await page.getByRole('combobox', { name: 'Preview location' }).click()
     await page.getByRole('option', { name: 'Subway station', exact: true }).click()
     await expect(journey.getByAltText('Subway station')).toBeVisible()
@@ -346,6 +348,12 @@ for (const width of [390, 1280]) {
     })
     expect(overflow.every((height) => height <= 1)).toBe(true)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const answer = dialog.getByRole('button', { name: 'RobCo Industries', exact: true })
+    const resting = await answer.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await answer.hover()
+    // The scene behind the choices must never bleed through the highlighted answer.
+    await expect(answer).not.toHaveCSS('background-color', resting)
+    await expect(answer).toHaveCSS('background-color', /^rgb\(/)
     await page.screenshot({ path: `test-results/site-trivia-${width}.png` })
   })
 }

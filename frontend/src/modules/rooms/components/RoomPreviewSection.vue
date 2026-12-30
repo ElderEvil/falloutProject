@@ -409,7 +409,7 @@ onMounted(() => {
      the viewport. The APK scene baseline sits at row 371/400 = 7.25% above
      the frame bottom (77/83 in the app frame), so feet rest on that floor. */
   bottom: 7.25%;
-  height: calc(var(--resident-share) * 100%);
+  height: calc(var(--worker-share) * 100%);
   align-items: flex-end;
   justify-content: space-evenly;
 }

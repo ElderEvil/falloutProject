@@ -20,3 +20,22 @@
 *::-webkit-scrollbar-thumb:hover {
   background: var(--color-theme-primary);
 }
+
+/* Light the silhouette only, keeping companions, level labels and effects independent. */
+:is(.dweller-figure, .scene-dweller, .expedition-actor) > canvas[data-body] {
+  filter: brightness(1.17) saturate(1.18) drop-shadow(0 0 0.85px var(--color-actor-rim))
+    drop-shadow(0 0 1px var(--color-actor-shadow));
+}
+
+.room-content:has(.room-dwellers--living) > img.room-background-image,
+.room-image-frame:has(.scene-dweller) .room-image,
+section:has(> .room-dwellers--living) > img {
+  filter: saturate(0.72) brightness(0.88);
+}
+
+/* Follow the visible body, even when the worker turns away from the pointer. */
+.dweller-avatar:is(:hover, :focus-visible) .dweller-figure,
+.scene-dweller:is(:hover, :focus-visible) {
+  --color-actor-rim: var(--color-theme-primary);
+  --color-actor-shadow: var(--color-theme-primary);
+}

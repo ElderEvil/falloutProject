@@ -11,7 +11,7 @@ import { test, expect, type Page } from '@playwright/test'
  * fails instead of passing on the settled layout.
  *
  * The frame/slot contract: the room image frame owns width, height and
- * `--portrait-frame-aspect`; a slot is 100% of the 44.6% occupant band and the
+ * `--portrait-frame-aspect`; a slot is 100% of the 55.2% occupant band and the
  * occupant is the 2:3 portrait frame. See `docs/frontend/STYLEGUIDE.md`.
  */
 
@@ -127,11 +127,11 @@ async function samplesForMount(page: Page, mount: number): Promise<FrameSample[]
 function expectStableFrame(samples: FrameSample[], expectedFrameRatio?: number): void {
   expect(samples.length).toBeGreaterThan(2)
 
-  // The occupant band is 44.6% of the frame; a first frame that paints three
+  // The occupant band is 55.2% of the frame; a first frame that paints three
   // times too large lands far outside this window.
   const occupantRatios = samples.map((sample) => sample.occupantH / sample.frameH)
   expect(Math.min(...occupantRatios)).toBeGreaterThan(0.3)
-  expect(Math.max(...occupantRatios)).toBeLessThan(0.55)
+  expect(Math.max(...occupantRatios)).toBeLessThan(0.57)
   expect(Math.max(...occupantRatios) - Math.min(...occupantRatios)).toBeLessThanOrEqual(0.02)
 
   for (const sample of samples) {

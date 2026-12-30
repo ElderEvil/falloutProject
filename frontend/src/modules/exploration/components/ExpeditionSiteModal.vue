@@ -114,7 +114,7 @@ const optionGridClass = computed(() => {
     : 'grid gap-2 sm:grid-cols-2'
 })
 const optionButtonClass = (option: { stat?: string | null }) => [
-  'border-theme-primary/40 bg-theme-primary/10 text-left text-theme-primary hover:bg-theme-primary/20',
+  'border-theme-primary/40 bg-surface-sunken text-left text-theme-primary hover:border-theme-primary hover:bg-surface-hover',
   option.stat
     ? 'h-full flex-col items-start justify-between gap-3 py-3'
     : 'h-auto min-h-11 flex-wrap justify-between gap-3',
@@ -926,7 +926,6 @@ const terminalBanner = computed(() => {
                   :key="option.id"
                   :class="optionButtonClass(option)"
                   v-bind="{ 'data-stat': option.stat ?? undefined }"
-                  variant="outline"
                   size="lg"
                   :disabled="store.isLoading"
                   :title="statCheckDetail(option)"

@@ -15,11 +15,12 @@ import {
   getAbilityConfig,
   getDwellerDisplayName,
   getDwellerFigureScale,
+  getStatusConfig,
   isApprentice,
   orderRoomDwellers,
 } from '../models/dweller'
 import { workPoints } from '../models/roomWorkPoints'
-import WorkStation from './WorkStation.vue'
+import RoomPlanter from './RoomPlanter.vue'
 import RoomIncidentLife from './RoomIncidentLife.vue'
 import {
   cameThroughDoor,
@@ -341,6 +342,43 @@ function activity(dweller: DwellerShort) {
   return 'look'
 }
 
+const routineLabels: Record<ReturnType<typeof activity>, string> = {
+  speaker: 'Chatting',
+  listener: 'Chatting',
+  rest: 'Resting',
+  look: 'Looking around',
+  glint: 'Working',
+  power: 'Generating power',
+  bubble: 'Lab work',
+  water: 'Watering plants',
+  cook: 'Cooking',
+  broadcast: 'Broadcasting',
+  repair: 'Maintaining equipment',
+  lift: 'Lifting weights',
+  read: 'Studying',
+  dance: 'Dancing',
+  box: 'Boxing',
+  play: 'Playing cards',
+  exercise: 'Exercising',
+}
+
+function activityLabel(dweller: DwellerShort, index: number) {
+  if (dweller.status === 'dead' || dweller.health <= 0) return 'Deceased'
+  if (fighting.value) {
+    if (isIncidentPanicClip(defenderAction(index).clip)) return 'Taking cover'
+    return firefighting.value ? 'Putting out a fire' : 'Defending the vault'
+  }
+  if (outcome.value === 'victory') return 'Celebrating'
+  if (outcome.value === 'defeat') return 'Recovering'
+  if (ambientOf(dweller.id) === LEAVING) return 'Waiting to leave'
+  if (!dweller.room_id || dweller.room_id === VAULT_ENTRANCE) return 'Waiting outside'
+  if (!livingVault.value || !props.room) return getStatusConfig(dweller.status).label
+  if (dweller.status === 'idle') return routineLabels[activity(dweller)]
+  if (isStorageRoom(props.room)) return 'Checking inventory'
+  if (props.room?.category === 'crafting') return 'Crafting'
+  return routineLabels[activity(dweller)]
+}
+
 function wanderSeed(id: string) {
   let seed = 0
   for (const char of id) seed = (seed * 31 + char.charCodeAt(0)) >>> 0
@@ -382,7 +420,7 @@ type WanderBounds = {
   span: number
   stride: number
   anchor?: number
-  station?: { left: string; width: string; height: string }
+  planterStyle?: { left: string; width: string; height: string }
 }
 const band = ref<Element | null>(null)
 const inView = useElementVisibility(() => (fighting.value ? bandElement() : null))
@@ -468,9 +506,8 @@ function measureWander() {
           ? neighbour.offsetLeft - el.offsetLeft - avatarWidth
           : el.offsetLeft - neighbour.offsetLeft - neighbour.offsetWidth) / 2
       : edge
-    const panel = (task === 'power' || task === 'bubble') && clearance >= avatarWidth * 0.22
     const planter = task === 'water' && clearance >= avatarWidth * 0.55
-    const reserve = avatarWidth * (planter ? 0.55 : panel ? 0.22 : 0)
+    const reserve = planter ? avatarWidth * 0.55 : 0
     const reach =
       task === 'speaker' || task === 'listener'
         ? Math.max(cap, clearance - avatarWidth * 0.35)
@@ -482,21 +519,20 @@ function measureWander() {
       Math.min(reach, clearance - reserve, edge - Math.max(overhang + buffer, margin))
     )
     const span = wanderStride(travel, duration) ? travel : 0
-    const station =
-      panel || planter
-        ? {
-            left: `${left + avatarWidth / 2 + out * (span + handReach)}px`,
-            width: `${avatarWidth * 0.4}px`,
-            height: `${el.offsetHeight * (planter ? 0.11 : 0.5)}px`,
-          }
-        : undefined
+    const planterStyle = planter
+      ? {
+          left: `${left + avatarWidth / 2 + out * (span + handReach)}px`,
+          width: `${avatarWidth * 0.4}px`,
+          height: `${el.offsetHeight * 0.11}px`,
+        }
+      : undefined
     next[dweller.id] = {
       routeShare: span / width,
       facing: out,
       span,
       stride: wanderStride(span, duration),
       anchor,
-      station,
+      planterStyle,
     }
   }
   for (const key of Object.keys(wanderBounds)) if (!(key in next)) delete wanderBounds[key]
@@ -521,11 +557,10 @@ watch(
       return {
         clip: defenderAction(index).clip,
         activity: activity(resident),
+        activityLabel: activityLabel(resident, index),
         ambient: ambientOf(id),
         slot: roomSlot(resident),
-        station: fighting.value
-          ? undefined
-          : bounds.station && (activity(resident) === 'water' ? 'planter' : 'panel'),
+        planter: !fighting.value && !!bounds.planterStyle,
         style,
       }
     })
@@ -560,6 +595,12 @@ watch(
 )
 onScopeDispose(() => bandObserver?.disconnect())
 
+// Each figure is half as wide as it is tall. Fit the actual mix of bodies
+// instead of shrinking everyone as if the room were full of behemoths.
+const rowWidth = computed(() =>
+  roomDwellers.value.reduce((width, dweller) => width + getDwellerFigureScale(dweller) / 2, 0)
+)
+
 function wanderStyle(dweller: DwellerShort): Record<string, string> {
   const occupants = Math.max(1, roomDwellers.value.length)
   const seed = motionSeed(dweller)
@@ -571,7 +612,8 @@ function wanderStyle(dweller: DwellerShort): Record<string, string> {
   const out = bounds?.facing ?? direction(dweller, seed)
   const stride = bounds?.stride ?? wanderStride(spanRem * 16, duration)
   const style: Record<string, string> = {
-    '--occupants': String(occupants),
+    '--row-width': String(rowWidth.value),
+    '--row-gaps': String(occupants - 1),
     '--figure-scale': String(getDwellerFigureScale(dweller)),
     '--play':
       motion?.paused.value || (!fighting.value && reactionClip(dweller.id)) ? 'paused' : 'running',
@@ -653,10 +695,9 @@ const handleDragEnd = () => {
     />
     <template v-if="livingVault">
       <template v-for="resident in roomDwellers" :key="resident.id">
-        <WorkStation
-          v-if="!fighting && wanderBounds[resident.id]?.station"
-          :planter="activity(resident) === 'water'"
-          :style="wanderBounds[resident.id].station"
+        <RoomPlanter
+          v-if="!fighting && wanderBounds[resident.id]?.planterStyle"
+          :style="wanderBounds[resident.id].planterStyle"
         />
       </template>
     </template>
@@ -786,7 +827,8 @@ const handleDragEnd = () => {
         </div>
       </TooltipTrigger>
       <TooltipContent>
-        {{ getDwellerDisplayName(dweller) }} (Lv{{ dweller.level }})
+        {{ getDwellerDisplayName(dweller) }} (Lv{{ dweller.level }}) ·
+        {{ activityLabel(dweller, index) }}
         <template v-if="isApprentice(dweller)">
           · Apprentice {{ apprenticeLabel(dweller) }}
         </template>
@@ -857,13 +899,14 @@ const handleDragEnd = () => {
   position: absolute;
   inset: auto 0 0;
   z-index: 3;
-  --adult-height: calc(var(--resident-share) * 100%);
+  --adult-height: calc(var(--worker-share) * 100%);
   height: 100%;
   margin: 0;
   align-items: flex-end;
   padding: 0 4px;
   pointer-events: none;
-  gap: 2px;
+  --worker-gap: 2px;
+  gap: var(--worker-gap);
   scrollbar-width: none;
 }
 
@@ -872,9 +915,10 @@ const handleDragEnd = () => {
 }
 .dweller-avatar.dweller-avatar--figure {
   flex: none;
-  /* Fit even a row of tall behemoths (1.3 × 1.04) at a 1:2 aspect ratio.
-     Only phone-width cells are tight enough to go below the shared adult height. */
-  --fitted-height: min(var(--adult-height), calc((100cqw - 8px) * 1.45 / var(--occupants)));
+  --fitted-height: min(
+    var(--adult-height),
+    calc((100cqw - 8px - var(--row-gaps) * var(--worker-gap)) / var(--row-width))
+  );
   /* Reserve the trailing pet's mirrored canvas overhang at both walls. */
   --wander-limit: max(0px, calc(50cqw - 4px - 0.56 * var(--fitted-height) * var(--figure-scale)));
   height: calc(var(--fitted-height) * var(--figure-scale));
@@ -925,7 +969,7 @@ const handleDragEnd = () => {
 
 @container (max-width: 190px) {
   .room-dwellers--living {
-    gap: 0;
+    --worker-gap: 0px;
   }
   .dweller-avatar--figure .dweller-level {
     font-size: 9px;
@@ -1307,8 +1351,8 @@ const handleDragEnd = () => {
   position: absolute;
   bottom: 0;
   right: 0;
-  background: rgba(0, 0, 0, 0.8);
-  color: var(--color-theme-primary);
+  background: var(--color-surface-sunken);
+  color: color-mix(in srgb, var(--color-theme-primary) 35%, white);
   font-size: 0.625rem;
   font-weight: bold;
   padding: 0 2px;

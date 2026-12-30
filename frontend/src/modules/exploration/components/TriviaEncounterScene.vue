@@ -248,15 +248,14 @@ const answer = (id: string) => {
         <Button
           v-for="option in options"
           :key="option.id"
-          variant="ghost"
           size="lg"
           type="button"
           :disabled="busy"
-          class="relative h-auto w-full justify-start whitespace-normal rounded-lg border-2 border-theme-primary/70 bg-surface-sunken px-4 py-2.5 text-left text-sm font-semibold break-words text-theme-primary hover:border-theme-primary hover:bg-theme-primary/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
+          class="relative h-auto w-full justify-start whitespace-normal rounded-lg border-2 border-theme-primary/70 bg-surface-sunken px-4 py-2.5 text-left text-sm font-semibold break-words text-theme-primary hover:border-theme-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
           @click="answer(option.id)"
         >
           <span
-            class="pointer-events-none absolute top-1/2 -left-2 h-3 w-3 -translate-y-1/2 rotate-45 border-b-2 border-l-2 border-theme-primary/70 bg-surface-sunken"
+            class="pointer-events-none absolute top-1/2 -left-2 h-3 w-3 -translate-y-1/2 rotate-45 border-b-2 border-l-2 border-theme-primary/70 bg-inherit group-hover/button:border-theme-primary"
             aria-hidden="true"
           ></span>
           {{ option.label }}

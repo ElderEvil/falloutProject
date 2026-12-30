@@ -183,7 +183,7 @@ const actions = computed(() =>
 <style scoped>
 .incident-life {
   --tempo: 1;
-  --scene-actor-height: var(--adult-height);
+  --scene-actor-height: calc(var(--resident-share) * 100%);
   --floor: 5px;
   --play: running;
 }

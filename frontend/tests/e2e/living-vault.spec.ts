@@ -38,7 +38,7 @@ async function openVault(
     room('Vault Door', 0, 0, 6),
     room('Elevator', SHAFT_X, 0, 1),
     room('Elevator', SHAFT_X, 1, 1),
-    room('Diner', SHAFT_X + 1, 0, 6),
+    { ...room('Diner', SHAFT_X + 1, 0, 6), ability: 'agility' },
     room('Medbay', 0, 1, 6),
   ]
   const roster = [
@@ -200,6 +200,8 @@ test('someone waiting outside is dragged from the entrance into a room', async (
       page.locator(`[data-dweller-id="${id}"]`).evaluate((el) => el.offsetHeight)
     )
   )
+  await entrance.locator('[data-dweller-id="w0"]').focus()
+  await expect(page.getByRole('tooltip')).toContainText('Waiting outside')
   // Cells round their share of the row, so allow the odd pixel.
   expect(Math.abs(waiter! - worker!)).toBeLessThanOrEqual(1)
 
@@ -427,11 +429,12 @@ test('raiders stand in the raided room at a dweller-relative size and the reside
     'data-clip',
     /^attack/
   )
-  // Raiders share an adult's scale, so they stand about as tall as the adult resident.
+  // Invaders retain the door scale as they enter a room with larger workers.
+  const roomHeight = await diner.evaluate((el) => el.clientHeight)
   const adult = await page.locator('[data-dweller-id="d1"]').evaluate((el) => el.offsetHeight)
   const raider = await raiders.first().evaluate((el) => el.offsetHeight)
-  expect(raider / adult).toBeGreaterThan(0.8)
-  expect(raider / adult).toBeLessThan(1.25)
+  expect(Math.abs(raider - roomHeight * 0.446)).toBeLessThan(1)
+  expect(Math.abs(adult - roomHeight * 0.552)).toBeLessThan(1)
   await expect(
     page.getByRole('button', { name: 'Fight raider attack in Diner', exact: true })
   ).toBeVisible()
@@ -635,6 +638,7 @@ test('the vault grid renders APK scenes with residents on the floor baseline', a
   await expect
     .poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth))
     .toBeGreaterThan(0)
+  await expect(image).toHaveCSS('filter', /saturate.*brightness/)
   const geometry = await diner.evaluate((room) => {
     const image = room.querySelector<HTMLImageElement>('.room-background-image')!
     const avatar = room.querySelector('.dweller-avatar')!
@@ -853,15 +857,16 @@ test('room routines share the walk clock and yield to fire response', async ({ p
   await seek(0.6)
   await expect(actor('amata')).toHaveAttribute('data-clip', 'idle')
   await expect(actor('james')).toHaveAttribute('data-clip', 'talk')
-  const panel = page
-    .locator('section[data-units]')
-    .filter({ has: actor('piper') })
-    .locator('.work-panel')
-  const station = await panel.boundingBox()
+  const route = () =>
+    actor('piper').evaluate((canvas) =>
+      getComputedStyle(canvas.closest('.dweller-avatar')!).getPropertyValue('--wander-span')
+    )
+  const initialRoute = await route()
+  await expect(page.locator('.work-panel')).toHaveCount(0)
   await seek(0.8)
   await expect(actor('amata')).toHaveAttribute('data-clip', 'walkHappy')
   await expect(page.locator('canvas[data-pet="cat"]')).toHaveAttribute('data-clip', 'Walk')
-  expect(await panel.boundingBox()).toEqual(station)
+  expect(await route()).toBe(initialRoute)
   await seek(1.4)
   await expect(actor('betty')).toHaveAttribute('data-clip', 'workComputer')
   await expect(actor('amata')).toHaveAttribute('data-clip', 'talk')
@@ -878,7 +883,8 @@ test('room routines share the walk clock and yield to fire response', async ({ p
   await expect(actor('piper')).toHaveAttribute('data-expression', 'smile')
   await page.getByRole('button', { name: 'Tier 3' }).click()
   await expect(page.getByRole('button', { name: 'Tier 3', pressed: true })).toBeVisible()
-  await expect.poll(async () => (await panel.boundingBox())?.x).not.toBe(station!.x)
+  await expect.poll(route).not.toBe(initialRoute)
+  await expect(page.locator('.work-panel')).toHaveCount(0)
 })
 
 for (const [incident, key] of [
@@ -957,6 +963,8 @@ test('room details preserve grid workstation directions, heights and worker acti
   const room = page.locator('.room-content').filter({ hasText: 'Diner' }).first()
   const grid = room.locator('[data-dweller-id]')
   await expect(room.locator('canvas[data-body]:visible')).toHaveCount(3, { timeout: 15000 })
+  await grid.nth(1).focus()
+  await expect(page.getByRole('tooltip')).toContainText('Cooking')
   const work = await grid.evaluateAll((avatars) =>
     avatars.map((el) => ({
       ratio: el.clientHeight / el.parentElement!.clientHeight,
@@ -965,11 +973,15 @@ test('room details preserve grid workstation directions, heights and worker acti
     }))
   )
   expect(work.some((w) => w.face < 0)).toBe(true)
-  // An adult stands just under the painted doors, however crowded the room is.
-  expect(work[1]!.ratio).toBeCloseTo(0.446, 2)
+  // Grid and details share the larger worker height when space permits.
+  expect(work[1]!.ratio).toBeCloseTo(0.552, 2)
   await room.click({ position: { x: 10, y: 10 } })
   const actors = page.locator('.room-image-frame canvas[data-body]:visible')
   await expect(actors).toHaveCount(3, { timeout: 15000 })
+  const workerButton = page.locator('.room-image-frame .scene-dweller').nth(1)
+  await workerButton.focus()
+  await expect(page.getByRole('tooltip')).toContainText('Cooking')
+  await workerButton.blur()
   // Weapon and pose padding changes the canvas transform, not the figure's standing height.
   const detail = await actors.evaluateAll((nodes) =>
     nodes.map((el) => ({

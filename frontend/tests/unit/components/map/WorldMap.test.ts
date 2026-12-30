@@ -177,15 +177,6 @@ function focusMarker(wrapper: VueWrapper, x: number, y: number, minZoom?: number
 
 const zoomPastDeclutterThreshold = (wrapper: VueWrapper) => focusMarker(wrapper, 80, 80)
 
-/** Drives the template's location-click handler the way a marker click would. */
-async function clickLocation(wrapper: VueWrapper, location: unknown) {
-  ;(wrapper.vm as unknown as { onLocationClick: (l: unknown) => void }).onLocationClick(location)
-  await wrapper.vm.$nextTick()
-}
-
-const mountFilled = () =>
-  mountMap({ locations: createLocations(2), vaultMarkers: createVaultMarkers(1) })
-
 function createLocations(count: number): WastelandLocationWithDwellers[] {
   return Array.from({ length: count }, (_, i) => ({
     id: `loc-${i}`,
@@ -410,12 +401,6 @@ describe('WorldMap', () => {
     })
   })
 
-  describe('Grid lines', () => {
-    it('should not render grid lines (quiet player preview)', () => {
-      expect(mountMap().findAll('line.grid-line')).toHaveLength(0)
-    })
-  })
-
   describe('Discovery routes', () => {
     it('renders API-projected event routes, including repeated location visits', () => {
       const wrapper = mountMap({
@@ -614,18 +599,6 @@ describe('WorldMap', () => {
     })
   })
 
-  describe('CRT styling', () => {
-    it('should have the SVG element with correct viewBox at default zoom', () => {
-      expect(mountMap().find('svg').attributes('viewBox')).toBe('0 0 160 160')
-    })
-
-    it('should NOT have role="img" on the SVG (children must be accessible)', () => {
-      const svg = mountMap().find('svg')
-      expect(svg.attributes('role')).toBeUndefined()
-      expect(svg.attributes('aria-label')).toBeUndefined()
-    })
-  })
-
   describe('Initial home-vault focus', () => {
     it('opens on the active vault without selecting it or opening a modal', async () => {
       const wrapper = mountMap({ locations: [home] })
@@ -677,17 +650,6 @@ describe('WorldMap', () => {
   })
 
   describe('Marker click emission', () => {
-    it('should emit marker-click with kind=location when a location marker is clicked', async () => {
-      const locations = createLocations(1)
-      const wrapper = mountMap({ locations })
-      await clickLocation(wrapper, locations[0])
-
-      expect(wrapper.emitted('marker-click')![0][0]).toEqual({
-        kind: 'location',
-        data: locations[0],
-      })
-    })
-
     it('opens a seeded vault signal record', async () => {
       const wrapper = mountMap({
         vaultMarkers: createVaultMarkers(1),
@@ -853,57 +815,39 @@ describe('WorldMap', () => {
     expect(wrapper.findComponent(Select).exists()).toBe(false)
   })
 
-  describe('Empty store (failure case)', () => {
-    it('should render the SVG with zero markers and no exceptions', () => {
-      const wrapper = mountMap()
+  it('keeps the empty map accessible and shows the zoom percentage only after zooming', async () => {
+    const wrapper = mountMap()
+    const svg = wrapper.get('svg')
+    expect(svg.attributes('viewBox')).toBe('0 0 160 160')
+    expect(svg.attributes('role')).toBeUndefined()
+    expect(svg.attributes('aria-label')).toBeUndefined()
+    expect(wrapper.findAll('line.grid-line')).toHaveLength(0)
+    expect(markerEls(wrapper)).toHaveLength(0)
+    expect(wrapper.emitted('marker-click')).toBeUndefined()
+    expect(wrapper.find('.zoom-controls').findAllComponents(ButtonStub)).toHaveLength(3)
+    expect(wrapper.find('[role="group"]').attributes('aria-label')).toBe('Map zoom controls')
+    expect(wrapper.find('.zoom-level').exists()).toBe(false)
 
-      expect(wrapper.find('svg').exists()).toBe(true)
-      expect(wrapper.findAll('.map-marker-stub')).toHaveLength(0)
-      expect(wrapper.emitted('marker-click')).toBeUndefined()
-    })
-  })
+    ;(wrapper.vm as unknown as { zoomIn: () => void }).zoomIn()
+    await wrapper.vm.$nextTick()
 
-  describe('Zoom controls', () => {
-    it('should render zoom in, zoom out, and reset buttons in a labelled group', () => {
-      const wrapper = mountMap()
-      expect(wrapper.find('.zoom-controls').findAllComponents(ButtonStub)).toHaveLength(3)
-      expect(wrapper.find('[role="group"]').attributes('aria-label')).toBe('Map zoom controls')
-    })
-
-    it('should show zoom level percentage when zoomed', async () => {
-      const wrapper = mountMap()
-      expect(wrapper.find('.zoom-level').exists()).toBe(false)
-
-      ;(wrapper.vm as unknown as { zoomIn: () => void }).zoomIn()
-      await wrapper.vm.$nextTick()
-
-      expect(wrapper.find('.zoom-level').exists()).toBe(true)
-      expect(wrapper.find('.zoom-level').text()).toContain('%')
-    })
+    expect(wrapper.find('.zoom-level').exists()).toBe(true)
+    expect(wrapper.find('.zoom-level').text()).toContain('%')
   })
 
   describe('Selected marker wiring', () => {
-    it('should pass selected=false to all markers by default', async () => {
-      const wrapper = mountMap({ locations: createLocations(3) })
-      await zoomPastDeclutterThreshold(wrapper)
-
-      const markers = markerEls(wrapper)
-      expect(markers).toHaveLength(3)
-      for (const marker of markers) expect(marker.props('selected')).toBe(false)
-    })
-
-    it('should pass selected=true to a marker after it is clicked', async () => {
-      const locations = createLocations(2)
+    it('selects only the clicked location and emits its data and selection ID', async () => {
+      const locations = createLocations(3)
       const wrapper = mountMap({ locations })
-      await clickLocation(wrapper, locations[0])
-
-      expect(wrapper.emitted('update:selectedMarkerId')![0][0]).toBe(`loc-${locations[0].id}`)
-      await wrapper.setProps({ selectedMarkerId: `loc-${locations[0].id}` })
       await zoomPastDeclutterThreshold(wrapper)
-
-      const markers = markerEls(wrapper)
-      expect(markers[0].props('selected')).toBe(true)
-      expect(markers[1].props('selected')).toBe(false)
+      const selected = () => markerEls(wrapper).map((m) => m.props('selected'))
+      expect(selected()).toEqual([false, false, false])
+      await markerEls(wrapper)[0].trigger('click')
+      expect(wrapper.emitted('marker-click')).toEqual([[{ kind: 'location', data: locations[0] }]])
+      const id = `loc-${locations[0].id}`
+      expect(wrapper.emitted('update:selectedMarkerId')).toEqual([[id]])
+      await wrapper.setProps({ selectedMarkerId: id })
+      expect(selected()).toEqual([true, false, false])
     })
 
     it('does not render the current vault twice (home marker + owned vault)', async () => {
@@ -1034,11 +978,6 @@ describe('WorldMap', () => {
   })
 
   describe('Marker list panel integration', () => {
-    it('should render the MarkerListPanel component', () => {
-      const wrapper = mountFilled()
-      expect(wrapper.findComponent(MarkerListPanelStub).exists()).toBe(true)
-    })
-
     it('keeps filter controls above the map instead of inside the index', () => {
       const wrapper = mountMap(
         { locations: createLocations(2) },
@@ -1076,13 +1015,16 @@ describe('WorldMap', () => {
       expect(wrapper.find('.map-filter-empty').exists()).toBe(false)
     })
 
-    it('passes locations to the panel and no unrelated vault signals', () => {
+    it('keeps the undocked index outside the canvas and omits unrelated vault signals', () => {
       const locations = createLocations(2)
-      const panel = mountMap({ locations, vaultMarkers: createVaultMarkers(1) }).findComponent(
-        MarkerListPanelStub
-      )
+      const wrapper = mountMap({ locations, vaultMarkers: createVaultMarkers(1) })
+      const panel = wrapper.getComponent(MarkerListPanelStub)
       expect(panel.props('locations')).toEqual(locations)
       expect(panel.props('vaultMarkers')).toEqual([])
+      expect(panel.props('docked')).toBeFalsy()
+      expect(wrapper.find('.world-map-container').findComponent(MarkerListPanelStub).exists()).toBe(
+        false
+      )
     })
 
     it('filters ready locations in the map and index without hiding the home vault', async () => {
@@ -1102,14 +1044,6 @@ describe('WorldMap', () => {
       ).toEqual(['home', 'ready'])
       await wrapper.setProps({ matchingLocationIds: [] })
       expect(markerEls(wrapper)).toHaveLength(1)
-    })
-
-    it('keeps the location index outside the canvas so it cannot cover markers', () => {
-      const wrapper = mountFilled()
-      expect(wrapper.findComponent(MarkerListPanelStub).props('docked')).toBeFalsy()
-      expect(wrapper.find('.world-map-container').findComponent(MarkerListPanelStub).exists()).toBe(
-        false
-      )
     })
 
     it('emits marker-click and selects when the panel emits marker-select', async () => {
@@ -1365,16 +1299,19 @@ describe('WorldMap', () => {
   })
 
   describe('Expedition site markers', () => {
-    it('renders a site marker per expedition site', () => {
-      const siteMarkers = mountMap({
-        expeditionSites: [createSite(), createSite({ id: 'site-2', name: 'Crater Store' })],
-      })
+    it('lists both sites and emits the clicked site from the map', async () => {
+      const sites = [createSite(), createSite({ id: 'site-2', name: 'Crater Store' })]
+      const wrapper = mountMap({ expeditionSites: sites })
+      expect(wrapper.getComponent(MarkerListPanelStub).props('expeditionSites')).toEqual(sites)
+      const siteMarkers = wrapper
         .findAllComponents(MapMarkerStub)
         .filter((m) => m.props('type') === 'expedition_site')
       expect(siteMarkers).toHaveLength(2)
       expect(siteMarkers[0].props('name')).toBe('Red Rocket Gas Station')
       expect(siteMarkers[0].props('icon')).toBe('mdi:map-marker-star')
       expect(siteMarkers[0].props('artSrc')).toBeNull()
+      await siteMarkers[1].trigger('click')
+      expect(wrapper.emitted('marker-click')).toEqual([[{ kind: 'site', data: sites[1] }]])
     })
 
     it.each([
@@ -1404,25 +1341,6 @@ describe('WorldMap', () => {
       expect(site.props('cleared')).toBe(cleared)
       for (const status of statuses) expect(site.props('status')).toContain(status)
       if (!cleared) expect(site.props('status')).not.toContain('CLEARED')
-    })
-
-    it('emits marker-click with kind=site when a site marker is clicked', async () => {
-      const site = createSite()
-      const wrapper = mountMap({ expeditionSites: [site] })
-
-      ;(wrapper.vm as unknown as { onSiteClick: (s: unknown) => void }).onSiteClick(site)
-      await wrapper.vm.$nextTick()
-
-      expect(wrapper.emitted('marker-click')![0][0]).toEqual({ kind: 'site', data: site })
-    })
-
-    it('passes expedition sites to the marker list panel', () => {
-      const sites = [createSite()]
-      expect(
-        mountMap({ expeditionSites: sites })
-          .findComponent(MarkerListPanelStub)
-          .props('expeditionSites')
-      ).toEqual(sites)
     })
   })
 

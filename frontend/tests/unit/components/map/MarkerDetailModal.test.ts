@@ -87,7 +87,7 @@ describe('MarkerDetailModal', () => {
       expect(wrapper.text()).not.toContain('Missing collectible')
     })
 
-    it('renders the place name, badge, description and linked dwellers', () => {
+    it('shows the unlocked place record and opens the selected dweller', async () => {
       const wrapper = mountModal({ location: loc() })
       expect(wrapper.text()).toContain('Megaton')
       expect(wrapper.text()).toContain('Origin')
@@ -101,6 +101,10 @@ describe('MarkerDetailModal', () => {
       expect(buttons[0].text()).toContain('Origin')
       expect(buttons[1].text()).toContain('Jane')
       expect(buttons[1].text()).toContain('Visited')
+      expect(wrapper.text()).not.toContain('Unknown Location')
+      await buttons[0].trigger('click')
+      expect(mockPush).toHaveBeenCalledWith('/vault/vault-1/dwellers/dweller-1')
+      expect(wrapper.emitted('update:modelValue')![0][0]).toBe(false)
     })
 
     it('should render the site-type group when the catalog has it', () => {
@@ -144,15 +148,6 @@ describe('MarkerDetailModal', () => {
       expect(color()).toContain('var(--color-family-')
       setGroupColors(false)
     })
-
-    it('lists linked dwellers as keyboard-operable buttons', () => {
-      const wrapper = mountModal({ location: loc() })
-      const buttons = wrapper.findAll('button.dweller-entry')
-      expect(buttons).toHaveLength(2)
-      expect(buttons[0].text()).toContain('John Doe')
-      expect(buttons[1].text()).toContain('Jane')
-      expect(wrapper.text()).toContain('KNOWN DWELLERS')
-    })
   })
 
   describe('Vault marker display', () => {
@@ -172,31 +167,14 @@ describe('MarkerDetailModal', () => {
     })
   })
 
-  describe('Dweller navigation', () => {
-    it('closes the modal and pushes the dweller route on dweller click', async () => {
-      const wrapper = mountModal({ location: loc() })
-      ;(wrapper.vm as unknown as { goToDweller: (id: string) => void }).goToDweller('dweller-1')
-      await wrapper.vm.$nextTick()
-
-      expect(mockPush).toHaveBeenCalledWith('/vault/vault-1/dwellers/dweller-1')
-      expect(wrapper.emitted('update:modelValue')![0][0]).toBe(false)
-    })
-  })
-
-  describe('Empty/missing dwellers (failure case)', () => {
-    it('should NOT render dweller section when dwellers array is empty', () => {
-      expect(mountModal({ location: loc({ dwellers: [] }) }).text()).not.toContain('KNOWN DWELLERS')
-    })
-
-    it('should show fallback description when location description is null', () => {
-      expect(mountModal({ location: loc({ description: null }) }).text()).toContain(
-        'No description available'
-      )
-    })
+  it('falls back to an empty record when both description and dwellers are missing', () => {
+    const text = mountModal({ location: loc({ dwellers: [], description: null }) }).text()
+    expect(text).not.toContain('KNOWN DWELLERS')
+    expect(text).toContain('No description available')
   })
 
   describe('Locked location placeholder', () => {
-    it('should show the locked placeholder with contact-only dwellers', () => {
+    it('opens chat from a locked location without revealing the place', async () => {
       const wrapper = mountModal({ location: loc({ is_unlocked: false }) })
       expect(wrapper.text()).toContain('Unknown Location')
       expect(wrapper.text()).toContain(
@@ -206,22 +184,12 @@ describe('MarkerDetailModal', () => {
       expect(wrapper.findAll('button.dweller-contact')).toHaveLength(2)
       expect(wrapper.text()).not.toContain('origin')
       expect(wrapper.text()).not.toContain('Dispatch')
-    })
-
-    it('opens a linked dweller chat from a locked location', async () => {
-      const wrapper = mountModal({ location: loc({ is_unlocked: false }) })
       await wrapper.find('button.dweller-contact').trigger('click')
 
       // Chat opens as a global modal via ?chat= on the map route; the marker
       // modal closes first so the two dialogs do not stack.
       expect(mockPush).toHaveBeenCalledWith({ query: { chat: 'dweller-1' } })
       expect(wrapper.emitted('update:modelValue')![0][0]).toBe(false)
-    })
-
-    it('should NOT show locked placeholder when location is unlocked', () => {
-      const wrapper = mountModal({ location: loc({ is_unlocked: true }) })
-      expect(wrapper.text()).not.toContain('Unknown Location')
-      expect(wrapper.text()).toContain('Origin')
     })
   })
 
@@ -255,6 +223,7 @@ describe('MarkerDetailModal', () => {
 
     it('shows a Dispatch button for a clearable, not-yet-cleared point', () => {
       const wrapper = mountWithClearState(clearableState)
+      expect(wrapper.get('[data-slot="dialog-footer"]').attributes('class')).toContain('flex-row')
       expect(wrapper.text()).toContain('UNCLAIMED')
       expect(wrapper.text()).toContain('Reinforced +2')
       expect(findButton(wrapper, 'Dispatch')).toBeDefined()
@@ -327,11 +296,6 @@ describe('MarkerDetailModal', () => {
       expect(wrapper.text()).toContain('SEND A SCAVENGER')
       expect(findButton(wrapper, 'Search')).toBeDefined()
       expect(wrapper.text()).not.toContain('Dispatch')
-    })
-
-    it('keeps the dispatch footer on one row like the pre-wrapper layout', () => {
-      const footer = mountWithClearState(clearableState).find('[data-slot="dialog-footer"]')
-      expect(footer.attributes('class')).toContain('flex-row')
     })
 
     it('shows a CLEARED badge with the clear count and a reclear countdown while cooling down', () => {
@@ -416,7 +380,11 @@ describe('MarkerDetailModal', () => {
     })
 
     it('renders the site name, flavor, level and room count', () => {
-      const text = mountSite(site()).text()
+      const wrapper = mountSite(site())
+      const text = wrapper.text()
+      expect(wrapper.findAll('button').filter((b) => /Dispatch|Enter/.test(b.text()))).toHaveLength(
+        0
+      )
       expect(text).toContain('Red Rocket Gas Station')
       expect(text).toContain('A roadside fuel stop with a working pump.')
       expect(text).toContain('Min Lv 5+')
@@ -458,13 +426,6 @@ describe('MarkerDetailModal', () => {
       } finally {
         vi.useRealTimers()
       }
-    })
-
-    it('does not offer a Dispatch or Enter action for sites', () => {
-      const buttons = mountSite(site())
-        .findAll('button')
-        .filter((b) => /Dispatch|Enter/.test(b.text()))
-      expect(buttons).toHaveLength(0)
     })
   })
 
@@ -553,11 +514,9 @@ describe('MarkerDetailModal', () => {
       expect(wrapper.find('.available-dwellers').exists()).toBe(true)
       expect(wrapper.findAllComponents(SupplySliders)).toHaveLength(1)
       expect(wrapper.find('.dweller-item').text()).toContain('Ada Lovelace')
-    })
 
-    it('pre-fills the suggested 5/5 dispatch loadout, clamped to vault stock', () => {
       // mountActionable passes maxStimpaks: 8, maxRadaways: 4.
-      const sliders = mountActionable().findComponent(SupplySliders)
+      const sliders = wrapper.getComponent(SupplySliders)
       expect(sliders.props('selectedStimpaks')).toBe(5)
       expect(sliders.props('selectedRadaways')).toBe(4)
     })
@@ -585,7 +544,9 @@ describe('MarkerDetailModal', () => {
 
     it('emits dispatch with the selected team and supplies on confirm', async () => {
       const wrapper = mountActionable()
+      expect(findButton(wrapper, 'Dispatch')!.attributes('disabled')).toBeDefined()
       await wrapper.find('.dweller-item').trigger('click')
+      expect(findButton(wrapper, 'Dispatch')!.attributes('disabled')).toBeUndefined()
       wrapper.findComponent(SupplySliders).vm.$emit('update:stimpaks', [3])
       wrapper.findComponent(SupplySliders).vm.$emit('update:radaways', [1])
       await wrapper.vm.$nextTick()
@@ -594,15 +555,6 @@ describe('MarkerDetailModal', () => {
       expect(wrapper.emitted('dispatch')).toEqual([
         [{ dwellerIds: ['dweller-1'], supplies: { stimpaks: 3, radaways: 1 }, purpose: 'clear' }],
       ])
-    })
-
-    it('disables the confirm until a dweller is selected', async () => {
-      const wrapper = mountActionable()
-      expect(findButton(wrapper, 'Dispatch')!.attributes('disabled')).toBeDefined()
-
-      await wrapper.find('.dweller-item').trigger('click')
-
-      expect(findButton(wrapper, 'Dispatch')!.attributes('disabled')).toBeUndefined()
     })
 
     it('closes the modal from Cancel without dispatching', async () => {
@@ -681,7 +633,7 @@ describe('MarkerDetailModal', () => {
     const dispatchButton = (wrapper: ReturnType<typeof mountModal>) =>
       findButton(wrapper, 'Dispatch')!
 
-    it('shows the thresholds and BLOCKED with an empty party', () => {
+    it('blocks empty and undersized parties until the minimum is met', async () => {
       const wrapper = mountOutlook()
       const text = wrapper.text()
       expect(text).toContain('CLEARANCE OUTLOOK')
@@ -693,10 +645,6 @@ describe('MarkerDetailModal', () => {
       expect(text).toContain('~10')
       expect(text).toContain('~13')
       expect(dispatchButton(wrapper).attributes('disabled')).toBeDefined()
-    })
-
-    it('blocks an undersized party and refuses to dispatch it', async () => {
-      const wrapper = mountOutlook()
       await pick(wrapper, 'Ada')
 
       expect(wrapper.text()).toContain('BLOCKED')
@@ -705,12 +653,7 @@ describe('MarkerDetailModal', () => {
 
       ;(wrapper.vm as unknown as { confirmDispatch: () => void }).confirmDispatch()
       expect(wrapper.emitted('dispatch')).toBeFalsy()
-    })
-
-    it('shows REPELLED and still dispatches a party at or above the minimum', async () => {
-      const wrapper = mountOutlook()
-      await pick(wrapper, 'Ada', 'Max')
-
+      await pick(wrapper, 'Max')
       expect(wrapper.text()).toContain('REPELLED')
       expect(wrapper.text()).toContain('Turned back')
       expect(dispatchButton(wrapper).attributes('disabled')).toBeUndefined()

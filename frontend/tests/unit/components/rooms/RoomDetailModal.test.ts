@@ -1100,13 +1100,23 @@ describe('RoomDetailModal', () => {
       expect(wrapper.text()).not.toContain('RAIDER ATTACK')
     })
 
-    it('keeps arena precedence through a live incident and a background poll', async () => {
+    it('keeps Arena visible over a live incident without fetching before sign-in', async () => {
       seedIncident()
+      useAuthStore().token = null
+      const fetchState = vi.spyOn(useArenaStore(), 'fetchState')
+      const wrapper = mountRoom({ name: 'Arena', category: 'ARENA' }, { vaultId: 'vault-1' })
+      await flushPromises()
+      expect(fetchState).not.toHaveBeenCalled()
+      expect(wrapper.text()).not.toContain('RAIDER ATTACK')
+      expect(wrapper.text()).toContain('Arena')
+    })
+
+    it('polls Arena silently until sign-out', async () => {
       useAuthStore().token = 'test-token'
       const fetchState = vi.spyOn(useArenaStore(), 'fetchState')
       vi.useFakeTimers()
       try {
-        const wrapper = mountRoom({ name: 'Arena', category: 'ARENA' }, { vaultId: 'vault-1' })
+        mountRoom({ name: 'Arena', category: 'ARENA' }, { vaultId: 'vault-1' })
         await flushPromises()
         expect(fetchState).toHaveBeenCalledWith('vault-1', false)
         await vi.advanceTimersByTimeAsync(1000)
@@ -1115,8 +1125,6 @@ describe('RoomDetailModal', () => {
         fetchState.mockClear()
         await vi.advanceTimersByTimeAsync(1000)
         expect(fetchState).not.toHaveBeenCalled()
-        expect(wrapper.text()).not.toContain('RAIDER ATTACK')
-        expect(wrapper.text()).toContain('Arena')
       } finally {
         vi.useRealTimers()
       }

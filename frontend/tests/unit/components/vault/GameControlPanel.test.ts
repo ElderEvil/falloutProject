@@ -273,15 +273,19 @@ describe('GameControlPanel', () => {
     expect(wrapper.text()).not.toContain('SURVIVAL')
   })
 
-  it('renders the inline radio tuner beside the clock when the vault has a radio room', async () => {
+  it('renders the radio in the control bar and its card outside the scroller', async () => {
     roomStore.rooms = [{ name: 'Radio Studio' }]
     fetchRadioNews.mockResolvedValue(broadcast)
 
-    const wrapper = mount(GameControlPanel, { props: { vaultId: 'vault-1' } })
+    const wrapper = mount(GameControlPanel, {
+      props: { vaultId: 'vault-1' },
+      attachTo: document.body,
+    })
     await flushPromises()
 
-    // Inline mode: no fixed positioning, so the trigger sits in the control bar.
-    expect(wrapper.get('.radio-news-widget__toggle').classes()).not.toContain('fixed')
+    expect(wrapper.find('.game-control-actions .radio-news-widget__toggle').exists()).toBe(true)
+    expect(wrapper.find('.game-control-scroller #radio-news-panel').exists()).toBe(false)
+    expect(document.querySelector('#radio-news-host #radio-news-panel')).not.toBeNull()
     expect(fetchRadioNews).toHaveBeenCalledWith('vault-1')
     wrapper.unmount()
   })

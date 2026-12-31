@@ -277,7 +277,7 @@ onBeforeUnmount(() => {
     <div
       ref="controlScroller"
       v-show="!isShortViewport || dockOpen"
-      class="game-control-scroller flex flex-nowrap items-center gap-2 overflow-x-auto px-4 py-2"
+      class="game-control-scroller flex flex-nowrap items-center gap-2 overflow-x-auto px-2 py-2 sm:px-4"
     >
       <!-- Vault Mode -->
       <div v-if="vault && !isShortViewport" class="flex shrink-0 items-center gap-2">
@@ -286,11 +286,11 @@ onBeforeUnmount(() => {
             :icon="isSurvival ? 'mdi:skull-outline' : 'mdi:shield-check-outline'"
             class="h-3.5 w-3.5"
           />
-          <span class="text-[0.65rem] font-bold tracking-[0.1em]">
+          <span class="sr-only text-[0.65rem] font-bold tracking-[0.1em] sm:not-sr-only">
             {{ isSurvival ? 'SURVIVAL' : 'STANDARD' }}
           </span>
         </Badge>
-        <span v-if="isSurvival" class="text-xs font-semibold text-danger">
+        <span v-if="isSurvival" class="sr-only text-xs font-semibold text-danger sm:not-sr-only">
           Deaths are permanent
         </span>
       </div>
@@ -303,9 +303,6 @@ onBeforeUnmount(() => {
         <Icon icon="mdi:clock-outline" class="h-5 w-5" />
         <span class="font-mono text-sm">{{ totalGameTime }}</span>
       </div>
-
-      <!-- Vault Radio Hour: inline tuner, and only while the vault owns a radio room. -->
-      <RadioNewsWidget v-if="vaultHasRadioRoom" :vault-id="vaultId" inline />
 
       <div class="game-control-actions flex min-w-max flex-nowrap items-center gap-2">
         <div class="h-4 w-px shrink-0 bg-theme-primary/10" />
@@ -334,10 +331,10 @@ onBeforeUnmount(() => {
           </Tooltip>
         </TooltipProvider>
 
-        <!-- Paused Indicator -->
+        <!-- Paused Indicator; the short-viewport summary row already says it. -->
         <div
-          v-if="isPaused"
-          class="flex shrink-0 items-center gap-2 rounded border border-warning/50 bg-warning/20 px-3 py-1"
+          v-if="isPaused && !isShortViewport"
+          class="hidden shrink-0 items-center gap-2 rounded border border-warning/50 bg-warning/20 px-3 py-1 sm:flex"
         >
           <div class="h-2 w-2 rounded-full bg-warning animate-pulse"></div>
           <span class="text-xs font-semibold text-warning">PAUSED</span>
@@ -372,8 +369,21 @@ onBeforeUnmount(() => {
           <div class="h-4 w-px shrink-0 bg-theme-primary/10" />
           <slot name="actions-end" />
         </div>
+
+        <RadioNewsWidget
+          v-if="vaultHasRadioRoom"
+          :vault-id="vaultId"
+          panel-host="#radio-news-host"
+        />
       </div>
     </div>
+
+    <!-- The radio card opens above its button, outside the scroller that would clip it. -->
+    <div
+      v-if="vaultHasRadioRoom"
+      id="radio-news-host"
+      class="absolute bottom-full right-0 mb-2 w-full sm:w-80"
+    />
 
     <div
       v-if="showIncidentMenu"

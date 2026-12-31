@@ -38,7 +38,7 @@ const { filter: dwellerStore } = useDwellerStore()
 const explorationStore = useExplorationStore()
 const siteStore = useExpeditionSiteStore()
 const { isCollapsed } = useSidePanel()
-const { playMusic } = useSound()
+const { playMusic, playAmbience, stopAmbience } = useSound()
 
 const showSiteModal = ref(false)
 const reportedSiteId = computed(() =>
@@ -283,6 +283,7 @@ usePolling(refreshExploration, { interval: 10_000, immediate: false })
 
 onMounted(async () => {
   playMusic('exploration')
+  playAmbience('wasteland')
   if (vaultId.value && authStore.token) {
     await explorationStore.fetchExplorationsByVault(vaultId.value)
 
@@ -294,6 +295,7 @@ onMounted(async () => {
 onUnmounted(() => {
   explorerLoadVersion++
   playMusic('vaultAmbient')
+  stopAmbience()
   explorationStore.stopSseSubscription()
 })
 

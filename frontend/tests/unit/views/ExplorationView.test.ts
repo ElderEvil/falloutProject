@@ -53,6 +53,8 @@ const soundMock = vi.hoisted(() => ({
   playMusic: vi.fn(),
   playSound: vi.fn(),
   stopMusic: vi.fn(),
+  playAmbience: vi.fn(),
+  stopAmbience: vi.fn(),
 }))
 
 vi.mock('@/core/composables/useSound', () => ({
@@ -330,13 +332,15 @@ describe('ExplorationView', () => {
     expect(wrapper.find('.empty-state').exists()).toBe(false)
   })
 
-  it('plays exploration music on mount and restores the vault loop on unmount', async () => {
+  it('plays exploration music and wasteland ambience on mount and clears them on unmount', async () => {
     await mountView()
 
     expect(soundMock.playMusic).toHaveBeenCalledWith('exploration')
+    expect(soundMock.playAmbience).toHaveBeenCalledWith('wasteland')
 
     wrapper.unmount()
     expect(soundMock.playMusic).toHaveBeenCalledWith('vaultAmbient')
+    expect(soundMock.stopAmbience).toHaveBeenCalled()
   })
 
   it('passes dispatch party members to the card and counts dwellers across active runs', async () => {

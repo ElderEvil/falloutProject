@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.243.0 (2026-12-31)
+
+### Features
+
+* extract and wire APK room prop animation overlays ([#2191](https://github.com/ElderEvil/falloutProject/issues/2191)) 407f324
+
 ## 3.242.2 (2026-12-31)
 
 ### Bug Fixes

@@ -1,0 +1,57 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useElementSize, usePreferredReducedMotion } from '@vueuse/core'
+import { roomMotionBox, type RoomSceneMotion } from '../models/roomScenes'
+
+const props = defineProps<{
+  motion: RoomSceneMotion | null
+  aspect: number
+}>()
+
+const frame = ref<HTMLElement | null>(null)
+const { width, height } = useElementSize(frame)
+const reducedMotion = usePreferredReducedMotion()
+const active = computed(() => !!props.motion && reducedMotion.value !== 'reduce')
+
+const imageStyle = computed(() => {
+  const motion = props.motion
+  if (!motion) return undefined
+  const box = roomMotionBox(motion, props.aspect, width.value, height.value)
+  if (!box) return undefined
+  return {
+    left: `${box.left}px`,
+    top: `${box.top}px`,
+    width: `${box.width}px`,
+    height: `${box.height}px`,
+  }
+})
+</script>
+
+<template>
+  <div v-if="active" ref="frame" class="room-scene-motion" aria-hidden="true">
+    <img
+      :src="motion!.file"
+      :style="imageStyle"
+      class="room-scene-motion-image"
+      alt=""
+      decoding="async"
+    />
+  </div>
+</template>
+
+<style scoped>
+.room-scene-motion {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.room-scene-motion-image {
+  position: absolute;
+  display: block;
+  max-width: none;
+  -webkit-user-drag: none;
+}
+</style>

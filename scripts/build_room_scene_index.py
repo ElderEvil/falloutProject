@@ -26,6 +26,7 @@ def main() -> None:
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     rooms: dict[str, dict[str, dict[str, str]]] = {}
     aspects: dict[str, float] = {}
+    motion: dict[str, dict[str, object]] = {}
     for room in manifest["rooms"]:
         if room["room"].strip().lower() in KEEP_SPRITE:
             continue
@@ -33,6 +34,16 @@ def main() -> None:
         for asset in room["assets"]:
             tiers.setdefault(str(asset["tier"]), {})[str(asset["size"])] = asset["file"]
             aspects[asset["file"]] = round(asset["width"] / asset["height"], 5)
+            if "motion" in asset:
+                entry = asset["motion"]
+                motion[asset["file"]] = {
+                    "file": entry["file"],
+                    "x": entry["x"],
+                    "y": entry["y"],
+                    "width": entry["width"],
+                    "height": entry["height"],
+                    "duration_ms": entry["duration_ms"],
+                }
         rooms[room["room"].strip().lower()] = {
             tier: dict(sorted(sizes.items(), key=lambda item: int(item[0])))
             for tier, sizes in sorted(tiers.items(), key=lambda item: int(item[0]))
@@ -48,12 +59,14 @@ def main() -> None:
         "rooms": dict(sorted(rooms.items())),
         "icons": dict(sorted(icons.items())),
         "aspects": dict(sorted(aspects.items())),
+        "motion": dict(sorted(motion.items())),
     }
     OUT.write_text(
         json.dumps(index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
     print(
-        f"{len(rooms)} rooms, {len(icons)} icons and {len(aspects)} aspects -> {OUT.relative_to(ROOT)}"
+        f"{len(rooms)} rooms, {len(icons)} icons, {len(aspects)} aspects and "
+        f"{len(motion)} motion overlays -> {OUT.relative_to(ROOT)}"
     )
 
 

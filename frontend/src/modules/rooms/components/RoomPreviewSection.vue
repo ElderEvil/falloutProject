@@ -17,10 +17,12 @@ import {
 import { useFallbackImage } from '../composables/useFallbackImage'
 import {
   getKnownRoomSceneAspect,
+  getRoomSceneMotion,
   gridSceneForSource,
   RESPONSE_DETAIL_SCENES,
 } from '../models/roomScenes'
 import type { RoomStyleValue } from '../models/room'
+import RoomSceneMotion from './RoomSceneMotion.vue'
 import RoomThemeSelector from './RoomThemeSelector.vue'
 import RoomDwellerSlot from './RoomDwellerSlot.vue'
 
@@ -139,6 +141,13 @@ const imageAspects = new Map<string, number>()
 const imageReady = ref(false)
 const previewReady = computed(() => !sceneImageUrl.value || imageReady.value)
 const sceneImage = ref<HTMLImageElement | null>(null)
+const sceneMotion = computed(() => {
+  const detail = props.roomImageUrl
+  const url = sceneImageUrl.value
+  if (!detail || !url) return null
+  if (url !== detail && url !== gridSceneForSource(detail)) return null
+  return getRoomSceneMotion(detail)
+})
 
 function primeImage(url = sceneImageUrl.value) {
   const cachedAspect = url ? imageAspects.get(url) : undefined
@@ -202,6 +211,11 @@ onMounted(() => {
             class="room-image"
             @load="rememberImageAspect"
             @error="imageFailed"
+          />
+          <RoomSceneMotion
+            v-if="imageReady && sceneMotion"
+            :motion="sceneMotion"
+            :aspect="imageAspect"
           />
           <div class="room-image-placeholder" :class="{ 'has-image': imageReady }">
             <p

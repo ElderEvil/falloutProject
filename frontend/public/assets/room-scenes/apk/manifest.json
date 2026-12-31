@@ -34,7 +34,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/armory-t1-s3.webp",
           "source_prefab": "sharedassets2.assets",
-          "source_root": "MSH_Armory_room_L1_R1_optimized"
+          "source_root": "MSH_Armory_room_L1_R1_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/armory-t1-s3.webp",
+            "x": 0.68464,
+            "y": 0.1025,
+            "width": 0.1781,
+            "height": 0.2625,
+            "frames": 32,
+            "duration_ms": 7328,
+            "source_clips": ["Take 001"],
+            "bytes": 24170
+          }
         },
         {
           "tier": 1,
@@ -43,7 +54,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/armory-t1-s6.webp",
           "source_prefab": "sharedassets3.assets",
-          "source_root": "MSH_Armory_room_L1_R2_optimized"
+          "source_root": "MSH_Armory_room_L1_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/armory-t1-s6.webp",
+            "x": 0.82244,
+            "y": 0.10333,
+            "width": 0.09259,
+            "height": 0.26667,
+            "frames": 32,
+            "duration_ms": 7328,
+            "source_clips": ["Take 001"],
+            "bytes": 22312
+          }
         },
         {
           "tier": 1,
@@ -52,7 +74,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/armory-t1-s9.webp",
           "source_prefab": "sharedassets4.assets",
-          "source_root": "MSH_Armory_room_L1_R3_optimized"
+          "source_root": "MSH_Armory_room_L1_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/armory-t1-s9.webp",
+            "x": 0.86928,
+            "y": 0.1,
+            "width": 0.06427,
+            "height": 0.275,
+            "frames": 32,
+            "duration_ms": 7328,
+            "source_clips": ["Take 001"],
+            "bytes": 12228
+          }
         },
         {
           "tier": 2,
@@ -61,7 +94,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/armory-t2-s3.webp",
           "source_prefab": "sharedassets5.assets",
-          "source_root": "MSH_Armory_room_L2_R1_optimized"
+          "source_root": "MSH_Armory_room_L2_R1_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/armory-t2-s3.webp",
+            "x": 0.69118,
+            "y": 0.105,
+            "width": 0.1781,
+            "height": 0.26,
+            "frames": 32,
+            "duration_ms": 7328,
+            "source_clips": ["Take 001"],
+            "bytes": 32546
+          }
         },
         {
           "tier": 2,
@@ -70,7 +114,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/armory-t2-s6.webp",
           "source_prefab": "sharedassets6.assets",
-          "source_root": "MSH_Armory_room_L2_R2_optimized"
+          "source_root": "MSH_Armory_room_L2_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/armory-t2-s6.webp",
+            "x": 0.75926,
+            "y": 0.09667,
+            "width": 0.14924,
+            "height": 0.69,
+            "frames": 32,
+            "duration_ms": 7328,
+            "source_clips": ["Take 001"],
+            "bytes": 68124
+          }
         },
         {
           "tier": 2,
@@ -79,7 +134,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/armory-t2-s9.webp",
           "source_prefab": "sharedassets7.assets",
-          "source_root": "MSH_Armory_room_L2_R3_optimized"
+          "source_root": "MSH_Armory_room_L2_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/armory-t2-s9.webp",
+            "x": 0.56427,
+            "y": 0.1,
+            "width": 0.36928,
+            "height": 0.695,
+            "frames": 32,
+            "duration_ms": 7328,
+            "source_clips": ["Take 001"],
+            "bytes": 82664
+          }
         },
         {
           "tier": 3,
@@ -88,7 +154,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/armory-t3-s3.webp",
           "source_prefab": "sharedassets8.assets",
-          "source_root": "MSH_Armory_room_L3_R1_optimized"
+          "source_root": "MSH_Armory_room_L3_R1_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/armory-t3-s3.webp",
+            "x": 0.68627,
+            "y": 0.115,
+            "width": 0.17974,
+            "height": 0.25,
+            "frames": 32,
+            "duration_ms": 7328,
+            "source_clips": ["Take 001"],
+            "bytes": 42908
+          }
         },
         {
           "tier": 3,
@@ -97,7 +174,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/armory-t3-s6.webp",
           "source_prefab": "sharedassets9.assets",
-          "source_root": "MSH_Armory_room_L3_R2_optimized"
+          "source_root": "MSH_Armory_room_L3_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/armory-t3-s6.webp",
+            "x": 0.77996,
+            "y": 0.09667,
+            "width": 0.13181,
+            "height": 0.67667,
+            "frames": 32,
+            "duration_ms": 7328,
+            "source_clips": ["Take 001"],
+            "bytes": 72524
+          }
         },
         {
           "tier": 3,
@@ -106,7 +194,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/armory-t3-s9.webp",
           "source_prefab": "sharedassets10.assets",
-          "source_root": "MSH_Armory_room_L3_R3_optimized"
+          "source_root": "MSH_Armory_room_L3_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/armory-t3-s9.webp",
+            "x": 0.56645,
+            "y": 0.095,
+            "width": 0.3671,
+            "height": 0.685,
+            "frames": 32,
+            "duration_ms": 7328,
+            "source_clips": ["Take 001"],
+            "bytes": 97222
+          }
         }
       ]
     },
@@ -273,7 +372,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/diner-t3-s6.webp",
           "source_prefab": "sharedassets29.assets",
-          "source_root": "MHS_Cafeteria_L3_R2_optimized"
+          "source_root": "MHS_Cafeteria_L3_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/diner-t3-s6.webp",
+            "x": 0.58497,
+            "y": 0.17667,
+            "width": 0.19826,
+            "height": 0.08333,
+            "frames": 16,
+            "duration_ms": 2000,
+            "source_clips": ["Take 001"],
+            "bytes": 8550
+          }
         },
         {
           "tier": 3,
@@ -282,7 +392,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/diner-t3-s9.webp",
           "source_prefab": "sharedassets32.assets",
-          "source_root": "MHS_Cafeteria_L3_R3_optimized"
+          "source_root": "MHS_Cafeteria_L3_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/diner-t3-s9.webp",
+            "x": 0.70588,
+            "y": 0.165,
+            "width": 0.13725,
+            "height": 0.095,
+            "frames": 16,
+            "duration_ms": 2000,
+            "source_clips": ["Take 001"],
+            "bytes": 6428
+          }
         }
       ]
     },
@@ -370,7 +491,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/game-room-t3-s9.webp",
           "source_prefab": "sharedassets51.assets",
-          "source_root": "MSH_Game_room_L3_R3_optimized"
+          "source_root": "MSH_Game_room_L3_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/game-room-t3-s9.webp",
+            "x": 0.81481,
+            "y": 0.645,
+            "width": 0.01198,
+            "height": 0.065,
+            "frames": 32,
+            "duration_ms": 8000,
+            "source_clips": ["Bowling_Ball01", "Bowling_PINES01"],
+            "bytes": 424
+          }
         }
       ]
     },
@@ -431,7 +563,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/classroom-t2-s9.webp",
           "source_prefab": "sharedassets58.assets",
-          "source_root": "MSH_Class_room_L2_R3_optimized"
+          "source_root": "MSH_Class_room_L2_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/classroom-t2-s9.webp",
+            "x": 0.70915,
+            "y": 0.595,
+            "width": 0.02723,
+            "height": 0.095,
+            "frames": 30,
+            "duration_ms": 3720,
+            "source_clips": ["idle"],
+            "bytes": 6524
+          }
         },
         {
           "tier": 3,
@@ -458,7 +601,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/classroom-t3-s9.webp",
           "source_prefab": "sharedassets61.assets",
-          "source_root": "MSH_Class_room_L3_R3_optimized"
+          "source_root": "MSH_Class_room_L3_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/classroom-t3-s9.webp",
+            "x": 0.75381,
+            "y": 0.565,
+            "width": 0.02614,
+            "height": 0.09,
+            "frames": 30,
+            "duration_ms": 3720,
+            "source_clips": ["idle"],
+            "bytes": 5780
+          }
         }
       ]
     },
@@ -510,7 +664,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/athletics-room-t2-s6.webp",
           "source_prefab": "sharedassets71.assets",
-          "source_root": "MSH_Agility_room_L2_R2_optimized"
+          "source_root": "MSH_Agility_room_L2_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/athletics-room-t2-s6.webp",
+            "x": 0.79085,
+            "y": 0.44667,
+            "width": 0.05773,
+            "height": 0.17667,
+            "frames": 19,
+            "duration_ms": 2375,
+            "source_clips": ["Pera", "Saco_01_L2_Group"],
+            "bytes": 4842
+          }
         },
         {
           "tier": 2,
@@ -519,7 +684,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/athletics-room-t2-s9.webp",
           "source_prefab": "sharedassets72.assets",
-          "source_root": "MSH_Agility_room_L2_R3_optimized"
+          "source_root": "MSH_Agility_room_L2_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/athletics-room-t2-s9.webp",
+            "x": 0.63943,
+            "y": 0.44,
+            "width": 0.04248,
+            "height": 0.185,
+            "frames": 19,
+            "duration_ms": 2375,
+            "source_clips": ["Pera", "Saco_01_L2_Group"],
+            "bytes": 3634
+          }
         },
         {
           "tier": 3,
@@ -537,7 +713,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/athletics-room-t3-s6.webp",
           "source_prefab": "sharedassets74.assets",
-          "source_root": "MSH_Agility_room_L3_R2_optimized"
+          "source_root": "MSH_Agility_room_L3_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/athletics-room-t3-s6.webp",
+            "x": 0.77233,
+            "y": 0.44667,
+            "width": 0.05447,
+            "height": 0.17667,
+            "frames": 19,
+            "duration_ms": 2375,
+            "source_clips": ["Pera", "Take 001"],
+            "bytes": 5112
+          }
         },
         {
           "tier": 3,
@@ -546,7 +733,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/athletics-room-t3-s9.webp",
           "source_prefab": "sharedassets75.assets",
-          "source_root": "MSH_Agility_room_L3_R3_optimized"
+          "source_root": "MSH_Agility_room_L3_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/athletics-room-t3-s9.webp",
+            "x": 0.60675,
+            "y": 0.44,
+            "width": 0.04139,
+            "height": 0.185,
+            "frames": 19,
+            "duration_ms": 2375,
+            "source_clips": ["Pera", "Take 001"],
+            "bytes": 4194
+          }
         }
       ]
     },
@@ -562,7 +760,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/nuclear-reactor-t1-s3.webp",
           "source_prefab": "sharedassets77.assets",
-          "source_root": "MSH_Fusion_reactor_room_L1_R1_optimized"
+          "source_root": "MSH_Fusion_reactor_room_L1_R1_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/nuclear-reactor-t1-s3.webp",
+            "x": 0.38562,
+            "y": 0.4625,
+            "width": 0.0915,
+            "height": 0.1175,
+            "frames": 32,
+            "duration_ms": 6016,
+            "source_clips": ["MSH_Fusion_reactor_room_L1_R3_anim_b"],
+            "bytes": 15066
+          }
         },
         {
           "tier": 1,
@@ -571,7 +780,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/nuclear-reactor-t1-s6.webp",
           "source_prefab": "sharedassets78.assets",
-          "source_root": "MSH_Fusion_reactor_room_L1_R2_optimized"
+          "source_root": "MSH_Fusion_reactor_room_L1_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/nuclear-reactor-t1-s6.webp",
+            "x": 0.60566,
+            "y": 0.46,
+            "width": 0.06863,
+            "height": 0.12333,
+            "frames": 32,
+            "duration_ms": 6016,
+            "source_clips": ["MSH_Fusion_reactor_room_L1_R3_anim_b"],
+            "bytes": 14184
+          }
         },
         {
           "tier": 1,
@@ -580,7 +800,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/nuclear-reactor-t1-s9.webp",
           "source_prefab": "sharedassets79.assets",
-          "source_root": "MSH_Fusion_reactor_room_L1_R3_optimized"
+          "source_root": "MSH_Fusion_reactor_room_L1_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/nuclear-reactor-t1-s9.webp",
+            "x": 0.45643,
+            "y": 0.455,
+            "width": 0.03486,
+            "height": 0.135,
+            "frames": 32,
+            "duration_ms": 6016,
+            "source_clips": ["MSH_Fusion_reactor_room_L1_R3_anim_b"],
+            "bytes": 9206
+          }
         },
         {
           "tier": 2,
@@ -589,7 +820,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/nuclear-reactor-t2-s3.webp",
           "source_prefab": "sharedassets80.assets",
-          "source_root": "MSH_Fusion_reactor_room_L2_R1_optimized"
+          "source_root": "MSH_Fusion_reactor_room_L2_R1_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/nuclear-reactor-t2-s3.webp",
+            "x": 0.39379,
+            "y": 0.37,
+            "width": 0.22549,
+            "height": 0.2775,
+            "frames": 32,
+            "duration_ms": 6016,
+            "source_clips": ["MSH_Fusion_reactor_room_L2_R3_anim_b"],
+            "bytes": 42686
+          }
         },
         {
           "tier": 2,
@@ -598,7 +840,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/nuclear-reactor-t2-s6.webp",
           "source_prefab": "sharedassets81.assets",
-          "source_root": "MSH_Fusion_reactor_room_L2_R2_optimized"
+          "source_root": "MSH_Fusion_reactor_room_L2_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/nuclear-reactor-t2-s6.webp",
+            "x": 0.62418,
+            "y": 0.36667,
+            "width": 0.11983,
+            "height": 0.28667,
+            "frames": 32,
+            "duration_ms": 6016,
+            "source_clips": ["MSH_Fusion_reactor_room_L2_R3_anim_b"],
+            "bytes": 37942
+          }
         },
         {
           "tier": 2,
@@ -607,7 +860,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/nuclear-reactor-t2-s9.webp",
           "source_prefab": "sharedassets82.assets",
-          "source_root": "MSH_Fusion_reactor_room_L2_R3_optimized"
+          "source_root": "MSH_Fusion_reactor_room_L2_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/nuclear-reactor-t2-s9.webp",
+            "x": 0.4695,
+            "y": 0.36,
+            "width": 0.08061,
+            "height": 0.3,
+            "frames": 32,
+            "duration_ms": 6016,
+            "source_clips": ["MSH_Fusion_reactor_room_L2_R3_anim_b"],
+            "bytes": 24302
+          }
         },
         {
           "tier": 3,
@@ -677,7 +941,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/power-generator-t2-s3.webp",
           "source_prefab": "sharedassets94.assets",
-          "source_root": "MSH_Power_Plant_room_L2_R1_optimized"
+          "source_root": "MSH_Power_Plant_room_L2_R1_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/power-generator-t2-s3.webp",
+            "x": 0.63072,
+            "y": 0.06,
+            "width": 0.16993,
+            "height": 0.8925,
+            "frames": 5,
+            "duration_ms": 665,
+            "source_clips": ["Take 001"],
+            "bytes": 13034
+          }
         },
         {
           "tier": 2,
@@ -686,7 +961,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/power-generator-t2-s6.webp",
           "source_prefab": "sharedassets95.assets",
-          "source_root": "MSH_Power_Plant_room_L2_R2_optimized"
+          "source_root": "MSH_Power_Plant_room_L2_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/power-generator-t2-s6.webp",
+            "x": 0.34205,
+            "y": 0.05667,
+            "width": 0.08715,
+            "height": 0.90333,
+            "frames": 5,
+            "duration_ms": 665,
+            "source_clips": ["Take 001"],
+            "bytes": 9216
+          }
         },
         {
           "tier": 2,
@@ -695,7 +981,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/power-generator-t2-s9.webp",
           "source_prefab": "sharedassets96.assets",
-          "source_root": "MSH_Power_Plant_room_L2_R3_optimized"
+          "source_root": "MSH_Power_Plant_room_L2_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/power-generator-t2-s9.webp",
+            "x": 0.54031,
+            "y": 0.05,
+            "width": 0.05991,
+            "height": 0.915,
+            "frames": 5,
+            "duration_ms": 665,
+            "source_clips": ["Take 001"],
+            "bytes": 5732
+          }
         },
         {
           "tier": 3,
@@ -704,7 +1001,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/power-generator-t3-s3.webp",
           "source_prefab": "sharedassets97.assets",
-          "source_root": "MSH_Power_Plant_room_L3_R1_optimized"
+          "source_root": "MSH_Power_Plant_room_L3_R1_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/power-generator-t3-s3.webp",
+            "x": 0.20261,
+            "y": 0.06,
+            "width": 0.1683,
+            "height": 0.8925,
+            "frames": 5,
+            "duration_ms": 665,
+            "source_clips": ["Take 001"],
+            "bytes": 14134
+          }
         },
         {
           "tier": 3,
@@ -713,7 +1021,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/power-generator-t3-s6.webp",
           "source_prefab": "sharedassets98.assets",
-          "source_root": "MSH_Power_Plant_room_L3_R2_optimized"
+          "source_root": "MSH_Power_Plant_room_L3_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/power-generator-t3-s6.webp",
+            "x": 0.13072,
+            "y": 0.05667,
+            "width": 0.08715,
+            "height": 0.9,
+            "frames": 5,
+            "duration_ms": 665,
+            "source_clips": ["Take 001"],
+            "bytes": 12076
+          }
         },
         {
           "tier": 3,
@@ -722,7 +1041,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/power-generator-t3-s9.webp",
           "source_prefab": "sharedassets99.assets",
-          "source_root": "MSH_Power_Plant_room_L3_R3_optimized"
+          "source_root": "MSH_Power_Plant_room_L3_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/power-generator-t3-s9.webp",
+            "x": 0.39869,
+            "y": 0.05,
+            "width": 0.05991,
+            "height": 0.915,
+            "frames": 5,
+            "duration_ms": 665,
+            "source_clips": ["Take 001"],
+            "bytes": 5544
+          }
         }
       ]
     },
@@ -792,7 +1122,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/weight-room-t3-s3.webp",
           "source_prefab": "sharedassets107.assets",
-          "source_root": "MSH_GYM_room_L3_R1_optimized"
+          "source_root": "MSH_GYM_room_L3_R1_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/weight-room-t3-s3.webp",
+            "x": 0.21405,
+            "y": 0.5975,
+            "width": 0.26961,
+            "height": 0.145,
+            "frames": 10,
+            "duration_ms": 1270,
+            "source_clips": ["Take 001"],
+            "bytes": 4308
+          }
         },
         {
           "tier": 3,
@@ -801,7 +1142,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/weight-room-t3-s6.webp",
           "source_prefab": "sharedassets108.assets",
-          "source_root": "MSH_GYM_room_L3_R2_optimized"
+          "source_root": "MSH_GYM_room_L3_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/weight-room-t3-s6.webp",
+            "x": 0.18301,
+            "y": 0.59667,
+            "width": 0.1427,
+            "height": 0.15,
+            "frames": 10,
+            "duration_ms": 1270,
+            "source_clips": ["Take 001"],
+            "bytes": 4088
+          }
         },
         {
           "tier": 3,
@@ -810,7 +1162,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/weight-room-t3-s9.webp",
           "source_prefab": "sharedassets109.assets",
-          "source_root": "MSH_GYM_room_L3_R3_optimized"
+          "source_root": "MSH_GYM_room_L3_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/weight-room-t3-s9.webp",
+            "x": 0.15577,
+            "y": 0.59,
+            "width": 0.10022,
+            "height": 0.165,
+            "frames": 10,
+            "duration_ms": 1270,
+            "source_clips": ["Take 001"],
+            "bytes": 2994
+          }
         }
       ]
     },
@@ -1099,7 +1462,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t1-s6.webp",
           "source_prefab": "sharedassets159.assets",
-          "source_root": "MSH_Nuka_room_L1_R2_optimized"
+          "source_root": "MSH_Nuka_room_L1_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/nuka-cola-bottler-t1-s6.webp",
+            "x": 0.24292,
+            "y": 0.0,
+            "width": 0.06536,
+            "height": 0.71,
+            "frames": 16,
+            "duration_ms": 2032,
+            "source_clips": ["Take 001"],
+            "bytes": 19678
+          }
         },
         {
           "tier": 1,
@@ -1108,7 +1482,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t1-s9.webp",
           "source_prefab": "sharedassets160.assets",
-          "source_root": "MSH_Nuka_room_L1_R3_optimized"
+          "source_root": "MSH_Nuka_room_L1_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/nuka-cola-bottler-t1-s9.webp",
+            "x": 0.17865,
+            "y": 0.0,
+            "width": 0.67102,
+            "height": 0.78,
+            "frames": 32,
+            "duration_ms": 5600,
+            "source_clips": ["Take 001"],
+            "bytes": 134622
+          }
         },
         {
           "tier": 2,
@@ -1117,7 +1502,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t2-s3.webp",
           "source_prefab": "sharedassets161.assets",
-          "source_root": "MSH_Nuka_room_L2_R1_optimized"
+          "source_root": "MSH_Nuka_room_L2_R1_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/nuka-cola-bottler-t2-s3.webp",
+            "x": 0.14542,
+            "y": 0.63,
+            "width": 0.07843,
+            "height": 0.125,
+            "frames": 16,
+            "duration_ms": 2000,
+            "source_clips": ["Take 001"],
+            "bytes": 5964
+          }
         },
         {
           "tier": 2,
@@ -1126,7 +1522,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t2-s6.webp",
           "source_prefab": "sharedassets162.assets",
-          "source_root": "MSH_Nuka_room_L2_R2_optimized"
+          "source_root": "MSH_Nuka_room_L2_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/nuka-cola-bottler-t2-s6.webp",
+            "x": 0.18083,
+            "y": 0.4,
+            "width": 0.41612,
+            "height": 0.36333,
+            "frames": 19,
+            "duration_ms": 2375,
+            "source_clips": ["Take 001"],
+            "bytes": 49000
+          }
         },
         {
           "tier": 2,
@@ -1135,7 +1542,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t2-s9.webp",
           "source_prefab": "sharedassets163.assets",
-          "source_root": "MSH_Nuka_room_L2_R3_optimized"
+          "source_root": "MSH_Nuka_room_L2_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/nuka-cola-bottler-t2-s9.webp",
+            "x": 0.13834,
+            "y": 0.395,
+            "width": 0.27233,
+            "height": 0.375,
+            "frames": 19,
+            "duration_ms": 2375,
+            "source_clips": ["Take 001"],
+            "bytes": 35544
+          }
         },
         {
           "tier": 3,
@@ -1144,7 +1562,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t3-s3.webp",
           "source_prefab": "sharedassets164.assets",
-          "source_root": "MSH_Nuka_room_L3_R1_optimized"
+          "source_root": "MSH_Nuka_room_L3_R1_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/nuka-cola-bottler-t3-s3.webp",
+            "x": 0.08497,
+            "y": 0.425,
+            "width": 0.23529,
+            "height": 0.3425,
+            "frames": 32,
+            "duration_ms": 9312,
+            "source_clips": ["Take 001"],
+            "bytes": 76748
+          }
         },
         {
           "tier": 3,
@@ -1153,7 +1582,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t3-s6.webp",
           "source_prefab": "sharedassets165.assets",
-          "source_root": "MSH_Nuka_room_L3_R2_optimized"
+          "source_root": "MSH_Nuka_room_L3_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/nuka-cola-bottler-t3-s6.webp",
+            "x": 0.23965,
+            "y": 0.40333,
+            "width": 0.40305,
+            "height": 0.36667,
+            "frames": 32,
+            "duration_ms": 9312,
+            "source_clips": ["Take 001"],
+            "bytes": 116572
+          }
         },
         {
           "tier": 3,
@@ -1162,7 +1602,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/nuka-cola-bottler-t3-s9.webp",
           "source_prefab": "sharedassets166.assets",
-          "source_root": "MSH_Nuka_room_L3_R3_optimized"
+          "source_root": "MSH_Nuka_room_L3_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/nuka-cola-bottler-t3-s9.webp",
+            "x": 0.17865,
+            "y": 0.395,
+            "width": 0.26471,
+            "height": 0.385,
+            "frames": 32,
+            "duration_ms": 9312,
+            "source_clips": ["Take 001"],
+            "bytes": 61948
+          }
         }
       ]
     },
@@ -1178,7 +1629,21 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/outfit-workshop-t1-s9.webp",
           "source_prefab": "sharedassets169.assets",
-          "source_root": "MSH_Outfit_factory_room_L1_R3_optimized"
+          "source_root": "MSH_Outfit_factory_room_L1_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/outfit-workshop-t1-s9.webp",
+            "x": 0.49564,
+            "y": 0.555,
+            "width": 0.2342,
+            "height": 0.16,
+            "frames": 32,
+            "duration_ms": 4000,
+            "source_clips": [
+              "Outfit_factory_room_l1_V3_Cloth_Bolt",
+              "Outfit_factory_room_l1_V3_Mending_Machine"
+            ],
+            "bytes": 20908
+          }
         },
         {
           "tier": 2,
@@ -1187,7 +1652,22 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/outfit-workshop-t2-s9.webp",
           "source_prefab": "sharedassets170.assets",
-          "source_root": "MSH_Outfit_factory_room_L2_R3_optimized"
+          "source_root": "MSH_Outfit_factory_room_L2_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/outfit-workshop-t2-s9.webp",
+            "x": 0.32571,
+            "y": 0.545,
+            "width": 0.40414,
+            "height": 0.19,
+            "frames": 32,
+            "duration_ms": 7648,
+            "source_clips": [
+              "Outfit_factory_room_l2_V3_Cloth_Bolt",
+              "Outfit_factory_room_l2_V3_Mending_Machine",
+              "Outfit_factory_room_l2_V3_MetalPart"
+            ],
+            "bytes": 32944
+          }
         },
         {
           "tier": 3,
@@ -1196,7 +1676,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/outfit-workshop-t3-s9.webp",
           "source_prefab": "sharedassets171.assets",
-          "source_root": "msh_outfit_factory_room_l3_r3_optimized"
+          "source_root": "msh_outfit_factory_room_l3_r3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/outfit-workshop-t3-s9.webp",
+            "x": 0.1841,
+            "y": 0.305,
+            "width": 0.17429,
+            "height": 0.525,
+            "frames": 32,
+            "duration_ms": 7680,
+            "source_clips": ["ANI_Robotic_Arm", "ANI_Robotic_Arm_02"],
+            "bytes": 39730
+          }
         }
       ]
     },
@@ -1300,7 +1791,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/science-lab-t1-s3.webp",
           "source_prefab": "sharedassets183.assets",
-          "source_root": "MSH_Science_Lab_room_L1_R1_optimized"
+          "source_root": "MSH_Science_Lab_room_L1_R1_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/science-lab-t1-s3.webp",
+            "x": 0.64869,
+            "y": 0.5275,
+            "width": 0.08987,
+            "height": 0.175,
+            "frames": 32,
+            "duration_ms": 7008,
+            "source_clips": ["Take 001"],
+            "bytes": 12804
+          }
         },
         {
           "tier": 1,
@@ -1309,7 +1811,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/science-lab-t1-s6.webp",
           "source_prefab": "sharedassets184.assets",
-          "source_root": "MSH_Science_Lab_room_L1_R2_optimized"
+          "source_root": "MSH_Science_Lab_room_L1_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/science-lab-t1-s6.webp",
+            "x": 0.80174,
+            "y": 0.52333,
+            "width": 0.04793,
+            "height": 0.18333,
+            "frames": 32,
+            "duration_ms": 7008,
+            "source_clips": ["Take 001"],
+            "bytes": 8212
+          }
         },
         {
           "tier": 1,
@@ -1318,7 +1831,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/science-lab-t1-s9.webp",
           "source_prefab": "sharedassets185.assets",
-          "source_root": "MSH_Science_Lab_room_L1_R3_optimized"
+          "source_root": "MSH_Science_Lab_room_L1_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/science-lab-t1-s9.webp",
+            "x": 0.54793,
+            "y": 0.515,
+            "width": 0.03377,
+            "height": 0.2,
+            "frames": 32,
+            "duration_ms": 7008,
+            "source_clips": ["Take 001"],
+            "bytes": 6044
+          }
         },
         {
           "tier": 2,
@@ -1327,7 +1851,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/science-lab-t2-s3.webp",
           "source_prefab": "sharedassets186.assets",
-          "source_root": "MSH_Science_Lab_room_L2_R1_optimized"
+          "source_root": "MSH_Science_Lab_room_L2_R1_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/science-lab-t2-s3.webp",
+            "x": 0.50654,
+            "y": 0.535,
+            "width": 0.07516,
+            "height": 0.1225,
+            "frames": 32,
+            "duration_ms": 7008,
+            "source_clips": ["Take 001"],
+            "bytes": 6534
+          }
         },
         {
           "tier": 2,
@@ -1336,7 +1871,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/science-lab-t2-s6.webp",
           "source_prefab": "sharedassets187.assets",
-          "source_root": "MSH_Science_Lab_room_L2_R2_optimized"
+          "source_root": "MSH_Science_Lab_room_L2_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/science-lab-t2-s6.webp",
+            "x": 0.68736,
+            "y": 0.53333,
+            "width": 0.03922,
+            "height": 0.12,
+            "frames": 32,
+            "duration_ms": 7008,
+            "source_clips": ["Take 001"],
+            "bytes": 5116
+          }
         },
         {
           "tier": 2,
@@ -1345,7 +1891,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/science-lab-t2-s9.webp",
           "source_prefab": "sharedassets188.assets",
-          "source_root": "MSH_Science_Lab_room_L2_R3_optimized"
+          "source_root": "MSH_Science_Lab_room_L2_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/science-lab-t2-s9.webp",
+            "x": 0.5,
+            "y": 0.525,
+            "width": 0.02941,
+            "height": 0.135,
+            "frames": 32,
+            "duration_ms": 7008,
+            "source_clips": ["Take 001"],
+            "bytes": 3390
+          }
         },
         {
           "tier": 3,
@@ -1433,7 +1990,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/storage-room-t2-s9.webp",
           "source_prefab": "sharedassets198.assets",
-          "source_root": "MHS_Storage_L2_R3_optimized"
+          "source_root": "MHS_Storage_L2_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/storage-room-t2-s9.webp",
+            "x": 0.26362,
+            "y": 0.17,
+            "width": 0.53268,
+            "height": 0.3,
+            "frames": 32,
+            "duration_ms": 9024,
+            "source_clips": ["Take 001"],
+            "bytes": 23014
+          }
         },
         {
           "tier": 3,
@@ -1451,7 +2019,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/storage-room-t3-s6.webp",
           "source_prefab": "sharedassets200.assets",
-          "source_root": "MHS_Storage_L3_R2_optimized"
+          "source_root": "MHS_Storage_L3_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/storage-room-t3-s6.webp",
+            "x": 0.12636,
+            "y": 0.16,
+            "width": 0.49346,
+            "height": 0.29333,
+            "frames": 32,
+            "duration_ms": 6304,
+            "source_clips": ["Take 001"],
+            "bytes": 50176
+          }
         },
         {
           "tier": 3,
@@ -1460,7 +2039,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/storage-room-t3-s9.webp",
           "source_prefab": "sharedassets201.assets",
-          "source_root": "MHS_Storage_L3_R3_optimized"
+          "source_root": "MHS_Storage_L3_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/storage-room-t3-s9.webp",
+            "x": 0.2756,
+            "y": 0.17,
+            "width": 0.33115,
+            "height": 0.29,
+            "frames": 32,
+            "duration_ms": 6304,
+            "source_clips": ["Take 001"],
+            "bytes": 25246
+          }
         }
       ]
     },
@@ -1521,7 +2111,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/fitness-room-t2-s9.webp",
           "source_prefab": "sharedassets208.assets",
-          "source_root": "MSH_endurance_room_L2_R3_optimized"
+          "source_root": "MSH_endurance_room_L2_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/fitness-room-t2-s9.webp",
+            "x": 0.69826,
+            "y": 0.715,
+            "width": 0.14052,
+            "height": 0.115,
+            "frames": 32,
+            "duration_ms": 6336,
+            "source_clips": ["Take 001"],
+            "bytes": 14108
+          }
         },
         {
           "tier": 3,
@@ -1548,7 +2149,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/fitness-room-t3-s9.webp",
           "source_prefab": "sharedassets211.assets",
-          "source_root": "MSH_endurance_room_L3_R3_optimized"
+          "source_root": "MSH_endurance_room_L3_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/fitness-room-t3-s9.webp",
+            "x": 0.70697,
+            "y": 0.72,
+            "width": 0.13181,
+            "height": 0.05,
+            "frames": 32,
+            "duration_ms": 6336,
+            "source_clips": ["Take 001"],
+            "bytes": 3442
+          }
         }
       ]
     },
@@ -1627,7 +2239,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/water-purification-t3-s6.webp",
           "source_prefab": "sharedassets220.assets",
-          "source_root": "MSH_Water_Purification_room_L3_R2_optimized"
+          "source_root": "MSH_Water_Purification_room_L3_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/water-purification-t3-s6.webp",
+            "x": 0.71242,
+            "y": 0.67,
+            "width": 0.01089,
+            "height": 0.03333,
+            "frames": 11,
+            "duration_ms": 1364,
+            "source_clips": ["Take 001"],
+            "bytes": 476
+          }
         },
         {
           "tier": 3,
@@ -1636,7 +2259,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/water-purification-t3-s9.webp",
           "source_prefab": "sharedassets221.assets",
-          "source_root": "MSH_Water_Purification_room_L3_R3_optimized"
+          "source_root": "MSH_Water_Purification_room_L3_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/water-purification-t3-s9.webp",
+            "x": 0.48366,
+            "y": 0.605,
+            "width": 0.03377,
+            "height": 0.155,
+            "frames": 11,
+            "duration_ms": 1364,
+            "source_clips": ["Take 001"],
+            "bytes": 2546
+          }
         }
       ]
     },
@@ -1661,7 +2295,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/water-treatment-t1-s6.webp",
           "source_prefab": "sharedassets224.assets",
-          "source_root": "MHS_Water_L1_R2_optimized"
+          "source_root": "MHS_Water_L1_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/water-treatment-t1-s6.webp",
+            "x": 0.439,
+            "y": 0.61333,
+            "width": 0.04684,
+            "height": 0.14333,
+            "frames": 11,
+            "duration_ms": 1364,
+            "source_clips": ["Take 001"],
+            "bytes": 3040
+          }
         },
         {
           "tier": 1,
@@ -1670,7 +2315,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/water-treatment-t1-s9.webp",
           "source_prefab": "sharedassets225.assets",
-          "source_root": "MHS_Water_L1_R3_optimized"
+          "source_root": "MHS_Water_L1_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/water-treatment-t1-s9.webp",
+            "x": 0.30937,
+            "y": 0.605,
+            "width": 0.03486,
+            "height": 0.155,
+            "frames": 11,
+            "duration_ms": 1364,
+            "source_clips": ["Take 001"],
+            "bytes": 2472
+          }
         },
         {
           "tier": 2,
@@ -1679,7 +2335,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/water-treatment-t2-s3.webp",
           "source_prefab": "sharedassets226.assets",
-          "source_root": "MHS_Water_L2_R1_optimized"
+          "source_root": "MHS_Water_L2_R1_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/water-treatment-t2-s3.webp",
+            "x": 0.76634,
+            "y": 0.67,
+            "width": 0.01797,
+            "height": 0.0325,
+            "frames": 11,
+            "duration_ms": 1364,
+            "source_clips": ["Take 001"],
+            "bytes": 822
+          }
         },
         {
           "tier": 2,
@@ -1688,7 +2355,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/water-treatment-t2-s6.webp",
           "source_prefab": "sharedassets227.assets",
-          "source_root": "MHS_Water_L2_R2_optimized"
+          "source_root": "MHS_Water_L2_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/water-treatment-t2-s6.webp",
+            "x": 0.60566,
+            "y": 0.68,
+            "width": 0.01089,
+            "height": 0.03667,
+            "frames": 11,
+            "duration_ms": 1364,
+            "source_clips": ["Take 001"],
+            "bytes": 314
+          }
         },
         {
           "tier": 2,
@@ -1697,7 +2375,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/water-treatment-t2-s9.webp",
           "source_prefab": "sharedassets228.assets",
-          "source_root": "MHS_Water_L2_R3_optimized"
+          "source_root": "MHS_Water_L2_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/water-treatment-t2-s9.webp",
+            "x": 0.30937,
+            "y": 0.605,
+            "width": 0.1024,
+            "height": 0.155,
+            "frames": 11,
+            "duration_ms": 1364,
+            "source_clips": ["Take 001"],
+            "bytes": 3606
+          }
         },
         {
           "tier": 3,
@@ -1724,7 +2413,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/water-treatment-t3-s9.webp",
           "source_prefab": "sharedassets231.assets",
-          "source_root": "MHS_Water_L3_R3_optimized"
+          "source_root": "MHS_Water_L3_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/water-treatment-t3-s9.webp",
+            "x": 0.6634,
+            "y": 0.66,
+            "width": 0.0098,
+            "height": 0.055,
+            "frames": 11,
+            "duration_ms": 1364,
+            "source_clips": ["Take 001"],
+            "bytes": 824
+          }
         }
       ]
     },
@@ -1740,7 +2440,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/weapon-workshop-t1-s9.webp",
           "source_prefab": "sharedassets233.assets",
-          "source_root": "Msh_Weapon_factory_room_l1_R3_optimized"
+          "source_root": "Msh_Weapon_factory_room_l1_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/weapon-workshop-t1-s9.webp",
+            "x": 0.26035,
+            "y": 0.445,
+            "width": 0.05773,
+            "height": 0.27,
+            "frames": 32,
+            "duration_ms": 6016,
+            "source_clips": ["Weapon_Factory_room_l1_V3_Machine_ANI"],
+            "bytes": 15730
+          }
         },
         {
           "tier": 2,
@@ -1749,7 +2460,22 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/weapon-workshop-t2-s9.webp",
           "source_prefab": "sharedassets234.assets",
-          "source_root": "Msh_Weapon_factory_room_l2_R3_optimized"
+          "source_root": "Msh_Weapon_factory_room_l2_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/weapon-workshop-t2-s9.webp",
+            "x": 0.23747,
+            "y": 0.11,
+            "width": 0.52941,
+            "height": 0.575,
+            "frames": 32,
+            "duration_ms": 6016,
+            "source_clips": [
+              "Weapon_Factory_room_l2_V3_Machine_02",
+              "Weapon_Factory_room_l2_V3_Machine_ANI_TV",
+              "Weapon_Factory_room_l3_V3_Machine_ANI_Fan"
+            ],
+            "bytes": 80748
+          }
         },
         {
           "tier": 3,
@@ -1758,7 +2484,21 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/weapon-workshop-t3-s9.webp",
           "source_prefab": "sharedassets235.assets",
-          "source_root": "Msh_Weapon_factory_room_l3_R3_optimized"
+          "source_root": "Msh_Weapon_factory_room_l3_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/weapon-workshop-t3-s9.webp",
+            "x": 0.23638,
+            "y": 0.175,
+            "width": 0.27124,
+            "height": 0.525,
+            "frames": 32,
+            "duration_ms": 6016,
+            "source_clips": [
+              "Weapon_Factory_room_l3_V3_Machine_02",
+              "Weapon_Factory_room_l3_V3_Machine_ANI_Fan"
+            ],
+            "bytes": 49376
+          }
         }
       ]
     },
@@ -1817,7 +2557,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/theme-workshop-t2-s9.webp",
           "source_prefab": "sharedassets339.assets",
-          "source_root": "MSH_DesignFactory_L2_R3_optimized"
+          "source_root": "MSH_DesignFactory_L2_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/theme-workshop-t2-s9.webp",
+            "x": 0.5098,
+            "y": 0.395,
+            "width": 0.03813,
+            "height": 0.395,
+            "frames": 27,
+            "duration_ms": 3321,
+            "source_clips": ["Design_factory_room_l2_V3_ANIM_Wheel_Machine_01"],
+            "bytes": 18814
+          }
         },
         {
           "tier": 3,
@@ -1826,7 +2577,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/theme-workshop-t3-s9.webp",
           "source_prefab": "sharedassets340.assets",
-          "source_root": "MSH_DesignFactory_L3_R3_optimized"
+          "source_root": "MSH_DesignFactory_L3_R3_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/theme-workshop-t3-s9.webp",
+            "x": 0.51198,
+            "y": 0.455,
+            "width": 0.04031,
+            "height": 0.465,
+            "frames": 32,
+            "duration_ms": 6656,
+            "source_clips": ["Design_factory_room_l3_V3_ANIM_Wheel_Machine_01"],
+            "bytes": 24854
+          }
         }
       ]
     },
@@ -1876,7 +2638,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/barbershop-t1-s6.webp",
           "source_prefab": "sharedassets273.assets",
-          "source_root": "Babershop_room_l1_R2_optimized"
+          "source_root": "Babershop_room_l1_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/barbershop-t1-s6.webp",
+            "x": 0.93355,
+            "y": 0.43667,
+            "width": 0.03704,
+            "height": 0.22667,
+            "frames": 27,
+            "duration_ms": 3321,
+            "source_clips": ["Babershop_room_l2_V3_BarberPole"],
+            "bytes": 27406
+          }
         },
         {
           "tier": 2,
@@ -1885,7 +2658,18 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/barbershop-t2-s6.webp",
           "source_prefab": "sharedassets274.assets",
-          "source_root": "Babershop_room_l2_R2_optimized"
+          "source_root": "Babershop_room_l2_R2_optimized",
+          "motion": {
+            "file": "/assets/room-scenes/apk/motion/barbershop-t2-s6.webp",
+            "x": 0.93137,
+            "y": 0.42667,
+            "width": 0.03595,
+            "height": 0.24667,
+            "frames": 27,
+            "duration_ms": 3321,
+            "source_clips": ["Babershop_room_l2_V3_BarberPole"],
+            "bytes": 24670
+          }
         }
       ]
     },

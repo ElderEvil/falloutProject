@@ -15,10 +15,17 @@ import {
   isOverseersOffice,
   takesCrew,
 } from '../models/roomParts'
-import { getRoomDetailScene, getRoomGridScene } from '../models/roomScenes'
+import {
+  getKnownRoomSceneAspect,
+  getRoomDetailScene,
+  getRoomGridScene,
+  getRoomSceneMotion,
+  gridSceneForSource,
+} from '../models/roomScenes'
 import { useFallbackImage } from '../composables/useFallbackImage'
 import { getRoomSegmentCount } from '../utils/room'
 import ElevatorDoors from './ElevatorDoors.vue'
+import RoomSceneMotion from './RoomSceneMotion.vue'
 import TooltipLabel from './TooltipLabel.vue'
 
 // Only vaults with an Office need it.
@@ -52,6 +59,15 @@ const { url: roomImageUrl, onError: imageFailed } = useFallbackImage(() => [
   getRoomDetailScene(props.room),
   getRoomImageUrl(props.room.image_url),
 ])
+const detailScene = computed(() => getRoomDetailScene(props.room))
+const sceneMotion = computed(() => {
+  const detail = detailScene.value
+  const url = roomImageUrl.value
+  if (!detail || !url) return null
+  if (url !== detail && url !== gridSceneForSource(detail)) return null
+  return getRoomSceneMotion(detail)
+})
+const sceneAspect = computed(() => getKnownRoomSceneAspect(detailScene.value) ?? 1.53)
 
 const emit = defineEmits<{
   click: [room: Room, event: MouseEvent | KeyboardEvent]
@@ -175,6 +191,11 @@ function handleDragLeave(event: DragEvent): void {
         :fetchpriority="room.name.trim().toLowerCase() === 'vault door' ? 'high' : 'auto'"
         decoding="async"
         @error="imageFailed"
+      />
+      <RoomSceneMotion
+        v-if="showRoomImages && roomImageUrl && sceneMotion"
+        :motion="sceneMotion"
+        :aspect="sceneAspect"
       />
       <!-- 1-unit cells (elevator, corridors saved before they were 3 units): icon only, no text -->
       <div v-if="isSmallCell && !showsDoors" class="small-cell-icon">

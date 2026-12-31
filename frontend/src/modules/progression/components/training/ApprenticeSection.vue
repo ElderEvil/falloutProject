@@ -6,18 +6,16 @@ import { useGameBalance } from '@/core/composables/useGameBalance'
 import { useNow } from '@/core/composables/useNow'
 import { apprenticeProgress } from '@/modules/dwellers/models/apprentice'
 import TerminalEmptyState from '@/core/components/common/TerminalEmptyState.vue'
-import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
+import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 
-const dwellerStore = useDwellerFilterStore()
+const roster = useVaultRoster()
 const roomStore = useRoomStore()
 
 const now = useNow(1000)
 const { training } = useGameBalance()
 
-const apprentices = computed(() =>
-  dwellerStore.dwellers.filter((dweller) => !!dweller.apprentice_stat)
-)
+const apprentices = computed(() => roster.value.filter((dweller) => !!dweller.apprentice_stat))
 
 const roomLookup = computed(() => {
   const lookup = new Map<string, { name: string; tier: number }>()

@@ -10,6 +10,8 @@ import TrainingQueuePanel from '@/modules/progression/components/training/Traini
 import { useTrainingStore } from '@/modules/progression/stores/training'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
+import ApprenticeSection from '@/modules/progression/components/training/ApprenticeSection.vue'
+import axios from '@/core/plugins/axios'
 import TrainingProgressCard from '@/modules/progression/components/training/TrainingProgressCard.vue'
 
 // Mock training service to prevent real HTTP calls
@@ -124,6 +126,60 @@ describe('TrainingQueuePanel', () => {
     await flushPromises()
     expect(wrapper.get('button[aria-label="Repeat training"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Training Queue')
+  })
+
+  it('names trainees and lists apprentices beyond the first page of a large vault', async () => {
+    const roster = Array.from({ length: 101 }, (_, index) => ({
+      id: `d-${index}`,
+      first_name: 'Resident',
+      last_name: `${index}`,
+      thumbnail_url: null as string | null,
+      apprentice_stat: null as string | null,
+    }))
+    Object.assign(roster[100]!, {
+      first_name: 'Ada',
+      last_name: 'Late',
+      thumbnail_url: '/ada.png',
+      apprentice_stat: 'strength',
+    })
+    vi.mocked(axios.get).mockImplementation(async (url, config) => {
+      if (!String(url).includes('dwellers')) return { data: [] }
+      const query = new URL(String(url), 'http://test').searchParams
+      const read = (key: string, fallback: number) =>
+        Number(config?.params?.[key] ?? query.get(key) ?? fallback)
+      // The API returns 100 dwellers unless the caller asks for more.
+      const skip = read('skip', 0)
+      return { data: roster.slice(skip, skip + read('limit', 100)) }
+    })
+    vi.mocked(trainingService.getVaultTrainings).mockResolvedValue([
+      {
+        id: 't-1',
+        room_id: 'r1',
+        dweller_id: 'd-100',
+        status: 'active',
+        stat_being_trained: 'endurance',
+        current_stat_value: 9,
+        target_stat_value: 10,
+        progress: 0,
+        started_at: new Date().toISOString(),
+        estimated_completion_at: new Date(Date.now() + 3_600_000).toISOString(),
+      },
+    ] as any)
+    try {
+      vaultStore.loadedVaults['vault-1'] = { id: 'vault-1' } as any
+      vaultStore.activeVaultId = 'vault-1'
+      wrapper = mount(TrainingQueuePanel, { global: { stubs: { Icon: true } } })
+      const apprentices = mount(ApprenticeSection, { global: { stubs: { Icon: true } } })
+      await flushPromises()
+
+      const card = wrapper.getComponent(TrainingProgressCard)
+      expect(card.props('dwellerName')).toBe('Ada Late')
+      expect(card.props('dwellerImage')).toBe('/ada.png')
+      expect(apprentices.text()).toContain('Ada Late')
+    } finally {
+      vi.mocked(axios.get).mockResolvedValue({ data: [] })
+      vi.mocked(trainingService.getVaultTrainings).mockResolvedValue([])
+    }
   })
 
   it('groups each trainee once by room, soonest first within each room', async () => {

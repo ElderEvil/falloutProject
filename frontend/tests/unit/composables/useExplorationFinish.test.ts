@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import axios from '@/core/plugins/axios'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useExplorationStore } from '@/modules/exploration/stores/exploration'
+import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useExplorationFinish } from '@/modules/exploration/composables/useExplorationFinish'
 import type { Exploration } from '@/modules/exploration/stores/exploration'
@@ -48,6 +49,22 @@ describe('useExplorationFinish', () => {
     // Both dweller projections belong to the completing store action, so the
     // composable issues no roster request of its own.
     expect(axios.get).not.toHaveBeenCalledWith(expect.stringContaining('/dwellers/vault/'))
+  })
+
+  it('names a returning dweller beyond the first page of a big vault', async () => {
+    const roster = useDwellerFilterStore()
+    roster.allDwellers = [{ id: 'dweller-1', first_name: 'Lucy', last_name: 'MacLean' }] as never
+    roster.allDwellersLoadedVaultId = 'vault-1'
+    vi.mocked(axios.get).mockResolvedValue({ data: { id: 'vault-1' } })
+
+    const finish = useExplorationFinish(() => 'vault-1')
+    await finish.finishExploration(
+      'exploration-1',
+      async () => ({ rewards_summary: {} }) as never,
+      'Failed to finish exploration'
+    )
+
+    expect(finish.completedDwellerName.value).toBe('Lucy MacLean')
   })
 
   it('does not refresh when the finish action fails', async () => {

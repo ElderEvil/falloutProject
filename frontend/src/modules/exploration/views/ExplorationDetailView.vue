@@ -5,6 +5,7 @@ import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
+import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import { getDwellerDisplayName } from '@/modules/dwellers/models/dweller'
 import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
 import { usePolling } from '@/core/composables/usePolling'
@@ -35,6 +36,7 @@ const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const { filter: dwellerStore } = useDwellerStore()
+const roster = useVaultRoster()
 const explorationStore = useExplorationStore()
 const siteStore = useExpeditionSiteStore()
 const { isCollapsed } = useSidePanel()
@@ -75,7 +77,7 @@ const exploration = computed(() => {
 const dweller = computed(() => {
   if (!exploration.value) return null
   return (
-    dwellerStore.dwellers.find((d) => d.id === exploration.value!.dweller_id) ??
+    roster.value.find((d) => d.id === exploration.value!.dweller_id) ??
     dwellerStore.detailedDwellers[exploration.value.dweller_id] ??
     null
   )

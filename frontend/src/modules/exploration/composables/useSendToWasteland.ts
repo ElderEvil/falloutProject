@@ -1,7 +1,7 @@
 import { notifyErrorOnce } from '@/core/utils/errorHandler'
 import { computed, ref } from 'vue'
 import { useAuthStore } from '@/modules/auth/stores/auth'
-import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
+import { getVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import { isMature, type Dweller } from '@/modules/dwellers/models/dweller'
 import { useExplorationStore } from '@/modules/exploration/stores/exploration'
 import { explorationApi } from '@/modules/exploration/api/exploration'
@@ -32,7 +32,6 @@ export interface WastelandPrefill {
  */
 export function useSendToWasteland(vaultId: () => string | null) {
   const authStore = useAuthStore()
-  const { filter: dwellerStore } = useDwellerStore()
   const explorationStore = useExplorationStore()
   const toast = useToast()
 
@@ -87,7 +86,7 @@ export function useSendToWasteland(vaultId: () => string | null) {
     prefill?: WastelandPrefill
   ) => {
     const candidate =
-      knownDweller ?? dwellerStore.dwellers.find((subject) => subject.id === dweller.dwellerId)
+      knownDweller ?? getVaultRoster().find((subject) => subject.id === dweller.dwellerId)
     if (candidate && !isMature(candidate)) {
       toast.error(`${dweller.firstName} is too young for the wasteland`)
       return

@@ -1,7 +1,7 @@
 import { notifyErrorOnce } from '@/core/utils/errorHandler'
 import { ref, toValue, type MaybeRefOrGetter } from 'vue'
 import { useAuthStore } from '@/modules/auth/stores/auth'
-import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
+import { getVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import { getDwellerDisplayName } from '@/modules/dwellers/models/dweller'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useExplorationStore, type RewardsSummary } from '../stores/exploration'
@@ -20,7 +20,6 @@ export interface FinishExplorationOptions {
 
 export function useExplorationFinish(vaultId?: MaybeRefOrGetter<string | undefined>) {
   const authStore = useAuthStore()
-  const { filter: dwellerStore } = useDwellerStore()
   const vaultStore = useVaultStore()
   const explorationStore = useExplorationStore()
 
@@ -75,7 +74,7 @@ export function useExplorationFinish(vaultId?: MaybeRefOrGetter<string | undefin
 
       if (result === null) return
       if (result?.rewards_summary) {
-        const dweller = dwellerStore.dwellers.find((d) => d.id === exploration.dweller_id)
+        const dweller = getVaultRoster().find((d) => d.id === exploration.dweller_id)
         const dwellerName = options.dwellerName ?? (getDwellerDisplayName(dweller) || 'Dweller')
         explorationStore.acknowledgeSseReward(exploration.dweller_id)
         openRewards(result.rewards_summary as unknown as RewardsSummary, dwellerName, explorationId)

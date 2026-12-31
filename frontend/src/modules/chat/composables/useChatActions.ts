@@ -7,6 +7,7 @@ import type {
   RecallExplorationAction,
 } from '../models/chat'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
+import { getVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useExplorationStore } from '@/modules/exploration/stores/exploration'
@@ -74,7 +75,7 @@ export function useChatActions(options: UseChatActionsOptions) {
 
     isPerformingAction.value = true
     try {
-      const dweller = dwellerStore.dwellers.find((d) => d.id === options.dwellerId)
+      const dweller = getVaultRoster().find((d) => d.id === options.dwellerId)
       if (!dweller) {
         toast.error('Dweller not found')
         return false
@@ -110,12 +111,12 @@ export function useChatActions(options: UseChatActionsOptions) {
           return occupancy < capacity
         }
         let availableTrainingRoom = matchingStatRooms.find((r) => {
-          const occupancy = dwellerStore.dwellers.filter((d) => d.room_id === r.id).length
+          const occupancy = getVaultRoster().filter((d) => d.room_id === r.id).length
           return hasCapacity(r, occupancy)
         })
         if (!availableTrainingRoom) {
           availableTrainingRoom = trainingRooms.find((r) => {
-            const occupancy = dwellerStore.dwellers.filter((d) => d.room_id === r.id).length
+            const occupancy = getVaultRoster().filter((d) => d.room_id === r.id).length
             return hasCapacity(r, occupancy)
           })
         }
@@ -167,7 +168,7 @@ export function useChatActions(options: UseChatActionsOptions) {
     }
     if (!options.sendWasteland) return Promise.resolve(false)
 
-    const dweller = dwellerStore.dwellers.find((d) => d.id === options.dwellerId)
+    const dweller = getVaultRoster().find((d) => d.id === options.dwellerId)
     if (!dweller) {
       toast.error('Dweller not found')
       return Promise.resolve(false)

@@ -22,6 +22,7 @@ import { useDwellerDeathStore } from '@/modules/dwellers/stores/dwellerDeath'
 import type { MapPlaceLink } from '@/modules/dwellers/models/dweller'
 import { canUseRadaway } from '@/modules/dwellers/models/dweller'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
+import { getVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useSendToWasteland } from '@/modules/exploration/composables/useSendToWasteland'
 import { formatHeading } from '@/modules/map/utils/bearing'
@@ -263,7 +264,7 @@ const handleChatSendConfirm = async (payload: {
   if (sendWasteland.isSending.value) return false
 
   // The roster list carries room_id; the full detail shape exposes room only.
-  const dweller = dwellerStore.dwellers.find((d) => d.id === props.dwellerId)
+  const dweller = getVaultRoster().find((d) => d.id === props.dwellerId)
   const originalRoomId = dweller?.room_id ?? null
   let releasedRoom = false
 

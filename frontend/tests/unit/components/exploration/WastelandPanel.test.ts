@@ -181,6 +181,26 @@ describe('WastelandPanel', () => {
       ).toBe(false)
     })
 
+    it('knows dwellers beyond the first page of a big vault', async () => {
+      dwellerStore.allDwellers = [
+        {
+          id: 'dweller-1',
+          first_name: 'Test',
+          age_group: 'adult',
+          visual_attributes: { race: 'super_mutant' },
+        },
+      ] as never
+      dwellerStore.allDwellersLoadedVaultId = 'test-vault-id'
+      const wrapper = mountPanel()
+
+      await drop(wrapper, { firstName: 'Test' })
+      await flushPromises()
+
+      expect(
+        wrapper.findComponent({ name: 'ExplorationDurationModal' }).props('allowRadaway')
+      ).toBe(false)
+    })
+
     it('opens the duration modal on drop-dweller', async () => {
       const wrapper = mountPanel()
       await flushPromises()

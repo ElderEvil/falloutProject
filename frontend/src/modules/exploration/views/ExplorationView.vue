@@ -9,6 +9,7 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useToast } from '@/core/composables/useToast'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
+import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import { getDwellerDisplayName } from '@/modules/dwellers/models/dweller'
 import { useQuestStore } from '@/modules/progression/stores/quest'
 import { useSidePanel } from '@/core/composables/useSidePanel'
@@ -48,6 +49,7 @@ const toast = useToast()
 const vaultStore = useVaultStore()
 const { isCollapsed } = useSidePanel()
 const { filter: dwellerStore } = useDwellerStore()
+const roster = useVaultRoster()
 const explorationStore = useExplorationStore()
 const questStore = useQuestStore()
 
@@ -230,7 +232,7 @@ const loadData = async () => {
     // The roster read is vault-guarded, so adopt this vault before loading it.
     await vaultStore.ensureVaultLoaded(id)
     if (stale()) return
-    await dwellerStore.fetchDwellersByVault(id)
+    await dwellerStore.fetchAllDwellers(id)
     if (stale()) return
     await questStore.fetchVaultQuests(id)
     if (stale()) return
@@ -317,7 +319,7 @@ const selectedExploration = computed(() => {
 })
 
 const getDwellerById = (dwellerId: string) => {
-  return dwellerStore.dwellers.find((d) => d.id === dwellerId)
+  return roster.value.find((d) => d.id === dwellerId)
 }
 
 const getDetailedDweller = (dwellerId: string) => {
@@ -333,7 +335,7 @@ const getPartyMembersForQuest = (questId: string) => {
   const party = questStore.questPartyMap[questId]
   if (!party) return []
   return party
-    .map((p) => dwellerStore.dwellers.find((d) => d.id === p.dweller_id))
+    .map((p) => roster.value.find((d) => d.id === p.dweller_id))
     .filter((d): d is NonNullable<typeof d> => d !== undefined)
 }
 
@@ -341,7 +343,7 @@ const getPartyMembersForExploration = (explorationId: string) => {
   const party = explorationStore.explorationPartyMap[explorationId]
   if (!party) return []
   return party
-    .map((p) => dwellerStore.dwellers.find((d) => d.id === p.dweller_id))
+    .map((p) => roster.value.find((d) => d.id === p.dweller_id))
     .filter((d): d is NonNullable<typeof d> => d !== undefined)
 }
 

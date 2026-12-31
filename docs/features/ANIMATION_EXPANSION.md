@@ -72,16 +72,17 @@ The APK contains six pet species and 47 real `PetPiece` pieces (plus 4 placehold
 rigs, every breed/coat texture and every playable clip are extracted and wired through the shared
 rig pipeline, production `VaultActor`/`CombatPet`, and the motion lab picker.
 
-| Species | Bones | Playable clips (excl. carrier spawn) | Breeds / art | Notes |
+| Species | Bones | Playable clips (incl. carrier spawn) | Breeds / art | Notes |
 | --- | ---: | ---: | ---: | --- |
-| Cat | 22 | 19 | 19 | 3 attacks, fight stand, 11 idles, stand/sad, walk/run |
-| Dog | 20 | 38 | 22 | 19 upright + 19 floppy-ear clips; 15 floppy-eared breeds use the paired motion set |
-| Macaw | 16 | 22 | 3 | Ground/fly walk, run-fly, fly transitions, 11 idles, 3 attacks |
-| Mini Deathclaw | 21 | 9 | 1 | Stand/sad/walk/run, 3 idles, fight stand and attack |
-| Rollerbrain | 7 | 12 | 1 | Stand/sad/walk/run, 4 idles, 3 attacks and fight stand |
-| Floating Drone / Alien Drone | 9 | 8 | 1 | Ground/fly walk, fly transitions, idle/stand/sad/attack |
+| Cat | 22 | 20 | 19 | 3 attacks, fight stand, 11 idles, stand/sad, walk/run, carrier spawn |
+| Dog | 20 | 40 | 22 | 19 upright + 19 floppy-ear clips and both carrier spawns; 15 floppy-eared breeds use the paired motion set |
+| Macaw | 16 | 23 | 3 | Ground/fly walk, run-fly, fly transitions, 11 idles, 3 attacks, carrier spawn |
+| Mini Deathclaw | 21 | 10 | 1 | Stand/sad/walk/run, 3 idles, fight stand, attack, carrier spawn |
+| Rollerbrain | 7 | 13 | 1 | Stand/sad/walk/run, 4 idles, 3 attacks, fight stand, carrier spawn |
+| Floating Drone / Alien Drone | 9 | 9 | 1 | Ground/fly walk, fly transitions, idle/stand/sad/attack, carrier spawn |
 
-All extracted pet clips exclude the 6 `PetCarrier` spawn clips. `PetPiece` metadata is the source
+The extracted pet clips include the authored `PetCarrier` spawn clips normalized as
+`CarrierSpawn` (dogs also carry `CarrierSpawn_floppy` for floppy-eared breeds). `PetPiece` metadata is the source
 of truth for breed sprite rects (`pet_atlas0..6`); `pets.webp` packs all 47 pieces with normalized
 clip keys (`Stand`, `Walk`, `Idle01`, `Fight_Attack`, plus flight clips where the species has them).
 `isFlyingPet()` keeps parrots and alien drones on the flying offset; `vaultPet()` resolves all
@@ -95,7 +96,8 @@ Remaining pet polish options:
    hover height, gentle bob and facing-aware banking are styled in `CombatPet`; ground pets keep
    their planted shadows and scales.
 2. **Pet carrier / storage UI (complete):** `PetFigure.vue` backs the carrier reveal
-   (`PetCarrierOpenModal.vue`, `Idle01`) and stored-pet cards (`StorageItemCard.vue`, `Stand`)
+   (`PetCarrierOpenModal.vue`: the renderer plays `CarrierSpawn`, the clip's closing hop into view, once and settles into `Idle01`) and
+   stored-pet cards (`StorageItemCard.vue`, `Stand`)
    with the shared pet rig, keeping the catalog image and paw fallback when Living Vault is
    off, reduced motion is set, or the pet has no rig.
 3. **Pet combat semantics (partial):** `useCombatPlayback` schedules the companion strike before windup from the

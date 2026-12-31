@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { Pose, readSkeletonJson } from '@fallout/rigby2d'
-import { clipSampleTime } from '@fallout/rigby2d/renderer'
+import { petClipSeconds } from '@fallout/rigby2d/pets'
+import pets from '../../../../../packages/rigby2d/assets/pets/pets.json'
+import { clipAfterEntrance, clipSampleTime } from '@fallout/rigby2d/renderer'
 // @ts-expect-error - vendored JS modules do not publish declarations for these internals
 import { AnimationState } from '../../../../../packages/rigby2d/runtime/core/state.js'
 // @ts-expect-error - vendored JS modules do not publish declarations for these internals
@@ -671,5 +673,40 @@ describe('Rigby2D runtime regressions', () => {
     expect(clipSampleTime('dead', 5, 2)).toBe(2)
     expect(clipSampleTime('attack', 5, 2)).toBe(1)
     expect(clipSampleTime('idle', 5, 2)).toBe(1)
+  })
+
+  it('plays a pet entrance once and then idles', () => {
+    expect(clipAfterEntrance('CarrierSpawn', false)).toBe('CarrierSpawn')
+    expect(clipAfterEntrance('CarrierSpawn', true)).toBe('Idle01')
+    expect(clipAfterEntrance('Stand', true)).toBe('Stand')
+  })
+
+  it.each([
+    ['cat', 'Abyssinian'],
+    ['dog', 'Husky'],
+    ['macaw', 'Macaw'],
+    ['mini-deathclaw', 'BabyDeathclaw'],
+    ['rollerbrain', 'Rollerbrain'],
+    ['drone', 'AlienDrone'],
+  ] as const)('keeps only the closing hop of the %s carrier clip', (species, coat) => {
+    // The full clip runs over five seconds, three of them with the pet hidden in its box.
+    const seconds = petClipSeconds({ species, coat }, 'CarrierSpawn')
+    expect(seconds).toBeGreaterThan(0.1)
+    expect(seconds).toBeLessThan(1.5)
+  })
+
+  it.each(
+    Object.entries(pets).flatMap(([species, rig]) =>
+      Object.entries(rig.clips)
+        .filter(([key]) => key.startsWith('CarrierSpawn'))
+        .map(([key, clip]) => ({ species, key, clip, clips: rig.clips }))
+    )
+  )('lands the $species $key hop upright where its idle starts', ({ key, clip, clips }) => {
+    const idle = (clips as Record<string, typeof clip>)[key.replace('CarrierSpawn', 'Idle01')]!
+    const [x, y, angle] = clip.tracks[0]!.map((track) => track.at(-1)!)
+    const [idleX, idleY, idleAngle] = idle.tracks[0]!.map((track) => track[0]!)
+    expect(x).toBeCloseTo(idleX!, 1)
+    expect(y).toBeCloseTo(idleY!, 1)
+    expect(Math.cos(((angle! - idleAngle!) * Math.PI) / 180)).toBeGreaterThan(0.8)
   })
 })

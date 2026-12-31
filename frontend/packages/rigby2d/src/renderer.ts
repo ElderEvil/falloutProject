@@ -277,6 +277,11 @@ export function clipSampleTime(clip: string, time: number, duration: number): nu
   return holding ? Math.min(time, duration) : time % duration
 }
 
+/** A pet hops out of its carrier once, then stays on the card in its idle. */
+export function clipAfterEntrance(clip: string, entered: boolean): string {
+  return clip === 'CarrierSpawn' && entered ? 'Idle01' : clip
+}
+
 export function animateRig(
   canvas: HTMLCanvasElement,
   rig: {
@@ -307,6 +312,7 @@ export function animateRig(
   let previous = ''
   let previousPhase: CombatBeat['phase'] | undefined
   let time = 0
+  let entered = false
   let cueFresh = false
   const weaponSlot = skeleton.slots.find((s) => s.name === 'weapon')
   const weapon = weaponSlot?.attachment
@@ -365,7 +371,8 @@ export function animateRig(
   })
   const draw = (playback: PlaybackState, dt: number, ambient: boolean) => {
     if (!lookup) return
-    const { clip: requested, speed, beat, expression } = playback
+    const { speed, beat, expression } = playback
+    const requested = clipAfterEntrance(playback.clip, entered)
     const guard = requested === 'guard'
     const gesture = gestures.has(requested)
     const animation = resolveAnimation(
@@ -427,6 +434,7 @@ export function animateRig(
       cueFresh = false
     }
     time = nextTime
+    if (clip === 'CarrierSpawn' && time >= animation.duration) entered = true
     const transform = clipTransform(framing?.[animation.name], baseScale, size)
     const root = pose.local[0]
     // Keep the same world scale and floor even when a prop needs a wider viewport.

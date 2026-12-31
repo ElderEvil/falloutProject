@@ -27,6 +27,10 @@ from extract_fallout_dweller_motion import eval_keys, extract_curves, q_rotate
 from PIL import Image
 
 FPS = 30
+# The authored carrier clip walks the pet to a carrier box and hides it inside for about three
+# seconds. The reveal card has no box, so only the closing hop is kept, from the frame where
+# the body is this close (rig units) to where it settles and the whole pet fits its canvas.
+CARRIER_VISIBLE_X = 45
 OUT = Path("frontend/packages/rigby2d/assets/pets")
 SHEET_COLUMNS = 8
 SHEET_CELL = (512, 256)
@@ -36,6 +40,7 @@ SPECIES: dict[str, dict[str, Any]] = {
     "cat": {
         "renderer": "MSH_Cat",
         "prefix": "ANI_Cat_",
+        "carrier_clips": ["MSH_Cat_PetCarrier_Spawn_01"],
         "scale": 100,
         "facing": -1,
         "folder": "Cat",
@@ -43,6 +48,10 @@ SPECIES: dict[str, dict[str, Any]] = {
     "dog": {
         "renderer": "MSH_Dog",
         "prefix": "Dog_",
+        "carrier_clips": [
+            "Dog_PetCarrier_Spawn_01",
+            "Dog_PetCarrierFloppyEars_Spawn_01",
+        ],
         "scale": 230,
         "facing": 1,
         "folder": "Dog",
@@ -50,6 +59,7 @@ SPECIES: dict[str, dict[str, Any]] = {
     "macaw": {
         "renderer": "MSH_Macaw",
         "prefix": "Macaw_",
+        "carrier_clips": ["Macaw_PetCarrier_Spawn_01"],
         "scale": 280,
         "facing": 1,
         "folder": "Macaw",
@@ -57,6 +67,7 @@ SPECIES: dict[str, dict[str, Any]] = {
     "mini-deathclaw": {
         "renderer": "MiniDeathClawRig:Mesh",
         "prefix": "ANI_MiniDeathclaw_",
+        "carrier_clips": ["ANI_MiniDeathclaw_PetCarrier_Spawn_01"],
         "scale": 120,
         "facing": 1,
         "folder": "MiniDeathclaw",
@@ -64,6 +75,7 @@ SPECIES: dict[str, dict[str, Any]] = {
     "rollerbrain": {
         "renderer": "Rollerbrain_Rig:MSH_Rollerbrain",
         "prefix": "ANI_Rollerbrain_",
+        "carrier_clips": ["ANI_Rollerbrain_PetCarrier_Spawn_01"],
         "scale": 180,
         "facing": -1,
         "folder": "Rollerbrain",
@@ -71,6 +83,7 @@ SPECIES: dict[str, dict[str, Any]] = {
     "drone": {
         "renderer": "AlienDrone_Rig:AlienDrone_Mesh",
         "prefix": "Drone_",
+        "carrier_clips": ["Drone_PetCarrier_Spawn"],
         "scale": 220,
         "facing": 1,
         "folder": "FloatingDrone",
@@ -255,8 +268,10 @@ def sample(
     scale: float,
     facing: int,
     rest: dict[str, dict[str, tuple[bool, list[tuple[Any, ...]]]]],
+    fixed_signs: dict[str, int] | None = None,
+    entrance: bool = False,
 ) -> tuple[dict, list[int]]:
-    """Sample a Unity clip into Rigby2D bone tracks and basis signs."""
+    """Sample a Unity clip, or just its closing entrance, into Rigby2D bone tracks and basis signs."""
     curves = {path.split("/")[-1]: c for path, c in finite_curves(clip).items()}
     frames = round(
         FPS
@@ -265,29 +280,52 @@ def sample(
             for channels in curves.values()
         )
     )
+    start = 0
+    if entrance and fixed_signs is not None:
+        root = curves[bones[0]["name"]]
+        body = root["pos"][1]
+        x = [eval_keys(body, i / FPS, quat=False)[0] * scale for i in range(frames + 1)]
+        start = 1 + max(
+            i for i in range(frames) if abs(x[i] - x[-1]) > CARRIER_VISIBLE_X
+        )
+        # Some pets hop out facing the other way, turned out of plane. Reflect the whole pose so
+        # they face their idle direction; a planar rotation would show them upside down.
+        turn = q_rotate(
+            eval_keys(root["rot"][1], frames / FPS, quat=True), (0.0, 0.0, 1.0)
+        )[2]
+        if (turn > 0) != (fixed_signs[bones[0]["name"]] == facing):
+            facing = -facing
+            fixed_signs = {**fixed_signs, "root": facing}
     tracks = []
     # Unity rigs can reflect an axis by turning 180 degrees out of plane.
     # Bake the sign into each local basis so Rigby only needs planar rotations.
     signs = {"root": facing}
     for bone in bones:
         channels = curves.get(bone["name"]) or rest[bone["name"]]
-        parent = signs[bone["parent"]]
+        parent = (
+            fixed_signs.get(bone["parent"], facing)
+            if fixed_signs is not None
+            else signs[bone["parent"]]
+        )
         # Source prefabs face left when facing is -1. Reflect the entire pose at its root.
         mirror = facing if bone["parent"] == "root" else 1
         x, y, angles = [], [], []
-        for i in range(frames + 1):
+        for i in range(start, frames + 1):
             pos = eval_keys(channels["pos"][1], i / FPS, quat=False)
             rot = eval_keys(channels["rot"][1], i / FPS, quat=True)
             axis = q_rotate(rot, (1.0, 0.0, 0.0))
-            signs[bone["name"]] = parent * (
-                1 if q_rotate(rot, (0.0, 0.0, 1.0))[2] > 0 else -1
-            )
+            if fixed_signs is not None:
+                signs[bone["name"]] = fixed_signs.get(bone["name"], parent)
+            else:
+                signs[bone["name"]] = parent * (
+                    1 if q_rotate(rot, (0.0, 0.0, 1.0))[2] > 0 else -1
+                )
             x.append(round(pos[0] * scale * mirror, 3))
             y.append(round(pos[1] * scale * parent * mirror, 3))
             angles.append(math.atan2(axis[1] * parent * mirror, axis[0] * mirror))
         angle = np.degrees(np.unwrap(angles)).round(3).tolist()
         tracks.append([v[:1] if min(v) == max(v) else v for v in (x, y, angle)])
-    return {"source": clip.m_Name, "frames": frames, "tracks": tracks}, [
+    return {"source": clip.m_Name, "frames": frames - start, "tracks": tracks}, [
         signs[b["name"]] for b in bones
     ]
 
@@ -304,10 +342,13 @@ CLIP_RENAMES = {
 
 def clip_key(species: str, name: str, prefix: str) -> str:
     """Normalize a species clip name into the shared rig vocabulary."""
+    if "PetCarrier" in name:
+        floppy = species == "dog" and "FloppyEars" in name
+        return "CarrierSpawn_floppy" if floppy else "CarrierSpawn"
     key = name.removeprefix(prefix)
     if species == "dog":
         floppy = "FloppyEars" in key
-        key = key.replace("_FloppyEars", "")
+        key = key.replace("_FloppyEars", "").replace("FloppyEars", "")
         key = key.replace("Idle_", "Idle")
         if floppy:
             key += "_floppy"
@@ -345,16 +386,42 @@ def build(
     prefix = config["prefix"]
     motions = {}
     signs = []
+    fixed_signs: dict[str, int] | None = None
     for name, clip in sorted(clips.items()):
-        if not name.startswith(prefix) or "PetCarrier" in name:
+        if not name.startswith(prefix) and name not in config.get("carrier_clips", ()):
             continue
         key = clip_key(species, name, prefix)
+        if key.startswith("CarrierSpawn"):
+            if fixed_signs is None:
+                raise ValueError(f"Carrier clip {name} sampled before a reference clip")
+            motions[key], _ = sample(
+                clip,
+                bones,
+                config["scale"],
+                config["facing"],
+                rest,
+                fixed_signs,
+                entrance=True,
+            )
+            continue
         motions[key], basis = sample(
             clip, bones, config["scale"], config["facing"], rest
         )
         if signs and signs != basis:
             raise ValueError(f"Inconsistent joint axes in {name}")
+        if fixed_signs is None:
+            fixed_signs = {"root": config["facing"]}
+            fixed_signs.update(
+                {bone["name"]: sign for bone, sign in zip(bones, basis, strict=True)}
+            )
         signs = basis
+    for key in [key for key in motions if key.startswith("CarrierSpawn")]:
+        # Land the hop where the idle starts, so the pet does not jump between the two clips.
+        idle = motions[key.replace("CarrierSpawn", "Idle01")]["tracks"][0]
+        hop = motions[key]["tracks"][0]
+        for axis in (0, 1):
+            shift = idle[axis][0] - hop[axis][-1]
+            hop[axis] = [round(v + shift, 3) for v in hop[axis]]
     if not motions:
         raise ValueError(f"No clips found for {species}")
     poses = [
@@ -542,13 +609,12 @@ def main() -> None:
             if obj.type.name != "AnimationClip":
                 continue
             name = obj.peek_name() or ""
-            if "PetCarrier" in name:
-                continue
             species = next(
                 (
                     key
                     for key, config in SPECIES.items()
-                    if name.startswith(config["prefix"])
+                    if (name.startswith(config["prefix"]) and "PetCarrier" not in name)
+                    or name in config.get("carrier_clips", ())
                 ),
                 None,
             )

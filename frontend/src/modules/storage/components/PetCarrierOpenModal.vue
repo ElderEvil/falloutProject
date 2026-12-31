@@ -53,7 +53,12 @@ const stats = computed(() => (pet.value ? getPetStats(pet.value.effect) : []))
         class="w-full max-w-xs shrink-0"
       >
         <template #media>
-          <PetFigure :pet="pet" clip="Idle01" class="h-[min(22vh,12rem)] w-full">
+          <!-- The entrance starts mid-hop, so the pet fades in with its first painted frame. -->
+          <PetFigure
+            :pet="pet"
+            clip="CarrierSpawn"
+            class="h-[min(22vh,12rem)] w-full [&_canvas:not(.invisible)]:animate-in [&_canvas:not(.invisible)]:fade-in [&_canvas:not(.invisible)]:duration-300"
+          >
             <template #fallback>
               <ItemIcon
                 :item="{ image_url: pet.image_url, name: pet.name }"

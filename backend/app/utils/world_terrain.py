@@ -146,17 +146,16 @@ def explored_mask(
         reveal_at(home, HOME_REVEAL_TILES)
     for point in known:
         reveal_at(point, SITE_REVEAL_TILES)
-    for point in trail_points:
-        reveal_at(point, TRAIL_REVEAL_TILES)
+    # Trails take many small steps and runs retrace the same ground, so each tile is revealed around once.
+    walked = {(wire_to_tile(x, tiles), wire_to_tile(y, tiles)) for x, y in trail_points}
     for route in travel_routes:
-        for start, end in itertools.pairwise(route):
-            ax, ay = wire_to_tile(start[0], tiles), wire_to_tile(start[1], tiles)
-            bx, by = wire_to_tile(end[0], tiles), wire_to_tile(end[1], tiles)
+        stops = [(wire_to_tile(x, tiles), wire_to_tile(y, tiles)) for x, y in route]
+        for (ax, ay), (bx, by) in itertools.pairwise(stops):
             steps = max(1, math.ceil(math.hypot(bx - ax, by - ay)))
-            for i in range(steps + 1):
-                reveal(
-                    math.floor(ax + (bx - ax) * i / steps + 0.5),
-                    math.floor(ay + (by - ay) * i / steps + 0.5),
-                    TRAIL_REVEAL_TILES,
-                )
+            walked.update(
+                (math.floor(ax + (bx - ax) * i / steps + 0.5), math.floor(ay + (by - ay) * i / steps + 0.5))
+                for i in range(steps + 1)
+            )
+    for cx, cy in walked:
+        reveal(cx, cy, TRAIL_REVEAL_TILES)
     return mask

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { useNow } from '@/core/composables/useNow'
 import { Button } from '@/core/components/ui/button'
+import ComponentLoader from '@/core/components/common/ComponentLoader.vue'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
@@ -20,7 +21,13 @@ import {
   type CombatZoneLobbyParty,
   type CombatZoneStance,
 } from '../models/combatZone'
-import CombatZoneMatch from './CombatZoneMatch.vue'
+
+// The fight view carries all dweller and pet animation data (~1.8 MB), and the map mounts this
+// panel on every visit: load it only when a bout is watched.
+const CombatZoneMatch = defineAsyncComponent({
+  loader: () => import('./CombatZoneMatch.vue'),
+  loadingComponent: ComponentLoader,
+})
 
 const props = defineProps<{
   vaultId: string

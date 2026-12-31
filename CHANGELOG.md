@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.244.1 (2026-12-31)
+
+### Bug Fixes
+
+* **dwellers:** recognise every dweller in vaults with over 100 ([#2194](https://github.com/ElderEvil/falloutProject/issues/2194)) 2ae66b4
+
 ## 3.244.0 (2026-12-31)
 
 ### Features

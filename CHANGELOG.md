@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.241.0 (2026-12-31)
+
+### Features
+
+* add exploration and quest scene ambience beds ([#2187](https://github.com/ElderEvil/falloutProject/issues/2187)) e12ad48
+
 ## 3.240.0 (2026-12-31)
 
 ### Features

@@ -1,7 +1,7 @@
 import { creatureSeed } from '@/core/utils/creatureAssets'
 import { petStrike, vaultPet } from '@/modules/pets/models/pet'
 import { computed, onScopeDispose, ref, watch } from 'vue'
-import { useDocumentVisibility } from '@vueuse/core'
+import { useDocumentVisibility, usePreferredReducedMotion } from '@vueuse/core'
 import {
   hasDamage,
   windupMs,
@@ -25,6 +25,7 @@ export function useCombatPlayback(
   const phase = ref<'prepare' | 'impact' | null>(null)
   const damageNumbers = ref<Array<{ id: number; fighterId: string; amount: number }>>([])
   const visibility = useDocumentVisibility()
+  const reducedMotion = usePreferredReducedMotion()
   const queue: PlayingCombatAction[] = []
   const timers = new Set<ReturnType<typeof setTimeout>>()
   const cueTimers = new Set<ReturnType<typeof setTimeout>>()
@@ -122,7 +123,9 @@ export function useCombatPlayback(
       return
     }
     phase.value = 'prepare'
-    const cuePlan = sound?.cues(playing) ?? []
+    const cues = sound?.cues(playing) ?? []
+    // Bursts follow the rig, which stays still during catch-up and reduced motion.
+    const cuePlan = rate > 1 || reducedMotion.value === 'reduce' ? cues.slice(0, 1) : cues
     const scheduleSoundCues = (delayMs = 0) => {
       clearCueTimers()
       if (!sound) return

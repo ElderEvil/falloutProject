@@ -196,61 +196,55 @@ describe('combat playback', () => {
     expect(playback.damageNumbers.value).toEqual([])
   })
 
-  it('schedules event-timed weapon cues and clears the remainder on reset', async () => {
-    const play = vi.fn()
-    start(undefined, {
-      play,
-      cues: (event) => combatSoundCues(event, { weapon: 'rifle' }),
-    })
+  const burst: CombatPlaybackSound = {
+    play: vi.fn(),
+    cues: (event) => combatSoundCues(event, { weapon: 'minigun' }),
+  }
+  const fire = () => {
+    vi.mocked(burst.play).mockClear()
     const shot: CombatPlaybackEvent = {
       ...hit('1'),
       action: { ...hit('1').action!, effect: 'shot' },
     }
     snapshot.value = { ...snapshot.value, events: [shot] }
-    expect(play).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(7)
-    expect(play).toHaveBeenCalledExactlyOnceWith('combatRifle')
-    await vi.advanceTimersByTimeAsync(65)
-    expect(play).toHaveBeenCalledTimes(2)
-    await vi.advanceTimersByTimeAsync(100)
-    expect(play).toHaveBeenCalledTimes(3)
-    expect(play.mock.calls.every(([sound]) => sound === 'combatRifle')).toBe(true)
+  }
+
+  it('plays a burst from the impact onward', async () => {
+    start(undefined, burst)
+    fire()
+    await vi.advanceTimersByTimeAsync(149)
+    expect(burst.play).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(burst.play).toHaveBeenCalledExactlyOnceWith('combatMinigun')
+    await vi.advanceTimersByTimeAsync(200)
+    expect(vi.mocked(burst.play).mock.calls.length).toBeGreaterThan(1)
   })
 
-  it('clears remaining scheduled cues on reset', async () => {
-    const play = vi.fn()
-    start(undefined, {
-      play,
-      cues: (event) => combatSoundCues(event, { weapon: 'rifle' }),
-    })
-    const shot: CombatPlaybackEvent = {
-      ...hit('1'),
-      action: { ...hit('1').action!, effect: 'shot' },
+  it('plays only the impact cue when reduced motion is requested', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('reduce'),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    try {
+      start(undefined, burst)
+      fire()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(burst.play).toHaveBeenCalledExactlyOnceWith('combatMinigun')
+    } finally {
+      vi.unstubAllGlobals()
     }
-    snapshot.value = { ...snapshot.value, events: [shot] }
-    await vi.advanceTimersByTimeAsync(7)
-    expect(play).toHaveBeenCalledTimes(1)
-    playback.reset()
-    await vi.advanceTimersByTimeAsync(1000)
-    expect(play).toHaveBeenCalledTimes(1)
   })
 
-  it('clears remaining scheduled cues on unmount', async () => {
-    const play = vi.fn()
-    start(undefined, {
-      play,
-      cues: (event) => combatSoundCues(event, { weapon: 'rifle' }),
-    })
-    const shot: CombatPlaybackEvent = {
-      ...hit('1'),
-      action: { ...hit('1').action!, effect: 'shot' },
-    }
-    snapshot.value = { ...snapshot.value, events: [shot] }
-    await vi.advanceTimersByTimeAsync(7)
-    expect(play).toHaveBeenCalledTimes(1)
-    wrapper.unmount()
+  it.each(['reset', 'unmount'] as const)('clears remaining burst cues on %s', async (how) => {
+    start(undefined, burst)
+    fire()
+    await vi.advanceTimersByTimeAsync(150)
+    if (how === 'reset') playback.reset()
+    else wrapper.unmount()
     await vi.advanceTimersByTimeAsync(1000)
-    expect(play).toHaveBeenCalledTimes(1)
+    expect(burst.play).toHaveBeenCalledTimes(1)
   })
 
   it('delays scheduled cues after an approach run shifts the action clock', async () => {

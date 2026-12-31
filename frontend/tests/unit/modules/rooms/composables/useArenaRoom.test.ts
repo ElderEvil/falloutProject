@@ -138,7 +138,7 @@ describe('useArenaRoom attack feedback', () => {
     ])
   })
 
-  it('schedules authored multi-shot weapon cues for a known equipped weapon', async () => {
+  it('lands one weapon cue with the hit for a known equipped weapon', async () => {
     wrapper = mount(
       defineComponent({
         setup() {
@@ -153,11 +153,11 @@ describe('useArenaRoom attack feedback', () => {
       team_a: [{ ...room.value.team_a[0], weapon_family: 'assault rifle' }],
       events: [
         {
-          id: 'burst-1',
+          id: 'shot-1',
           round_seq: 1,
           kind: 'hit',
           actor_id: 'fighter-a',
-          message: 'Burst',
+          message: 'Shot',
           action: {
             actor_id: 'fighter-a',
             effect: 'shot',
@@ -168,14 +168,10 @@ describe('useArenaRoom attack feedback', () => {
       ],
     } as ArenaRoomState
     await controller.refresh()
+    await vi.advanceTimersByTimeAsync(149)
     expect(mocks.playSound).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(7)
+    await vi.advanceTimersByTimeAsync(300)
     expect(mocks.playSound).toHaveBeenCalledExactlyOnceWith('combatRifle', 'sfx')
-    await vi.advanceTimersByTimeAsync(65)
-    expect(mocks.playSound).toHaveBeenCalledTimes(2)
-    await vi.advanceTimersByTimeAsync(100)
-    expect(mocks.playSound).toHaveBeenCalledTimes(3)
-    expect(mocks.playSound.mock.calls.every(([sound]) => sound === 'combatRifle')).toBe(true)
   })
 
   it('keeps the ring visible and delays the finish cue until the final action recovers', async () => {

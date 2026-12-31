@@ -382,47 +382,41 @@ describe('combatSoundCues', () => {
     extra: Partial<PlayingCombatAction> = {}
   ) => combatSoundCues(event(patch, extra), { weapon })
 
-  it('schedules the authored shot count for basic firearms across the action', () => {
-    const rifle = cues('rifle', { effect: 'shot' })
-    expect(rifle).toHaveLength(3)
-    expect(rifle.every((cue) => cue.sound === 'combatRifle')).toBe(true)
-    expect(rifle.map((cue) => cue.atMs)).toEqual([
-      expect.closeTo(6.23, 1),
-      expect.closeTo(70.95, 1),
-      expect.closeTo(163.63, 1),
-    ])
-    const pistol = cues('pistol', { effect: 'shot' })
-    expect(pistol).toHaveLength(2)
-    expect(pistol.every((cue) => cue.sound === 'combatPistol')).toBe(true)
-    expect(pistol[0]!.atMs).toBeGreaterThan(0)
-    expect(pistol[1]!.atMs).toBeGreaterThan(pistol[0]!.atMs)
+  it('lands one basic firearm cue with the hit', () => {
+    for (const [weapon, sound] of [
+      ['pistol', 'combatPistol'],
+      ['rifle', 'combatRifle'],
+      ['shotgun', 'combatShotgun'],
+    ] as const) {
+      expect(cues(weapon, { effect: 'shot' })).toEqual([{ atMs: 150, sound }])
+    }
+  })
+
+  it('starts specialist bursts on the hit and keeps every shot audible', () => {
+    for (const [weapon, effect, sound] of [
+      ['minigun', 'shot', 'combatMinigun'],
+      ['gatlingLaser', 'beam', 'combatGatling'],
+      ['laserRifle', 'beam', 'combatLaser'],
+    ] as const) {
+      const burst = cues(weapon, { effect })
+      expect(burst[0]).toEqual({ atMs: 150, sound })
+      expect(burst.length).toBeGreaterThan(1)
+      for (const [index, cue] of burst.entries()) {
+        expect(cue.sound).toBe(sound)
+        expect(cue.atMs).toBeLessThanOrEqual(350)
+        if (index) expect(cue.atMs - burst[index - 1]!.atMs).toBeGreaterThanOrEqual(60)
+      }
+    }
+    expect(cues('flamer', { effect: 'flame' })).toEqual([{ atMs: 150, sound: 'combatFlamer' }])
     expect(combatSex('female')).toBe('w')
     expect(combatSex('male')).toBe('m')
   })
 
-  it('compresses specialist bursts to the live volley window', () => {
-    const minigun = cues('minigun', { effect: 'shot' })
-    expect(minigun).toHaveLength(12)
-    expect(minigun.every((cue) => cue.sound === 'combatMinigun')).toBe(true)
-    expect(minigun[0]!.atMs).toBeCloseTo(150, 1)
-    expect(minigun.every((cue) => cue.atMs >= 150 && cue.atMs <= 350)).toBe(true)
-    const gatling = cues('gatlingLaser', { effect: 'beam', skill_icon: 'heavy-automatic' })
-    expect(gatling.length).toBeGreaterThan(10)
-    expect(gatling.every((cue) => cue.sound === 'combatGatling')).toBe(true)
-    const flamer = cues('flamer', { effect: 'flame' })
-    expect(flamer).toHaveLength(1)
-    expect(flamer[0]!.sound).toBe('combatFlamer')
-    expect(flamer[0]!.atMs).toBeCloseTo(150, 1)
-  })
-
-  it('maps melee contact events and falls back when the authored events are skipped', () => {
-    const bat = cues('bat', { effect: 'strike' })
-    expect(bat).toHaveLength(1)
-    expect(bat[0]!.sound).toBe('combatBat')
-    expect(bat[0]!.atMs).toBeGreaterThan(130)
-    expect(bat[0]!.atMs).toBeLessThan(150)
-    const knife = cues('knife', { effect: 'strike' }, { strike: 2 })
-    expect(knife).toEqual([{ atMs: 150, sound: 'combatKnife' }])
+  it('lands melee cues with the hit', () => {
+    expect(cues('bat', { effect: 'strike' })).toEqual([{ atMs: 150, sound: 'combatBat' }])
+    expect(cues('knife', { effect: 'strike' }, { strike: 2 })).toEqual([
+      { atMs: 150, sound: 'combatKnife' },
+    ])
   })
 
   it('keeps one fallback cue for skills, creatures, unarmed punches and unknown weapons', () => {

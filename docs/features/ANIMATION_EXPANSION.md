@@ -328,9 +328,9 @@ Priority order for extending wiring beyond the current seven surfaces:
    uses robot working, power-on/off and movement clips in Arena and incidents.
 6. **Audio sync (partial):** the existing curated audio manager now backs combat impact and
    outcome cues across Arena, wasteland sites, incident scenes, visible grid skirmishes and the
-   raid journal replay. Structured combat schedules authored weapon attack events (multi-shot
-   firearms, specialist bursts, melee contacts) along the windup/impact timeline and falls back to
-   one impact cue for unknown weapons, skills, creatures and static/reduced-motion actors.
+   raid journal replay. Structured combat plays one weapon, creature or skill cue on impact.
+   Specialist weapons (minigun, gatling, Institute rifle/pistol) add their authored follow-up shots,
+   at least 60 ms apart; catch-up playback and reduced motion keep only the impact cue.
    Focused room rigs play authored work cues from the controller event table
    (`sourceCuesBetween` + `rigCues.ts`). Music also follows the source banks for category-specific
    room rush themes, the Radio Studio playlist, the Objectives report playlist and quest

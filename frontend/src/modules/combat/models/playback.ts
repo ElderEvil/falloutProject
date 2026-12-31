@@ -3,19 +3,13 @@ import type { CombatBeat } from '@fallout/rigby2d/renderer'
 import type { InjectionKey } from 'vue'
 import {
   equipmentClip,
-  isKickClip,
-  isMeleeAttack,
   isSourceClip,
   isSpecialistAttack,
   meleeAttackClip,
-  meleeContact,
   meleeReactionClip,
   specialistContact,
-  sourceDuration,
   sourceEvents,
-  swingStart,
   volleyFrames,
-  type SourceClip,
   type SourceSex,
   type SpecialistFamily,
 } from '@fallout/rigby2d/motion'
@@ -203,12 +197,8 @@ const heavyFamilies: Partial<Record<StudyWeapon, SpecialistFamily>> = {
   junkJet: 'JunkJet',
 }
 
-const attackEventFunctions = new Set([
-  'OnWeaponShootAnimationEvent',
-  'OnWeaponMissileEvent',
-  'OnJunkJetShootAnimationEvent',
-  'OnMeleeAnimationEvent',
-])
+/** Shorter gaps restart the shared audio element before a shot can be heard. */
+const minShotGapMs = 60
 
 export interface CombatSoundOptions {
   weapon?: StudyWeapon | null
@@ -219,59 +209,35 @@ export interface CombatSoundOptions {
 }
 
 /**
- * Schedule authored weapon-hit events along a combat action's windup/impact
- * timeline. Skills, creature rigs, unknown weapons and clips without mapped
- * events keep the single impact cue as a reliable fallback.
+ * Every attack sounds on its impact. Specialist weapons, whose volley the
+ * renderer fits into the action, add the authored follow-up shots.
  */
 export function combatSoundCues(
   event: PlayingCombatAction,
   options: CombatSoundOptions = {}
 ): CombatSoundCue[] {
-  const action = event.action
-  const fallback = (): CombatSoundCue[] => [
-    { atMs: windupMs(event), sound: combatActorSound(action, options) },
-  ]
-  if (action.skill || event.petAttack || options.creature) return fallback()
-  const weapon = options.weapon
-  if (!weapon || weapon === 'none') return fallback()
-  if (action.effect === 'punch' || action.skill_icon === 'unarmed') return fallback()
-  const sex = options.sex ?? 'm'
-  const baseClip = options.clip ?? combatActorClip(event, 'prepare', action.actor_id, false, weapon)
-  if (!isSourceClip(baseClip)) return fallback()
-  const clip: SourceClip = equipmentClip(baseClip, weapon, heavyFamilies[weapon])
-  const events = sourceEvents(sex, clip).filter((entry) => attackEventFunctions.has(entry.function))
-  if (!events.length) return fallback()
-  const duration = isSpecialistAttack(clip) ? volleyFrames / 30 : sourceDuration(sex, clip)
-  if (duration <= 0) return fallback()
-  const contact = isSpecialistAttack(clip)
-    ? specialistContact(sex, clip)
-    : isMeleeAttack(clip) || isKickClip(clip)
-      ? meleeContact(sex, clip)
-      : undefined
+  const { action } = event
+  const { weapon, sex = 'm' } = options
   const windup = windupMs(event)
-  const impact = impactMs(event)
-  const total = windup + impact
-  const sound = combatImpactSound(action, weapon)
-  const cues: CombatSoundCue[] = []
-  for (const entry of events) {
-    let atMs: number
-    if (contact != null) {
-      const start = swingStart(clip)
-      const span = contact - start
-      if (entry.time >= start && entry.time <= contact) {
-        atMs = span > 0 ? ((entry.time - start) / span) * windup : windup
-      } else if (entry.time > contact && entry.time <= duration) {
-        const tail = duration - contact
-        atMs = tail > 0 ? windup + ((entry.time - contact) / tail) * impact : total
-      } else continue
-    } else {
-      if (entry.time < 0 || entry.time > duration) continue
-      atMs = (entry.time / duration) * total
-    }
-    cues.push({ atMs: Math.max(0, Math.min(total, atMs)), sound })
+  const sound = combatActorSound(action, options)
+  const cues: CombatSoundCue[] = [{ atMs: windup, sound }]
+  if (action.skill || event.petAttack || options.creature || !weapon || weapon === 'none')
+    return cues
+  const baseClip = options.clip ?? combatActorClip(event, 'prepare', action.actor_id, false, weapon)
+  if (action.effect === 'punch' || !isSourceClip(baseClip)) return cues
+  const clip = equipmentClip(baseClip, weapon, heavyFamilies[weapon])
+  if (!isSpecialistAttack(clip)) return cues
+  const contact = specialistContact(sex, clip)
+  const tail = volleyFrames / 30 - contact
+  let last = windup
+  for (const { function: name, time } of sourceEvents(sex, clip)) {
+    if (name !== 'OnWeaponShootAnimationEvent' || time <= contact) continue
+    const atMs = windup + ((time - contact) / tail) * impactMs(event)
+    if (atMs > windup + impactMs(event) || atMs - last < minShotGapMs) continue
+    cues.push({ atMs, sound })
+    last = atMs
   }
-  if (!cues.length) return fallback()
-  return cues.sort((left, right) => left.atMs - right.atMs)
+  return cues
 }
 
 // The sheet has fewer silhouettes than the item catalog. Prefer the equipped

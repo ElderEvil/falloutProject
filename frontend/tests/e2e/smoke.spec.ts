@@ -4,7 +4,7 @@ test.describe('Smoke tests', () => {
   test('app loads and shows the landing page', async ({ page }) => {
     await page.goto('/')
     // The page should load without crashing — check for a key element
-    // The landing page typically has a "Fallout Shelter" heading or login form
+    // The landing page typically has a "Fallout Project" heading or login form
     await expect(page.locator('body')).toBeVisible()
     // Check that no JavaScript error overlay is present
     await expect(page.locator('#vite-error-overlay')).toHaveCount(0)

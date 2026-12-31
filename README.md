@@ -1,4 +1,4 @@
-# Fallout Shelter Game 🏠☢️
+# Fallout Project 🏠☢️
 
 A web-based simulation game where you manage a vault full of dwellers, balancing their needs and resources to keep the
 vault thriving. Built with modern Python tooling.

@@ -1,7 +1,7 @@
 [project]
 name = "terrain-atlas"
 version = "0.1.0"
-description = "Deterministic blueprint-guided terrain generator for the Fallout Shelter terrain atlas."
+description = "Deterministic blueprint-guided terrain generator for the Fallout Project terrain atlas."
 requires-python = ">=3.14"
 dependencies = []
 

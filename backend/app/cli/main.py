@@ -1,4 +1,4 @@
-"""Unified CLI entry point for Fallout Shelter management commands (fo-cli)."""
+"""Unified CLI entry point for Fallout Project management commands (fo-cli)."""
 
 import asyncio
 import logging
@@ -34,7 +34,7 @@ from app.utils.exceptions import DomainError
 
 cli = typer.Typer(
     name="fo-cli",
-    help="Fallout Shelter management CLI — user admin, seeding, backfills, and ops.",
+    help="Fallout Project management CLI — user admin, seeding, backfills, and ops.",
     no_args_is_help=True,
 )
 

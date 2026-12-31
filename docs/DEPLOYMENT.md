@@ -1,6 +1,6 @@
 # Deployment Guide
 
-Complete guide for deploying Fallout Shelter in various environments.
+Complete guide for deploying Fallout Project in various environments.
 
 ## Container engine
 
@@ -472,7 +472,7 @@ SMTP_PASSWORD=<app-smtp-password>
 SMTP_TLS=false
 SMTP_SSL=true
 EMAIL_FROM_ADDRESS=no-reply@yourdomain.tld
-EMAIL_FROM_NAME=Fallout Shelter
+EMAIL_FROM_NAME=Fallout Project
 FRONTEND_URL=https://fallout.evillab.tech
 ```
 

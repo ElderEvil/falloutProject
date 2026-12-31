@@ -62,7 +62,7 @@ async fn close_main_window(window: tauri::Window) {
 
 #[cfg(desktop)]
 fn setup_desktop(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    let show = MenuItem::with_id(app, "show", "Show Fallout Shelter", true, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", "Show Fallout Project", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &quit])?;
     let icon = app
@@ -70,7 +70,7 @@ fn setup_desktop(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
         .ok_or_else(|| std::io::Error::other("Missing application icon"))?;
     let tray = TrayIconBuilder::with_id("fallout")
         .icon(icon.clone())
-        .tooltip("Fallout Shelter")
+        .tooltip("Fallout Project")
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -125,7 +125,7 @@ pub fn run() {
         });
     builder
         .run(tauri::generate_context!())
-        .expect("error while running Fallout Shelter");
+        .expect("error while running Fallout Project");
 }
 
 #[cfg(all(test, target_os = "linux"))]

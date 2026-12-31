@@ -19,7 +19,7 @@ class AIProfileProtocol(Protocol):
 class Settings(BaseSettings):
     API_VERSION: str = "v1"
     API_V1_STR: str = f"/api/{API_VERSION}"
-    PROJECT_NAME: str = "Fallout Shelter API"
+    PROJECT_NAME: str = "Fallout Project"
     ENVIRONMENT: Literal["local", "staging", "production"] = "local"
     BACKEND_CORS_ORIGINS: list[str] = [
         "http://localhost:3000",
@@ -229,7 +229,7 @@ class Settings(BaseSettings):
     SMTP_TLS: bool = False
     SMTP_SSL: bool = False
     EMAIL_FROM_ADDRESS: str = "noreply@falloutshelter.com"
-    EMAIL_FROM_NAME: str = "Fallout Shelter"
+    EMAIL_FROM_NAME: str = "Fallout Project"
     FRONTEND_URL: str = "http://localhost:5173"  # For email links
 
     # OAuth providers. Each is enabled iff its client id + secret pair is set.

@@ -1,4 +1,4 @@
-# Fallout Shelter - Agent Development Guide
+# Fallout Project - Agent Development Guide
 
 > **Repo:** `D:\Projects\falloutProject` | **Stack:** FastAPI + Vue 3 + PostgreSQL + Redis
 >

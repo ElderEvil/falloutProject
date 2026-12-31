@@ -98,7 +98,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     """FastAPI lifespan: health checks on startup, cleanup on shutdown."""
     try:
         logger.info(
-            "Starting Fallout Shelter API",
+            "Starting Fallout Project API",
             extra={
                 "environment": settings.ENVIRONMENT,
                 "api_version": settings.API_VERSION,
@@ -132,7 +132,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
             await world_snapshot_service.get_or_generate(session)
             break
 
-        logger.info("Fallout Shelter API startup complete")
+        logger.info("Fallout Project API startup complete")
 
         # Initialize logfire observability (before evaluators)
         configure_logfire()
@@ -148,7 +148,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     finally:
         evaluator_manager.shutdown()
 
-        logger.info("Shutting down Fallout Shelter API...")
+        logger.info("Shutting down Fallout Project API...")
         try:
             await manager.stop_redis()
         finally:

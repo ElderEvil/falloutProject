@@ -815,7 +815,7 @@ SCENARIO = Scenario(
 )
 
 
-app = typer.Typer(help="Simulate vault balance for the Fallout Shelter game.")
+app = typer.Typer(help="Simulate vault balance for the Fallout Project game.")
 
 
 @app.command()

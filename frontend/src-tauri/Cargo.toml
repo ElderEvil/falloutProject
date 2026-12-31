@@ -3,7 +3,7 @@ name = "fallout-desktop"
 # Internal crate metadata; tauri.conf.json reads the application version from package.json.
 version = "0.0.0"
 publish = false
-description = "Fallout Shelter desktop shell"
+description = "Fallout Project desktop shell"
 repository = "https://github.com/ElderEvil/falloutProject"
 edition = "2024"
 rust-version = "1.92"

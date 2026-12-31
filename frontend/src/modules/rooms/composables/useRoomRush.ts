@@ -1,5 +1,6 @@
 import { computed, getCurrentScope, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { FEEDBACK_TIMING_MS } from '@/core/config/feedback'
+import { rushMusicForRoomCategory, type SoundKey } from '@/core/audio/soundManifest'
 import { useSound } from '@/core/composables/useSound'
 import { useVaultBoyFeedback } from '@/core/composables/useVaultBoyFeedback'
 import { getErrorMessage, notifyErrorOnce } from '@/core/utils/errorHandler'
@@ -29,12 +30,19 @@ export function useRoomRush(room: Ref<Room | null>, vaultId: Ref<string>, isOpen
   let quoteRequestSequence = 0
   let rushSessionGeneration = 0
   let rushFeedbackTimer: ReturnType<typeof setTimeout> | null = null
+  let rushTheme: SoundKey | null = null
 
   function clearRushFeedbackTimer(): void {
     if (rushFeedbackTimer !== null) {
       clearTimeout(rushFeedbackTimer)
       rushFeedbackTimer = null
     }
+  }
+
+  function stopRushTheme(): void {
+    if (!rushTheme) return
+    stopSound(rushTheme)
+    rushTheme = null
   }
 
   const blockedMessage = computed(() => {
@@ -46,7 +54,7 @@ export function useRoomRush(room: Ref<Room | null>, vaultId: Ref<string>, isOpen
     clearRushFeedbackTimer()
     quoteRequestSequence += 1
     rushSessionGeneration += 1
-    stopSound('rushMode')
+    stopRushTheme()
     showRushDialog.value = false
     quote.value = null
     error.value = null
@@ -90,7 +98,7 @@ export function useRoomRush(room: Ref<Room | null>, vaultId: Ref<string>, isOpen
 
   function cancelRush(): void {
     clearRushFeedbackTimer()
-    stopSound('rushMode')
+    stopRushTheme()
     showRushDialog.value = false
     quoteRequestSequence += 1
     if (isRushing.value) {
@@ -110,7 +118,8 @@ export function useRoomRush(room: Ref<Room | null>, vaultId: Ref<string>, isOpen
     isRushing.value = true
     error.value = null
     // The theme belongs to the rush, not to the odds dialog: it starts here and ends with the outcome cue.
-    playSound('rushMode', 'music')
+    rushTheme = rushMusicForRoomCategory(room.value.category)
+    playSound(rushTheme, 'music')
     playSound('rushGo', 'sfx')
     try {
       const outcome = await roomStore.rushRoom(roomId, currentVaultId)
@@ -125,7 +134,7 @@ export function useRoomRush(room: Ref<Room | null>, vaultId: Ref<string>, isOpen
       rushFeedbackTimer = setTimeout(() => {
         rushFeedbackTimer = null
         if (requestGeneration !== rushSessionGeneration || room.value?.id !== roomId) return
-        stopSound('rushMode')
+        stopRushTheme()
         playSound(isSuccess ? 'rushSuccess' : 'rushFail', 'sfx')
         if (gainedResource) playSound('resourceCollected', 'sfx')
         if (currentVaultId) {
@@ -144,7 +153,7 @@ export function useRoomRush(room: Ref<Room | null>, vaultId: Ref<string>, isOpen
     } catch (caught) {
       if (requestGeneration !== rushSessionGeneration || room.value?.id !== roomId) return
       // No rush happened, so the theme must not outlive the rejected request while the dialog stays open.
-      stopSound('rushMode')
+      stopRushTheme()
       error.value = getErrorMessage(caught)
       notifyErrorOnce(caught, error.value, 5000)
     } finally {
@@ -157,7 +166,7 @@ export function useRoomRush(room: Ref<Room | null>, vaultId: Ref<string>, isOpen
   if (getCurrentScope()) {
     onScopeDispose(() => {
       clearRushFeedbackTimer()
-      stopSound('rushMode')
+      stopRushTheme()
       quoteRequestSequence += 1
       rushSessionGeneration += 1
     })

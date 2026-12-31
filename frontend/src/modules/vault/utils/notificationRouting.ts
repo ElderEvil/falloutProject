@@ -55,8 +55,14 @@ const NOTIFICATION_SOUNDS = {
   assembly_ruled: 'notification',
 } as const satisfies Record<components['schemas']['NotificationType'], SoundKey>
 
-/** Resolve a notification type to its bell cue, falling back to the generic alert. */
-export function getNotificationSound(notificationType: string): SoundKey {
+/** Resolve a notification type (and event metadata) to its bell cue. */
+export function getNotificationSound(
+  notificationType: string,
+  metaData?: Record<string, unknown> | null
+): SoundKey {
+  if (notificationType === 'quest_complete' && metaData?.phase === 'failed') return 'questFailure'
+  if (notificationType === 'exploration_update' && metaData?.event === 'site_found')
+    return 'questDiscover'
   return NOTIFICATION_SOUNDS[notificationType as keyof typeof NOTIFICATION_SOUNDS] ?? 'notification'
 }
 

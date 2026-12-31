@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
+import { useSound } from '@/core/composables/useSound'
 import { useObjectivesStore } from '@/modules/progression/stores/objectives'
 import {
   isObjectiveClaimable,
@@ -32,6 +33,9 @@ import ObjectiveCompleteModal from '../components/ObjectiveCompleteModal.vue'
 
 const route = useRoute()
 const objectivesStore = useObjectivesStore()
+const { playMusic } = useSound()
+onMounted(() => playMusic('objectives'))
+onUnmounted(() => playMusic('vaultAmbient'))
 const { isCollapsed } = useSidePanel()
 const activeTab = ref(typeof route.query.tab === 'string' ? route.query.tab : 'daily')
 const objectiveTabs = [

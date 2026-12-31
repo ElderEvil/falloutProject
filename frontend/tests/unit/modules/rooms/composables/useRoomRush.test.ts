@@ -106,7 +106,7 @@ describe('useRoomRush', () => {
     expect(mockStore.fetchRushQuote).toHaveBeenCalledWith('room-1')
     expect(state.showRushDialog.value).toBe(true)
     expect(state.quote.value).toEqual(quote)
-    expect(playSound).not.toHaveBeenCalledWith('rushMode', 'music')
+    expect(playSound).not.toHaveBeenCalledWith('rushNuka', 'music')
   })
 
   it('does not fetch a quote while the room modal is closed', () => {
@@ -115,14 +115,33 @@ describe('useRoomRush', () => {
     expect(mockStore.fetchRushQuote).not.toHaveBeenCalled()
   })
 
+  it('picks the source Nuka Rush variant for the room category', async () => {
+    const state = await openRush(quote, {
+      selected: ref<Room | null>({ ...room, category: 'CRAFTING' }),
+    })
+    mockStore.rushRoom.mockResolvedValueOnce(result)
+    vi.useFakeTimers()
+    try {
+      await state.confirmRush()
+      expect(playSound).toHaveBeenCalledWith('rushNukaCrafting', 'music')
+      await vi.advanceTimersByTimeAsync(FEEDBACK_TIMING_MS.rushDelay)
+      expect(stopSound).toHaveBeenCalledWith('rushNukaCrafting')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('closes the popup and stops rush music on cancel', async () => {
     const state = await openRush()
+    mockStore.rushRoom.mockImplementationOnce(() => new Promise(() => {}))
+    void state.confirmRush()
+    expect(playSound).toHaveBeenCalledWith('rushNuka', 'music')
 
     state.cancelRush()
 
     expect(state.showRushDialog.value).toBe(false)
     expect(state.quote.value).toBeNull()
-    expect(stopSound).toHaveBeenCalledWith('rushMode')
+    expect(stopSound).toHaveBeenCalledWith('rushNuka')
   })
 
   it.each([
@@ -146,7 +165,7 @@ describe('useRoomRush', () => {
     },
   ])('delays the $label cue and feedback', async (row) => {
     const state = await openRush()
-    expect(playSound).not.toHaveBeenCalledWith('rushMode', 'music')
+    expect(playSound).not.toHaveBeenCalledWith('rushNuka', 'music')
     // The immediate watcher stops the theme on open; clear it so the stop below is the outcome's own.
     stopSound.mockClear()
     mockStore.rushRoom.mockResolvedValueOnce(row.outcome)
@@ -159,13 +178,13 @@ describe('useRoomRush', () => {
       expect(mockStore.fetchRushQuote).toHaveBeenCalledTimes(1)
       expect(state.showRushDialog.value).toBe(false)
       expect(state.quote.value).toBeNull()
-      expect(playSound).toHaveBeenCalledWith('rushMode', 'music')
+      expect(playSound).toHaveBeenCalledWith('rushNuka', 'music')
       expect(playSound).toHaveBeenCalledWith('rushGo', 'sfx')
       expect(showFeedback).not.toHaveBeenCalled()
 
       await vi.advanceTimersByTimeAsync(FEEDBACK_TIMING_MS.rushDelay)
 
-      expect(stopSound.mock.calls.filter(([key]) => key === 'rushMode')).toHaveLength(1)
+      expect(stopSound.mock.calls.filter(([key]) => key === 'rushNuka')).toHaveLength(1)
       expect(playSound).toHaveBeenCalledWith(row.cue, 'sfx')
       expect(playSound.mock.calls.some(([key]) => key === 'resourceCollected')).toBe(
         row.resourceCue
@@ -233,7 +252,7 @@ describe('useRoomRush', () => {
     expect(state.showRushDialog.value).toBe(true)
     expect(showFeedback).not.toHaveBeenCalled()
     expect(notifyErrorOnce).toHaveBeenCalled()
-    expect(stopSound).toHaveBeenCalledWith('rushMode')
+    expect(stopSound).toHaveBeenCalledWith('rushNuka')
   })
 
   it('ignores an older quote after switching rooms', async () => {

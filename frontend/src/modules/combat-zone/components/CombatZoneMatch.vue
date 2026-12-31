@@ -6,7 +6,7 @@ import { useSound } from '@/core/composables/useSound'
 import { Progress } from '@/core/components/ui/progress'
 import ArenaRing from '@/modules/rooms/components/ArenaRing.vue'
 import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlayback'
-import { combatImpactSound } from '@/modules/combat/models/playback'
+import { arenaWeapon, combatSex, combatSoundCues } from '@/modules/combat/models/playback'
 import type { CombatPlaybackEvent, CombatPlaybackSnapshot } from '@/modules/combat/models/playback'
 import type {
   CombatZoneMatchPartyRead,
@@ -136,10 +136,22 @@ const playbackSource = computed<CombatPlaybackSnapshot | null>(() => {
 const { playSound } = useSound()
 const { health, active, phase, damageNumbers } = useCombatPlayback(
   () => playbackSource.value,
-  (event) => playSound(combatImpactSound(event.action), 'sfx'),
+  undefined,
   (id) =>
     [props.match.party_a.fighter, props.match.party_b.fighter].find((fighter) => fighter.id === id)
-      ?.pet
+      ?.pet,
+  {
+    play: (sound) => playSound(sound, 'sfx'),
+    cues: (event) => {
+      const fighter = [props.match.party_a.fighter, props.match.party_b.fighter].find(
+        (entry) => entry.id === event.action.actor_id
+      )
+      return combatSoundCues(event, {
+        weapon: fighter ? arenaWeapon(fighter) : undefined,
+        sex: combatSex(fighter?.gender),
+      })
+    },
+  }
 )
 
 const playedFighter = (party: CombatZoneMatchPartyRead) => ({

@@ -9,6 +9,7 @@ import {
   getAmbienceSrc,
   getRoomAmbienceKey,
   getSceneAmbienceKey,
+  rushMusicForRoomCategory,
 } from '@/core/audio/soundManifest'
 import { WASTELAND_SCENES } from '@/modules/exploration/models/wastelandScenes'
 
@@ -96,5 +97,14 @@ describe('getSceneAmbienceKey', () => {
     expect(getSceneAmbienceKey('quest_dungeon')).toBe('quest_dungeon')
     expect(getAmbienceSrc('red_rocket')).toBe(SCENE_AMBIENCE.red_rocket)
     expect(getAmbienceSrc('quest_dungeon')).toBe(SCENE_AMBIENCE.quest_dungeon)
+  })
+})
+
+describe('rushMusicForRoomCategory', () => {
+  it('matches crafting and training rooms to their Nuka Rush variants', () => {
+    expect(rushMusicForRoomCategory('CRAFTING')).toBe('rushNukaCrafting')
+    expect(rushMusicForRoomCategory('training')).toBe('rushNukaTraining')
+    expect(rushMusicForRoomCategory('PRODUCTION')).toBe('rushNuka')
+    expect(rushMusicForRoomCategory(undefined)).toBe('rushNuka')
   })
 })

@@ -915,3 +915,64 @@ describe('audioManager themed room music', () => {
     expect(MockAudio.instances.filter((a) => a.src.includes('vault-ambient'))).toHaveLength(before)
   })
 })
+
+describe('playlist changes during an incident', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    MockAudio.instances = []
+    vi.stubGlobal('Audio', MockAudio)
+    localStorage.clear()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+  const audible = () => MockAudio.instances.filter((a) => !a.paused).map((a) => a.src)
+
+  async function duringIncident() {
+    const manager = await unlocked()
+    manager.playLoop('vaultAmbient')
+    manager.startAlarmLoop()
+    manager.duckMusic(500)
+    vi.advanceTimersByTime(500)
+    return manager
+  }
+
+  it('holds a newly requested playlist until the incident ends', async () => {
+    const manager = await duringIncident()
+    manager.playLoop('objectives')
+    expect(audible()).toEqual([SOUND_MANIFEST.alarm])
+
+    manager.stopAlarmLoop(0)
+    manager.restoreMusic(100, 100)
+    vi.advanceTimersByTime(300)
+    expect(audible()).toEqual([MUSIC_MANIFEST.objectives[0]])
+  })
+
+  it('resumes the original playlist when the player returns before the incident ends', async () => {
+    const manager = await duringIncident()
+    const ambient = MockAudio.instances[0]!
+    ambient.currentTime = 42
+    manager.playLoop('objectives')
+    manager.playLoop('vaultAmbient')
+    manager.stopAlarmLoop(0)
+    manager.restoreMusic(100, 100)
+    vi.advanceTimersByTime(300)
+    expect(audible()).toEqual([MUSIC_MANIFEST.vaultAmbient[0]])
+    expect(ambient.paused).toBe(false)
+    expect(ambient.currentTime).toBe(42)
+  })
+
+  it('keeps an open themed room ahead of the held playlist', async () => {
+    const manager = await duringIncident()
+    manager.playLoop('objectives')
+    manager.playThemedRoomMusic('diner:xmas')
+    manager.stopAlarmLoop(0)
+    manager.restoreMusic(100, 100)
+    vi.advanceTimersByTime(300)
+    expect(audible()).toEqual([THEMED_ROOM_AMBIENCE['diner:xmas']])
+
+    manager.stopThemedRoomMusic()
+    expect(audible()).toEqual([MUSIC_MANIFEST.objectives[0]])
+  })
+})

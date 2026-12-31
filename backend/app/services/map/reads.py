@@ -485,7 +485,8 @@ async def get_vault_map(db_session: AsyncSession, vault: Vault, *, unlocked_only
         locations=locations,
         vault_markers=vault_markers,
         player_vaults=player_vaults,
-        discovery_routes=discovery_routes,
+        # Finished runs only shape the fog above; their trails are never drawn, and a vault keeps every one.
+        discovery_routes=[route for route in discovery_routes if route.is_active],
         explored="".join("1" if tile else "0" for tile in explored),
         place_groups=[PlaceGroupRead(**group) for group in load_place_groups()],
         expedition_sites=expedition_sites,

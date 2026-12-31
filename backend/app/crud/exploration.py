@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import Row, case, func, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.enums import ExplorationStatus
@@ -30,6 +30,23 @@ class CRUDExploration(CRUDBase[Exploration, ExplorationCreate, ExplorationUpdate
             query = query.where(Exploration.status.in_(IN_PROGRESS_STATUSES))
         result = await db_session.execute(query)
         return list(result.scalars().all())
+
+    async def list_trails(self, db_session: AsyncSession, *, vault_id: UUID) -> list[Row]:
+        """Where every run of a vault went, without the logs and loot the rest of its row carries.
+
+        A vault keeps all its past runs, so the map reads only these columns; ``events`` is filled for
+        legacy runs (no heading) alone, whose path is their discovery events.
+        """
+        result = await db_session.execute(
+            select(
+                Exploration.id,
+                Exploration.status,
+                Exploration.heading_degrees,
+                Exploration.trail,
+                case((Exploration.heading_degrees.is_(None), Exploration.events)).label("events"),
+            ).where(Exploration.vault_id == vault_id)
+        )
+        return list(result.all())
 
     async def count_by_vault(self, db_session: AsyncSession, *, vault_id: UUID) -> int:
         """Count every exploration for a vault, past runs included."""

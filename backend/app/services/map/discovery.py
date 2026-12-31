@@ -17,6 +17,7 @@ from app.crud.exploration import exploration as exploration_crud
 from app.crud.vault import vault as vault_crud
 from app.crud.vault_slot import vault_slot as vault_slot_crud
 from app.crud.world_location import world_location as wl_crud
+from app.models.exploration import IN_PROGRESS_STATUSES
 from app.schemas.wasteland_location import DiscoveryRoutePoint, DiscoveryRouteRead
 from app.services.map.world_generation import WorldConfig
 from app.services.notification_service import notification_service
@@ -164,7 +165,7 @@ async def get_discovery_routes(db_session: AsyncSession, vault_id: UUID) -> list
     Spatial runs use the persisted movement trail; legacy runs use discovery events (WastelandLocation dedupes
     by name and cannot represent repeated visits). Older events without coordinates are omitted.
     """
-    explorations = await exploration_crud.get_by_vault(db_session, vault_id=vault_id)
+    explorations = await exploration_crud.list_trails(db_session, vault_id=vault_id)
     routes: list[DiscoveryRouteRead] = []
     for exploration in explorations:
         points = (
@@ -178,7 +179,7 @@ async def get_discovery_routes(db_session: AsyncSession, vault_id: UUID) -> list
                 DiscoveryRouteRead(
                     exploration_id=exploration.id,
                     points=points,
-                    is_active=exploration.is_in_progress(),
+                    is_active=exploration.status in IN_PROGRESS_STATUSES,
                 )
             )
     return routes
@@ -206,7 +207,7 @@ def _movement_route_points(exploration) -> list[DiscoveryRoutePoint]:
 def _discovery_route_points(exploration) -> list[DiscoveryRoutePoint]:
     """A legacy run's discovery events, scaled into wire coordinates."""
     points: list[DiscoveryRoutePoint] = []
-    for event in exploration.events:
+    for event in exploration.events or []:
         if event.get("type") != "discovery":
             continue
         location_id = event.get("location_id")

@@ -173,8 +173,8 @@ class DiscoveryRoutePoint(SQLModel):
 
 
 class DiscoveryRouteRead(SQLModel):
-    """Ordered discovery trail for one exploration. All routes are returned (the
-    fog corridor derives from every route); only is_active ones draw a trail.
+    """Ordered discovery trail for one exploration. The map returns only runs under way
+    (is_active); finished ones are already part of its fog mask.
     """
 
     exploration_id: UUID

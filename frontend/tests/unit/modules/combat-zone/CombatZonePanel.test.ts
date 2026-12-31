@@ -22,6 +22,16 @@ vi.mock('@/core/composables/useToast', () => ({
   useToast: () => mockToast,
 }))
 
+// The factory runs when the module is first imported, i.e. when its animation data would download.
+const fightView = vi.hoisted(() => ({ loads: 0 }))
+vi.mock('@/modules/combat-zone/components/CombatZoneMatch.vue', () => {
+  fightView.loads += 1
+  return {
+    __esModule: true,
+    default: { name: 'CombatZoneMatch', template: '<div data-test="fight" />' },
+  }
+})
+
 const lobby = {
   enabled: true,
   server_time: '2026-10-19T18:00:00Z',
@@ -115,6 +125,27 @@ describe('Combat Zone panel', () => {
     const filter = useDwellerStore().filter
     filter.allDwellers = []
     filter.fetchAllDwellers = vi.fn().mockResolvedValue(undefined)
+  })
+
+  // First in the file: a module loads once, so any earlier bout would hide an eager import.
+  it('loads the fight view and its animation data only when a bout is watched', async () => {
+    const wrapper = mount(CombatZonePanel, {
+      props: { open: true, vaultId: 'vault-a', marker: { enabled: true } as never },
+      global: {
+        stubs: {
+          TerminalModal: { template: '<div><slot /></div>' },
+          Button: { template: '<button><slot /></button>' },
+          Icon: true,
+        },
+      },
+    })
+    await flushPromises()
+    expect(fightView.loads).toBe(0)
+
+    useCombatZoneStore().match = finishedMatch
+    await vi.waitFor(() => expect(wrapper.find('[data-test="fight"]').exists()).toBe(true))
+    expect(fightView.loads).toBe(1)
+    wrapper.unmount()
   })
 
   it('offers only idle or working adults as contenders', async () => {

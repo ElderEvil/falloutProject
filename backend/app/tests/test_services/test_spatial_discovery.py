@@ -15,10 +15,10 @@ from app.models.world_location import WorldLocation
 from app.schemas.exploration_event import DiscoveryEventSchema
 from app.services.exploration.event_generator import event_generator
 from app.services.exploration_service import exploration_service
-from app.services.map import discovery
+from app.services.map import discovery, reads
 from app.services.world_snapshot_service import world_snapshot_service
 from app.utils import world_terrain
-from app.utils.places import normalize_place_name, schematic_coords
+from app.utils.places import WORLD_SCALE, normalize_place_name, schematic_coords
 from app.utils.time import utcnow
 from app.utils.vault_slots import slot_coords
 
@@ -94,6 +94,28 @@ class TestSpatialDiscovery:
         exploration.status = ExplorationStatus.COMPLETED
         await _save(async_session, exploration)
         assert (await route()).is_active is False
+
+    async def test_map_ships_only_runs_under_way_and_keeps_the_ground_finished_ones_uncovered(
+        self, async_session: AsyncSession, vault: Vault, dweller: Dweller
+    ) -> None:
+        exploration, origin, _snapshot = await _depart(async_session, vault, dweller, heading=90)
+        far = (origin[0] + 40 if origin[0] < 50 else origin[0] - 40, origin[1])
+        exploration.trail = [
+            {"x": x, "y": y, "t": f"2026-01-01T0{hour}:00:00"} for hour, (x, y) in enumerate((origin, far))
+        ]
+        await _save(async_session, exploration)
+        under_way = await reads.get_vault_map(async_session, vault)
+        assert [route.exploration_id for route in under_way.discovery_routes] == [exploration.id]
+
+        exploration.status = ExplorationStatus.COMPLETED
+        await _save(async_session, exploration)
+        finished = await reads.get_vault_map(async_session, vault)
+
+        assert finished.discovery_routes == []
+        assert finished.explored == under_way.explored
+        tiles = int(len(finished.explored) ** 0.5)
+        column, row = (world_terrain.wire_to_tile(c * WORLD_SCALE, tiles) for c in far)
+        assert finished.explored[row * tiles + column] == "1"
 
     async def test_legacy_route_still_uses_discovery_events(
         self, async_session: AsyncSession, vault: Vault, dweller: Dweller

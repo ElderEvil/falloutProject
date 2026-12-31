@@ -96,7 +96,7 @@ Remaining pet polish options:
    hover height, gentle bob and facing-aware banking are styled in `CombatPet`; ground pets keep
    their planted shadows and scales.
 2. **Pet carrier / storage UI (complete):** `PetFigure.vue` backs the carrier reveal
-   (`PetCarrierOpenModal.vue`, which plays `CarrierSpawn` then settles into `Idle01`) and
+   (`PetCarrierOpenModal.vue`: the renderer plays `CarrierSpawn`, the clip's closing hop into view, once and settles into `Idle01`) and
    stored-pet cards (`StorageItemCard.vue`, `Stand`)
    with the shared pet rig, keeping the catalog image and paw fallback when Living Vault is
    off, reduced motion is set, or the pet has no rig.

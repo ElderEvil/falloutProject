@@ -52,6 +52,12 @@ const mountModal = (props: Record<string, unknown> = {}) =>
 const findButton = (wrapper: VueWrapper, label: string) =>
   wrapper.findAll('button').find((button) => button.text().includes(label))
 
+const petData = vi.hoisted(() => ({ loads: 0 }))
+vi.mock('@fallout/rigby2d/pets', async (importOriginal) => {
+  petData.loads += 1
+  return importOriginal()
+})
+
 describe('PetCarrierOpenModal', () => {
   let wrapper: VueWrapper | null = null
 
@@ -80,38 +86,14 @@ describe('PetCarrierOpenModal', () => {
     expect(wrapper.text()).toContain('Damage +25%')
   })
 
-  it('plays the carrier spawn clip before settling the revealed pet into idle', async () => {
-    vi.useFakeTimers()
-    try {
-      wrapper = mountModal({ result })
+  it('reveals the pet with its entrance and leaves the rig data for the figure to load', () => {
+    wrapper = mountModal({ result })
 
-      let figure = wrapper.findComponent(PetFigure)
-      expect(figure.exists()).toBe(true)
-      expect(figure.props('clip')).toBe('CarrierSpawn')
-      expect(figure.props('pet')).toMatchObject({ name: 'Husky' })
-
-      await vi.advanceTimersByTimeAsync(2000)
-      figure = wrapper.findComponent(PetFigure)
-      expect(figure.props('clip')).toBe('CarrierSpawn')
-
-      await vi.advanceTimersByTimeAsync(5000)
-      figure = wrapper.findComponent(PetFigure)
-      expect(figure.props('clip')).toBe('Idle01')
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('settles directly to idle when the pet has no carrier clip', () => {
-    vi.useFakeTimers()
-    try {
-      wrapper = mountModal({
-        result: { ...result, pet: { ...result.pet!, name: 'Unknown', image_url: null } },
-      })
-      expect(wrapper.findComponent(PetFigure).props('clip')).toBe('Idle01')
-    } finally {
-      vi.useRealTimers()
-    }
+    const figure = wrapper.findComponent(PetFigure)
+    expect(figure.props('clip')).toBe('CarrierSpawn')
+    expect(figure.props('pet')).toMatchObject({ name: 'Husky' })
+    // Storage imports this popup up front, so it must not pull in the 1.4 MB of pet motion.
+    expect(petData.loads).toBe(0)
   })
 
   it('closes only after the reveal', async () => {

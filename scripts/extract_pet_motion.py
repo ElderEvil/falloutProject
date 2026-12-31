@@ -27,6 +27,10 @@ from extract_fallout_dweller_motion import eval_keys, extract_curves, q_rotate
 from PIL import Image
 
 FPS = 30
+# The authored carrier clip walks the pet to a carrier box and hides it inside for about three
+# seconds. The reveal card has no box, so only the closing hop is kept, from the frame where
+# the body is this close (rig units) to where it settles and the whole pet fits its canvas.
+CARRIER_VISIBLE_X = 45
 OUT = Path("frontend/packages/rigby2d/assets/pets")
 SHEET_COLUMNS = 8
 SHEET_CELL = (512, 256)
@@ -265,8 +269,9 @@ def sample(
     facing: int,
     rest: dict[str, dict[str, tuple[bool, list[tuple[Any, ...]]]]],
     fixed_signs: dict[str, int] | None = None,
+    entrance: bool = False,
 ) -> tuple[dict, list[int]]:
-    """Sample a Unity clip into Rigby2D bone tracks and basis signs."""
+    """Sample a Unity clip, or just its closing entrance, into Rigby2D bone tracks and basis signs."""
     curves = {path.split("/")[-1]: c for path, c in finite_curves(clip).items()}
     frames = round(
         FPS
@@ -275,6 +280,22 @@ def sample(
             for channels in curves.values()
         )
     )
+    start = 0
+    if entrance and fixed_signs is not None:
+        root = curves[bones[0]["name"]]
+        body = root["pos"][1]
+        x = [eval_keys(body, i / FPS, quat=False)[0] * scale for i in range(frames + 1)]
+        start = 1 + max(
+            i for i in range(frames) if abs(x[i] - x[-1]) > CARRIER_VISIBLE_X
+        )
+        # Some pets hop out facing the other way, turned out of plane. Reflect the whole pose so
+        # they face their idle direction; a planar rotation would show them upside down.
+        turn = q_rotate(
+            eval_keys(root["rot"][1], frames / FPS, quat=True), (0.0, 0.0, 1.0)
+        )[2]
+        if (turn > 0) != (fixed_signs[bones[0]["name"]] == facing):
+            facing = -facing
+            fixed_signs = {**fixed_signs, "root": facing}
     tracks = []
     # Unity rigs can reflect an axis by turning 180 degrees out of plane.
     # Bake the sign into each local basis so Rigby only needs planar rotations.
@@ -289,7 +310,7 @@ def sample(
         # Source prefabs face left when facing is -1. Reflect the entire pose at its root.
         mirror = facing if bone["parent"] == "root" else 1
         x, y, angles = [], [], []
-        for i in range(frames + 1):
+        for i in range(start, frames + 1):
             pos = eval_keys(channels["pos"][1], i / FPS, quat=False)
             rot = eval_keys(channels["rot"][1], i / FPS, quat=True)
             axis = q_rotate(rot, (1.0, 0.0, 0.0))
@@ -304,7 +325,7 @@ def sample(
             angles.append(math.atan2(axis[1] * parent * mirror, axis[0] * mirror))
         angle = np.degrees(np.unwrap(angles)).round(3).tolist()
         tracks.append([v[:1] if min(v) == max(v) else v for v in (x, y, angle)])
-    return {"source": clip.m_Name, "frames": frames, "tracks": tracks}, [
+    return {"source": clip.m_Name, "frames": frames - start, "tracks": tracks}, [
         signs[b["name"]] for b in bones
     ]
 
@@ -374,7 +395,13 @@ def build(
             if fixed_signs is None:
                 raise ValueError(f"Carrier clip {name} sampled before a reference clip")
             motions[key], _ = sample(
-                clip, bones, config["scale"], config["facing"], rest, fixed_signs
+                clip,
+                bones,
+                config["scale"],
+                config["facing"],
+                rest,
+                fixed_signs,
+                entrance=True,
             )
             continue
         motions[key], basis = sample(
@@ -388,6 +415,13 @@ def build(
                 {bone["name"]: sign for bone, sign in zip(bones, basis, strict=True)}
             )
         signs = basis
+    for key in [key for key in motions if key.startswith("CarrierSpawn")]:
+        # Land the hop where the idle starts, so the pet does not jump between the two clips.
+        idle = motions[key.replace("CarrierSpawn", "Idle01")]["tracks"][0]
+        hop = motions[key]["tracks"][0]
+        for axis in (0, 1):
+            shift = idle[axis][0] - hop[axis][-1]
+            hop[axis] = [round(v + shift, 3) for v in hop[axis]]
     if not motions:
         raise ValueError(f"No clips found for {species}")
     poses = [

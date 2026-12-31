@@ -5,6 +5,7 @@ import { isCreatureRigKey, isRaiderLook, type RaiderLook } from '@/core/utils/cr
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { audioManager } from '@/core/audio/audioManager'
 import { rigCueSound } from '@/core/audio/rigCues'
+import type { SoundKey } from '@/core/audio/soundManifest'
 import { combatBeat } from '@/modules/combat/models/playback'
 import type { PlaybackState, RigCue } from '@fallout/rigby2d/renderer'
 import type { RobotTools } from '@fallout/rigby2d/cast'
@@ -57,10 +58,18 @@ const canvas = ref<HTMLCanvasElement>()
 const visible = useElementVisibility(canvas)
 const reducedMotion = usePreferredReducedMotion()
 const ready = ref(false)
+const startedCues = new Set<SoundKey>()
 function playRigCue(cue: RigCue) {
   if (!props.soundCues) return
   const sound = rigCueSound(cue.event)
-  if (sound) audioManager.play(sound, 'sfx')
+  if (!sound) return
+  startedCues.add(sound)
+  audioManager.play(sound, 'sfx')
+}
+// Work cues run up to nine seconds, so they must not outlive the actor.
+function stopRigCues() {
+  for (const sound of startedCues) audioManager.stop(sound)
+  startedCues.clear()
 }
 const isCreature = computed(() => typeof props.model === 'string' && isCreatureRigKey(props.model))
 const effectiveWeapon = ref<StudyWeapon | undefined>(props.weapon)
@@ -182,6 +191,7 @@ watch(
     cleanup(() => {
       cancelled = true
       stop?.()
+      stopRigCues()
     })
     const owner =
       target.closest<HTMLElement>('.dweller-avatar, .scene-walker') ?? target.parentElement!

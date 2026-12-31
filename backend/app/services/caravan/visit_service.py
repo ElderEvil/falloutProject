@@ -203,7 +203,6 @@ async def buy(db_session: AsyncSession, vault: Vault, item_name: str, quantity: 
                 "item_name": item_name,
                 "rarity": line["rarity"],
                 "item_type": line["item_type"],
-                "value": line["unit_price"],
                 # One grant call for the whole purchase: the quantity is what left the cart.
                 "quantity": quantity,
             },
@@ -280,10 +279,14 @@ def _stock_for(vault_id: UUID, schedule: CaravanSchedule, price_factor: float = 
             "rarity": str(entry["rarity"]).lower(),
             "item_type": str(entry["item_type"]),
             "quantity": 1 + int.from_bytes(_digest(seed, str(entry["name"]))[:4], "big") % 3,
-            "unit_price": max(1, round(int(entry["value"]) * game_config.caravan.price_multiplier * price_factor)),
+            "unit_price": _unit_price(int(entry["value"]), price_factor),
         }
         for entry in picked[: game_config.caravan.stock_size]
     ]
+
+
+def _unit_price(value: int, price_factor: float) -> int:
+    return max(1, round(value * game_config.caravan.price_multiplier * price_factor))
 
 
 def _catalog(specialty: str) -> list[dict[str, Any]]:

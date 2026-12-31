@@ -126,8 +126,8 @@
     "title": "Week of the Merchant",
     "description": "The trade roads are open and the caravans are in a generous mood.",
     "bane": "None: a quiet week.",
-    "boon": "Caravans that arrive this week sell everything 30% cheaper.",
-    "caravan_price": 0.7,
+    "boon": "Caravans that arrive this week sell everything 20% cheaper.",
+    "caravan_price": 0.8,
     "bounty_source": "caravan",
     "bounty_label": "caravan items bought",
     "tiers": [

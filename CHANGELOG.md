@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.242.1 (2026-12-31)
+
+### Bug Fixes
+
+* **training:** name every trainee in vaults with over 100 dwellers ([#2192](https://github.com/ElderEvil/falloutProject/issues/2192)) 09c32ed
+
 ## 3.242.0 (2026-12-31)
 
 ### Features

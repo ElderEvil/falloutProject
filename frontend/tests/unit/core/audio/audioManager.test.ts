@@ -5,6 +5,7 @@ import {
   MUSIC_MANIFEST,
   AMBIENCE_MANIFEST,
   ROOM_AMBIENCE_MANIFEST,
+  SCENE_AMBIENCE,
   THEMED_ROOM_AMBIENCE,
 } from '@/core/audio/soundManifest'
 import { existsSync } from 'node:fs'
@@ -17,6 +18,7 @@ it('ships every manifest audio file in the public directory', () => {
     ...Object.values(ROOM_AMBIENCE_MANIFEST),
     ...Object.values(MUSIC_MANIFEST).flat(),
     ...Object.values(THEMED_ROOM_AMBIENCE),
+    ...Object.values(SCENE_AMBIENCE),
   ]
   for (const src of sources) {
     expect(

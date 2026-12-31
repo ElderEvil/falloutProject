@@ -4,10 +4,13 @@ import { describe, expect, it } from 'vite-plus/test'
 import {
   AMBIENCE_MANIFEST,
   ROOM_AMBIENCE_MANIFEST,
+  SCENE_AMBIENCE,
   explorationMusicForScene,
   getAmbienceSrc,
   getRoomAmbienceKey,
+  getSceneAmbienceKey,
 } from '@/core/audio/soundManifest'
+import { WASTELAND_SCENES } from '@/modules/exploration/models/wastelandScenes'
 
 describe('getRoomAmbienceKey', () => {
   it('prefers the per-room loop over the category loop', () => {
@@ -71,5 +74,27 @@ describe('explorationMusicForScene', () => {
     expect(explorationMusicForScene('desert_highway')).toBe('exploration')
     expect(explorationMusicForScene(null)).toBe('exploration')
     expect(explorationMusicForScene(undefined)).toBe('exploration')
+  })
+})
+
+describe('getSceneAmbienceKey', () => {
+  it('gives every authored wasteland scene an ambience bed', () => {
+    for (const sceneId of Object.keys(WASTELAND_SCENES)) {
+      expect(getSceneAmbienceKey(sceneId)).toBe(sceneId)
+      expect(SCENE_AMBIENCE[sceneId as keyof typeof SCENE_AMBIENCE]).toBeDefined()
+    }
+  })
+
+  it('uses the travel bed when no scene is selected and silence for unknown ids', () => {
+    expect(getSceneAmbienceKey(undefined)).toBe('wasteland')
+    expect(getSceneAmbienceKey('')).toBe('wasteland')
+    expect(getSceneAmbienceKey(' Red_Rocket ')).toBe('red_rocket')
+    expect(getSceneAmbienceKey('unknown_scene')).toBeUndefined()
+  })
+
+  it('maps the quest dungeon bed and resolves scene urls', () => {
+    expect(getSceneAmbienceKey('quest_dungeon')).toBe('quest_dungeon')
+    expect(getAmbienceSrc('red_rocket')).toBe(SCENE_AMBIENCE.red_rocket)
+    expect(getAmbienceSrc('quest_dungeon')).toBe(SCENE_AMBIENCE.quest_dungeon)
   })
 })

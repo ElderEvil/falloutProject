@@ -177,6 +177,34 @@ export function explorationMusicForScene(sceneId?: string | null): MusicKey {
 }
 
 /**
+ * Exploration and quest scene beds from the APK ambience bank.
+ * `wasteland` is the default travel bed and `quest_dungeon` covers quest
+ * dungeon rooms (which carry no scene id).
+ */
+export const SCENE_AMBIENCE = {
+  wasteland: '/audio/ambience/scenes/wasteland.mp3',
+  desert_highway: '/audio/ambience/scenes/wasteland-day.mp3',
+  supermarket_interior: '/audio/ambience/scenes/standard-interior.mp3',
+  subway_station: '/audio/ambience/scenes/industrial.mp3',
+  amusement_park: '/audio/ambience/scenes/wasteland-night.mp3',
+  arctic_research_station: '/audio/ambience/scenes/other-vault.mp3',
+  gloomwater_bog: '/audio/ambience/scenes/cave.mp3',
+  gloomwater_bog_night: '/audio/ambience/scenes/cave-night.mp3',
+  outskirts_interchange: '/audio/ambience/scenes/wasteland-morning.mp3',
+  red_rocket: '/audio/ambience/scenes/wasteland-day.mp3',
+  raider_tollbooth: '/audio/ambience/scenes/wasteland-dusk.mp3',
+  campsite: '/audio/ambience/scenes/wasteland-dusk.mp3',
+  quest_dungeon: '/audio/ambience/scenes/quest-elevator.mp3',
+} as const
+
+/** Pick the scene bed for an expedition scene, or the default travel bed when none is set. */
+export function getSceneAmbienceKey(sceneId?: string | null): AmbienceKey | undefined {
+  const key = sceneId?.trim().toLowerCase()
+  if (!key) return 'wasteland'
+  return key in SCENE_AMBIENCE ? (key as keyof typeof SCENE_AMBIENCE) : undefined
+}
+
+/**
  * Room-category ambience loops, keyed by the room's lowercased category.
  * The fallback for rooms that have no per-room loop of their own.
  */
@@ -244,6 +272,7 @@ export type AmbienceKey =
   | keyof typeof AMBIENCE_MANIFEST
   | keyof typeof ROOM_AMBIENCE_MANIFEST
   | keyof typeof THEMED_ROOM_AMBIENCE
+  | keyof typeof SCENE_AMBIENCE
 
 /** Whether an ambience key is a themed room loop, which doubles as the room's theme music. */
 export function isThemedRoomKey(key: AmbienceKey): boolean {
@@ -254,6 +283,9 @@ export function isThemedRoomKey(key: AmbienceKey): boolean {
 export function getAmbienceSrc(key: AmbienceKey): string | undefined {
   if (key in THEMED_ROOM_AMBIENCE) {
     return THEMED_ROOM_AMBIENCE[key as keyof typeof THEMED_ROOM_AMBIENCE]
+  }
+  if (key in SCENE_AMBIENCE) {
+    return SCENE_AMBIENCE[key as keyof typeof SCENE_AMBIENCE]
   }
   return key in ROOM_AMBIENCE_MANIFEST
     ? ROOM_AMBIENCE_MANIFEST[key as keyof typeof ROOM_AMBIENCE_MANIFEST]

@@ -5,7 +5,9 @@ import { usePolling } from '@/core/composables/usePolling'
 import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlayback'
 import { useArenaStore } from '../stores/arena'
 import type { ArenaFighter } from '../api/arena'
-import { combatImpactSound } from '@/modules/combat/models/playback'
+import { arenaWeapon, combatActorSound } from '@/modules/combat/models/playback'
+import { getCreatureRigKey } from '@/core/utils/creatureAssets'
+import { creatureKeyOf } from '../models/arena'
 
 export function useArenaRoom(vaultId: string, roomId: string) {
   const authStore = useAuthStore()
@@ -37,7 +39,19 @@ export function useArenaRoom(vaultId: string, roomId: string) {
           }
         : null
     },
-    (event) => playSound(combatImpactSound(event.action), 'sfx'),
+    (event) => {
+      const fighter = teamFighters.value.find((entry) => entry.id === event.action.actor_id)
+      const creature = fighter?.is_creature
+        ? getCreatureRigKey(creatureKeyOf(fighter.id))
+        : undefined
+      playSound(
+        combatActorSound(event.action, {
+          weapon: fighter ? arenaWeapon(fighter) : undefined,
+          creature,
+        }),
+        'sfx'
+      )
+    },
     (id) => teamFighters.value.find((fighter) => fighter.id === id)?.pet
   )
 

@@ -3,8 +3,10 @@ import { computed, inject, onScopeDispose, ref, watch } from 'vue'
 import { useElementVisibility, usePreferredReducedMotion } from '@vueuse/core'
 import { isCreatureRigKey, isRaiderLook, type RaiderLook } from '@/core/utils/creatureAssets'
 import { useVisualEffects } from '@/core/composables/useVisualEffects'
+import { audioManager } from '@/core/audio/audioManager'
+import { rigCueSound } from '@/core/audio/rigCues'
 import { combatBeat } from '@/modules/combat/models/playback'
-import type { PlaybackState } from '@fallout/rigby2d/renderer'
+import type { PlaybackState, RigCue } from '@fallout/rigby2d/renderer'
 import type { RobotTools } from '@fallout/rigby2d/cast'
 import { isSeverelyIrradiated } from '../models/dweller'
 import type { RigAppearance } from '../models/dwellerRig'
@@ -42,6 +44,8 @@ const props = defineProps<{
   variant?: 'vault' | 'fill' | 'arena'
   robotTools?: RobotTools
   label?: string
+  /** Emit authored AnimationController work cues when this actor is focused. */
+  soundCues?: boolean
 }>()
 const beat = inject(combatBeat, null)
 const motion = inject(vaultMotion, null)
@@ -53,6 +57,11 @@ const canvas = ref<HTMLCanvasElement>()
 const visible = useElementVisibility(canvas)
 const reducedMotion = usePreferredReducedMotion()
 const ready = ref(false)
+function playRigCue(cue: RigCue) {
+  if (!props.soundCues) return
+  const sound = rigCueSound(cue.event)
+  if (sound) audioManager.play(sound, 'sfx')
+}
 const isCreature = computed(() => typeof props.model === 'string' && isCreatureRigKey(props.model))
 const effectiveWeapon = ref<StudyWeapon | undefined>(props.weapon)
 const weaponTransition = ref<'incidentUnsheathe' | 'incidentSheathe' | null>(null)
@@ -283,7 +292,8 @@ watch(
             pregnant,
             outfit,
             appearance,
-            props.robotTools
+            props.robotTools,
+            playRigCue
           )
         }
         void startWalk().catch((error) => console.warn('Travel animation unavailable', error))
@@ -312,7 +322,8 @@ watch(
         pregnant,
         outfit,
         appearance,
-        props.robotTools
+        props.robotTools,
+        playRigCue
       )
       if (!stop) ready.value = false
     } catch (error) {

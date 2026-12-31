@@ -1241,6 +1241,16 @@ describe('RoomDetailModal', () => {
       musicSpy.mockRestore()
       stopSpy.mockRestore()
     })
+
+    it('plays the radio station playlist in the radio room and restores vault music on close', async () => {
+      const loopSpy = vi.spyOn(audioManager, 'playLoop')
+      const wrapper = mountRoom(radioRoom)
+      expect(loopSpy).toHaveBeenCalledWith('radio')
+
+      await wrapper.setProps({ modelValue: false })
+      expect(loopSpy).toHaveBeenLastCalledWith('vaultAmbient')
+      loopSpy.mockRestore()
+    })
   })
 })
 

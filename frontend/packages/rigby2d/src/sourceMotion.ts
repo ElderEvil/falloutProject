@@ -447,6 +447,37 @@ export function sourceEvents(sex: SourceSex, clip: SourceClip) {
   return controllerState(sex, clip)?.events ?? []
 }
 
+/**
+ * Authored events reached while a looping clip advances from `from` to `to`.
+ * `includeStart` fires events at the clip's opening instant; later loop wraps
+ * always include time zero so start-of-clip sounds repeat every cycle.
+ */
+export function sourceCuesBetween(
+  sex: SourceSex,
+  clip: SourceClip,
+  from: number,
+  to: number,
+  duration: number,
+  includeStart = false
+): SourceEvent[] {
+  if (duration <= 0 || to <= from) return []
+  const events = sourceEvents(sex, clip)
+  if (!events.length) return []
+  const cues: SourceEvent[] = []
+  const firstCycle = Math.floor(from / duration)
+  const lastCycle = Math.floor(to / duration)
+  for (let cycle = firstCycle; cycle <= lastCycle; cycle += 1) {
+    const start = cycle === firstCycle ? from - cycle * duration : 0
+    const end = cycle === lastCycle ? to - cycle * duration : duration
+    const include = (cycle === firstCycle && includeStart) || cycle > firstCycle
+    for (const event of events) {
+      if ((include ? event.time >= start : event.time > start) && event.time <= end)
+        cues.push(event)
+    }
+  }
+  return cues
+}
+
 // Both second swings start with a backward roll. In combat, play only the
 // planted swing so the attacker stays in reach when the hit lands.
 export const swingStart = (clip: string) =>

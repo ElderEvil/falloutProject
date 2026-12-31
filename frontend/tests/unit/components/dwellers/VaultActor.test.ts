@@ -3,6 +3,7 @@ import { defineComponent, nextTick, provide, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import VaultActor from '@/modules/dwellers/components/VaultActor.vue'
 import { travelRenderers, vaultMotion } from '@/modules/dwellers/composables/useDwellerTravel'
+import { audioManager } from '@/core/audio/audioManager'
 
 const animateVaultActor = vi.hoisted(() => vi.fn())
 vi.mock('@/modules/dwellers/models/vaultRenderer', () => ({ animateVaultActor }))
@@ -48,6 +49,7 @@ function mountActor(
     clip?: string
     pregnant?: boolean
     robotTools?: { left: boolean; saw: boolean }
+    soundCues?: boolean
   } = {}
 ) {
   const Host = defineComponent({
@@ -65,10 +67,11 @@ function mountActor(
         clip: options.clip,
         pregnant: options.pregnant ?? false,
         robotTools: options.robotTools,
+        soundCues: options.soundCues,
       }
     },
     template:
-      '<VaultActor :model="model" :clip="clip" :pregnant="pregnant" :robot-tools="robotTools" label="Piper"><span data-fallback>Portrait</span></VaultActor>',
+      '<VaultActor :model="model" :clip="clip" :pregnant="pregnant" :robot-tools="robotTools" :sound-cues="soundCues" label="Piper"><span data-fallback>Portrait</span></VaultActor>',
   })
   return mount(Host, { attachTo: document.body })
 }
@@ -110,6 +113,33 @@ describe('VaultActor', () => {
     expect(animateVaultActor).toHaveBeenCalled()
     expect(animateVaultActor.mock.lastCall![10]).toEqual({ left: false, saw: true })
     wrapper.unmount()
+  })
+
+  it('plays authored work cues only when sound cues are enabled', async () => {
+    const play = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
+    const event = {
+      function: 'PlayAudioEvent',
+      time: 0,
+      type: 'AudioEvent',
+      objectRef: 'AudioObjectEvent_AN_DwellerComputer',
+      stringParam: null,
+      floatParam: 0,
+      intParam: 0,
+    }
+    const wrapper = mountActor({ clip: 'workComputer', soundCues: true })
+    await settle()
+    const onCue = animateVaultActor.mock.lastCall![11]
+    onCue({ clip: 'workComputer', event })
+    expect(play).toHaveBeenCalledWith('workComputer', 'sfx')
+    wrapper.unmount()
+
+    play.mockClear()
+    const quiet = mountActor({ clip: 'workComputer' })
+    await settle()
+    animateVaultActor.mock.lastCall![11]({ clip: 'workComputer', event })
+    expect(play).not.toHaveBeenCalled()
+    quiet.unmount()
+    play.mockRestore()
   })
 
   it('keeps the static fallback and does not load a rig when Living Vault is off', async () => {

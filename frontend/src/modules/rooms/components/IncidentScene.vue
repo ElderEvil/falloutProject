@@ -47,6 +47,7 @@ import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
 import {
   approachMs,
   combatActorClip,
+  combatActorSound,
   combatImpactSound,
   creatureCombatClip,
   isMeleeEffect,
@@ -56,6 +57,7 @@ import {
   raiderCombatClip,
   roomWeapon,
 } from '@/modules/combat/models/playback'
+import type { StudyWeapon } from '@fallout/rigby2d/weapons'
 import CombatDamageNumbers from '@/modules/combat/components/CombatDamageNumbers.vue'
 import { useSound } from '@/core/composables/useSound'
 
@@ -87,7 +89,17 @@ const playback = useCombatPlayback(
       events: props.incident.events,
     }
   },
-  (event) => playSound(combatImpactSound(activeAction.value?.action ?? event.action), 'sfx'),
+  (event) => {
+    const action = activeAction.value?.action ?? event.action
+    if (action.actor_id === 'threat') {
+      const creature = armedRaid.value ? undefined : creatureRigKey.value
+      const weapon = armedRaid.value ? (raiderWeapon.value as StudyWeapon | undefined) : undefined
+      playSound(combatActorSound(action, { weapon, creature }), 'sfx')
+      return
+    }
+    const dweller = props.dwellers.find((entry) => entry.id === action.actor_id)
+    playSound(combatImpactSound(action, dweller ? roomWeapon(dweller) : undefined), 'sfx')
+  },
   (id) =>
     motion.value === 'reduce' || props.incident.type === 'fire'
       ? undefined

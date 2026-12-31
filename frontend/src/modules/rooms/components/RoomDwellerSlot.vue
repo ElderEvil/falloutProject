@@ -32,12 +32,14 @@ const props = withDefaults(
     roomTier?: number
     clip?: string
     facing?: 'left' | 'right'
+    soundCues?: boolean
   }>(),
   {
     kind: 'worker',
     assignEnabled: true,
     roomName: 'room',
     facing: 'right',
+    soundCues: false,
   }
 )
 const emit = defineEmits<{ activate: [id: string]; unassign: [id: string]; assign: [] }>()
@@ -145,6 +147,7 @@ const activate = () => {
                     :room-slot="pose?.slot"
                     :facing="facing"
                     :label="name"
+                    :sound-cues="soundCues"
                     variant="fill"
                   >
                     <DwellerPortrait

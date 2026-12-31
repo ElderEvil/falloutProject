@@ -7,6 +7,7 @@ import {
   explorationMusicForScene,
   getAmbienceSrc,
   getRoomAmbienceKey,
+  rushMusicForRoomCategory,
 } from '@/core/audio/soundManifest'
 
 describe('getRoomAmbienceKey', () => {
@@ -71,5 +72,14 @@ describe('explorationMusicForScene', () => {
     expect(explorationMusicForScene('desert_highway')).toBe('exploration')
     expect(explorationMusicForScene(null)).toBe('exploration')
     expect(explorationMusicForScene(undefined)).toBe('exploration')
+  })
+})
+
+describe('rushMusicForRoomCategory', () => {
+  it('matches crafting and training rooms to their Nuka Rush variants', () => {
+    expect(rushMusicForRoomCategory('CRAFTING')).toBe('rushNukaCrafting')
+    expect(rushMusicForRoomCategory('training')).toBe('rushNukaTraining')
+    expect(rushMusicForRoomCategory('PRODUCTION')).toBe('rushNuka')
+    expect(rushMusicForRoomCategory(undefined)).toBe('rushNuka')
   })
 })

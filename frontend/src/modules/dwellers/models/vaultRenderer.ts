@@ -28,7 +28,12 @@ import {
   creatureTextureUrl,
   isCreatureKey,
 } from '@fallout/rigby2d/creatures'
-import { animateRig, type AtlasPage, type PlaybackState } from '@fallout/rigby2d/renderer'
+import {
+  animateRig,
+  type AtlasPage,
+  type PlaybackState,
+  type RigCue,
+} from '@fallout/rigby2d/renderer'
 import {
   isGenericRigModel,
   isYouthRigModel,
@@ -147,7 +152,8 @@ export function animateVaultActor(
   pregnant = false,
   outfitName?: string | null,
   appearance?: RigAppearance | null,
-  robotTools?: RobotTools
+  robotTools?: RobotTools,
+  onCue?: (cue: RigCue) => void
 ) {
   const raider = isRaiderLook(model)
   const creature = typeof model === 'string' && isCreatureKey(model) ? model : undefined
@@ -302,6 +308,7 @@ export function animateVaultActor(
           return { ...playback, clip: equippedClip(playback.clip, equipped) }
         }
       : state,
-    ready
+    ready,
+    onCue
   )
 }

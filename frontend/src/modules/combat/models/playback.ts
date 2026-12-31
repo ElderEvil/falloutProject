@@ -59,10 +59,49 @@ export const windupMs = (event: PlayingCombatAction) =>
 export const impactMs = (event: PlayingCombatAction) =>
   event.petAttack ? 400 : event.action.skill ? 300 : 200
 
-/** Pick the impact sound for a resolved combat action from its visual effect. */
-export function combatImpactSound(action: CombatAction): SoundKey {
-  if (action.skill) return 'arenaSkill'
-  switch (action.effect) {
+const meleeWeaponSounds: Partial<Record<string, SoundKey>> = {
+  Bat: 'combatBat',
+  Cleaver: 'combatKnife',
+  Knife: 'combatKnife',
+  Sword: 'combatSwing',
+  Pipe: 'combatPipe',
+  Pickaxe: 'combatPickaxe',
+  Hydrant: 'combatStick',
+}
+
+const firearmSounds: Partial<Record<StudyWeapon, SoundKey>> = {
+  pistol: 'combatPistol',
+  revolver: 'combatPistol',
+  scopedRevolver: 'combatSniper',
+  laserPistol: 'combatLaserPistol',
+  institutePistol: 'combatLaserPistol',
+  alienBlaster: 'combatPlasma',
+  rifle: 'combatRifle',
+  assaultRifle: 'combatRifle',
+  sniperRifle: 'combatSniper',
+  shotgun: 'combatShotgun',
+  combatShotgun: 'combatShotgun',
+  leverAction: 'combatRifle',
+  laserRifle: 'combatLaser',
+  minigun: 'combatMinigun',
+  gatlingLaser: 'combatGatling',
+  missile: 'combatExplosion',
+  fatMan: 'combatExplosion',
+  flamer: 'combatFlamer',
+  junkJet: 'combatJunkJet',
+}
+
+const creatureSounds: Partial<Record<CreatureRigKey, SoundKey>> = {
+  deathclaw: 'creatureDeathclaw',
+  'feral-ghoul': 'creatureFeralGhoul',
+  'mole-rat': 'creatureMoleRat',
+  radscorpion: 'creatureRadscorpion',
+  radroach: 'creatureRadroach',
+  'mr-handy': 'creatureMrHandy',
+}
+
+function effectSound(effect: CombatEffect): SoundKey {
+  switch (effect) {
     case 'punch':
       return 'combatPunch'
     case 'shot':
@@ -91,6 +130,37 @@ export function combatImpactSound(action: CombatAction): SoundKey {
     default:
       return 'incidentHit'
   }
+}
+
+/** Pick the impact sound for a resolved combat action from its effect and weapon. */
+export function combatImpactSound(action: CombatAction, weapon?: StudyWeapon | null): SoundKey {
+  if (action.skill) return 'arenaSkill'
+  if (weapon && weapon !== 'none') {
+    if (isMeleeWeapon(weapon)) {
+      if (isMeleeEffect(action.effect) && action.effect !== 'punch')
+        return meleeWeaponSounds[meleeFamilies[weapon]] ?? 'incidentHit'
+    } else if (!isMeleeEffect(action.effect)) {
+      return firearmSounds[weapon] ?? effectSound(action.effect)
+    }
+  }
+  return effectSound(action.effect)
+}
+
+/** Pick a species attack cue when the attacker is an extracted creature rig. */
+export function combatCreatureSound(creature?: CreatureRigKey | null): SoundKey | undefined {
+  return creature ? creatureSounds[creature] : undefined
+}
+
+/**
+ * Pick the cue for a resolved combat action, preferring the species bank for
+ * creature attackers, then the equipped weapon, then the effect fallback.
+ */
+export function combatActorSound(
+  action: CombatAction,
+  options: { weapon?: StudyWeapon | null; creature?: CreatureRigKey | null } = {}
+): SoundKey {
+  if (action.skill) return 'arenaSkill'
+  return combatCreatureSound(options.creature) ?? combatImpactSound(action, options.weapon)
 }
 
 // The sheet has fewer silhouettes than the item catalog. Prefer the equipped

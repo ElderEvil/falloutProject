@@ -67,6 +67,19 @@ describe('ObjectivesView', () => {
   let wrapper: VueWrapper
   let objectivesStore: ReturnType<typeof useObjectivesStore>
 
+  it('plays the objectives report playlist while open and restores vault music', async () => {
+    const loop = vi.spyOn(audioManager, 'playLoop').mockImplementation(() => {})
+    objectivesStore = useObjectivesStore()
+    objectivesStore.objectives = [dailyObjective]
+    wrapper = mountView()
+    await flushPromises()
+    expect(loop).toHaveBeenCalledWith('objectives')
+
+    wrapper.unmount()
+    expect(loop).toHaveBeenLastCalledWith('vaultAmbient')
+    loop.mockRestore()
+  })
+
   function mountView(realHeader = false) {
     return mount(ObjectivesView, {
       attachTo: document.body,

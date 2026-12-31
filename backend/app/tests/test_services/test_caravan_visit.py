@@ -166,6 +166,35 @@ async def test_buy_deducts_caps_grants_the_item_and_decrements_remaining(
 
 
 @pytest.mark.usefixtures("default_world_snapshot")
+async def test_bought_junk_keeps_its_catalog_value(
+    async_session: AsyncSession, caravan_vault: Vault, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
+    _pin_gear_merchant(monkeypatch, "junk")
+    shovel = next(item for item in load_junk_items() if item["name"] == "Shovel")
+    monkeypatch.setattr(visit_service, "load_junk_items", lambda: [shovel])
+    visit = await _fresh_visit(async_session, caravan_vault)
+    assert visit.stock[0]["unit_price"] != shovel["value"]
+
+    await visit_service.buy(async_session, caravan_vault, "Shovel", 1)
+
+    bought = (
+        await async_session.execute(
+            select(Junk).join(Storage).where(Junk.name == "Shovel", Storage.vault_id == caravan_vault.id)
+        )
+    ).scalar_one()
+    assert bought.value == shovel["value"]
+
+
+@pytest.mark.parametrize("week", [None, *load_world_weeks().values()], ids=lambda week: week.key if week else "none")
+def test_no_week_sells_below_what_the_vault_can_resell_for(week) -> None:
+    factor = week.caravan_price if week else 1
+    for item in load_weapons() + load_outfits() + load_junk_items():
+        value = int(item["value"])
+        assert visit_service._unit_price(value, factor) >= value, item["name"]
+
+
+@pytest.mark.usefixtures("default_world_snapshot")
 async def test_buy_refuses_chems_when_no_dweller_can_carry_them(
     async_session: AsyncSession, caravan_vault: Vault, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -403,7 +432,8 @@ async def test_a_caravan_keeps_the_price_of_the_week_it_arrived_in(
     monkeypatch.setattr(visit_service, "utcnow", lambda: _in_town_now())
     _pin_gear_merchant(monkeypatch)
     schedule = visit_service.schedule_for(caravan_vault.id, _in_town_now())
-    merchant_week = _week_row(load_world_weeks()["MERCHANT_WEEK"], schedule.arrival - timedelta(days=1))
+    week = load_world_weeks()["MERCHANT_WEEK"]
+    merchant_week = _week_row(week, schedule.arrival - timedelta(days=1))
     merchant_week.status = week_status
     merchant_week.ends_at = schedule.arrival + timedelta(minutes=1)
     async_session.add(merchant_week)
@@ -411,7 +441,7 @@ async def test_a_caravan_keeps_the_price_of_the_week_it_arrived_in(
 
     visit = await _fresh_visit(async_session, caravan_vault)
 
-    assert visit.stock == visit_service._stock_for(caravan_vault.id, schedule, 0.7)
+    assert visit.stock == visit_service._stock_for(caravan_vault.id, schedule, week.caravan_price)
 
 
 @pytest.mark.usefixtures("default_world_snapshot")

@@ -2,7 +2,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { onClickOutside, useLocalStorage } from '@vueuse/core'
-import { Badge } from '@/core/components/ui/badge'
 import { Button } from '@/core/components/ui/button'
 import { Slider } from '@/core/components/ui/slider'
 import { useToast } from '@/core/composables/useToast'
@@ -10,8 +9,8 @@ import { getErrorMessage } from '@/core/utils/errorHandler'
 import { parseUtcMs } from '@/core/utils/time'
 import { fetchRadioNews, regenerateRadioNews, type RadioNewsBroadcast } from '../api/radioNews'
 
-const props = defineProps<{ vaultId: string; inline?: boolean }>()
-const isInline = computed(() => props.inline ?? false)
+// `panelHost` is where the card renders when the trigger sits inside a scroller that would clip it.
+const props = defineProps<{ vaultId: string; panelHost?: string }>()
 const emit = defineEmits<{ newBroadcast: [broadcast: RadioNewsBroadcast] }>()
 const toast = useToast()
 const broadcast = ref<RadioNewsBroadcast | null>(null)
@@ -32,31 +31,13 @@ const playLabel = computed(() => (isPlaying.value ? 'Pause' : isPaused.value ? '
 const hasPlayed = ref(false)
 const isRegenerating = ref(false)
 const isOpen = ref(false)
+const showTranscript = ref(false)
 const rootRef = ref<HTMLElement | null>(null)
 const triggerRef = ref<InstanceType<typeof Button> | null>(null)
 const panelRef = ref<HTMLElement | null>(null)
 let loadVersion = 0
 let regenerateVersion = 0
 let playbackVersion = 0
-
-const DIAL_TICKS = Array.from({ length: 25 }, (_, index) => index + 1)
-// Floating mode docks the tuner at the bottom-right; inline mode renders a
-// compact trigger that lives inside the bottom control bar, next to the clock.
-const FLOATING_TOGGLE_CLASS =
-  'fixed bottom-24 right-4 z-50 flex h-auto w-[min(26rem,calc(100vw-2rem))] items-center justify-between gap-2 rounded-lg border-2 border-theme-primary/40 bg-surface-warm/95 px-3 py-2 text-theme-primary shadow-lg transition-colors hover:border-theme-primary hover:bg-surface-raised focus-visible:ring-2 focus-visible:ring-theme-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-warm sm:right-6'
-const INLINE_TOGGLE_CLASS =
-  'flex h-auto shrink-0 items-center gap-2 rounded border border-theme-primary/30 px-3 py-1 text-theme-primary transition-colors hover:border-theme-primary/60 hover:bg-theme-primary/10'
-const FLOATING_PANEL_CLASS =
-  'fixed bottom-40 right-4 z-50 max-h-[calc(100vh-11rem)] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border-2 border-theme-primary/40 bg-surface-warm/95 shadow-2xl focus:outline-none motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 sm:right-6'
-// Inline mode has no floating trigger, so the console sits just above the control bar.
-const INLINE_PANEL_CLASS =
-  'fixed bottom-24 right-4 z-50 max-h-[calc(100vh-8rem)] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border-2 border-theme-primary/40 bg-surface-warm/95 shadow-2xl focus:outline-none motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 sm:right-6'
-const SIGNAL_BARS = [
-  { key: 'one', height: 'h-1' },
-  { key: 'two', height: 'h-1.5' },
-  { key: 'three', height: 'h-2' },
-  { key: 'four', height: 'h-2.5' },
-] as const
 
 const utcDayStart = () => {
   const now = new Date()
@@ -320,315 +301,165 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="hasBroadcast" ref="rootRef" class="radio-news-widget">
-    <!-- Tuner trigger: the only thing that lives in the HUD, so the control bar stays compact.
-         It exists only when there is something to listen to or read. -->
+  <div v-if="hasBroadcast" ref="rootRef" class="radio-news-widget shrink-0">
     <Button
       ref="triggerRef"
       type="button"
-      variant="ghost"
-      size="sm"
-      class="radio-news-widget__toggle"
-      :class="[
-        isInline ? INLINE_TOGGLE_CLASS : FLOATING_TOGGLE_CLASS,
-        { 'border-theme-primary shadow-glow-sm': isNew },
-      ]"
+      variant="outline"
+      size="icon-sm"
+      title="Vault radio"
+      class="radio-news-widget__toggle relative size-9 rounded-full border-theme-primary/40 text-theme-primary hover:bg-theme-primary/10"
+      :class="{ 'bg-theme-primary/15': isOpen }"
       :aria-expanded="isOpen"
       aria-controls="radio-news-panel"
       @click="togglePanel"
     >
-      <span class="flex min-w-0 items-center gap-2">
-        <span class="sr-only">Vault radio:</span>
-        <span
-          class="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-theme-primary/40 bg-surface-sunken"
-        >
-          <Icon icon="mdi:radio" class="h-4 w-4" />
-          <span
-            v-if="isPlaying || isNew"
-            class="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full motion-reduce:animate-none"
-            :class="isPlaying ? 'bg-danger animate-pulse' : 'bg-theme-primary animate-pulse'"
-            aria-hidden="true"
-          />
-        </span>
-
-        <span class="radio-news-widget__badge flex flex-col items-start leading-none">
-          <span
-            class="text-[0.55rem] font-bold uppercase tracking-[0.22em]"
-            :class="isNew ? 'text-theme-primary' : 'text-theme-primary/60'"
-          >
-            {{ isNew ? 'New Broadcast' : 'Radio' }}
-          </span>
-        </span>
-        <span
-          v-if="broadcast && !isInline"
-          class="hidden max-w-[11rem] truncate text-[0.65rem] font-semibold sm:block"
-        >
-          {{ isPlaying ? 'On air' : isPaused ? 'Paused' : title }}
-        </span>
+      <span class="sr-only">
+        Vault radio:
+        <span class="radio-news-widget__badge">{{ isNew ? 'New Broadcast' : 'Radio' }}</span>
+        {{ isPlaying ? 'On air' : isPaused ? 'Paused' : title }}
       </span>
-
       <Icon
-        :icon="isOpen ? 'mdi:chevron-down' : 'mdi:chevron-up'"
-        class="h-4 w-4 shrink-0 text-theme-primary/50"
+        icon="mdi:radio"
+        class="size-4 motion-reduce:animate-none"
+        :class="{ 'animate-pulse': isPlaying }"
+      />
+      <span
+        v-if="isPlaying || isNew"
+        class="absolute right-0 top-0 size-2 rounded-full"
+        :class="isPlaying ? 'bg-danger' : 'bg-theme-primary'"
+        aria-hidden="true"
       />
     </Button>
 
-    <!-- Vintage receiver console, anchored above the control bar. Teleported to
-         body so ancestor transforms/overflow (the control bar centers itself with
-         -translate-x-1/2 and scrolls horizontally) cannot clip or re-anchor it. -->
-    <Teleport to="body" :disabled="!isInline">
+    <Teleport defer :to="panelHost ?? 'body'" :disabled="!panelHost">
       <aside
         v-show="isOpen"
         id="radio-news-panel"
         ref="panelRef"
         tabindex="-1"
         role="region"
-        aria-label="Vault Radio Hour broadcast"
-        class="radio-news-widget__panel"
-        :class="isInline ? INLINE_PANEL_CLASS : FLOATING_PANEL_CLASS"
+        aria-label="Vault radio broadcast"
+        class="radio-news-widget__panel flex max-h-[calc(100dvh-8rem)] flex-col gap-2 rounded border border-theme-primary/40 bg-surface-warm p-3 text-theme-primary shadow-lg focus:outline-none motion-safe:animate-in motion-safe:fade-in"
       >
-        <header
-          class="flex items-center justify-between gap-3 border-b border-theme-primary/20 bg-surface-sunken/70 px-4 py-2"
-        >
-          <div class="flex min-w-0 items-center gap-2">
-            <span
-              v-if="isAudioAvailable"
-              class="h-2 w-2 shrink-0 rounded-full motion-reduce:animate-none"
-              :class="
-                isPlaying
-                  ? 'bg-danger animate-pulse'
-                  : isNew
-                    ? 'bg-theme-primary animate-pulse'
-                    : 'bg-theme-primary/30'
-              "
-              aria-hidden="true"
-            />
-            <Icon icon="mdi:radio-tower" class="h-4 w-4 shrink-0 text-theme-primary" />
-            <span
-              class="truncate text-[0.6rem] font-bold uppercase tracking-[0.3em] text-theme-primary"
-            >
-              Vault Radio Hour
-            </span>
+        <header class="flex shrink-0 items-start gap-1">
+          <div class="min-w-0 flex-1">
+            <h3 class="radio-news-widget__title m-0 truncate text-sm font-bold" :title="title">
+              {{ title }}
+            </h3>
+            <p class="m-0 text-xs text-theme-primary/80">
+              {{ isPlaying ? 'On air' : isPaused ? 'Paused' : isNew ? 'New' : 'Broadcast' }} ·
+              {{ broadcastDate }}
+            </p>
           </div>
-          <div class="flex shrink-0 items-center gap-2">
-            <div v-if="isAudioAvailable" class="flex items-end gap-0.5" aria-hidden="true">
-              <span
-                v-for="(bar, index) in SIGNAL_BARS"
-                :key="bar.key"
-                class="w-0.5 rounded-sm transition-colors"
-                :class="[
-                  bar.height,
-                  isPlaying || index < 2 ? 'bg-theme-primary/70' : 'bg-theme-primary/20',
-                ]"
-              />
-            </div>
-            <span
-              v-if="isAudioAvailable"
-              class="text-[0.55rem] uppercase tracking-widest text-theme-primary/50"
-            >
-              {{ isPlaying ? 'On air' : isPaused ? 'Paused' : 'Standby' }}
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              class="radio-news-widget__close rounded text-theme-primary/60 transition-colors hover:bg-theme-primary/10 hover:text-theme-primary"
-              aria-label="Close the vault radio"
-              @click="closePanel()"
-            >
-              <Icon icon="mdi:close" class="h-4 w-4" />
-            </Button>
-          </div>
+          <Button
+            v-if="isAudioAvailable && hasScript"
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            class="radio-news-widget__transcript-toggle"
+            :class="{ 'bg-theme-primary/15': showTranscript }"
+            :aria-label="showTranscript ? 'Hide transcript' : 'Show transcript'"
+            :title="showTranscript ? 'Hide transcript' : 'Show transcript'"
+            :aria-expanded="showTranscript"
+            aria-controls="radio-news-details"
+            @click="showTranscript = !showTranscript"
+          >
+            <Icon icon="mdi:text-box-outline" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            class="radio-news-widget__close"
+            aria-label="Close the vault radio"
+            @click="closePanel()"
+          >
+            <Icon icon="mdi:close" />
+          </Button>
         </header>
 
-        <template v-if="broadcast">
-          <div class="space-y-3 px-4 py-3">
-            <div class="flex items-start justify-between gap-3">
-              <div class="min-w-0">
-                <h3
-                  class="radio-news-widget__title m-0 truncate font-mono text-sm font-bold uppercase tracking-wide text-theme-primary"
-                  :class="{ 'terminal-glow': isPlaying }"
-                >
-                  {{ title }}
-                </h3>
-                <p class="m-0 mt-0.5 text-[0.6rem] uppercase tracking-widest text-theme-primary/50">
-                  {{ broadcastDate }}
-                </p>
-              </div>
-              <Badge
-                v-if="isNew"
-                variant="outline"
-                class="shrink-0 border-theme-primary/50 bg-theme-primary/10 px-2 py-0.5 text-[0.55rem] font-bold uppercase tracking-widest text-theme-primary"
-              >
-                New
-              </Badge>
-            </div>
+        <div v-if="isAudioAvailable" class="flex shrink-0 items-center gap-1">
+          <Button
+            variant="outline"
+            size="sm"
+            class="radio-news-widget__play-btn shrink-0 border-theme-primary/40"
+            :class="{ 'bg-theme-primary/15': isPlaying }"
+            :aria-label="`${playLabel} broadcast`"
+            :disabled="isRegenerating"
+            @click="onTogglePlay"
+          >
+            <Icon
+              :icon="isPlaying ? 'mdi:pause' : 'mdi:play'"
+              v-bind="{ 'data-icon': 'inline-start' }"
+            />
+            {{ playLabel }}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Replay broadcast from the beginning"
+            title="Replay from the beginning"
+            :disabled="!audioEl || isRegenerating"
+            @click="replayAudio"
+          >
+            <Icon icon="mdi:skip-previous" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            :aria-label="volume === 0 ? 'Unmute broadcast' : 'Mute broadcast'"
+            :aria-pressed="volume === 0"
+            :title="volume === 0 ? 'Unmute broadcast' : 'Mute broadcast'"
+            @click="toggleMute"
+          >
+            <Icon
+              :icon="
+                volume === 0 ? 'mdi:volume-off' : volume < 50 ? 'mdi:volume-low' : 'mdi:volume-high'
+              "
+            />
+          </Button>
+          <Slider
+            :model-value="[volume]"
+            :min="0"
+            :max="100"
+            :step="1"
+            aria-label="Broadcast volume"
+            class="min-w-0 flex-1 py-3 pr-2"
+            @update:model-value="setVolume"
+          />
+        </div>
 
-            <!-- Tuning dial: the needle slides while the broadcast plays. -->
-            <div
-              v-if="isAudioAvailable"
-              class="radio-news-widget__dial relative overflow-hidden rounded border border-theme-primary/20 bg-surface-sunken/70 px-3 pb-1 pt-2"
-              aria-hidden="true"
-            >
-              <div class="flex items-end justify-between gap-px">
-                <span
-                  v-for="tick in DIAL_TICKS"
-                  :key="tick"
-                  class="w-px bg-theme-primary/40"
-                  :class="tick % 5 === 0 ? 'h-3' : 'h-1.5'"
-                />
-              </div>
-              <div class="relative mt-1 h-4">
-                <span
-                  class="absolute top-0 h-4 w-px bg-danger transition-all duration-700"
-                  :class="isPlaying ? 'left-[62%]' : 'left-[38%]'"
-                />
-                <div
-                  class="flex justify-between text-[0.5rem] uppercase tracking-widest text-theme-primary/40"
-                >
-                  <span>530</span>
-                  <span>1000</span>
-                  <span>1600</span>
-                </div>
-              </div>
-            </div>
-
-            <div v-if="isAudioAvailable" class="flex items-stretch gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                class="radio-news-widget__play-btn flex-1 border-theme-primary/40"
-                :class="{ 'bg-theme-primary/15': isPlaying }"
-                :aria-label="`${playLabel} broadcast`"
-                :disabled="isRegenerating"
-                @click="onTogglePlay"
-              >
-                <Icon
-                  :icon="isPlaying ? 'mdi:pause' : 'mdi:play'"
-                  v-bind="{ 'data-icon': 'inline-start' }"
-                />
-                <span class="text-xs font-semibold">{{ playLabel }}</span>
-              </Button>
-              <Button
-                variant="outline"
-                size="icon-sm"
-                class="border-theme-primary/30"
-                aria-label="Replay broadcast from the beginning"
-                title="Replay from the beginning"
-                :disabled="!audioEl || isRegenerating"
-                @click="replayAudio"
-              >
-                <Icon icon="mdi:skip-previous" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                class="radio-news-widget__regenerate-btn border-theme-primary/40"
-                :disabled="isRegenerating"
-                aria-label="Regenerate the broadcast"
-                @click="onRegenerate"
-              >
-                <Icon
-                  :icon="isRegenerating ? 'mdi:loading' : 'mdi:refresh'"
-                  class="h-4 w-4"
-                  :class="{ 'animate-spin': isRegenerating }"
-                />
-                <span class="hidden text-xs font-semibold sm:inline">Regenerate</span>
-              </Button>
-            </div>
-
-            <div
-              v-if="isAudioAvailable"
-              class="radio-news-widget__volume flex items-center gap-3 rounded border border-theme-primary/20 bg-surface-sunken/50 px-2"
-            >
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                class="shrink-0 text-theme-primary/70 hover:text-theme-primary"
-                :aria-label="volume === 0 ? 'Unmute broadcast' : 'Mute broadcast'"
-                :aria-pressed="volume === 0"
-                :title="volume === 0 ? 'Unmute broadcast' : 'Mute broadcast'"
-                @click="toggleMute"
-              >
-                <Icon
-                  :icon="
-                    volume === 0
-                      ? 'mdi:volume-off'
-                      : volume < 50
-                        ? 'mdi:volume-low'
-                        : 'mdi:volume-high'
-                  "
-                />
-              </Button>
-              <span
-                class="hidden text-[0.55rem] uppercase tracking-widest text-theme-primary/60 sm:inline"
-                aria-hidden="true"
-              >
-                Volume
-              </span>
-              <Slider
-                :model-value="[volume]"
-                :min="0"
-                :max="100"
-                :step="1"
-                aria-label="Broadcast volume"
-                class="min-w-0 flex-1 py-3"
-                @update:model-value="setVolume"
-              />
-              <span
-                class="w-9 shrink-0 text-right font-mono text-[0.6rem] tabular-nums text-theme-primary/70"
-                aria-hidden="true"
-              >
-                {{ volume }}%
-              </span>
-            </div>
-
-            <!-- Transcript doubles as the live caption while audio plays; without audio it
-                 is the whole card — no player chrome, no dial, no volume. -->
-            <section
-              class="radio-news-widget__transcript rounded border border-theme-primary/20 bg-surface-sunken/50 p-3"
-              :class="{
-                'radio-news-widget__caption border-theme-primary/40': isPlaying,
-                'radio-news-widget__text-panel': isTranscriptOnly,
-              }"
-              :aria-live="isPlaying ? 'polite' : undefined"
-            >
-              <header class="mb-1 flex items-center justify-between gap-2">
-                <h4
-                  class="m-0 flex items-center gap-1.5 text-[0.55rem] font-bold uppercase tracking-[0.2em] text-theme-primary/60"
-                >
-                  <Icon icon="mdi:text-box-outline" class="h-3.5 w-3.5" />
-                  {{ title }}
-                </h4>
-              </header>
-              <p
-                class="m-0 max-h-32 overflow-y-auto whitespace-pre-wrap text-[0.7rem] leading-relaxed text-theme-primary/85 sm:max-h-40"
-              >
-                {{ broadcast.script }}
-              </p>
-            </section>
-
-            <!-- A read-only card still needs a way back to audio, so regeneration
-                 sits outside the player chrome. -->
-            <div v-if="isTranscriptOnly" class="flex justify-end">
-              <Button
-                variant="outline"
-                size="sm"
-                class="radio-news-widget__regenerate-btn border-theme-primary/30 text-theme-primary/80"
-                :disabled="isRegenerating"
-                aria-label="Regenerate the broadcast"
-                @click="onRegenerate"
-              >
-                <Icon
-                  :icon="isRegenerating ? 'mdi:loading' : 'mdi:refresh'"
-                  class="h-4 w-4"
-                  :class="{ 'animate-spin': isRegenerating }"
-                />
-                <span class="text-xs font-semibold">Regenerate</span>
-              </Button>
-            </div>
-          </div>
-        </template>
+        <!-- Without audio the transcript is the broadcast, so it is always open. -->
+        <section
+          v-show="showTranscript || isTranscriptOnly"
+          id="radio-news-details"
+          class="radio-news-widget__transcript flex min-h-0 flex-col items-start gap-2 border-t border-theme-primary/20 pt-2"
+          :class="{
+            'radio-news-widget__caption': isPlaying,
+            'radio-news-widget__text-panel': isTranscriptOnly,
+          }"
+        >
+          <p
+            class="m-0 max-h-40 min-h-0 overflow-y-auto whitespace-pre-wrap pb-4 text-xs leading-relaxed [mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]"
+          >
+            {{ broadcast?.script }}
+          </p>
+          <Button
+            variant="ghost"
+            size="sm"
+            class="radio-news-widget__regenerate-btn shrink-0"
+            :disabled="isRegenerating"
+            aria-label="Regenerate the broadcast"
+            @click="onRegenerate"
+          >
+            <Icon
+              :icon="isRegenerating ? 'mdi:loading' : 'mdi:refresh'"
+              :class="{ 'animate-spin': isRegenerating }"
+            />
+            Regenerate
+          </Button>
+        </section>
       </aside>
     </Teleport>
   </div>

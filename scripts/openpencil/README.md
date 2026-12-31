@@ -92,6 +92,16 @@ mapping unique layer names to PNG or WebP file URLs. The build applies the
 matching image to every layer of that name. Keep names distinct from unrelated
 layers and use a separate layer for each independently editable asset.
 
+## Compose the vault radio
+
+`radio.mjs` covers [RadioNewsWidget.vue](../../frontend/src/modules/radio-news/components/RadioNewsWidget.vue)
+and the bar in [GameControlPanel.vue](../../frontend/src/modules/vault/components/shell/GameControlPanel.vue).
+Edit a **Radio card** state (New, On air, Transcript or Text only) and check the Desktop and Mobile screens.
+
+```sh
+node scripts/openpencil/run.mjs build scripts/openpencil/radio.mjs local/pencil/radio.fig
+```
+
 ## Review a saved design
 
 Choose a fresh output folder each time. Replace report.fig with the edited copy

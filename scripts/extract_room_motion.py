@@ -37,7 +37,9 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PACK = ROOT / "frontend/public/assets/room-scenes/apk"
-SKIP_SLUGS = {"vault-door", "elevator", "overseers-office"}
+# The barbershop pole spins into a checkerboard: its stripes sit on low-poly faces this
+# renderer cannot order, so the pole stays still.
+SKIP_SLUGS = {"vault-door", "elevator", "overseers-office", "barbershop"}
 DIFF_THRESHOLD = 10
 PADDING = 4
 _BUNDLE: room_art.ApkBundle | None = None
@@ -123,13 +125,19 @@ def premultiplied(frame: np.ndarray) -> np.ndarray:
     return values
 
 
-def animated_bbox(frames: list[np.ndarray]) -> tuple[int, int, int, int] | None:
-    """Find the union bounding box of pixels that change across frames."""
-    height, width = frames[0].shape[:2]
+def animated_bbox(
+    still: np.ndarray, frames: list[np.ndarray]
+) -> tuple[int, int, int, int] | None:
+    """Find the union bounding box of pixels where any frame differs from the still scene.
+
+    The still shows props in their rest pose, which the clip may never pass through: a box
+    around the moving pixels alone would leave the resting prop visible beside the moving one.
+    """
+    height, width = still.shape[:2]
     mask = np.zeros((height, width), dtype=bool)
-    first = premultiplied(frames[0])
-    for frame in frames[1:]:
-        diff = np.abs(premultiplied(frame) - first).max(axis=2)
+    rest = premultiplied(still)
+    for frame in frames:
+        diff = np.abs(premultiplied(frame) - rest).max(axis=2)
         mask |= diff > DIFF_THRESHOLD
     ys, xs = np.where(mask)
     if not len(xs):
@@ -179,27 +187,37 @@ def extract_asset(
     level = min(options["overlay_width"], width)
     render_width = level
     render_height = max(1, round(height * level / width))
-    raw_frames = []
-    for index in range(frame_count):
-        time = index * loop_duration / frame_count
-        renderables = scene.renderables_at(
-            time, clips=clips, loop_duration=loop_duration
+
+    def render(renderables: list[dict[str, Any]]) -> np.ndarray:
+        return np.asarray(
+            room_art.render_scene(
+                renderables,
+                render_width,
+                render_height,
+                camera_position,
+                float(camera["pitch_deg"]),
+                float(camera["vertical_fov_deg"]),
+                exposure,
+            )
         )
-        image = room_art.render_scene(
-            renderables,
-            render_width,
-            render_height,
-            camera_position,
-            float(camera["pitch_deg"]),
-            float(camera["vertical_fov_deg"]),
-            exposure,
+
+    raw_frames = [
+        render(
+            scene.renderables_at(
+                index * loop_duration / frame_count,
+                clips=clips,
+                loop_duration=loop_duration,
+            )
         )
-        raw_frames.append(np.asarray(image))
+        for index in range(frame_count)
+    ]
     gain = relight_gain(
         room_name, int(asset["tier"]), int(asset["size"]), raw_frames[0]
     )
     frames = [apply_gain(frame, gain) for frame in raw_frames]
-    bbox = animated_bbox(frames)
+    # Rendered like the published still, which leaves out props parked at the prefab origin.
+    still = render(room_art.clean_renderables(room_slug, scene.renderables_at(None)))
+    bbox = animated_bbox(apply_gain(still, gain), frames)
     if bbox is None:
         return None
     x0, y0, crop_width, crop_height = bbox
@@ -297,6 +315,8 @@ def main() -> None:
     tasks = []
     for room in manifest["rooms"]:
         if room["slug"] in SKIP_SLUGS:
+            for asset in room["assets"]:
+                asset.pop("motion", None)
             continue
         if args.room is not None and room["slug"] not in args.room:
             continue

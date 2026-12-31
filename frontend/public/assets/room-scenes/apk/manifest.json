@@ -566,14 +566,14 @@
           "source_root": "MSH_Class_room_L2_R3_optimized",
           "motion": {
             "file": "/assets/room-scenes/apk/motion/classroom-t2-s9.webp",
-            "x": 0.70915,
+            "x": 0.48148,
             "y": 0.595,
-            "width": 0.02723,
-            "height": 0.095,
+            "width": 0.2549,
+            "height": 0.405,
             "frames": 30,
             "duration_ms": 3720,
             "source_clips": ["idle"],
-            "bytes": 6524
+            "bytes": 20382
           }
         },
         {
@@ -604,14 +604,14 @@
           "source_root": "MSH_Class_room_L3_R3_optimized",
           "motion": {
             "file": "/assets/room-scenes/apk/motion/classroom-t3-s9.webp",
-            "x": 0.75381,
+            "x": 0.47168,
             "y": 0.565,
-            "width": 0.02614,
-            "height": 0.09,
+            "width": 0.30828,
+            "height": 0.435,
             "frames": 30,
             "duration_ms": 3720,
             "source_clips": ["idle"],
-            "bytes": 5780
+            "bytes": 24448
           }
         }
       ]
@@ -1127,12 +1127,12 @@
             "file": "/assets/room-scenes/apk/motion/weight-room-t3-s3.webp",
             "x": 0.21405,
             "y": 0.5975,
-            "width": 0.26961,
+            "width": 0.27124,
             "height": 0.145,
             "frames": 10,
             "duration_ms": 1270,
             "source_clips": ["Take 001"],
-            "bytes": 4308
+            "bytes": 4310
           }
         },
         {
@@ -1147,7 +1147,7 @@
             "file": "/assets/room-scenes/apk/motion/weight-room-t3-s6.webp",
             "x": 0.18301,
             "y": 0.59667,
-            "width": 0.1427,
+            "width": 0.14488,
             "height": 0.15,
             "frames": 10,
             "duration_ms": 1270,
@@ -1167,12 +1167,12 @@
             "file": "/assets/room-scenes/apk/motion/weight-room-t3-s9.webp",
             "x": 0.15577,
             "y": 0.59,
-            "width": 0.10022,
+            "width": 0.10131,
             "height": 0.165,
             "frames": 10,
             "duration_ms": 1270,
             "source_clips": ["Take 001"],
-            "bytes": 2994
+            "bytes": 2976
           }
         }
       ]
@@ -1467,12 +1467,12 @@
             "file": "/assets/room-scenes/apk/motion/nuka-cola-bottler-t1-s6.webp",
             "x": 0.24292,
             "y": 0.0,
-            "width": 0.06536,
-            "height": 0.71,
+            "width": 0.51743,
+            "height": 1.0,
             "frames": 16,
             "duration_ms": 2032,
             "source_clips": ["Take 001"],
-            "bytes": 19678
+            "bytes": 67008
           }
         },
         {
@@ -1488,11 +1488,11 @@
             "x": 0.17865,
             "y": 0.0,
             "width": 0.67102,
-            "height": 0.78,
+            "height": 1.0,
             "frames": 32,
             "duration_ms": 5600,
             "source_clips": ["Take 001"],
-            "bytes": 134622
+            "bytes": 157416
           }
         },
         {
@@ -1505,14 +1505,14 @@
           "source_root": "MSH_Nuka_room_L2_R1_optimized",
           "motion": {
             "file": "/assets/room-scenes/apk/motion/nuka-cola-bottler-t2-s3.webp",
-            "x": 0.14542,
+            "x": 0.14052,
             "y": 0.63,
-            "width": 0.07843,
-            "height": 0.125,
+            "width": 0.38235,
+            "height": 0.37,
             "frames": 16,
             "duration_ms": 2000,
             "source_clips": ["Take 001"],
-            "bytes": 5964
+            "bytes": 17544
           }
         },
         {
@@ -1527,12 +1527,12 @@
             "file": "/assets/room-scenes/apk/motion/nuka-cola-bottler-t2-s6.webp",
             "x": 0.18083,
             "y": 0.4,
-            "width": 0.41612,
-            "height": 0.36333,
+            "width": 0.57843,
+            "height": 0.6,
             "frames": 19,
             "duration_ms": 2375,
             "source_clips": ["Take 001"],
-            "bytes": 49000
+            "bytes": 66636
           }
         },
         {
@@ -1547,12 +1547,12 @@
             "file": "/assets/room-scenes/apk/motion/nuka-cola-bottler-t2-s9.webp",
             "x": 0.13834,
             "y": 0.395,
-            "width": 0.27233,
-            "height": 0.375,
+            "width": 0.37146,
+            "height": 0.605,
             "frames": 19,
             "duration_ms": 2375,
             "source_clips": ["Take 001"],
-            "bytes": 35544
+            "bytes": 45782
           }
         },
         {
@@ -1567,12 +1567,12 @@
             "file": "/assets/room-scenes/apk/motion/nuka-cola-bottler-t3-s3.webp",
             "x": 0.08497,
             "y": 0.425,
-            "width": 0.23529,
-            "height": 0.3425,
+            "width": 0.43791,
+            "height": 0.575,
             "frames": 32,
             "duration_ms": 9312,
             "source_clips": ["Take 001"],
-            "bytes": 76748
+            "bytes": 97544
           }
         },
         {
@@ -1585,14 +1585,14 @@
           "source_root": "MSH_Nuka_room_L3_R2_optimized",
           "motion": {
             "file": "/assets/room-scenes/apk/motion/nuka-cola-bottler-t3-s6.webp",
-            "x": 0.23965,
+            "x": 0.22004,
             "y": 0.40333,
-            "width": 0.40305,
-            "height": 0.36667,
+            "width": 0.54031,
+            "height": 0.59667,
             "frames": 32,
             "duration_ms": 9312,
             "source_clips": ["Take 001"],
-            "bytes": 116572
+            "bytes": 141744
           }
         },
         {
@@ -1607,12 +1607,12 @@
             "file": "/assets/room-scenes/apk/motion/nuka-cola-bottler-t3-s9.webp",
             "x": 0.17865,
             "y": 0.395,
-            "width": 0.26471,
-            "height": 0.385,
+            "width": 0.33115,
+            "height": 0.605,
             "frames": 32,
             "duration_ms": 9312,
             "source_clips": ["Take 001"],
-            "bytes": 61948
+            "bytes": 72860
           }
         }
       ]
@@ -2465,7 +2465,7 @@
             "file": "/assets/room-scenes/apk/motion/weapon-workshop-t2-s9.webp",
             "x": 0.23747,
             "y": 0.11,
-            "width": 0.52941,
+            "width": 0.55011,
             "height": 0.575,
             "frames": 32,
             "duration_ms": 6016,
@@ -2474,7 +2474,7 @@
               "Weapon_Factory_room_l2_V3_Machine_ANI_TV",
               "Weapon_Factory_room_l3_V3_Machine_ANI_Fan"
             ],
-            "bytes": 80748
+            "bytes": 80982
           }
         },
         {
@@ -2638,18 +2638,7 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/barbershop-t1-s6.webp",
           "source_prefab": "sharedassets273.assets",
-          "source_root": "Babershop_room_l1_R2_optimized",
-          "motion": {
-            "file": "/assets/room-scenes/apk/motion/barbershop-t1-s6.webp",
-            "x": 0.93355,
-            "y": 0.43667,
-            "width": 0.03704,
-            "height": 0.22667,
-            "frames": 27,
-            "duration_ms": 3321,
-            "source_clips": ["Babershop_room_l2_V3_BarberPole"],
-            "bytes": 27406
-          }
+          "source_root": "Babershop_room_l1_R2_optimized"
         },
         {
           "tier": 2,
@@ -2658,18 +2647,7 @@
           "height": 400,
           "file": "/assets/room-scenes/apk/scenes/barbershop-t2-s6.webp",
           "source_prefab": "sharedassets274.assets",
-          "source_root": "Babershop_room_l2_R2_optimized",
-          "motion": {
-            "file": "/assets/room-scenes/apk/motion/barbershop-t2-s6.webp",
-            "x": 0.93137,
-            "y": 0.42667,
-            "width": 0.03595,
-            "height": 0.24667,
-            "frames": 27,
-            "duration_ms": 3321,
-            "source_clips": ["Babershop_room_l2_V3_BarberPole"],
-            "bytes": 24670
-          }
+          "source_root": "Babershop_room_l2_R2_optimized"
         }
       ]
     },

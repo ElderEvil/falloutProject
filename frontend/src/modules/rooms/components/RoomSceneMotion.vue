@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useElementSize, usePreferredReducedMotion } from '@vueuse/core'
+import { useElementSize } from '@vueuse/core'
+import { useVisualEffects } from '@/core/composables/useVisualEffects'
 import { roomMotionBox, type RoomSceneMotion } from '../models/roomScenes'
 
 const props = defineProps<{
@@ -10,8 +11,9 @@ const props = defineProps<{
 
 const frame = ref<HTMLElement | null>(null)
 const { width, height } = useElementSize(frame)
-const reducedMotion = usePreferredReducedMotion()
-const active = computed(() => !!props.motion && reducedMotion.value !== 'reduce')
+// Props move with the residents: the Living vault setting, which also yields to reduced motion.
+const { livingVault } = useVisualEffects()
+const active = computed(() => !!props.motion && livingVault.value)
 
 const imageStyle = computed(() => {
   const motion = props.motion

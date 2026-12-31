@@ -312,16 +312,16 @@ The static APK room scenes now carry the prefab's moving props as looping WebP o
   static cutaway render path unchanged.
 - `scripts/extract_room_motion.py` selects clips up to 10 seconds whose first/last poses match, reuses
   the authored per-owner loop phase, samples up to 8 fps (32 frames), renders through the room camera
-  at up to 918 px wide, applies the `relight_room_scenes.py` mood gain, crops to the union of moving
-  pixels and writes 70 overlays (`frontend/public/assets/room-scenes/apk/motion/*.webp`, ~1.6 MB)
-  across 18 room families. Non-looping clips (for example the Nuka-Cola conveyor bottles) stay on
+  at up to 918 px wide, applies the `relight_room_scenes.py` mood gain, crops to every
+  pixel that differs from the still and writes 68 overlays (`frontend/public/assets/room-scenes/apk/motion/*.webp`, ~1.8 MB)
+  across 17 room families (the barbershop's spinning pole does not render cleanly and stays still). Non-looping clips (for example the Nuka-Cola conveyor bottles) stay on
   the static scene rather than popping at loop wrap.
 - `manifest.json` stores each asset's normalised `motion` box/duration/source clips;
   `apkRoomScenes.json` publishes the compact lookup through `getRoomSceneMotion` and
   `roomMotionBox`.
 - `RoomSceneMotion.vue` cover-fits the overlay inside `RoomGridCell` and `RoomPreviewSection`
   (matching the base scene's `object-fit: cover` crop), stays behind dwellers/UI, and renders
-  nothing under `prefers-reduced-motion`.
+  nothing when Living vault is off or under `prefers-reduced-motion`.
 
 ## Follow-up option 5 — remaining game surfaces and actors
 

@@ -373,6 +373,8 @@ describe('room scene motion overlays', () => {
     }
     const animated = manifest.rooms.flatMap((room) => room.assets).filter((asset) => asset.motion)
     expect(animated.length).toBeGreaterThan(0)
+    // The spinning pole renders as a checkerboard, so the barbershop stays still.
+    expect(animated.filter((asset) => asset.file.includes('barbershop'))).toEqual([])
     for (const asset of animated) {
       const motion = asset.motion!
       expect(getRoomSceneMotion(asset.file)).toEqual({
@@ -428,6 +430,25 @@ describe('room scene motion overlays', () => {
       })
       expect(preview.get('.room-scene-motion-image').attributes('src')).toBe(motion.file)
     } finally {
+      restore()
+    }
+  })
+
+  it('stops the props when the Living vault setting is off', () => {
+    const restore = withReducedMotion(false)
+    localStorage.setItem('visual-effects:living-vault-choice', 'false')
+    try {
+      const armory = {
+        ...arenaRoom(1),
+        name: 'Armory',
+        category: 'production',
+        size: 3,
+        size_min: 3,
+        image_url: null,
+      } as Room
+      expect(mountGridCell(armory).find('.room-scene-motion-image').exists()).toBe(false)
+    } finally {
+      localStorage.removeItem('visual-effects:living-vault-choice')
       restore()
     }
   })

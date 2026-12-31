@@ -363,7 +363,8 @@ const handleGlowSelect = (value: unknown) => {
                             <h4 class="setting-label">Living vault</h4>
                           </div>
                           <p class="setting-description">
-                            Dwellers wander in their rooms and walk to a new one when they move
+                            Dwellers wander in their rooms and walk to a new one when they move, and
+                            room machinery runs
                           </p>
                         </div>
                         <Switch

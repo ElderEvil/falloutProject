@@ -4,7 +4,7 @@ Original Fallout Shelter 2.8.0 room art extracted from the Android APK
 `data.unity3d` asset bundle by `scripts/extract_room_art.py`.
 
 - **26** room families, **189** static cutaway scenes
-- **70** looping motion overlays across 18 animated room families
+- **68** looping motion overlays across 17 animated room families
 - **29** room icon cells from the `Rooms_HD` atlas at native `200×114`
 - Wired into the room grid, detail/preview, incident scenes, dev living-vault and build menu icons.
 - Standard room art resolves through the generated lookup in
@@ -19,7 +19,7 @@ Original Fallout Shelter 2.8.0 room art extracted from the Android APK
   - RGBA WebP, transparent background, width `612 × bays` (612 / 1224 / 1836), height 400
   - Equivalent to `4.82×` the app room frame (`127 × bays` by `83`, floor baseline row `77`)
 - `motion/<scene-stem>.webp` — looping animated prop overlay cropped to the moving region of a scene
-  (for example reactor pulses, workshop machines, the barbershop pole and storage props); the
+  (for example reactor pulses, workshop machines and storage props); the
   matching `motion` entry in `manifest.json` stores its normalised `x/y/width/height` box inside the
   scene frame plus `duration_ms`, `frames` and the source APK clip names
 - `icons/<slug>.png` — room icon mapped to a canonical room slug
@@ -47,9 +47,10 @@ Original Fallout Shelter 2.8.0 room art extracted from the Android APK
   components are not rendered.
 - `scripts/extract_room_motion.py` keeps clips up to 10 seconds whose first/last frame match, samples
   them at up to 8 fps (32 frames), renders through the same camera at up to 918 px wide, applies the
-  same mood gain as `relight_room_scenes.py`, and crops frames to the union of animated pixels.
+  same mood gain as `relight_room_scenes.py`, and crops frames to every
+  pixel that differs from the still, so a prop's rest pose never shows beside the moving one. The barbershop is skipped: its spinning pole breaks into a checkerboard.
   `RoomSceneMotion.vue` cover-fits and positions the overlay over the scene in the grid and preview,
-  and skips it under `prefers-reduced-motion`.
+  and follows the Living vault setting and `prefers-reduced-motion`.
 - Extracted scene cleanup removes inactive prefabs, pure-black occlusion triangles, the classroom hamster/wheel props and the Vault Door dark foreground props.
 - These renders are not pixel-identical to the wiki reference PNGs, which use tighter framing and different grading.
 - Three `Rooms_HD` cells (`r1c3`, `r2c1`, `r2c3`) did not match a canonical project room and remain `atlas-extra-*`; `r8c1` is the Sunset Sarsaparilla Nuka-Cola bottler theme.

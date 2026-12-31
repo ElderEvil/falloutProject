@@ -67,6 +67,30 @@ describe('HappinessView', () => {
     expect(wrapper.text()).toContain('EXCELLENT')
   })
 
+  it('counts every dweller in a vault with more than one page of them', async () => {
+    const rows = Array.from({ length: 130 }, (_, i) => ({
+      id: `d-${i}`,
+      status: 'idle',
+      happiness: 90,
+    }))
+    vi.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.includes('/incidents')) return Promise.resolve({ data: { incidents: [] } })
+      if (url.includes('/dwellers')) {
+        const query = new URL(url, 'http://localhost').searchParams
+        const skip = Number(query.get('skip') ?? 0)
+        const limit = Number(query.get('limit') ?? 100)
+        return Promise.resolve({ data: rows.slice(skip, skip + limit) })
+      }
+      return Promise.resolve({ data: { ...vault, dweller_count: 130 } })
+    })
+
+    const wrapper = mountWithSetup(HappinessView, { global: { stubs: { SidePanel: true } } })
+    await flushPromises()
+
+    const data = wrapper.findComponent({ name: 'HappinessDashboard' }).props()
+    expect(data.idleDwellerCount).toBe(130)
+  })
+
   it('shows the error state and recovers via Retry', async () => {
     vi.mocked(axios.get).mockRejectedValueOnce(new Error('boom'))
 

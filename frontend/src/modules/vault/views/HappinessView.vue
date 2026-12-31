@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useVaultStore } from '../stores/vault'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
+import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import { useIncidentStore } from '@/modules/combat/stores/incident'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useSidePanel } from '@/core/composables/useSidePanel'
@@ -23,7 +24,7 @@ const incidentStore = useIncidentStore()
 const authStore = useAuthStore()
 
 const { vaultId, happinessDashboardData, treatingDwellers, handleTreatIrradiated } =
-  useHappinessDashboard({ dwellers: () => dwellerStore.dwellers })
+  useHappinessDashboard({ dwellers: useVaultRoster() })
 const isInitialLoad = ref(true)
 const errorMessage = ref<string | null>(null)
 const { run: runLoadData, isLoading: isLoadingRequest } = useAsyncAction(
@@ -33,7 +34,7 @@ const { run: runLoadData, isLoading: isLoadingRequest } = useAsyncAction(
     // A session switch mid-load replaces this page's account; stop silently
     // instead of reporting a load failure for the old vault.
     if (session !== authStore.sessionGeneration) return true
-    await dwellerStore.fetchDwellersByVault(currentVaultId)
+    await dwellerStore.fetchAllDwellers(currentVaultId)
     if (session !== authStore.sessionGeneration) return true
     await incidentStore.fetchIncidents(currentVaultId, token)
     return true

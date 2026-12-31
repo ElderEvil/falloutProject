@@ -5,6 +5,7 @@ import { ref, computed, onMounted, watch, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
+import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import {
   ACTIVE_EXPLORATIONS_REFRESH_MS,
   useExplorationStore,
@@ -25,6 +26,7 @@ import { formatHeading } from '@/modules/map/utils/bearing'
 const route = useRoute()
 const authStore = useAuthStore()
 const { filter: dwellerStore } = useDwellerStore()
+const roster = useVaultRoster()
 const explorationStore = useExplorationStore()
 const vaultStore = useVaultStore()
 const toast = useToast()
@@ -132,7 +134,7 @@ const activeExplorationsArray = computed(() => {
 })
 
 const getDwellerById = (dwellerId: string) => {
-  return dwellerStore.dwellers.find((d) => d.id === dwellerId)
+  return roster.value.find((d) => d.id === dwellerId)
 }
 
 // --- Dropzone handlers ---
@@ -198,7 +200,7 @@ const closeRewardsModal = async () => {
     <WastelandDropzone @drop-dweller="handleDropDweller" @drop-error="handleDropError">
       <ActiveExplorationList
         :explorations="activeExplorationsArray"
-        :dwellers="dwellerStore.dwellers"
+        :dwellers="roster"
         :detailed-dwellers="dwellerStore.detailedDwellers"
         :vault-id="vaultId"
         @recall="recallDweller"

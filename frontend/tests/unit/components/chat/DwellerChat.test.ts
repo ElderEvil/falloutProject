@@ -790,6 +790,22 @@ describe('DwellerChat', () => {
       expect(trainingService.startTraining).not.toHaveBeenCalled()
     })
 
+    it('trains a dweller beyond the first page of a big vault', async () => {
+      mockRooms.value = [trainingRoom('strength-training', 'STRENGTH', { size: 3 })]
+      useDwellerStore().filter.$patch({
+        dwellers: [dweller({ id: 'someone-else' })],
+        allDwellers: [dweller({ id: 'someone-else' }), dweller({ room_id: 'room-456' })],
+        allDwellersLoadedVaultId: 'vault-123',
+      })
+      const assignSpy = stubManagement('assignDwellerToRoom')
+      const wrapper = await mounted()
+      await send(wrapper, 'Train me', trainReply)
+
+      await confirmAction(wrapper)
+
+      expect(assignSpy).toHaveBeenCalledWith('dweller-123', 'strength-training')
+    })
+
     it('fetches rooms from the room store when the vault carries none', async () => {
       mockRooms.value = []
       mockFetchRooms.mockImplementation(() => {

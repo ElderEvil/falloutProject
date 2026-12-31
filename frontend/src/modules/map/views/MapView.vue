@@ -11,6 +11,7 @@ import { useMapStore } from '../stores/map'
 import { useExplorationStore } from '@/modules/exploration/stores/exploration'
 import type { RoutePreview } from '@/modules/exploration/api/exploration'
 import { useDwellerStore } from '@/modules/dwellers/stores/dweller'
+import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import type { DwellerShort } from '@/modules/dwellers/models/dweller'
@@ -64,6 +65,7 @@ const questStore = useQuestStore()
 const mapStore = useMapStore()
 const explorationStore = useExplorationStore()
 const { filter: dwellerStore } = useDwellerStore()
+const roster = useVaultRoster()
 const roomStore = useRoomStore()
 const vaultStore = useVaultStore()
 const route = useRoute()
@@ -324,7 +326,7 @@ async function confirmRaid(dwellerIds: string[]): Promise<void> {
 // their target location; free-roam runs surface at the last discovery point.
 const dwellerNames = computed(() => {
   const names = new Map<string, string>()
-  for (const dweller of dwellerStore.dwellers) {
+  for (const dweller of roster.value) {
     if (!dweller.first_name) continue
     names.set(dweller.id, `${dweller.first_name} ${dweller.last_name ?? ''}`.trim())
   }
@@ -335,7 +337,7 @@ const dwellerNames = computed(() => {
 // otherwise the map falls back to the walking icon.
 const dwellerThumbnails = computed(() => {
   const thumbnails = new Map<string, string | null>()
-  for (const dweller of dwellerStore.dwellers) {
+  for (const dweller of roster.value) {
     thumbnails.set(dweller.id, dweller.thumbnail_url ?? null)
   }
   return thumbnails
@@ -343,7 +345,7 @@ const dwellerThumbnails = computed(() => {
 
 const dwellerMaxHealth = computed(() => {
   const maxes = new Map<string, number | null>()
-  for (const dweller of dwellerStore.dwellers) {
+  for (const dweller of roster.value) {
     maxes.set(dweller.id, dweller.max_health ?? null)
   }
   return maxes
@@ -483,7 +485,7 @@ async function ensureDispatchData() {
       roomStore.roomsLoadedVaultId === requestedVaultId
         ? Promise.resolve()
         : roomStore.fetchRooms(requestedVaultId)
-    await Promise.all([dwellerStore.fetchDwellersByVault(requestedVaultId), roomsReady])
+    await Promise.all([dwellerStore.fetchAllDwellers(requestedVaultId), roomsReady])
   } catch {
     // Unloadable vault: the section still renders, supplies just stay at zero.
   } finally {
@@ -694,7 +696,7 @@ const roomNameById = computed(() =>
 // Unassigned dwellers first, then employed dwellers grouped by job name; the
 // roster's default order is preserved within each group.
 const departureCandidates = computed(() =>
-  sortDepartureCandidates(dwellerStore.dwellers.filter(isAvailableForDeparture), roomNameById.value)
+  sortDepartureCandidates(roster.value.filter(isAvailableForDeparture), roomNameById.value)
 )
 
 function handleMarkerClick(
@@ -799,7 +801,8 @@ watch(
 watch(
   () => mapStore.locations,
   () => {
-    if (vaultId.value && authStore.token) {
+    const id = vaultId.value
+    if (id && authStore.token) {
       // The board read settles travel. Reuse the map poll for retries and due legs.
       if (
         retryQuestRead ||
@@ -812,8 +815,13 @@ watch(
       )
         refreshQuestMap()
       explorationStore
-        .fetchExplorationsByVault(vaultId.value)
-        .then(() => explorationStore.fetchPartiesForActiveExplorations(vaultId.value))
+        .fetchExplorationsByVault(id)
+        .then(() => {
+          // The atlas route does not hydrate the roster, and explorers need names and portraits.
+          if (explorerTracks.value.length > 0 && dwellerStore.allDwellersLoadedVaultId !== id)
+            void dwellerStore.fetchAllDwellers(id)
+          return explorationStore.fetchPartiesForActiveExplorations(id)
+        })
         .catch(() => {})
     }
   }

@@ -236,7 +236,7 @@ describe('ExplorationView', () => {
     vi.spyOn(explorationStore, 'fetchPendingOverflow').mockResolvedValue([])
     vi.spyOn(explorationStore, 'startSseSubscription').mockImplementation(() => {})
     vi.spyOn(explorationStore, 'stopSseSubscription').mockImplementation(() => {})
-    vi.spyOn(dwellerStore, 'fetchDwellersByVault').mockResolvedValue([])
+    vi.spyOn(dwellerStore, 'fetchAllDwellers').mockResolvedValue()
     vi.spyOn(dwellerStore, 'fetchDwellerDetails').mockResolvedValue(undefined)
     vi.spyOn(questStore, 'fetchVaultQuests').mockResolvedValue()
     vi.spyOn(questStore, 'fetchPartiesForActiveQuests').mockResolvedValue()
@@ -267,7 +267,7 @@ describe('ExplorationView', () => {
 
     await mountView()
 
-    expect(dwellerStore.fetchDwellersByVault).not.toHaveBeenCalled()
+    expect(dwellerStore.fetchAllDwellers).not.toHaveBeenCalled()
     expect(questStore.fetchVaultQuests).not.toHaveBeenCalled()
     expect(questStore.fetchPartiesForActiveQuests).not.toHaveBeenCalled()
   })
@@ -371,6 +371,32 @@ describe('ExplorationView', () => {
     expect(
       wrapper.find('[data-exploration-id="exploration-party"]').attributes('data-party-count')
     ).toBe('2')
+  })
+
+  it('names party members beyond the first page of dwellers', async () => {
+    explorationStore.activeExplorations = { run: activeRun('run', 'dweller-150') }
+    explorationStore.explorationPartyMap = {
+      run: [
+        explorationPartyMember('p-1', 'dweller-150', 1),
+        explorationPartyMember('p-2', 'dweller-151', 2),
+      ],
+    }
+    vi.mocked(dwellerStore.fetchAllDwellers).mockImplementation(async () => {
+      dwellerStore.allDwellers = [
+        ...dwellerStore.dwellers,
+        { id: 'dweller-150', first_name: 'Bea', last_name: 'Vault', level: 3 },
+        { id: 'dweller-151', first_name: 'Carla', last_name: 'Vault', level: 4 },
+      ] as never
+      dwellerStore.allDwellersLoadedVaultId = 'vault-123'
+    })
+
+    await mountView({
+      ExplorerCard: explorerCards(
+        '<div class="explorer-card-stub" :data-party="partyMembers.map((m) => m.first_name).join()" />'
+      ),
+    })
+
+    expect(wrapper.find('.explorer-card-stub').attributes('data-party')).toBe('Bea,Carla')
   })
 
   it('switches between the Active explorers and Quest parties tabs', async () => {

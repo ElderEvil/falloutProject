@@ -802,7 +802,7 @@ describe('MapView', () => {
           health: 100,
         } as never,
       ]
-      vi.spyOn(dwellerFilter, 'fetchDwellersByVault').mockResolvedValue(undefined)
+      vi.spyOn(dwellerFilter, 'fetchAllDwellers').mockResolvedValue(undefined)
       vi.spyOn(useVaultStore(), 'ensureVaultLoaded').mockResolvedValue(undefined)
       return clearable
     }
@@ -851,6 +851,17 @@ describe('MapView', () => {
       expect(ids).toEqual(['fit'])
     })
 
+    it('offers dwellers beyond the first page of a big vault', async () => {
+      mountWithClearable()
+      const { filter } = useDwellerStore()
+      const late = { ...filter.dwellers[0]!, id: 'dweller-150', first_name: 'Bea' }
+      filter.allDwellers = [...filter.dwellers, late]
+      filter.allDwellersLoadedVaultId = 'vault-1'
+      const wrapper = await mountReady()
+      const ids = (detail(wrapper).props('dwellers') as { id: string }[]).map((d) => d.id)
+      expect(ids).toContain('dweller-150')
+    })
+
     it('allows members of completed teams and teams in another vault', async () => {
       mountWithClearable()
       const explorationStore = useExplorationStore()
@@ -873,7 +884,7 @@ describe('MapView', () => {
         seed([site])
         vi.spyOn(useVaultStore(), 'ensureVaultLoaded').mockResolvedValue(undefined)
         const roster = vi
-          .spyOn(useDwellerStore().filter, 'fetchDwellersByVault')
+          .spyOn(useDwellerStore().filter, 'fetchAllDwellers')
           .mockResolvedValue(undefined)
         const wrapper = await mountReady()
         map(wrapper).vm.$emit('marker-click', { kind: 'location', data: site })
@@ -888,7 +899,7 @@ describe('MapView', () => {
       const wrapper = await mountReady()
       map(wrapper).vm.$emit('marker-click', { kind: 'location', data: clearable })
       await flushPromises()
-      expect(filter.fetchDwellersByVault).toHaveBeenCalledWith('vault-1')
+      expect(filter.fetchAllDwellers).toHaveBeenCalledWith('vault-1')
     })
 
     it('preloads the vault before rendering supplies in the details modal', async () => {
@@ -1343,6 +1354,31 @@ describe('MapView', () => {
       const tracks = map(wrapper).props('explorerTracks') as ExplorerTrack[]
       expect(tracks).toHaveLength(1)
       expect(tracks[0].partyNames).toEqual(['Stephanie Boyd', 'Cooper Howard'])
+      wrapper.unmount()
+    })
+
+    it('loads the whole roster to name explorers when the map is opened directly', async () => {
+      seedPartyRun()
+      const { filter } = useDwellerStore()
+      filter.dwellers = []
+      const load = vi.spyOn(filter, 'fetchAllDwellers').mockImplementation(async () => {
+        filter.allDwellers = [
+          adult('dweller-1', 'Stephanie', 'Boyd'),
+          adult('dweller-2', 'Cooper', 'Howard'),
+        ] as never
+        filter.allDwellersLoadedVaultId = 'vault-1'
+      })
+
+      const wrapper = await mountReady()
+      mapStore.locations = [...mapStore.locations]
+      await flushPromises()
+      mapStore.locations = [...mapStore.locations]
+      await flushPromises()
+
+      const tracks = map(wrapper).props('explorerTracks') as ExplorerTrack[]
+      expect(tracks[0]!.partyNames).toEqual(['Stephanie Boyd', 'Cooper Howard'])
+      // The 30s poll must not fetch the roster again once it is there.
+      expect(load).toHaveBeenCalledTimes(1)
       wrapper.unmount()
     })
 

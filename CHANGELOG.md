@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.237.0 (2026-12-31)
+
+### Features
+
+* track parties, summarize journeys and expand interactive quests ([#2181](https://github.com/ElderEvil/falloutProject/issues/2181)) 4ef92ea
+
 ## 3.236.0 (2026-12-30)
 
 ### Features

@@ -16,10 +16,20 @@ export const RESPONSE_DETAIL_SCENES: Record<number, string> = {
   9: '/assets/room-scenes/response-bay-size-9-v1.webp',
 }
 
+export type RoomSceneMotion = {
+  file: string
+  x: number
+  y: number
+  width: number
+  height: number
+  duration_ms: number
+}
+
 type ApkSceneIndex = {
   rooms: Record<string, Record<string, Record<string, string>>>
   icons: Record<string, string>
   aspects: Record<string, number>
+  motion: Record<string, RoomSceneMotion>
 }
 
 const sceneIndex = apkSceneIndex as ApkSceneIndex
@@ -60,6 +70,32 @@ export function getRoomDetailScene(room: SceneRoom | null): string | null {
 /** Known aspect ratio for an extracted APK scene URL before the image loads. */
 export function getKnownRoomSceneAspect(url?: string | null): number | null {
   return url ? (sceneIndex.aspects[url] ?? null) : null
+}
+
+/** Looping animated prop overlay for an extracted APK room scene URL. */
+export function getRoomSceneMotion(sceneUrl?: string | null): RoomSceneMotion | null {
+  return sceneUrl ? (sceneIndex.motion[sceneUrl] ?? null) : null
+}
+
+/** Cover-fit pixel box for a motion overlay inside a rendered scene container. */
+export function roomMotionBox(
+  motion: RoomSceneMotion,
+  aspect: number,
+  containerWidth: number,
+  containerHeight: number
+) {
+  if (!containerWidth || !containerHeight || !aspect) return null
+  const scale = Math.max(containerWidth / aspect, containerHeight)
+  const sceneWidth = aspect * scale
+  const sceneHeight = scale
+  const offsetX = (containerWidth - sceneWidth) / 2
+  const offsetY = (containerHeight - sceneHeight) / 2
+  return {
+    left: offsetX + motion.x * sceneWidth,
+    top: offsetY + motion.y * sceneHeight,
+    width: motion.width * sceneWidth,
+    height: motion.height * sceneHeight,
+  }
 }
 
 /** APK tile artwork for build-menu room templates when one exists. */

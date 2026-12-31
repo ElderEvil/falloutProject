@@ -8,6 +8,8 @@ import {
   getRoomDetailScene,
   getRoomGridScene,
   getRoomIconScene,
+  getRoomSceneMotion,
+  roomMotionBox,
   ARENA_DETAIL_SCENES,
   RESPONSE_DETAIL_SCENES,
 } from '@/modules/rooms/models/roomScenes'
@@ -307,5 +309,165 @@ describe('room detail scene roles', () => {
     )
     await wrapper.get('img').trigger('error')
     expect(wrapper.find('img').exists()).toBe(false)
+  })
+})
+describe('room scene motion overlays', () => {
+  const withReducedMotion = (reduce: boolean) => {
+    const original = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: reduce && query.includes('prefers-reduced-motion'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+    return () => {
+      window.matchMedia = original
+    }
+  }
+
+  it('fits motion boxes to exact and cover-cropped scene frames', () => {
+    const motion = {
+      file: '/assets/motion.test.webp',
+      x: 0.5,
+      y: 0.25,
+      width: 0.2,
+      height: 0.1,
+      duration_ms: 1000,
+    }
+    expect(roomMotionBox(motion, 1.5, 300, 200)).toEqual({
+      left: 150,
+      top: 50,
+      width: 60,
+      height: 20,
+    })
+    const cropped = roomMotionBox(motion, 1.5, 90, 104)!
+    expect(cropped.left).toBeCloseTo(45, 5)
+    expect(cropped.top).toBeCloseTo(26, 5)
+    expect(cropped.width).toBeCloseTo(31.2, 5)
+    expect(cropped.height).toBeCloseTo(10.4, 5)
+    expect(roomMotionBox(motion, 1.5, 0, 104)).toBeNull()
+    expect(roomMotionBox(motion, 1.5, 300, 0)).toBeNull()
+  })
+
+  it('ships looping WebP motion overlays for every animated manifest asset', () => {
+    const manifest = JSON.parse(
+      readFileSync('public/assets/room-scenes/apk/manifest.json', 'utf8')
+    ) as {
+      rooms: {
+        assets: {
+          file: string
+          motion?: {
+            file: string
+            x: number
+            y: number
+            width: number
+            height: number
+            duration_ms: number
+          }
+        }[]
+      }[]
+    }
+    const animated = manifest.rooms.flatMap((room) => room.assets).filter((asset) => asset.motion)
+    expect(animated.length).toBeGreaterThan(0)
+    // The spinning pole renders as a checkerboard, so the barbershop stays still.
+    expect(animated.filter((asset) => asset.file.includes('barbershop'))).toEqual([])
+    for (const asset of animated) {
+      const motion = asset.motion!
+      expect(getRoomSceneMotion(asset.file)).toEqual({
+        file: motion.file,
+        x: motion.x,
+        y: motion.y,
+        width: motion.width,
+        height: motion.height,
+        duration_ms: motion.duration_ms,
+      })
+      expect(motion.x).toBeGreaterThanOrEqual(0)
+      expect(motion.y).toBeGreaterThanOrEqual(0)
+      expect(motion.x + motion.width).toBeLessThanOrEqual(1.00001)
+      expect(motion.y + motion.height).toBeLessThanOrEqual(1.00001)
+      expect(motion.duration_ms).toBeGreaterThan(0)
+      const bytes = readFileSync(`public${motion.file}`)
+      expect(bytes.toString('ascii', 0, 4)).toBe('RIFF')
+      expect(bytes.toString('ascii', 8, 12)).toBe('WEBP')
+      expect(bytes.includes(Buffer.from('ANIM'))).toBe(true)
+    }
+    expect(getRoomSceneMotion('/static/room_images/arena.webp')).toBeNull()
+    expect(getRoomSceneMotion(null)).toBeNull()
+  })
+
+  it('shows the looping motion overlay in grid cells and room previews', () => {
+    const restore = withReducedMotion(false)
+    try {
+      const armory = {
+        ...arenaRoom(1),
+        name: 'Armory',
+        category: 'production',
+        size: 3,
+        size_min: 3,
+        image_url: null,
+      } as Room
+      const scene = getRoomDetailScene(armory)!
+      const motion = getRoomSceneMotion(scene)!
+      expect(motion).not.toBeNull()
+
+      const cell = mountGridCell(armory)
+      expect(cell.get('img').attributes('src')).toBe(getRoomGridScene(armory))
+      expect(cell.get('.room-scene-motion-image').attributes('src')).toBe(motion.file)
+
+      const preview = mount(RoomPreviewSection, {
+        props: {
+          roomName: 'Armory',
+          imageUrl: null,
+          roomImageUrl: scene,
+          roomUnits: 3,
+          dwellerCapacity: 1,
+          assignedDwellers: [],
+        },
+      })
+      expect(preview.get('.room-scene-motion-image').attributes('src')).toBe(motion.file)
+    } finally {
+      restore()
+    }
+  })
+
+  it('stops the props when the Living vault setting is off', () => {
+    const restore = withReducedMotion(false)
+    localStorage.setItem('visual-effects:living-vault-choice', 'false')
+    try {
+      const armory = {
+        ...arenaRoom(1),
+        name: 'Armory',
+        category: 'production',
+        size: 3,
+        size_min: 3,
+        image_url: null,
+      } as Room
+      expect(mountGridCell(armory).find('.room-scene-motion-image').exists()).toBe(false)
+    } finally {
+      localStorage.removeItem('visual-effects:living-vault-choice')
+      restore()
+    }
+  })
+
+  it('skips the motion overlay when reduced motion is requested', () => {
+    const restore = withReducedMotion(true)
+    try {
+      const armory = {
+        ...arenaRoom(1),
+        name: 'Armory',
+        category: 'production',
+        size: 3,
+        size_min: 3,
+        image_url: null,
+      } as Room
+      const cell = mountGridCell(armory)
+      expect(cell.find('.room-scene-motion-image').exists()).toBe(false)
+    } finally {
+      restore()
+    }
   })
 })

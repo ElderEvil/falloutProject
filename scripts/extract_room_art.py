@@ -33,6 +33,7 @@ from typing import Any
 
 import numpy as np
 import UnityPy
+from extract_fallout_dweller_motion import eval_keys, extract_curves
 from PIL import Image
 from UnityPy.files import BundleFile
 from UnityPy.helpers.MeshHelper import MeshHandler
@@ -231,17 +232,111 @@ def quat_matrix(q: tuple[float, float, float, float]) -> np.ndarray:
     )
 
 
+def local_matrix_from_trs(pos: Any, rot: Any, scale: Any) -> np.ndarray:
+    """Build a 4x4 local matrix from translation, rotation and scale."""
+    matrix = np.eye(4)
+    matrix[:3, :3] = quat_matrix(tuple(rot)) @ np.diag(list(scale))
+    matrix[:3, 3] = list(pos)
+    return matrix
+
+
 def local_matrix(transform: Any) -> np.ndarray:
     """Return the local transform matrix of a Unity transform."""
     pos = transform.m_LocalPosition
     rot = transform.m_LocalRotation
     scale = transform.m_LocalScale
-    matrix = np.eye(4)
-    matrix[:3, :3] = quat_matrix((rot.x, rot.y, rot.z, rot.w)) @ np.diag(
-        [scale.x, scale.y, scale.z]
+    return local_matrix_from_trs(
+        (pos.x, pos.y, pos.z),
+        (rot.x, rot.y, rot.z, rot.w),
+        (scale.x, scale.y, scale.z),
     )
-    matrix[:3, 3] = [pos.x, pos.y, pos.z]
-    return matrix
+
+
+class RoomScene:
+    """Loaded room renderables with optional legacy Unity animation sampling."""
+
+    def __init__(
+        self,
+        renderables: list[dict[str, Any]],
+        parents: dict[int, int | None],
+        rest_trs: dict[
+            int,
+            tuple[
+                tuple[float, float, float],
+                tuple[float, float, float, float],
+                tuple[float, float, float],
+            ],
+        ],
+        clips: list[dict[str, Any]],
+    ) -> None:
+        """Store the node tree, rest poses and resolved animation clips."""
+        self.renderables = renderables
+        self.parents = parents
+        self.rest_trs = rest_trs
+        self.clips = clips
+        worlds = self._matrices_at(None)
+        for renderable in renderables:
+            matrix = worlds[renderable["node_id"]]
+            renderable["verts"] = (matrix @ renderable["local_verts"].T).T[:, :3]
+
+    @property
+    def duration(self) -> float:
+        """Longest resolved clip duration in seconds."""
+        return max((clip["duration"] for clip in self.clips), default=0.0)
+
+    def _matrices_at(
+        self,
+        time: float | None,
+        clips: list[dict[str, Any]] | None = None,
+        loop_duration: float | None = None,
+    ) -> dict[int, np.ndarray]:
+        channels_at: dict[int, dict[str, tuple[bool, list[Any], float]]] = {}
+        if time is not None:
+            for clip in self.clips if clips is None else clips:
+                duration = float(clip["duration"])
+                if loop_duration is not None and loop_duration > 0:
+                    cycles = max(1, round(loop_duration / duration))
+                    phase = (time / loop_duration * cycles * duration) % duration
+                else:
+                    phase = time % duration
+                for node_id, channels in clip["tracks"].items():
+                    entry = channels_at.setdefault(node_id, {})
+                    for kind, (quat, keys) in channels.items():
+                        entry[kind] = (quat, keys, phase)
+        worlds: dict[int, np.ndarray] = {}
+        for tid, parent in self.parents.items():
+            pos, rot, scale = self.rest_trs[tid]
+            if tid in channels_at:
+                channels = channels_at[tid]
+                if "pos" in channels:
+                    quat, keys, phase = channels["pos"]
+                    pos = eval_keys(keys, phase, quat)
+                if "rot" in channels:
+                    quat, keys, phase = channels["rot"]
+                    rot = eval_keys(keys, phase, quat)
+                if "scale" in channels:
+                    quat, keys, phase = channels["scale"]
+                    scale = eval_keys(keys, phase, quat)
+            local = local_matrix_from_trs(pos, rot, scale)
+            worlds[tid] = local if parent is None else worlds[parent] @ local
+        return worlds
+
+    def renderables_at(
+        self,
+        time: float | None,
+        clips: list[dict[str, Any]] | None = None,
+        loop_duration: float | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return renderables transformed for ``time`` (``None`` = rest pose)."""
+        worlds = self._matrices_at(time, clips, loop_duration)
+        result = []
+        for renderable in self.renderables:
+            matrix = worlds[renderable["node_id"]]
+            verts = (matrix @ renderable["local_verts"].T).T[:, :3]
+            item = dict(renderable)
+            item["verts"] = verts
+            result.append(item)
+        return result
 
 
 def sample_bilinear(tex: np.ndarray, uv: np.ndarray) -> np.ndarray:
@@ -426,12 +521,19 @@ class ApkBundle:
                 return file_id, path_id
         return None
 
-    def load_room(self, fname: str, root_go_name: str) -> list[dict[str, Any]]:
-        """Load all mesh renderables under a room root game object."""
+    def load_room_scene(self, fname: str, root_go_name: str) -> RoomScene:
+        """Load a room prefab together with its legacy animation channels."""
         sf = self.files[fname]
         children: dict[int, list[int]] = {}
         go_of_t: dict[int, Any] = {}
-        t_local: dict[int, np.ndarray] = {}
+        rest_trs: dict[
+            int,
+            tuple[
+                tuple[float, float, float],
+                tuple[float, float, float, float],
+                tuple[float, float, float],
+            ],
+        ] = {}
         for oid, obj in sf.objects.items():
             if obj.type.name != "Transform":
                 continue
@@ -442,7 +544,14 @@ class ApkBundle:
                 go = None
             children[oid] = [child.path_id for child in data.m_Children]
             go_of_t[oid] = go
-            t_local[oid] = local_matrix(data)
+            pos = data.m_LocalPosition
+            rot = data.m_LocalRotation
+            scale = data.m_LocalScale
+            rest_trs[oid] = (
+                (pos.x, pos.y, pos.z),
+                (rot.x, rot.y, rot.z, rot.w),
+                (scale.x, scale.y, scale.z),
+            )
 
         roots = []
         for oid, obj in sf.objects.items():
@@ -460,30 +569,39 @@ class ApkBundle:
         ]
         root_t = next(cid for cid, name in comps if name == "Transform")
 
-        nodes: list[tuple[str, int, np.ndarray, int, int, Any]] = []
+        parents: dict[int, int | None] = {}
+        paths: dict[int, tuple[str, ...]] = {}
+        animations: list[tuple[int, Any]] = []
+        nodes: list[tuple[str, int, int, int, Any]] = []
 
-        def visit(tid: int, parent: np.ndarray) -> None:
-            matrix = parent @ t_local[tid]
+        def visit(tid: int, parent_tid: int | None) -> None:
             go = go_of_t[tid]
             if go is not None and not bool(getattr(go, "m_IsActive", True)):
                 return
             gname = go.m_Name if go is not None else ""
+            parents[tid] = parent_tid
+            paths[tid] = (paths[parent_tid] if parent_tid is not None else ()) + (
+                gname,
+            )
             components = []
             if go is not None:
                 components = [
                     (p.component.path_id, sf.objects[p.component.path_id].type.name)
                     for p in go.m_Component
                 ]
+            anim = next((cid for cid, name in components if name == "Animation"), None)
+            if anim is not None:
+                animations.append((tid, sf.objects[anim].read()))
             mf = next((cid for cid, name in components if name == "MeshFilter"), None)
             mr = next((cid for cid, name in components if name == "MeshRenderer"), None)
             if mf is not None and mr is not None and go is not None:
-                nodes.append((gname, tid, matrix, mf, mr, go))
+                nodes.append((gname, tid, mf, mr, go))
             for child in children.get(tid, []):
-                visit(child, matrix)
+                visit(child, tid)
 
-        visit(root_t, np.eye(4))
+        visit(root_t, None)
         renderables: list[dict[str, Any]] = []
-        for gname, _, matrix, mf, mr, go in nodes:
+        for gname, tid, mf, mr, go in nodes:
             try:
                 mesh_filter = sf.objects[mf].read()
                 mesh_obj = mesh_filter.m_Mesh.read()
@@ -493,11 +611,10 @@ class ApkBundle:
                 continue
             if not mesh_handler.m_Vertices:
                 continue
-            verts = np.array(
+            local_verts = np.array(
                 [[v[0], v[1], v[2], 1.0] for v in mesh_handler.m_Vertices],
                 dtype=np.float64,
             )
-            verts = (matrix @ verts.T).T[:, :3]
             uv0 = np.array([[u[0], u[1]] for u in mesh_handler.m_UV0], dtype=np.float32)
             uv1 = (
                 np.array([[u[0], u[1]] for u in mesh_handler.m_UV1], dtype=np.float32)
@@ -509,7 +626,7 @@ class ApkBundle:
                 if cols.size and float(cols.max()) > 1.5:
                     cols /= 255.0
             else:
-                cols = np.ones((len(verts), 4), dtype=np.float32)
+                cols = np.ones((len(local_verts), 4), dtype=np.float32)
             indices = np.array(mesh_handler.m_IndexBuffer, dtype=np.int32)
             renderer = sf.objects[mr].read()
             materials = []
@@ -562,7 +679,8 @@ class ApkBundle:
             renderables.append(
                 {
                     "gname": gname,
-                    "verts": verts,
+                    "node_id": tid,
+                    "local_verts": local_verts,
                     "uv0": uv0,
                     "uv1": uv1,
                     "cols": cols,
@@ -575,7 +693,74 @@ class ApkBundle:
                     "lm": lightmap,
                 }
             )
-        return renderables
+        clips = self._animation_tracks(animations, paths)
+        return RoomScene(renderables, parents, rest_trs, clips)
+
+    @staticmethod
+    def _animation_tracks(
+        animations: list[tuple[int, Any]],
+        paths: dict[int, tuple[str, ...]],
+    ) -> list[dict[str, Any]]:
+        """Resolve legacy Animation clips onto descendant transforms."""
+        clips: list[dict[str, Any]] = []
+        for owner_tid, animation in animations:
+            clip = None
+            pointer = getattr(animation, "m_Animation", None)
+            if pointer is not None and pointer.m_PathID != 0:
+                try:
+                    clip = pointer.read()
+                except Exception:
+                    clip = None
+            if clip is None:
+                for candidate in animation.m_Animations:
+                    if candidate.m_PathID == 0:
+                        continue
+                    try:
+                        clip = candidate.read()
+                    except Exception:
+                        continue
+                    break
+            if clip is None:
+                continue
+            try:
+                curves = extract_curves(clip)
+            except Exception:
+                continue
+            if not curves:
+                continue
+            owner_path = paths[owner_tid]
+            depth = len(owner_path)
+            relative = {
+                "/".join(node_path[depth:]): node_id
+                for node_id, node_path in paths.items()
+                if node_path[:depth] == owner_path
+            }
+            clip_end = 0.0
+            tracks: dict[int, dict[str, tuple[bool, list[Any]]]] = {}
+            for path, channels in curves.items():
+                node_id = relative.get(path)
+                if node_id is None:
+                    continue
+                entry = tracks.setdefault(node_id, {})
+                for kind, (quat, keys) in channels.items():
+                    if not keys:
+                        continue
+                    entry[kind] = (quat, keys)
+                    clip_end = max(clip_end, max(key[0] for key in keys))
+            if tracks and clip_end > 0.05:
+                clips.append(
+                    {
+                        "source": str(getattr(clip, "m_Name", "")),
+                        "owner": owner_tid,
+                        "duration": clip_end,
+                        "tracks": tracks,
+                    }
+                )
+        return clips
+
+    def load_room(self, fname: str, root_go_name: str) -> list[dict[str, Any]]:
+        """Load all mesh renderables under a room root game object."""
+        return self.load_room_scene(fname, root_go_name).renderables_at(None)
 
     def find_texture(self, name: str) -> Image.Image:
         """Find and decode a named Texture2D in the bundle."""
@@ -1023,7 +1208,10 @@ SKIP_NODE_RE = re.compile(r"class_room.*(?:hamster|_wheel$)", re.IGNORECASE)
 
 
 def clean_renderables(
-    slug: str, renderables: list[dict[str, Any]]
+    slug: str,
+    renderables: list[dict[str, Any]],
+    *,
+    keep_animated_origin: bool = False,
 ) -> list[dict[str, Any]]:
     """Remove known non-scene artifacts baked into room prefabs."""
     cleaned = []
@@ -1032,7 +1220,11 @@ def clean_renderables(
             continue
         verts = renderable["verts"]
         # Animated props that wait at the prefab origin until the game moves them.
-        if "_ani_" in renderable["gname"] and verts[:, 1].min() < -0.1:
+        if (
+            not keep_animated_origin
+            and "_ani_" in renderable["gname"]
+            and verts[:, 1].min() < -0.1
+        ):
             continue
         filtered: list[tuple[int, np.ndarray]] = []
         for submesh_index, tris in renderable["tris"]:

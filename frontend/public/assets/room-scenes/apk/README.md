@@ -4,6 +4,7 @@ Original Fallout Shelter 2.8.0 room art extracted from the Android APK
 `data.unity3d` asset bundle by `scripts/extract_room_art.py`.
 
 - **26** room families, **189** static cutaway scenes
+- **68** looping motion overlays across 17 animated room families
 - **29** room icon cells from the `Rooms_HD` atlas at native `200×114`
 - Wired into the room grid, detail/preview, incident scenes, dev living-vault and build menu icons.
 - Standard room art resolves through the generated lookup in
@@ -17,9 +18,14 @@ Original Fallout Shelter 2.8.0 room art extracted from the Android APK
   - `size` is 3, 6, or 9 (1, 2, or 3 merged bays; `R1`–`R3` in the prefab name)
   - RGBA WebP, transparent background, width `612 × bays` (612 / 1224 / 1836), height 400
   - Equivalent to `4.82×` the app room frame (`127 × bays` by `83`, floor baseline row `77`)
+- `motion/<scene-stem>.webp` — looping animated prop overlay cropped to the moving region of a scene
+  (for example reactor pulses, workshop machines and storage props); the
+  matching `motion` entry in `manifest.json` stores its normalised `x/y/width/height` box inside the
+  scene frame plus `duration_ms`, `frames` and the source APK clip names
 - `icons/<slug>.png` — room icon mapped to a canonical room slug
 - `icons/atlas-cells/rXcY.png` — raw atlas cells before renaming
-- `manifest.json` — room → tier/size files, camera/lighting metadata, source prefab/root, and icon mapping
+- `manifest.json` — room → tier/size files, camera/lighting metadata, source prefab/root, motion
+  overlays and icon mapping
 
 ## Rendering notes
 
@@ -33,9 +39,18 @@ Original Fallout Shelter 2.8.0 room art extracted from the Android APK
 - The raw `GeothermalLightmapFar-*`/`Energy2LightmapFar-*` RGB is strongly magenta and the exact game lightmap shader tint formula was not recovered, so baked lightmaps are applied as neutral luminance shading: `clip(1.5 × luma + 0.4, 0, 1.5)`.
 - `scripts/relight_room_scenes.py` then restores the mood: it copies the broad colour and brightness of the matching wiki sprite onto each scene, leaving detail, alpha and the floor baseline alone.
 - Vault Door, Elevator and Overseer's Office keep their wiki sprites in the game (`KEEP_SPRITE` in `scripts/build_room_scene_index.py`): the pack scenes lose the round door, the lit shaft and the cyan monitors.
-- Animated props parked at the prefab origin (for example bottles on the Nuka-Cola line) are skipped.
+- Animated props parked at the prefab origin (for example bottles on the Nuka-Cola line) are skipped in
+  the static scene and rendered only through the motion overlay pass when their clip loops cleanly.
 - A `--room` run renders only those scenes and leaves `manifest.json` alone.
-- Static cutaway only: moving room props, particles, characters, and runtime UI components are not rendered.
+- Static cutaway scenes stay single-frame; moving room props are layered over them as looping WebP
+  overlays extracted from the prefab's legacy `Animation` clips. Particles, characters, and runtime UI
+  components are not rendered.
+- `scripts/extract_room_motion.py` keeps clips up to 10 seconds whose first/last frame match, samples
+  them at up to 8 fps (32 frames), renders through the same camera at up to 918 px wide, applies the
+  same mood gain as `relight_room_scenes.py`, and crops frames to every
+  pixel that differs from the still, so a prop's rest pose never shows beside the moving one. The barbershop is skipped: its spinning pole breaks into a checkerboard.
+  `RoomSceneMotion.vue` cover-fits and positions the overlay over the scene in the grid and preview,
+  and follows the Living vault setting and `prefers-reduced-motion`.
 - Extracted scene cleanup removes inactive prefabs, pure-black occlusion triangles, the classroom hamster/wheel props and the Vault Door dark foreground props.
 - These renders are not pixel-identical to the wiki reference PNGs, which use tighter framing and different grading.
 - Three `Rooms_HD` cells (`r1c3`, `r2c1`, `r2c3`) did not match a canonical project room and remain `atlas-extra-*`; `r8c1` is the Sunset Sarsaparilla Nuka-Cola bottler theme.
@@ -50,6 +65,8 @@ uv run --with UnityPy --with pillow --with numpy python scripts/extract_room_art
   --bundle /home/elder/Downloads/fallout-shelter-apk/merged/assets/bin/Data/data.unity3d \
   --out frontend/public/assets/room-scenes/apk
 uv run --no-project --with numpy --with pillow --with scipy python scripts/relight_room_scenes.py
+uv run --with UnityPy --with pillow --with numpy --with scipy python scripts/extract_room_motion.py \
+  --pack frontend/public/assets/room-scenes/apk
 python scripts/build_room_scene_index.py
 uv run --project backend python scripts/optimize_room_grid_images.py
 ```

@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlayback'
-import type { CombatPlaybackEvent, CombatPlaybackSnapshot } from '@/modules/combat/models/playback'
+import {
+  combatSoundCues,
+  type CombatPlaybackEvent,
+  type CombatPlaybackSnapshot,
+  type CombatPlaybackSound,
+} from '@/modules/combat/models/playback'
 
 const hit = (
   id: string,
@@ -30,11 +35,11 @@ describe('combat playback', () => {
   const impact = vi.fn()
   let playback: ReturnType<typeof useCombatPlayback>
   let wrapper: ReturnType<typeof mount>
-  const start = (petFor?: Parameters<typeof useCombatPlayback>[2]) => {
+  const start = (petFor?: Parameters<typeof useCombatPlayback>[2], sound?: CombatPlaybackSound) => {
     wrapper = mount(
       defineComponent({
         setup() {
-          playback = useCombatPlayback(() => snapshot.value, impact, petFor)
+          playback = useCombatPlayback(() => snapshot.value, impact, petFor, sound)
           return () => null
         },
       })
@@ -189,6 +194,77 @@ describe('combat playback', () => {
     await vi.advanceTimersByTimeAsync(1000)
     expect(impact).not.toHaveBeenCalled()
     expect(playback.damageNumbers.value).toEqual([])
+  })
+
+  it('schedules event-timed weapon cues and clears the remainder on reset', async () => {
+    const play = vi.fn()
+    start(undefined, {
+      play,
+      cues: (event) => combatSoundCues(event, { weapon: 'rifle' }),
+    })
+    const shot: CombatPlaybackEvent = {
+      ...hit('1'),
+      action: { ...hit('1').action!, effect: 'shot' },
+    }
+    snapshot.value = { ...snapshot.value, events: [shot] }
+    expect(play).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(7)
+    expect(play).toHaveBeenCalledExactlyOnceWith('combatRifle')
+    await vi.advanceTimersByTimeAsync(65)
+    expect(play).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(play).toHaveBeenCalledTimes(3)
+    expect(play.mock.calls.every(([sound]) => sound === 'combatRifle')).toBe(true)
+  })
+
+  it('clears remaining scheduled cues on reset', async () => {
+    const play = vi.fn()
+    start(undefined, {
+      play,
+      cues: (event) => combatSoundCues(event, { weapon: 'rifle' }),
+    })
+    const shot: CombatPlaybackEvent = {
+      ...hit('1'),
+      action: { ...hit('1').action!, effect: 'shot' },
+    }
+    snapshot.value = { ...snapshot.value, events: [shot] }
+    await vi.advanceTimersByTimeAsync(7)
+    expect(play).toHaveBeenCalledTimes(1)
+    playback.reset()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(play).toHaveBeenCalledTimes(1)
+  })
+
+  it('clears remaining scheduled cues on unmount', async () => {
+    const play = vi.fn()
+    start(undefined, {
+      play,
+      cues: (event) => combatSoundCues(event, { weapon: 'rifle' }),
+    })
+    const shot: CombatPlaybackEvent = {
+      ...hit('1'),
+      action: { ...hit('1').action!, effect: 'shot' },
+    }
+    snapshot.value = { ...snapshot.value, events: [shot] }
+    await vi.advanceTimersByTimeAsync(7)
+    expect(play).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(play).toHaveBeenCalledTimes(1)
+  })
+
+  it('delays scheduled cues after an approach run shifts the action clock', async () => {
+    const play = vi.fn()
+    start(undefined, {
+      play,
+      cues: () => [{ atMs: 10, sound: 'combatGun' }],
+    })
+    snapshot.value = { ...snapshot.value, events: [hit('1')] }
+    playback.active.value!.startRun?.(500)
+    await vi.advanceTimersByTimeAsync(509)
+    expect(play).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(play).toHaveBeenCalledExactlyOnceWith('combatGun')
   })
 
   it('bounds a backlog instead of replaying an indefinitely old fight', () => {

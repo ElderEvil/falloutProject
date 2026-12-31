@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.242.2 (2026-12-31)
+
+### Bug Fixes
+
+* **map:** open the map quickly in vaults with many past expeditions ([#2193](https://github.com/ElderEvil/falloutProject/issues/2193)) 9e66a78
+
 ## 3.242.1 (2026-12-31)
 
 ### Bug Fixes

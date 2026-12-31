@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.242.0 (2026-12-31)
+
+### Features
+
+* wire interface audio cues for workshop, storage and quests ([#2188](https://github.com/ElderEvil/falloutProject/issues/2188)) 9bc3542
+
 ## 3.241.0 (2026-12-31)
 
 ### Features

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.238.0 (2026-12-31)
+
+### Features
+
+* **radio:** dock a compact player above its button in the control bar ([#2185](https://github.com/ElderEvil/falloutProject/issues/2185)) 063c4fe
+
 ## 3.237.1 (2026-12-31)
 
 ### Bug Fixes

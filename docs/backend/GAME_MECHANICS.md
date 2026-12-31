@@ -1,6 +1,6 @@
 # Game Mechanics - Agent Rules
 
-Game-domain invariants for the Fallout Shelter simulation. These constrain *what the game must do*,
+Game-domain invariants for the Fallout Project simulation. These constrain *what the game must do*,
 unlike `AGENTS.md`, which constrains *how code must be structured*. Follow both.
 
 ## Vault row continuity

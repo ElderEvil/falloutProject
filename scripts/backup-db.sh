@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fallout Shelter Database Backup Script
+# Fallout Project Database Backup Script
 # Backs up PostgreSQL database to /mnt/dead-pool/backups/fallout
 
 set -e

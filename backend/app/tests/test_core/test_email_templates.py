@@ -30,19 +30,19 @@ def _assert_terminal_theme(html: str) -> None:
     [
         (
             "reset_password.html",
-            {"username": "Ada", "reset_url": RESET_URL, "project_name": "Fallout Shelter", "expiry_hours": 1},
+            {"username": "Ada", "reset_url": RESET_URL, "project_name": "Fallout Project", "expiry_hours": 1},
             [RESET_URL, "Reset Password", "expire in 1 hour"],
         ),
         (
             "verify_email.html",
-            {"username": "Ada", "verification_url": VERIFY_URL, "project_name": "Fallout Shelter"},
+            {"username": "Ada", "verification_url": VERIFY_URL, "project_name": "Fallout Project"},
             [VERIFY_URL, "Verify Email Address"],
         ),
         (
             "password_changed.html",
             {
                 "username": "Ada",
-                "project_name": "Fallout Shelter",
+                "project_name": "Fallout Project",
                 "support_email": "support@example.test",
             },
             ["support@example.test", "Password Changed Successfully"],

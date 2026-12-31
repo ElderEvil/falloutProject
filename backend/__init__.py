@@ -1,1 +1,1 @@
-"""Fallout Shelter FastAPI backend package."""
+"""Fallout Project FastAPI backend package."""

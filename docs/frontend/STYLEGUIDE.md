@@ -1,4 +1,4 @@
-# Fallout Shelter Frontend Styleguide
+# Fallout Project Frontend Styleguide
 
 > **Version:** 1.3.0
 > **Last Updated:** 2026-09-14
@@ -21,7 +21,7 @@
 
 ## Design Philosophy
 
-The Fallout Shelter UI embodies a **retro-futuristic terminal aesthetic** inspired by 1950s-era computer terminals and the Fallout universe. Key principles:
+The Fallout Project UI embodies a **retro-futuristic terminal aesthetic** inspired by 1950s-era computer terminals and the Fallout universe. Key principles:
 
 - **Monochrome terminal green** as the primary color
 - **CRT monitor effects**: scanlines, flickering, phosphor glow

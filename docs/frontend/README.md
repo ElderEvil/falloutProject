@@ -1,8 +1,8 @@
-# Fallout Shelter Frontend 🎮
+# Fallout Project Frontend 🎮
 
 > **Terminal-themed Vue 3 application with modern tooling - v2.30.0**
 
-A retro-futuristic frontend for the Fallout Shelter management game, featuring terminal aesthetics, CRT effects,
+A retro-futuristic frontend for the Fallout Project management game, featuring terminal aesthetics, CRT effects,
 and cutting-edge JavaScript tooling.
 
 ## ✨ Tech Stack

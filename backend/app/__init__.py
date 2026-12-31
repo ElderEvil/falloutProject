@@ -1,1 +1,1 @@
-"""Application package for the Fallout Shelter backend."""
+"""Application package for the Fallout Project backend."""

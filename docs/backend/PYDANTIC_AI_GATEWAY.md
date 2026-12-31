@@ -1,6 +1,6 @@
 # Pydantic AI Gateway Setup
 
-Use Pydantic AI Gateway for Fallout Shelter chat and agent requests. OpenAI image generation, text-to-speech, and
+Use Pydantic AI Gateway for Fallout Project chat and agent requests. OpenAI image generation, text-to-speech, and
 transcription remain direct OpenAI integrations, so they continue to need an OpenAI API key.
 
 This guide covers local development and the Hetzner Kubernetes deployment. Gateway setup is managed through the

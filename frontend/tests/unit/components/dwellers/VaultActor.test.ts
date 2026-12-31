@@ -142,6 +142,22 @@ describe('VaultActor', () => {
     play.mockRestore()
   })
 
+  it('stops the work cues it started when the room closes', async () => {
+    const play = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
+    const stop = vi.spyOn(audioManager, 'stop').mockImplementation(() => {})
+    const wrapper = mountActor({ clip: 'workComputer', soundCues: true })
+    await settle()
+    animateVaultActor.mock.lastCall![11]({
+      clip: 'workComputer',
+      event: { objectRef: 'AudioObjectEvent_AN_DwellerComputer' },
+    })
+    expect(stop).not.toHaveBeenCalled()
+    wrapper.unmount()
+    expect(stop).toHaveBeenCalledExactlyOnceWith('workComputer')
+    play.mockRestore()
+    stop.mockRestore()
+  })
+
   it('keeps the static fallback and does not load a rig when Living Vault is off', async () => {
     localStorage.setItem('visual-effects:living-vault-choice', 'false')
     const wrapper = mountActor()

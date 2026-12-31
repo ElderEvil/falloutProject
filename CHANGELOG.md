@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.237.1 (2026-12-31)
+
+### Bug Fixes
+
+* **caravan:** grant catalog value and stop Merchant Week resale profit ([#2183](https://github.com/ElderEvil/falloutProject/issues/2183)) efad501, closes #2182
+
 ## 3.237.0 (2026-12-31)
 
 ### Features

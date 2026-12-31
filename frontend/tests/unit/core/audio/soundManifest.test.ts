@@ -5,10 +5,12 @@ import {
   AMBIENCE_MANIFEST,
   ROOM_AMBIENCE_MANIFEST,
   SCENE_AMBIENCE,
+  craftStartSound,
   explorationMusicForScene,
   getAmbienceSrc,
   getRoomAmbienceKey,
   getSceneAmbienceKey,
+  petCarrierSound,
   rushMusicForRoomCategory,
 } from '@/core/audio/soundManifest'
 import { WASTELAND_SCENES } from '@/modules/exploration/models/wastelandScenes'
@@ -75,6 +77,24 @@ describe('explorationMusicForScene', () => {
     expect(explorationMusicForScene('desert_highway')).toBe('exploration')
     expect(explorationMusicForScene(null)).toBe('exploration')
     expect(explorationMusicForScene(undefined)).toBe('exploration')
+  })
+})
+
+describe('interface cue helpers', () => {
+  it('maps workshop item types to their crafted-start cues', () => {
+    expect(craftStartSound('weapon')).toBe('craftStartWeapon')
+    expect(craftStartSound('Outfit')).toBe('craftStartOutfit')
+    expect(craftStartSound('theme')).toBe('craftStartTheme')
+    expect(craftStartSound('unknown')).toBe('craftStart')
+    expect(craftStartSound(undefined)).toBe('craftStart')
+  })
+
+  it('maps opened carrier species to their species cue', () => {
+    expect(petCarrierSound('cat')).toBe('petCarrierCat')
+    expect(petCarrierSound('dog')).toBe('petCarrierDog')
+    expect(petCarrierSound('macaw')).toBe('petCarrierMacaw')
+    expect(petCarrierSound('drone')).toBe('petCarrierGeneric')
+    expect(petCarrierSound(undefined)).toBe('petCarrierGeneric')
   })
 })
 

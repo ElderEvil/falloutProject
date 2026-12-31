@@ -107,7 +107,7 @@ it('collects earned objectives across tabs and announces the result once', async
   expect(useToast().toasts.value).toEqual([
     expect.objectContaining({ message: 'Collected 2 rewards: 100 caps', variant: 'success' }),
   ])
-  expect(audioManager.play).toHaveBeenCalledExactlyOnceWith('objectiveClaim', 'ui')
+  expect(audioManager.play).toHaveBeenCalledExactlyOnceWith('objectiveCollect', 'ui')
 })
 
 it('announces collected objectives even if a later claim fails, then retries only unclaimed rewards', async () => {
@@ -124,7 +124,7 @@ it('announces collected objectives even if a later claim fails, then retries onl
   expect(useToast().toasts.value).toContainEqual(
     expect.objectContaining({ message: 'Collected 1 reward: 50 caps', variant: 'success' })
   )
-  expect(audioManager.play).toHaveBeenCalledExactlyOnceWith('objectiveClaim', 'ui')
+  expect(audioManager.play).toHaveBeenCalledExactlyOnceWith('objectiveCollect', 'ui')
   vi.mocked(axios.post)
     .mockClear()
     .mockResolvedValue({ data: { is_completed: true, progress: 100, total: 100 } })

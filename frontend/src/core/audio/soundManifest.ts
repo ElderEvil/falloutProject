@@ -157,9 +157,48 @@ export const SOUND_MANIFEST = {
   mapRegistrationFailed: '/audio/ui/map-registration-failed.mp3',
   locationCleared: '/audio/ui/location-cleared.mp3',
   locationReady: '/audio/ui/location-ready.mp3',
+  // Curated interface-bank cues for workshop, storage, quest-start and carrier moments.
+  craftStartWeapon: '/audio/ui/craft-start-weapon.wav',
+  craftStartOutfit: '/audio/ui/craft-start-outfit.wav',
+  craftStartTheme: '/audio/ui/craft-start-theme.wav',
+  craftCancel: '/audio/ui/craft-cancel.wav',
+  inventoryConfirm: '/audio/ui/inventory-confirm.wav',
+  inventorySellAll: '/audio/ui/inventory-sell-all.wav',
+  inventoryCancel: '/audio/ui/inventory-cancel.wav',
+  objectiveCollect: '/audio/ui/objective-collect.wav',
+  questStart: '/audio/ui/quest-start.mp3',
+  petCarrierCat: '/audio/ui/pet-carrier-cat.mp3',
+  petCarrierDog: '/audio/ui/pet-carrier-dog.mp3',
+  petCarrierMacaw: '/audio/ui/pet-carrier-macaw.mp3',
+  petCarrierGeneric: '/audio/ui/pet-carrier-generic.mp3',
 } as const
 
 export type SoundKey = keyof typeof SOUND_MANIFEST
+
+const CRAFT_START_SOUNDS: Record<string, SoundKey> = {
+  weapon: 'craftStartWeapon',
+  outfit: 'craftStartOutfit',
+  theme: 'craftStartTheme',
+}
+
+/** Pick the interface-bank crafting cue for the workshop type. */
+export function craftStartSound(itemType?: string | null): SoundKey {
+  return CRAFT_START_SOUNDS[itemType?.trim().toLowerCase() ?? ''] ?? 'craftStart'
+}
+
+/** Pick the carrier cue for an opened pet species. */
+export function petCarrierSound(species?: string | null): SoundKey {
+  switch (species) {
+    case 'cat':
+      return 'petCarrierCat'
+    case 'dog':
+      return 'petCarrierDog'
+    case 'macaw':
+      return 'petCarrierMacaw'
+    default:
+      return 'petCarrierGeneric'
+  }
+}
 
 /**
  * Music playlists, keyed for `audioManager.playLoop`. Entries cycle in order —

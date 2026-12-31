@@ -25,6 +25,7 @@ import {
 import { getItemIcon, getRarityTextClass } from '@/core/models/items'
 import { useToast } from '@/core/composables/useToast'
 import { useSound } from '@/core/composables/useSound'
+import { craftStartSound } from '@/core/audio/soundManifest'
 import { usePolling } from '@/core/composables/usePolling'
 import { useNow } from '@/core/composables/useNow'
 import { computeRemainingSeconds, formatDuration, parseUtcMs } from '@/core/utils/time'
@@ -210,7 +211,7 @@ async function handleStart(recipe: CraftingRecipe) {
   busyKey.value = recipe.name
   try {
     const order = await craftingService.startOrder(vaultId, recipe.name, props.itemType)
-    playSound('craftStart', 'sfx')
+    playSound(craftStartSound(props.itemType), 'sfx')
     toast.success(
       `Queued ${order.item_name} (${order.junk_spent} materials, ${order.caps_spent} caps)`
     )
@@ -249,6 +250,7 @@ async function handleCancel(order: CraftingOrder) {
   busyKey.value = order.id
   try {
     await craftingService.cancelOrder(vaultId, order.id)
+    playSound('craftCancel', 'ui')
     toast.success(`Cancelled ${order.item_name}; materials refunded.`)
     orders.value = orders.value.filter((entry) => entry.id !== order.id)
     void loadAll({ silent: true })

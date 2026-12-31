@@ -213,7 +213,7 @@ describe('CraftingPanel', () => {
 
     expect(craftingService.startOrder).toHaveBeenCalledWith('vault-1', 'Pipe pistol', 'weapon')
     expect(mockToast.success).toHaveBeenCalledWith(expect.stringContaining('Pipe pistol'))
-    expect(mockPlaySound).toHaveBeenCalledWith('craftStart', 'sfx')
+    expect(mockPlaySound).toHaveBeenCalledWith('craftStartWeapon', 'sfx')
     expect(invalidateVaultProjections).toHaveBeenCalledWith('vault-1')
     expect(wrapper.emitted('crafted')).toHaveLength(1)
   })
@@ -382,6 +382,7 @@ describe('CraftingPanel', () => {
     dialog.vm.$emit('confirm')
     await flushPromises()
     expect(craftingService.cancelOrder).toHaveBeenCalledWith('vault-1', 'order-1')
+    expect(mockPlaySound).toHaveBeenCalledWith('craftCancel', 'ui')
     expect(mockToast.success).toHaveBeenCalledWith(expect.stringContaining('refunded'))
     expect(invalidateVaultProjections).toHaveBeenCalledWith('vault-1')
     expect(craftingService.listOrders).toHaveBeenCalledTimes(2)

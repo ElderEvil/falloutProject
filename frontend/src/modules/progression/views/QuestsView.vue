@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalStorage } from '@vueuse/core'
 import { useQuestStore } from '@/modules/progression/stores/quest'
+import { useSound } from '@/core/composables/useSound'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { getStoredToken } from '@/core/utils/authSession'
 import { useAuthStore } from '@/modules/auth/stores/auth'
@@ -56,6 +57,7 @@ import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 const route = useRoute()
 const router = useRouter()
 const questStore = useQuestStore()
+const { playSound } = useSound()
 const roomStore = useRoomStore()
 const authStore = useAuthStore()
 const vaultStore = useVaultStore()
@@ -277,6 +279,7 @@ const handleAssignAndStart = async (dwellerIds: string[], supplies?: QuestSuppli
       await questStore.startQuest(id, quest.id, dwellerIds)
     }
     if (quest !== selectedQuest.value) return
+    playSound('questStart', 'ui')
     showPartyModal.value = false
     selectedQuest.value = null
     activeTab.value = 'active'

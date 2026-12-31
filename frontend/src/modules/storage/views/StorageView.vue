@@ -8,6 +8,8 @@ import { useVaultStore } from '@/modules/vault/stores/vault'
 import { refreshNukaColaCount } from '@/modules/vault/composables/useNukaColaCount'
 import { useToast } from '@/core/composables/useToast'
 import { useSound } from '@/core/composables/useSound'
+import { petCarrierSound } from '@/core/audio/soundManifest'
+import { vaultPet } from '@/modules/pets/models/pet'
 import { useAsyncAction } from '@/core/composables/useAsyncAction'
 import { type StorageItemsResponse, type GearPlanRow } from '../services/storageService'
 import type { components } from '@/core/types/api.generated'
@@ -248,6 +250,10 @@ const visibleItems = computed(() =>
 
 const saleId = ref<string | null>(null)
 const sale = computed(() => activeItems.value.find((row) => row.id === saleId.value))
+function cancelSale(): void {
+  playSound('inventoryCancel', 'ui')
+  saleId.value = null
+}
 const selling = ref(false)
 watch([vaultId, activeTab, () => authStore.sessionGeneration], () => {
   saleId.value = null
@@ -280,6 +286,7 @@ async function handleSellItem(row: DisplayStorageItem | undefined, quantity = 1)
       sold += 1
     }
 
+    playSound(itemIds.length > 1 ? 'inventorySellAll' : 'inventoryConfirm', 'ui')
     toast.success(
       itemIds.length > 1 ? `Sold ${itemIds.length} items successfully` : 'Item sold successfully'
     )
@@ -384,11 +391,9 @@ const {
 } = useAsyncAction(
   async () => {
     if (!vaultId.value || !selectedPetCarrierId.value || petCarrierResult.value) return
-    petCarrierResult.value = await storageStore.openPetCarrier(
-      vaultId.value,
-      selectedPetCarrierId.value
-    )
-    playSound('lunchboxOpen', 'ui')
+    const opened = await storageStore.openPetCarrier(vaultId.value, selectedPetCarrierId.value)
+    petCarrierResult.value = opened
+    playSound(petCarrierSound(vaultPet(opened.pet)?.species), 'ui')
   },
   { context: 'Failed to open pet carrier', showToast: false }
 )
@@ -632,7 +637,7 @@ const closePetCarrierModal = async () => {
       :count="sale.count"
       :price="sale.item.value"
       :disabled="isLoading || selling"
-      @cancel="saleId = null"
+      @cancel="cancelSale()"
       @confirm="handleSellItem(sale, $event)"
     />
     <LunchboxOpenModal

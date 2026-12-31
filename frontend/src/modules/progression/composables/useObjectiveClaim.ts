@@ -81,7 +81,7 @@ export function useObjectiveClaim(vaultId: Ref<string | null>) {
     }
     if (vaultId.value !== id || !isCurrent()) return []
     if (claimed.length > 0) {
-      playSound('objectiveClaim')
+      playSound('objectiveCollect')
       refreshAfterClaim(id, claimed)
     }
     return claimed

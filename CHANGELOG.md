@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.239.0 (2026-12-31)
+
+### Features
+
+* add event-timed rig audio and source music cues ([#2184](https://github.com/ElderEvil/falloutProject/issues/2184)) 5c63cc3
+
 ## 3.238.0 (2026-12-31)
 
 ### Features

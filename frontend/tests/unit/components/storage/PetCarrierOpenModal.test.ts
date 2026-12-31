@@ -80,13 +80,38 @@ describe('PetCarrierOpenModal', () => {
     expect(wrapper.text()).toContain('Damage +25%')
   })
 
-  it('animates the revealed pet with its idle clip', () => {
-    wrapper = mountModal({ result })
+  it('plays the carrier spawn clip before settling the revealed pet into idle', async () => {
+    vi.useFakeTimers()
+    try {
+      wrapper = mountModal({ result })
 
-    const figure = wrapper.findComponent(PetFigure)
-    expect(figure.exists()).toBe(true)
-    expect(figure.props('clip')).toBe('Idle01')
-    expect(figure.props('pet')).toMatchObject({ name: 'Husky' })
+      let figure = wrapper.findComponent(PetFigure)
+      expect(figure.exists()).toBe(true)
+      expect(figure.props('clip')).toBe('CarrierSpawn')
+      expect(figure.props('pet')).toMatchObject({ name: 'Husky' })
+
+      await vi.advanceTimersByTimeAsync(2000)
+      figure = wrapper.findComponent(PetFigure)
+      expect(figure.props('clip')).toBe('CarrierSpawn')
+
+      await vi.advanceTimersByTimeAsync(5000)
+      figure = wrapper.findComponent(PetFigure)
+      expect(figure.props('clip')).toBe('Idle01')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('settles directly to idle when the pet has no carrier clip', () => {
+    vi.useFakeTimers()
+    try {
+      wrapper = mountModal({
+        result: { ...result, pet: { ...result.pet!, name: 'Unknown', image_url: null } },
+      })
+      expect(wrapper.findComponent(PetFigure).props('clip')).toBe('Idle01')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('closes only after the reveal', async () => {

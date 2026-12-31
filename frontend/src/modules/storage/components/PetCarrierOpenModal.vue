@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
@@ -7,6 +7,7 @@ import RewardItemCard from '@/core/components/common/RewardItemCard.vue'
 import ItemIcon from '@/core/components/common/ItemIcon.vue'
 import { vaultPet } from '@/modules/pets/models/pet'
 import PetFigure from '@/modules/pets/components/PetFigure.vue'
+import { petClipKey, petClipSeconds } from '@fallout/rigby2d/pets'
 import { getPetStats } from '@/core/models/items'
 import type { components } from '@/core/types/api.generated'
 
@@ -28,6 +29,36 @@ const emit = defineEmits<{
 
 const pet = computed(() => props.result?.pet ?? null)
 const stats = computed(() => (pet.value ? getPetStats(pet.value.effect) : []))
+const clip = ref('Idle01')
+let spawnTimer: ReturnType<typeof setTimeout> | undefined
+
+function clearSpawnTimer(): void {
+  if (spawnTimer === undefined) return
+  clearTimeout(spawnTimer)
+  spawnTimer = undefined
+}
+
+watch(
+  () => pet.value?.id ?? pet.value?.name ?? null,
+  () => {
+    clearSpawnTimer()
+    const look = pet.value ? vaultPet(pet.value) : undefined
+    if (look && petClipKey(look.species, 'CarrierSpawn') === 'CarrierSpawn') {
+      clip.value = 'CarrierSpawn'
+      spawnTimer = setTimeout(
+        () => {
+          spawnTimer = undefined
+          clip.value = 'Idle01'
+        },
+        Math.max(400, petClipSeconds(look, 'CarrierSpawn') * 1000)
+      )
+    } else {
+      clip.value = 'Idle01'
+    }
+  },
+  { immediate: true }
+)
+onUnmounted(clearSpawnTimer)
 </script>
 
 <template>
@@ -53,7 +84,7 @@ const stats = computed(() => (pet.value ? getPetStats(pet.value.effect) : []))
         class="w-full max-w-xs shrink-0"
       >
         <template #media>
-          <PetFigure :pet="pet" clip="Idle01" class="h-[min(22vh,12rem)] w-full">
+          <PetFigure :pet="pet" :clip="clip" class="h-[min(22vh,12rem)] w-full">
             <template #fallback>
               <ItemIcon
                 :item="{ image_url: pet.image_url, name: pet.name }"

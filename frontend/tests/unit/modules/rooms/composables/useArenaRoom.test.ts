@@ -138,6 +138,42 @@ describe('useArenaRoom attack feedback', () => {
     ])
   })
 
+  it('lands one weapon cue with the hit for a known equipped weapon', async () => {
+    wrapper = mount(
+      defineComponent({
+        setup() {
+          controller = useArenaRoom('vault-1', 'arena-1')
+          return () => null
+        },
+      })
+    )
+    await flushPromises()
+    room.value = {
+      ...room.value,
+      team_a: [{ ...room.value.team_a[0], weapon_family: 'assault rifle' }],
+      events: [
+        {
+          id: 'shot-1',
+          round_seq: 1,
+          kind: 'hit',
+          actor_id: 'fighter-a',
+          message: 'Shot',
+          action: {
+            actor_id: 'fighter-a',
+            effect: 'shot',
+            skill: null,
+            targets: [{ target_id: 'fighter-b', damage: 10, health_before: 100, health_after: 90 }],
+          },
+        },
+      ],
+    } as ArenaRoomState
+    await controller.refresh()
+    await vi.advanceTimersByTimeAsync(149)
+    expect(mocks.playSound).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(300)
+    expect(mocks.playSound).toHaveBeenCalledExactlyOnceWith('combatRifle', 'sfx')
+  })
+
   it('keeps the ring visible and delays the finish cue until the final action recovers', async () => {
     wrapper = mount(
       defineComponent({

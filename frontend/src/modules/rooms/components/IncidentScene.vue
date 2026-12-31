@@ -47,8 +47,8 @@ import { dwellerRigModel } from '@/modules/dwellers/models/dwellerRig'
 import {
   approachMs,
   combatActorClip,
-  combatActorSound,
-  combatImpactSound,
+  combatSex,
+  combatSoundCues,
   creatureCombatClip,
   isMeleeEffect,
   type PlayingCombatAction,
@@ -89,21 +89,33 @@ const playback = useCombatPlayback(
       events: props.incident.events,
     }
   },
-  (event) => {
-    const action = activeAction.value?.action ?? event.action
-    if (action.actor_id === 'threat') {
-      const creature = armedRaid.value ? undefined : creatureRigKey.value
-      const weapon = armedRaid.value ? (raiderWeapon.value as StudyWeapon | undefined) : undefined
-      playSound(combatActorSound(action, { weapon, creature }), 'sfx')
-      return
-    }
-    const dweller = props.dwellers.find((entry) => entry.id === action.actor_id)
-    playSound(combatImpactSound(action, dweller ? roomWeapon(dweller) : undefined), 'sfx')
-  },
+  undefined,
   (id) =>
     motion.value === 'reduce' || props.incident.type === 'fire'
       ? undefined
-      : props.dwellers.find((d) => d.id === id)?.pet
+      : props.dwellers.find((d) => d.id === id)?.pet,
+  {
+    play: (sound) => playSound(sound, 'sfx'),
+    cues: (event) => {
+      const active = activeAction.value ?? event
+      const action = active.action
+      if (action.actor_id === 'threat') {
+        if (armedRaid.value) {
+          const weapon = raiderWeapon.value as StudyWeapon | undefined
+          const clip = raiderWeapon.value
+            ? raiderCombatClip(active, 'prepare', 'threat', raiderWeapon.value)
+            : undefined
+          return combatSoundCues(active, { weapon, clip })
+        }
+        return combatSoundCues(active, { creature: creatureRigKey.value })
+      }
+      const dweller = props.dwellers.find((entry) => entry.id === action.actor_id)
+      return combatSoundCues(active, {
+        weapon: dweller ? roomWeapon(dweller) : undefined,
+        sex: combatSex(dweller?.gender),
+      })
+    },
+  }
 )
 const structured = computed(() => props.incident.events.some((event) => event.action))
 // Raider events use a shared "shot" even when only a melee raider remains.

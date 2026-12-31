@@ -5,7 +5,7 @@ import { usePolling } from '@/core/composables/usePolling'
 import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlayback'
 import { useArenaStore } from '../stores/arena'
 import type { ArenaFighter } from '../api/arena'
-import { arenaWeapon, combatActorSound } from '@/modules/combat/models/playback'
+import { arenaWeapon, combatSex, combatSoundCues } from '@/modules/combat/models/playback'
 import { getCreatureRigKey } from '@/core/utils/creatureAssets'
 import { creatureKeyOf } from '../models/arena'
 
@@ -39,20 +39,22 @@ export function useArenaRoom(vaultId: string, roomId: string) {
           }
         : null
     },
-    (event) => {
-      const fighter = teamFighters.value.find((entry) => entry.id === event.action.actor_id)
-      const creature = fighter?.is_creature
-        ? getCreatureRigKey(creatureKeyOf(fighter.id))
-        : undefined
-      playSound(
-        combatActorSound(event.action, {
+    undefined,
+    (id) => teamFighters.value.find((fighter) => fighter.id === id)?.pet,
+    {
+      play: (sound) => playSound(sound, 'sfx'),
+      cues: (event) => {
+        const fighter = teamFighters.value.find((entry) => entry.id === event.action.actor_id)
+        const creature = fighter?.is_creature
+          ? getCreatureRigKey(creatureKeyOf(fighter.id))
+          : undefined
+        return combatSoundCues(event, {
           weapon: fighter ? arenaWeapon(fighter) : undefined,
           creature,
-        }),
-        'sfx'
-      )
-    },
-    (id) => teamFighters.value.find((fighter) => fighter.id === id)?.pet
+          sex: combatSex(fighter?.gender),
+        })
+      },
+    }
   )
 
   const roomState = computed(() => {

@@ -4,6 +4,8 @@ import {
   combatActorSound,
   combatCreatureSound,
   combatImpactSound,
+  combatSex,
+  combatSoundCues,
   creatureCombatClip,
   isMeleeEffect,
   raiderCombatClip,
@@ -362,5 +364,76 @@ describe('combatImpactSound', () => {
     expect(combatActorSound({ ...action.action!, skill: 'Roar' }, { creature: 'deathclaw' })).toBe(
       'arenaSkill'
     )
+  })
+})
+
+describe('combatSoundCues', () => {
+  const event = (
+    patch: Partial<NonNullable<PlayingCombatAction['action']>> = {},
+    extra: Partial<PlayingCombatAction> = {}
+  ): PlayingCombatAction => ({
+    ...action,
+    ...extra,
+    action: { ...action.action!, ...patch },
+  })
+  const cues = (
+    weapon: Parameters<typeof combatSoundCues>[1]['weapon'],
+    patch: Partial<NonNullable<PlayingCombatAction['action']>> = {},
+    extra: Partial<PlayingCombatAction> = {}
+  ) => combatSoundCues(event(patch, extra), { weapon })
+
+  it('lands one basic firearm cue with the hit', () => {
+    for (const [weapon, sound] of [
+      ['pistol', 'combatPistol'],
+      ['rifle', 'combatRifle'],
+      ['shotgun', 'combatShotgun'],
+    ] as const) {
+      expect(cues(weapon, { effect: 'shot' })).toEqual([{ atMs: 150, sound }])
+    }
+  })
+
+  it('starts specialist bursts on the hit and keeps every shot audible', () => {
+    for (const [weapon, effect, sound] of [
+      ['minigun', 'shot', 'combatMinigun'],
+      ['gatlingLaser', 'beam', 'combatGatling'],
+      ['laserRifle', 'beam', 'combatLaser'],
+    ] as const) {
+      const burst = cues(weapon, { effect })
+      expect(burst[0]).toEqual({ atMs: 150, sound })
+      expect(burst.length).toBeGreaterThan(1)
+      for (const [index, cue] of burst.entries()) {
+        expect(cue.sound).toBe(sound)
+        expect(cue.atMs).toBeLessThanOrEqual(350)
+        if (index) expect(cue.atMs - burst[index - 1]!.atMs).toBeGreaterThanOrEqual(60)
+      }
+    }
+    expect(cues('flamer', { effect: 'flame' })).toEqual([{ atMs: 150, sound: 'combatFlamer' }])
+    expect(combatSex('female')).toBe('w')
+    expect(combatSex('male')).toBe('m')
+  })
+
+  it('lands melee cues with the hit', () => {
+    expect(cues('bat', { effect: 'strike' })).toEqual([{ atMs: 150, sound: 'combatBat' }])
+    expect(cues('knife', { effect: 'strike' }, { strike: 2 })).toEqual([
+      { atMs: 150, sound: 'combatKnife' },
+    ])
+  })
+
+  it('keeps one fallback cue for skills, creatures, unarmed punches and unknown weapons', () => {
+    expect(cues('rifle', { effect: 'shot', skill: 'Aimed Shot', skill_icon: 'gun-rifle' })).toEqual(
+      [{ atMs: 250, sound: 'arenaSkill' }]
+    )
+    expect(combatSoundCues(event(), { creature: 'deathclaw' })).toEqual([
+      { atMs: 150, sound: 'creatureDeathclaw' },
+    ])
+    expect(cues('bat', { effect: 'punch' })).toEqual([{ atMs: 150, sound: 'combatPunch' }])
+    expect(combatSoundCues(event(), {})).toEqual([{ atMs: 150, sound: 'incidentHit' }])
+    const pet = event(
+      { effect: 'shot' },
+      { petAttack: { species: 'cat', reach: 0.1, contact: 0.2 } }
+    )
+    expect(combatSoundCues(pet, { weapon: 'pistol' })).toEqual([
+      { atMs: 350, sound: 'combatPistol' },
+    ])
   })
 })

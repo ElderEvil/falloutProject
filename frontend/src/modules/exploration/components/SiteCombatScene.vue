@@ -5,7 +5,7 @@ import { useSound } from '@/core/composables/useSound'
 import { explorationMusicForScene } from '@/core/audio/soundManifest'
 import ArenaRing from '@/modules/rooms/components/ArenaRing.vue'
 import { useCombatPlayback } from '@/modules/combat/composables/useCombatPlayback'
-import { arenaWeapon, combatActorSound } from '@/modules/combat/models/playback'
+import { arenaWeapon, combatSex, combatSoundCues } from '@/modules/combat/models/playback'
 import { WASTELAND_SCENES, widestSceneImage } from '../models/wastelandScenes'
 import type { SiteRoomView } from '../api/expeditionSite'
 
@@ -30,16 +30,18 @@ const playback = useCombatPlayback(
     ),
     events: combat.value.events ?? [],
   }),
-  (event) => {
-    const fighter = combat.value.fighters.find((entry) => entry.id === event.action.actor_id)
-    playSound(
-      combatActorSound(event.action, {
+  undefined,
+  (id) => combat.value.fighters.find((fighter) => fighter.id === id)?.pet,
+  {
+    play: (sound) => playSound(sound, 'sfx'),
+    cues: (event) => {
+      const fighter = combat.value.fighters.find((entry) => entry.id === event.action.actor_id)
+      return combatSoundCues(event, {
         weapon: fighter ? arenaWeapon(fighter) : undefined,
-      }),
-      'sfx'
-    )
-  },
-  (id) => combat.value.fighters.find((fighter) => fighter.id === id)?.pet
+        sex: combatSex(fighter?.gender),
+      })
+    },
+  }
 )
 const sceneMusic = () => explorationMusicForScene(props.room.scene_id)
 let combatMusic = false

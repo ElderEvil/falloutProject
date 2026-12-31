@@ -21,7 +21,9 @@ vi.mock('@/core/utils/api', () => ({
     request: vi.fn(),
   },
 }))
-vi.mock('@iconify/vue/offline', () => createIconifyMock({ template: '<span class="icon-mock"></span>' }))
+vi.mock('@iconify/vue/offline', () =>
+  createIconifyMock({ template: '<span class="icon-mock"></span>' })
+)
 vi.mock('@/core/composables/useToast', () => ({ useToast: () => createToastMock() }))
 
 // Constructable Audio stub: the widget does `new Audio(url)`, so a plain
@@ -134,23 +136,48 @@ describe('RadioNewsWidget', () => {
     expect(wrapper.get('.radio-news-widget__toggle').attributes('aria-expanded')).toBe('false')
   })
 
-  it('renders an inline tuner and teleports the console to body', async () => {
+  it('renders the console in the host outside the control bar', async () => {
+    const host = document.createElement('div')
+    host.id = 'radio-host'
+    document.body.append(host)
     mockApiGet.mockResolvedValue(makeBroadcast())
     const wrapper = mount(RadioNewsWidget, {
-      props: { vaultId: 'vault-1', inline: true },
+      props: { vaultId: 'vault-1', panelHost: '#radio-host' },
       attachTo: document.body,
     })
     await flushPromises()
 
-    // Inline trigger mounts with the console teleported out of the wrapper
-    // (body-level, outside the control bar's transform/overflow clipping).
     expect(wrapper.find('#radio-news-panel').exists()).toBe(false)
-    const panel = document.querySelector('#radio-news-panel') as HTMLElement | null
+    const panel = host.querySelector('#radio-news-panel') as HTMLElement | null
     expect(panel?.style.display).toContain('none')
 
     await wrapper.get('.radio-news-widget__toggle').trigger('click')
     expect(panel!.style.display).not.toContain('none')
     expect(wrapper.get('.radio-news-widget__toggle').attributes('aria-expanded')).toBe('true')
+    wrapper.unmount()
+    host.remove()
+  })
+
+  it('keeps the transcript folded until asked for', async () => {
+    const wrapper = await mountWidget()
+    await openConsole(wrapper)
+    const details = () => wrapper.get('#radio-news-details').attributes('style') ?? ''
+    expect(details()).toContain('display: none')
+
+    await wrapper.get('[aria-label="Show transcript"]').trigger('click')
+    expect(details()).not.toContain('display: none')
+    expect(wrapper.get('[aria-label="Hide transcript"]').attributes('aria-expanded')).toBe('true')
+  })
+
+  it('keeps playing and shows it is on air after the console closes', async () => {
+    const { mock } = stubAudio(audioPair())
+    const wrapper = await mountWidget()
+    await openConsole(wrapper)
+    await play(wrapper)
+    await wrapper.get('.radio-news-widget__close').trigger('click')
+
+    expect(mock.pause).not.toHaveBeenCalled()
+    expect(wrapper.get('.radio-news-widget__toggle').text()).toContain('On air')
     wrapper.unmount()
   })
 
@@ -428,8 +455,9 @@ describe('RadioNewsWidget', () => {
     expect(wrapper.get('.radio-news-widget__text-panel').text()).toContain(
       'No broadcast available today'
     )
-    // No player chrome at all: no dial, no play/pause, no volume, no player shell.
-    expect(wrapper.find('.radio-news-widget__dial').exists()).toBe(false)
+    // The transcript is the broadcast here: open, with nothing to fold or play.
+    expect(wrapper.get('#radio-news-details').attributes('style') ?? '').not.toContain('none')
+    expect(wrapper.find('.radio-news-widget__transcript-toggle').exists()).toBe(false)
     expect(wrapper.find('.radio-news-widget__play-btn').exists()).toBe(false)
     expect(wrapper.findComponent(Slider).exists()).toBe(false)
     // Regeneration survives, outside the player chrome.
@@ -446,7 +474,7 @@ describe('RadioNewsWidget', () => {
 
     await play(wrapper)
 
-    expect(wrapper.get('.radio-news-widget__caption').text()).toContain('Vault 111 Evening News')
+    expect(wrapper.get('.radio-news-widget__caption').text()).toContain('Population stands at 23.')
   })
 
   it('stays out of the HUD and logs the vault context when the broadcast request fails', async () => {

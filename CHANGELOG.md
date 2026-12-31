@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.244.0 (2026-12-31)
+
+### Features
+
+* extract and play pet carrier spawn animations ([#2189](https://github.com/ElderEvil/falloutProject/issues/2189)) a8328eb
+
 ## 3.243.0 (2026-12-31)
 
 ### Features

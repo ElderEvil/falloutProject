@@ -321,7 +321,15 @@ class AudioManager {
   playLoop(key: MusicKey): void {
     this.stopThemedRoomMusic()
     this.stopPreview()
-    if (this.currentLoop?.key === key) return
+    if (this.currentLoop?.key === key) {
+      this.pendingLoop = null
+      return
+    }
+    if (this.musicDucked) {
+      // An incident owns the speakers: hold the request until the duck ends.
+      this.pendingLoop = key
+      return
+    }
     this.stopLoop()
     if (this.settings.muted || !this.unlocked) {
       // Remember the intent so unmuting/unlock starts the loop.
@@ -512,14 +520,14 @@ class AudioManager {
     this.playlistSuspended = false
     if (this.settings.muted || this.musicDucked || !this.unlocked) return
     const loop = this.currentLoop
-    if (loop) {
-      loop.audio.volume = 0
-      void loop.audio.play().catch(() => {})
-      this.fadeElement(loop.audio, this.playbackVolume('music'), 600)
-    } else if (this.pendingLoop) {
+    if (this.pendingLoop) {
       const pending = this.pendingLoop
       this.pendingLoop = null
       this.playLoop(pending)
+    } else if (loop) {
+      loop.audio.volume = 0
+      void loop.audio.play().catch(() => {})
+      this.fadeElement(loop.audio, this.playbackVolume('music'), 600)
     }
   }
 
@@ -622,17 +630,17 @@ class AudioManager {
       // A preview started while ducked would otherwise keep playing on top of
       // the resumed loop — two tracks on one bus.
       this.stopPreview()
-      if (this.pendingLoop) {
-        const pending = this.pendingLoop
-        this.pendingLoop = null
-        this.playLoop(pending)
-      } else if (this.themedRoomWanted) {
+      if (this.themedRoomWanted) {
         const themed = this.playThemedRoomMusic(this.themedRoomWanted)
         if (themed) {
           themed.volume = 0
           void themed.play().catch(() => {})
           this.fadeElement(themed, this.playbackVolume('music'), fadeMs)
         }
+      } else if (this.pendingLoop) {
+        const pending = this.pendingLoop
+        this.pendingLoop = null
+        this.playLoop(pending)
       } else {
         const loop = this.currentLoop
         if (loop) {

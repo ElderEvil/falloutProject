@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   combatActorClip,
+  combatActorSound,
+  combatCreatureSound,
   combatImpactSound,
   creatureCombatClip,
   isMeleeEffect,
@@ -320,5 +322,45 @@ describe('combatImpactSound', () => {
     expect(sound({ effect: 'chop' })).toBe('incidentHit')
     expect(sound({ effect: 'ripper' })).toBe('incidentHit')
     expect(sound({ effect: 'beam', skill: 'Beam Sweep' })).toBe('arenaSkill')
+  })
+
+  it('selects the equipped weapon cue before the effect fallback', () => {
+    const base = action.action!
+    const sound = (weapon: Parameters<typeof combatImpactSound>[1], patch = {}) =>
+      combatImpactSound({ ...base, ...patch } as typeof base, weapon)
+    expect(sound('bat')).toBe('combatBat')
+    expect(sound('knife')).toBe('combatKnife')
+    expect(sound('cleaver')).toBe('combatKnife')
+    expect(sound('pickaxe')).toBe('combatPickaxe')
+    expect(sound('pipe')).toBe('combatPipe')
+    expect(sound('sword')).toBe('combatSwing')
+    expect(sound('pistol', { effect: 'shot' })).toBe('combatPistol')
+    expect(sound('rifle', { effect: 'shot' })).toBe('combatRifle')
+    expect(sound('shotgun', { effect: 'shot' })).toBe('combatShotgun')
+    expect(sound('sniperRifle', { effect: 'shot' })).toBe('combatSniper')
+    expect(sound('laserRifle', { effect: 'beam' })).toBe('combatLaser')
+    expect(sound('laserPistol', { effect: 'pulse' })).toBe('combatLaserPistol')
+    expect(sound('minigun', { effect: 'burst' })).toBe('combatMinigun')
+    expect(sound('gatlingLaser', { effect: 'burst' })).toBe('combatGatling')
+    expect(sound('flamer', { effect: 'flame' })).toBe('combatFlamer')
+    expect(sound('junkJet', { effect: 'debris' })).toBe('combatJunkJet')
+    // Basic unarmed punches keep the punch cue even when a weapon is equipped.
+    expect(sound('bat', { effect: 'punch' })).toBe('combatPunch')
+    expect(sound('bat', { effect: 'beam', skill: 'Beam Sweep' })).toBe('arenaSkill')
+  })
+
+  it('prefers creature species cues for creature attackers', () => {
+    expect(combatCreatureSound('deathclaw')).toBe('creatureDeathclaw')
+    expect(combatCreatureSound('feral-ghoul')).toBe('creatureFeralGhoul')
+    expect(combatCreatureSound('mole-rat')).toBe('creatureMoleRat')
+    expect(combatCreatureSound('radscorpion')).toBe('creatureRadscorpion')
+    expect(combatCreatureSound('radroach')).toBe('creatureRadroach')
+    expect(combatCreatureSound('mr-handy')).toBe('creatureMrHandy')
+    expect(combatCreatureSound('protectron')).toBeUndefined()
+    expect(combatActorSound(action.action!, { creature: 'radroach' })).toBe('creatureRadroach')
+    expect(combatActorSound(action.action!, { weapon: 'bat' })).toBe('combatBat')
+    expect(combatActorSound({ ...action.action!, skill: 'Roar' }, { creature: 'deathclaw' })).toBe(
+      'arenaSkill'
+    )
   })
 })

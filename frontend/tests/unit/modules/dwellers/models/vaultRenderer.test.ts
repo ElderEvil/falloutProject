@@ -65,6 +65,25 @@ describe('animateVaultActor creature rigs', () => {
   })
 })
 
+it('forwards the rig cue callback to the renderer', () => {
+  const onCue = vi.fn()
+  animateVaultActor(
+    canvas(),
+    'piper',
+    () => ({ clip: 'workHammering', speed: 1 }),
+    undefined,
+    undefined,
+    undefined,
+    false,
+    false,
+    undefined,
+    undefined,
+    undefined,
+    onCue
+  )
+  expect(animateRig.mock.lastCall?.[4]).toBe(onCue)
+})
+
 it('renders child and teen rigs from the youth recipes', () => {
   for (const model of ['child-male', 'child-female', 'teen-male', 'teen-female'] as const) {
     animateVaultActor(canvas(), model, () => ({ clip: 'idle', speed: 1 }))

@@ -144,6 +144,20 @@ describe('getNotificationSound', () => {
   ])('maps %s to %s', (type, cue) => {
     expect(getNotificationSound(type)).toBe(cue)
   })
+
+  it('uses quest discover/failure cues from the notification event metadata', () => {
+    expect(
+      getNotificationSound('exploration_update', {
+        event: 'site_found',
+        site_id: 'red_rocket',
+      })
+    ).toBe('questDiscover')
+    expect(getNotificationSound('exploration_update', { event: 'tollbooth' })).toBe(
+      'explorationLoot'
+    )
+    expect(getNotificationSound('quest_complete', { phase: 'failed' })).toBe('questFailure')
+    expect(getNotificationSound('quest_complete', { ready_to_claim: true })).toBe('questComplete')
+  })
 })
 
 it.each([

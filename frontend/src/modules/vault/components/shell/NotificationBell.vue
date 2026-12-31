@@ -246,7 +246,7 @@ function processNotification(
     unread,
     summarize,
     run() {
-      playSound(getNotificationSound(type))
+      playSound(getNotificationSound(type, meta))
       const raidId = raidRewardId(newNotif)
       if (raidId && vaultId) {
         useEnvoyStore().announceRaid(vaultId, raidId, message)

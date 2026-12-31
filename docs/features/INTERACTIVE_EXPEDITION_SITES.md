@@ -314,12 +314,15 @@ detailed damage previews until their underlying backend state exists.
 
 ### Quest party pilot (#1649)
 
-**Pilot scope.** Three existing side quests keep their eligibility gates,
+**Pilot scope.** Six existing side quests keep their eligibility gates,
 travel times and reward budgets. Each follows a linear
 sequence with an explicit decision before the finale.
 
 | Quest | Rooms in order |
 | --- | --- |
+| Can't Stop the Signal | Tune the receiver, cross the roof and silence a stuck transmitter |
+| The De-Buggers | Flush a nest, clear the cooling duct and restart the game |
+| Vault 789 | Unlock the tour, descend the lift shaft, fight a raider and recover the ledger |
 | Wonders of Science | Answer a lab question, then find the scientist |
 | Wonders of Nature | Cross a trap, fight the radscorpions, then reach the scientist |
 | Wonders of Technology | Choose an approach, bypass a trap, fight the guards, then secure the prototype |

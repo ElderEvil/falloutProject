@@ -307,6 +307,8 @@ class EventService:
             health_restored=getattr(event, "health_restored", None),
             radiation_gain=getattr(event, "radiation_gain", None),
         )
+        if isinstance(event, CombatEventSchema):
+            event_record["victory"] = event.victory
         db_session.add(exploration)
         event_records = [event_record]
 

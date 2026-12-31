@@ -79,6 +79,10 @@ describe('ExplorationRewardsModal', () => {
     mockResolveBulk.mockResolvedValue({ caps_granted: 0, unclaimed_loot: [] })
   })
 
+  it('labels the legacy report counter as encounters because it includes lost fights', () => {
+    expect(settledReport().text()).toContain('Enemies Faced')
+  })
+
   it('uses the shared wide terminal modal like other popups', () => {
     expect(mountModal().findComponent(Dialog).props('open')).toBe(true)
   })

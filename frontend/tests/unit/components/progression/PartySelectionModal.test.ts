@@ -35,7 +35,21 @@ describe('PartySelectionModal', () => {
     const wrapper = mount(PartySelectionModal, {
       props: {
         modelValue: false,
-        quest: { id: 'quest-1', title: 'Test Quest', duration_minutes: 1 } as VaultQuest,
+        quest: {
+          id: 'quest-1',
+          title: 'Test Quest',
+          duration_minutes: 1,
+          quest_rewards: [
+            {
+              id: 'reward-1',
+              quest_id: 'quest-1',
+              reward_type: 'item',
+              reward_data: { item_name: 'Laser rifle', quantity: 2 },
+              item_data: { rarity: 'rare' },
+              reward_chance: 0.5,
+            },
+          ],
+        } as VaultQuest,
         vaultId: 'vault-1',
         dwellers: [socializingDweller],
         currentParty: [],
@@ -50,6 +64,8 @@ describe('PartySelectionModal', () => {
     await wrapper.setProps({ modelValue: true })
     await flushPromises()
 
+    expect(wrapper.text()).toContain('2 × Laser rifle (rare)')
+    expect(wrapper.text()).toContain('50%')
     expect(wrapper.find('.dweller-status').text()).toBe('Socializing')
   })
 

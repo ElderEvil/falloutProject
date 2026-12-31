@@ -64,6 +64,7 @@ interface Props {
   raidsEnabled?: boolean
   travelling?: Raid[]
   quests?: VaultQuest[]
+  track?: string
   playerVaults?: PlayerVaultMarkerRead[]
   discoveryRoutes?: DiscoveryRouteRead[]
   expeditionSites?: ExpeditionSiteMarkerRead[]
@@ -206,9 +207,22 @@ const homeCoords = computed<[number, number]>(() => {
   return home ? [home.coord_x, home.coord_y] : [80, 80]
 })
 
-// Draw only between discovered endpoints. Travel must never reveal an attacker's tile.
 const now = useNow()
-const questsOnMap = computed(() => questTracks(props.quests, now.value))
+const questsOnMap = computed(() =>
+  questTracks(props.quests, now.value).map((track) => {
+    const { position, point } = track
+    const home = homeVault.value
+    const party =
+      home && position !== null
+        ? {
+            coord_x: home.coord_x + position * (point.coord_x - home.coord_x),
+            coord_y: home.coord_y + position * (point.coord_y - home.coord_y),
+          }
+        : null
+    return { ...track, party }
+  })
+)
+// Draw only between discovered endpoints. Travel must never reveal an attacker's tile.
 const raidRoutes = computed(() => {
   const home = homeVault.value
   if (!props.raidsEnabled || !home) return []
@@ -475,10 +489,10 @@ const jumpGroups = computed(() =>
   [
     {
       label: 'Quests',
-      items: questsOnMap.value.map(({ quest, point, status }) => ({
+      items: questsOnMap.value.map(({ quest, point, party, status }) => ({
         id: `quest-${quest.id}`,
         name: `${quest.title} · ${status}`,
-        point,
+        point: party ?? point,
       })),
     },
     {
@@ -517,8 +531,12 @@ const jumpGroups = computed(() =>
   ].filter((group) => group.items.length)
 )
 
+function jumpTarget(id: string) {
+  return jumpGroups.value.flatMap((group) => group.items).find((item) => item.id === id)
+}
+
 function jumpTo(id: string) {
-  const target = jumpGroups.value.flatMap((group) => group.items).find((item) => item.id === id)
+  const target = jumpTarget(id)
   if (!target) return
   focusOnMarker(target.point.coord_x, target.point.coord_y)
   selectedMarkerId.value = id
@@ -526,6 +544,27 @@ function jumpTo(id: string) {
   chosenExplorerIds.value =
     track && groupedExplorerIds.value.has(track.explorationId) ? [track.explorationId] : []
 }
+
+// Wait for asynchronous tracks, then leave the camera under player control.
+const requestedParty = computed(() => {
+  if (!props.track || !homeVault.value) return undefined
+  return jumpTarget(props.track)?.id
+})
+const unlocated = computed(() =>
+  props.explorerTracks.find(
+    (track) => props.track === `explorer-${track.explorationId}` && !track.lastKnown
+  )
+)
+const destination = computed(() =>
+  unlocated.value?.targetLocationId
+    ? discovered.value.find((place) => place.id === unlocated.value?.targetLocationId)
+    : undefined
+)
+function locateParty() {
+  if (requestedParty.value) jumpTo(requestedParty.value)
+}
+onMounted(locateParty)
+watch(requestedParty, locateParty, { flush: 'post' })
 
 function onCombatZoneClick() {
   if (hasDragMoved.value || !props.combatZone) return
@@ -681,7 +720,7 @@ function onGroundClick(event: MouseEvent) {
 <template>
   <div class="world-map-layout">
     <div
-      v-if="$slots.filters || jumpGroups.length"
+      v-if="$slots.filters || jumpGroups.length || unlocated"
       class="map-controls-row"
       role="group"
       aria-label="Map filters"
@@ -710,6 +749,17 @@ function onGroundClick(event: MouseEvent) {
         </SelectContent>
       </Select>
       <slot name="filters" />
+      <span v-if="unlocated" class="text-sm text-warning" role="status">
+        No position reported yet.
+        <Button
+          v-if="destination"
+          size="sm"
+          variant="outline"
+          @click="onPanelMarkerSelect({ kind: 'location', data: destination })"
+        >
+          View destination
+        </Button>
+      </span>
       <template v-for="{ quest, status, arrived } in questsOnMap" :key="quest.id">
         <Button
           v-if="quest.started_at"
@@ -959,9 +1009,12 @@ function onGroundClick(event: MouseEvent) {
           @click="onSiteClick(site)"
         />
 
-        <g v-for="{ quest, point, position, arrived, status } in questsOnMap" :key="quest.id">
+        <g
+          v-for="{ quest, point, party, position, arrived, status } in questsOnMap"
+          :key="quest.id"
+        >
           <g
-            v-if="position !== null && homeVault"
+            v-if="party && homeVault && position !== null"
             class="pointer-events-none text-warning"
             aria-hidden="true"
           >
@@ -977,9 +1030,10 @@ function onGroundClick(event: MouseEvent) {
             />
             <MapMarker
               v-if="position > 0 && position < 1"
-              :x="homeVault.coord_x + position * (point.coord_x - homeVault.coord_x)"
-              :y="homeVault.coord_y + position * (point.coord_y - homeVault.coord_y)"
+              :x="party.coord_x"
+              :y="party.coord_y"
               :name="`Party · ${quest.title}`"
+              :selected="selectedMarkerId === `quest-${quest.id}`"
               type="explorer"
               icon="mdi:account-group"
               :scale="explorerScale"
@@ -997,7 +1051,7 @@ function onGroundClick(event: MouseEvent) {
             :status="status"
             :pulse="arrived"
             color="var(--color-warning)"
-            :selected="selectedMarkerId === `quest-${quest.id}`"
+            :selected="position === null && selectedMarkerId === `quest-${quest.id}`"
             @click="!hasDragMoved && emit('quest-click', quest.id)"
           />
         </g>

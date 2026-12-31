@@ -954,6 +954,7 @@ const hasNoData = computed(
               :combat-zone="mapStore.combatZone"
               :tollbooths="mapStore.tollbooths"
               :quests="questStore.vaultQuests"
+              :track="typeof route.query.track === 'string' ? route.query.track : undefined"
               @quest-click="
                 router.push({ name: 'quests', params: { id: vaultId }, query: { quest: $event } })
               "

@@ -325,7 +325,7 @@ const tryClose = () => emit('close', requiresResolution.value)
         />
         <RewardCard
           icon="mdi:skull"
-          label="Enemies Defeated"
+          label="Enemies Faced"
           :value="String(safeRewards.enemies_defeated)"
           variant="enemies"
         />

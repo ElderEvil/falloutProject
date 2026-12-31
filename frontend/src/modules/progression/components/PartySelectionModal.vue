@@ -11,6 +11,7 @@ import type { DwellerShort } from '@/modules/dwellers/models/dweller'
 import { eligibleDwellers } from '@/modules/dwellers/models/eligibility'
 import type { VaultQuest } from '../models/quest'
 import { usePartySelection } from '../composables/usePartySelection'
+import QuestRewardList from './QuestRewardList.vue'
 import PartySlots from './party/PartySlots.vue'
 import AvailableDwellers from './party/AvailableDwellers.vue'
 import SupplySliders from './party/SupplySliders.vue'
@@ -247,6 +248,12 @@ const handleAssignAndStart = () => {
           :selected-count="selectedDwellerIds.length"
           :max-party-size="maxPartySize"
           @remove="toggleDweller"
+        />
+
+        <QuestRewardList
+          v-if="quest && (quest.quest_rewards?.length || quest.rewards)"
+          :rewards="quest.quest_rewards ?? []"
+          :fallback-text="quest.rewards"
         />
 
         <PartyOutlook

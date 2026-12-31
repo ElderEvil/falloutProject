@@ -72,7 +72,15 @@ def _action(view, action="resolve", **kw):
 
 
 @pytest.mark.parametrize(
-    ("title", "size"), [("Wonders of Science", 1), ("Wonders of Nature", 2), ("Wonders of Technology", 3)]
+    ("title", "size"),
+    [
+        ("Wonders of Science", 1),
+        ("Wonders of Nature", 2),
+        ("Wonders of Technology", 3),
+        ("Can't Stop the Signal", 1),
+        ("The De-Buggers", 2),
+        ("Vault 789", 3),
+    ],
 )
 async def test_dungeon_round_trip(
     async_session, async_client, superuser_token_headers, vault, monkeypatch, title, size

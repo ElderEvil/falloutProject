@@ -255,8 +255,12 @@ describe('ExplorerCard', () => {
   })
 
   it.each([
-    ['a dispatched explorer', { target_location_id: 'loc-9' }, '/vault/vault-1/map?place=loc-9'],
-    ['a free-roam explorer', {}, '/vault/vault-1/map'],
+    [
+      'a dispatched explorer',
+      { target_location_id: 'loc-9' },
+      '/vault/vault-1/map?track=explorer-exploration-1',
+    ],
+    ['a free-roam explorer', {}, '/vault/vault-1/map?track=explorer-exploration-1'],
   ])('links %s to its map marker', (_, run, href) => {
     expect(mountCard(run).find('.view-on-map').attributes('href')).toBe(href)
   })

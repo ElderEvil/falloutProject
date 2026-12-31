@@ -4,9 +4,11 @@ import { describe, expect, it } from 'vite-plus/test'
 import {
   AMBIENCE_MANIFEST,
   ROOM_AMBIENCE_MANIFEST,
+  craftStartSound,
   explorationMusicForScene,
   getAmbienceSrc,
   getRoomAmbienceKey,
+  petCarrierSound,
 } from '@/core/audio/soundManifest'
 
 describe('getRoomAmbienceKey', () => {
@@ -71,5 +73,23 @@ describe('explorationMusicForScene', () => {
     expect(explorationMusicForScene('desert_highway')).toBe('exploration')
     expect(explorationMusicForScene(null)).toBe('exploration')
     expect(explorationMusicForScene(undefined)).toBe('exploration')
+  })
+})
+
+describe('interface cue helpers', () => {
+  it('maps workshop item types to their crafted-start cues', () => {
+    expect(craftStartSound('weapon')).toBe('craftStartWeapon')
+    expect(craftStartSound('Outfit')).toBe('craftStartOutfit')
+    expect(craftStartSound('theme')).toBe('craftStartTheme')
+    expect(craftStartSound('unknown')).toBe('craftStart')
+    expect(craftStartSound(undefined)).toBe('craftStart')
+  })
+
+  it('maps opened carrier species to their species cue', () => {
+    expect(petCarrierSound('cat')).toBe('petCarrierCat')
+    expect(petCarrierSound('dog')).toBe('petCarrierDog')
+    expect(petCarrierSound('macaw')).toBe('petCarrierMacaw')
+    expect(petCarrierSound('drone')).toBe('petCarrierGeneric')
+    expect(petCarrierSound(undefined)).toBe('petCarrierGeneric')
   })
 })

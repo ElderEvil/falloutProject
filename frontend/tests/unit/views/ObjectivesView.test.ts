@@ -232,8 +232,8 @@ describe('ObjectivesView', () => {
         'ready-1',
         'ready-2',
       ])
-      expect(play.mock.calls.filter(([key]) => key === 'objectiveClaim')).toEqual([
-        ['objectiveClaim', 'ui'],
+      expect(play.mock.calls.filter(([key]) => key === 'objectiveCollect')).toEqual([
+        ['objectiveCollect', 'ui'],
       ])
       expect(wrapper.findComponent(ObjectiveCompleteModal).props('show')).toBe(false)
       play.mockRestore()

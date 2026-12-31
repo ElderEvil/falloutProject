@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.240.0 (2026-12-31)
+
+### Features
+
+* schedule weapon attack event cues ([#2186](https://github.com/ElderEvil/falloutProject/issues/2186)) b25362a
+
 ## 3.239.0 (2026-12-31)
 
 ### Features

@@ -6,6 +6,7 @@ import { useTrainingStore } from '@/modules/progression/stores/training'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
+import { useVaultRoster } from '@/modules/dwellers/composables/useVaultRoster'
 import { useRoomStore } from '@/modules/rooms/stores/room'
 import { getTrainingRoomCapacity } from '@/modules/rooms/utils/room'
 import { usePolling } from '@/core/composables/usePolling'
@@ -23,6 +24,7 @@ const trainingStore = useTrainingStore()
 const authStore = useAuthStore()
 const vaultStore = useVaultStore()
 const dwellerStore = useDwellerFilterStore()
+const roster = useVaultRoster()
 const roomStore = useRoomStore()
 
 const activeTrainings = computed(() =>
@@ -68,7 +70,7 @@ const toggleContinuousTraining = async () => {
 
 const dwellerLookup = computed(() => {
   const lookup = new Map<string, { name: string; image: string | null }>()
-  for (const dweller of dwellerStore.dwellers) {
+  for (const dweller of roster.value) {
     lookup.set(dweller.id, {
       name: `${dweller.first_name} ${dweller.last_name ?? ''}`.trim(),
       image: dweller.thumbnail_url ?? null,
@@ -94,7 +96,7 @@ const fetchTrainings = async () => {
 
   await Promise.all([
     trainingStore.fetchVaultTrainings(vaultStore.activeVault.id),
-    dwellerStore.fetchDwellersByVault(vaultStore.activeVault.id),
+    dwellerStore.fetchAllDwellers(vaultStore.activeVault.id),
     roomStore.fetchRooms(vaultStore.activeVault.id),
   ])
 }

@@ -228,6 +228,7 @@ onMounted(() => {
                 :dweller="workerDwellers[slot - 1] ?? null"
                 :assign-enabled="assignEnabled"
                 :room-name="roomName"
+                sound-cues
                 v-bind="slotMotion(workerDwellers[slot - 1], slot - 1)"
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"
@@ -239,6 +240,7 @@ onMounted(() => {
                 :dweller="apprentice ?? null"
                 v-bind="slotMotion(apprentice)"
                 :assign-enabled="assignEnabled"
+                sound-cues
                 @activate="emit('activate', $event)"
                 @unassign="emit('unassign', $event)"
                 @assign="emit('assignApprentice')"

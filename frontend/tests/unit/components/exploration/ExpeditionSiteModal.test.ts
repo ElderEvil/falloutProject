@@ -17,6 +17,13 @@ import type { AvailableSiteView, SiteRoomView } from '@/modules/exploration/api/
 vi.mock('@iconify/vue/offline', () => createIconifyMock())
 enableAutoUnmount(afterEach)
 
+const soundMock = vi.hoisted(() => ({
+  playMusic: vi.fn(),
+  playAmbience: vi.fn(),
+  stopAmbience: vi.fn(),
+}))
+vi.mock('@/core/composables/useSound', () => ({ useSound: () => soundMock }))
+
 const { mockList, mockEnter, mockResolve, mockRetreat } = vi.hoisted(() => ({
   mockList: vi.fn(),
   mockEnter: vi.fn(),
@@ -161,10 +168,40 @@ const buttonByText = (wrapper: ReturnType<typeof mountModal>, text: string) =>
 beforeEach(() => {
   setActivePinia(createPinia())
   for (const mock of [mockList, mockEnter, mockResolve, mockRetreat]) mock.mockReset()
+  for (const mock of [soundMock.playMusic, soundMock.playAmbience, soundMock.stopAmbience])
+    mock.mockReset()
   mockList.mockResolvedValue(sites)
 })
 
 describe('ExpeditionSiteModal', () => {
+  it('follows the active scene bed and restores the travel bed when closed', async () => {
+    const grocery = { ...choiceRoom, scene_id: 'supermarket_interior' } as SiteRoomView
+    const wrapper = await mountRoom(grocery)
+    expect(soundMock.playMusic).toHaveBeenLastCalledWith('explorationSuperDuperMart')
+    expect(soundMock.playAmbience).toHaveBeenLastCalledWith('supermarket_interior')
+
+    useExpeditionSiteStore().room = { ...grocery, scene_id: 'red_rocket' }
+    await flushPromises()
+    expect(soundMock.playAmbience).toHaveBeenLastCalledWith('red_rocket')
+
+    await wrapper.setProps({ show: false })
+    expect(soundMock.playMusic).toHaveBeenLastCalledWith('exploration')
+    expect(soundMock.playAmbience).toHaveBeenLastCalledWith('wasteland')
+
+    wrapper.unmount()
+    expect(soundMock.stopAmbience).toHaveBeenCalled()
+  })
+
+  it('stops the bed for an unknown scene while keeping music', async () => {
+    const wrapper = await mountRoom({
+      ...choiceRoom,
+      scene_id: 'unknown_scene',
+    } as unknown as SiteRoomView)
+    expect(soundMock.playMusic).toHaveBeenLastCalledWith('exploration')
+    expect(soundMock.stopAmbience).toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('acts out the check being weighed up and shows how the roll went', async () => {
     vi.useFakeTimers()
     try {

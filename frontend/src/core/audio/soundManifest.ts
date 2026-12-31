@@ -9,7 +9,6 @@
  */
 export const SOUND_MANIFEST = {
   notification: '/audio/ui/notification.wav',
-  objectiveReady: '/audio/ui/objective-ready.wav',
   objectiveClaim: '/audio/ui/objective-claim.wav',
   levelUp: '/audio/ui/level-up.wav',
   trainingComplete: '/audio/ui/training-complete.wav',
@@ -19,7 +18,10 @@ export const SOUND_MANIFEST = {
   alarm: '/audio/ui/incident-alarm.wav',
   success: '/audio/ui/success.wav',
   resourceCollected: '/audio/ui/exploration-loot.mp3',
-  rushMode: '/audio/ui/rush-mode.mp3',
+  // Source Nuka Rush stingers; room rush picks crafting/training variants.
+  rushNuka: '/audio/music/rush-nuka.mp3',
+  rushNukaCrafting: '/audio/music/rush-nuka-crafting.mp3',
+  rushNukaTraining: '/audio/music/rush-nuka-training.mp3',
   rushGo: '/audio/ui/rush-go.mp3',
   rushSuccess: '/audio/ui/success.wav',
   rushFail: '/audio/ui/rush-fail.wav',
@@ -65,6 +67,70 @@ export const SOUND_MANIFEST = {
   combatFlamer: '/audio/ui/combat-flamer-shot.wav',
   combatExplosion: '/audio/ui/combat-explosion.wav',
   combatJunkJet: '/audio/ui/combat-junkjet-shot.wav',
+  // Weapon-specific attack cues picked from the equipped weapon; the effect
+  // cues above stay as the fallback for actors without a catalog weapon.
+  combatPistol: '/audio/sfx/combat-pistol.wav',
+  combatRifle: '/audio/sfx/combat-rifle.wav',
+  combatShotgun: '/audio/sfx/combat-shotgun.wav',
+  combatSniper: '/audio/sfx/combat-sniper.wav',
+  combatLaserPistol: '/audio/sfx/combat-laser-pistol.wav',
+  combatMinigun: '/audio/sfx/combat-minigun.wav',
+  combatGatling: '/audio/sfx/combat-gatling.wav',
+  combatKnife: '/audio/sfx/combat-knife.wav',
+  combatBat: '/audio/sfx/combat-bat.wav',
+  combatPickaxe: '/audio/sfx/combat-pickaxe.wav',
+  combatPipe: '/audio/sfx/combat-pipe.wav',
+  combatStick: '/audio/sfx/combat-stick.wav',
+  combatSwing: '/audio/sfx/combat-swing.wav',
+  // Species attack cues from the APK's Deathclaw, Ghoul, Mole Rat, Radroach,
+  // Radscorpion and Mr. Handy banks; unsupported robots keep the effect cue.
+  creatureDeathclaw: '/audio/sfx/creature-deathclaw.wav',
+  creatureFeralGhoul: '/audio/sfx/creature-feral-ghoul.wav',
+  creatureMoleRat: '/audio/sfx/creature-mole-rat.wav',
+  creatureRadscorpion: '/audio/sfx/creature-radscorpion.wav',
+  creatureRadroach: '/audio/sfx/creature-radroach.wav',
+  creatureMrHandy: '/audio/sfx/creature-mr-handy.wav',
+  // Room-work cues fired from the source AnimationController event times.
+  workHammer: '/audio/sfx/work-hammer.mp3',
+  workSitHammer: '/audio/sfx/work-sit-hammer.mp3',
+  workComputer: '/audio/sfx/work-computer.mp3',
+  workComputerWoman: '/audio/sfx/work-computer-woman.mp3',
+  workInventory: '/audio/sfx/work-inventory.mp3',
+  workSitWriting: '/audio/sfx/work-sit-writing.mp3',
+  workButtons: '/audio/sfx/work-buttons.mp3',
+  workCards: '/audio/sfx/work-cards.mp3',
+  workCleaning: '/audio/sfx/work-cleaning.mp3',
+  workChecking: '/audio/sfx/work-checking.mp3',
+  workDrinking: '/audio/sfx/work-drinking.mp3',
+  workSitDrinking: '/audio/sfx/work-sit-drinking.mp3',
+  workWater: '/audio/sfx/work-water.mp3',
+  workHarvest: '/audio/sfx/work-harvest.mp3',
+  workChemistry: '/audio/sfx/work-chemistry.mp3',
+  workBartender: '/audio/sfx/work-bartender.mp3',
+  workButcher: '/audio/sfx/work-butcher.mp3',
+  workLever: '/audio/sfx/work-lever.mp3',
+  workHandle: '/audio/sfx/work-handle.mp3',
+  workPipes: '/audio/sfx/work-pipes.mp3',
+  workHatch: '/audio/sfx/work-hatch.mp3',
+  workTreadmill: '/audio/sfx/work-treadmill.mp3',
+  workHammerCurls: '/audio/sfx/work-hammer-curls.mp3',
+  workSitUps: '/audio/sfx/work-sit-ups.mp3',
+  workLegPress: '/audio/sfx/work-leg-press.mp3',
+  workBoxing: '/audio/sfx/work-boxing.mp3',
+  workBaseball: '/audio/sfx/work-baseball.mp3',
+  workBicycle: '/audio/sfx/work-bicycle.mp3',
+  workBowling: '/audio/sfx/work-bowling.mp3',
+  workPinball: '/audio/sfx/work-pinball.mp3',
+  workPingPong: '/audio/sfx/work-ping-pong.mp3',
+  workPool: '/audio/sfx/work-pool.mp3',
+  workRope: '/audio/sfx/work-rope.mp3',
+  workEasel: '/audio/sfx/work-easel.mp3',
+  workTailoring: '/audio/sfx/work-tailoring.mp3',
+  workBuildGun: '/audio/sfx/work-build-gun.mp3',
+  workBuildParts: '/audio/sfx/work-build-parts.mp3',
+  workGymBar: '/audio/sfx/work-gym-bar.mp3',
+  workGunShot: '/audio/sfx/work-gunshot.mp3',
+  workMachinery: '/audio/sfx/work-machinery.mp3',
   explorationLoot: '/audio/ui/exploration-loot.mp3',
   explorationComplete: '/audio/ui/exploration-complete.mp3',
   trainingStart: '/audio/ui/training-start.mp3',
@@ -83,6 +149,10 @@ export const SOUND_MANIFEST = {
   powerOutage: '/audio/ui/power-outage.mp3',
   // The source library's 4 s quest-complete fanfare (MU_Quest_Complete).
   questComplete: '/audio/ui/quest-complete-fanfare.mp3',
+  // Source quest discovery/failure stingers used by the notification bell.
+  questDiscover: '/audio/ui/quest-discover.mp3',
+  questFailure: '/audio/ui/quest-failure.mp3',
+  objectiveReady: '/audio/ui/objective-complete.mp3',
   objectivesRefreshed: '/audio/ui/objectives-refreshed.mp3',
   mapRegistrationFailed: '/audio/ui/map-registration-failed.mp3',
   locationCleared: '/audio/ui/location-cleared.mp3',
@@ -185,9 +255,25 @@ export const MUSIC_MANIFEST = {
     '/audio/music/exploration-combat-4.mp3',
     '/audio/music/exploration-combat-5.mp3',
   ],
+  // Source S.P.E.C.I.A.L. report loops (MU_ObjectivesReport 01-02) for the Objectives view.
+  objectives: ['/audio/music/objectives-report-1.mp3', '/audio/music/objectives-report-2.mp3'],
+  // Source radio-station loops (MU_RadioStation 01-02) for the Radio Studio room.
+  radio: ['/audio/music/radio-station-1.mp3', '/audio/music/radio-station-2.mp3'],
 } as const
 
 export type MusicKey = keyof typeof MUSIC_MANIFEST
+
+/** Pick the source Nuka Rush theme for a room category. */
+export function rushMusicForRoomCategory(category?: string | null): SoundKey {
+  switch (category?.trim().toLowerCase()) {
+    case 'crafting':
+      return 'rushNukaCrafting'
+    case 'training':
+      return 'rushNukaTraining'
+    default:
+      return 'rushNuka'
+  }
+}
 
 /**
  * Pick the exploration playlist for an expedition scene. Scenes the source set
@@ -213,6 +299,34 @@ export function explorationMusicForScene(sceneId?: string | null): MusicKey {
     default:
       return 'exploration'
   }
+}
+
+/**
+ * Exploration and quest scene beds from the APK ambience bank.
+ * `wasteland` is the default travel bed and `quest_dungeon` covers quest
+ * dungeon rooms (which carry no scene id).
+ */
+export const SCENE_AMBIENCE = {
+  wasteland: '/audio/ambience/scenes/wasteland.mp3',
+  desert_highway: '/audio/ambience/scenes/wasteland-day.mp3',
+  supermarket_interior: '/audio/ambience/scenes/standard-interior.mp3',
+  subway_station: '/audio/ambience/scenes/industrial.mp3',
+  amusement_park: '/audio/ambience/scenes/wasteland-night.mp3',
+  arctic_research_station: '/audio/ambience/scenes/other-vault.mp3',
+  gloomwater_bog: '/audio/ambience/scenes/cave.mp3',
+  gloomwater_bog_night: '/audio/ambience/scenes/cave-night.mp3',
+  outskirts_interchange: '/audio/ambience/scenes/wasteland-morning.mp3',
+  red_rocket: '/audio/ambience/scenes/wasteland-day.mp3',
+  raider_tollbooth: '/audio/ambience/scenes/wasteland-dusk.mp3',
+  campsite: '/audio/ambience/scenes/wasteland-dusk.mp3',
+  quest_dungeon: '/audio/ambience/scenes/quest-elevator.mp3',
+} as const
+
+/** Pick the scene bed for an expedition scene, or the default travel bed when none is set. */
+export function getSceneAmbienceKey(sceneId?: string | null): AmbienceKey | undefined {
+  const key = sceneId?.trim().toLowerCase()
+  if (!key) return 'wasteland'
+  return key in SCENE_AMBIENCE ? (key as keyof typeof SCENE_AMBIENCE) : undefined
 }
 
 /**
@@ -283,6 +397,7 @@ export type AmbienceKey =
   | keyof typeof AMBIENCE_MANIFEST
   | keyof typeof ROOM_AMBIENCE_MANIFEST
   | keyof typeof THEMED_ROOM_AMBIENCE
+  | keyof typeof SCENE_AMBIENCE
 
 /** Whether an ambience key is a themed room loop, which doubles as the room's theme music. */
 export function isThemedRoomKey(key: AmbienceKey): boolean {
@@ -293,6 +408,9 @@ export function isThemedRoomKey(key: AmbienceKey): boolean {
 export function getAmbienceSrc(key: AmbienceKey): string | undefined {
   if (key in THEMED_ROOM_AMBIENCE) {
     return THEMED_ROOM_AMBIENCE[key as keyof typeof THEMED_ROOM_AMBIENCE]
+  }
+  if (key in SCENE_AMBIENCE) {
+    return SCENE_AMBIENCE[key as keyof typeof SCENE_AMBIENCE]
   }
   return key in ROOM_AMBIENCE_MANIFEST
     ? ROOM_AMBIENCE_MANIFEST[key as keyof typeof ROOM_AMBIENCE_MANIFEST]

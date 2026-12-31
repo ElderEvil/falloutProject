@@ -6,14 +6,18 @@ import { wardrobeImages } from './wardrobe'
 import {
   isKickClip,
   isMeleeAttack,
+  isSourceClip,
   meleeContact,
+  sourceCuesBetween,
   swingStart,
   isSpecialistAttack,
   specialistContact,
+  type SourceEvent,
   type SourceSex,
 } from './sourceMotion'
 
 export type CombatBeat = { phase: 'prepare' | 'impact'; seconds: number; contact?: number }
+export type RigCue = { clip: string; event: SourceEvent }
 export type Expression =
   | 'normal'
   | 'smile'
@@ -288,7 +292,8 @@ export function animateRig(
     framing?: Record<string, ClipBounds>
   },
   state: () => PlaybackState,
-  ready?: (visible: boolean) => void
+  ready?: (visible: boolean) => void,
+  onCue?: (cue: RigCue) => void
 ) {
   const { skeleton, pages, height, sex, images, framing } = rig
   const ctx = canvas.getContext('2d')
@@ -302,6 +307,7 @@ export function animateRig(
   let previous = ''
   let previousPhase: CombatBeat['phase'] | undefined
   let time = 0
+  let cueFresh = false
   const weaponSlot = skeleton.slots.find((s) => s.name === 'weapon')
   const weapon = weaponSlot?.attachment
   const armed = weapon && weapon !== 'none'
@@ -375,6 +381,7 @@ export function animateRig(
     repaint = false
     if (previous !== clip) requestedTools = false
     if (previous !== clip || previousPhase !== beat?.phase) time = 0
+    if (previous !== clip) cueFresh = true
     previousPhase = beat?.phase
     let sample = clipSampleTime(clip, time, animation.duration)
     const contact =
@@ -405,7 +412,21 @@ export function animateRig(
       if (canvas.dataset.expression !== expression) canvas.dataset.expression = expression
     }
     if (gesture) poseGesture(pose, skeleton, clip, time)
-    time += dt * speed
+    const nextTime = time + dt * speed
+    if (onCue && rig.humanoid && !beat && !gesture && isSourceClip(clip) && speed > 0) {
+      for (const event of sourceCuesBetween(
+        sex,
+        clip,
+        time,
+        nextTime,
+        animation.duration,
+        cueFresh
+      )) {
+        onCue({ clip, event })
+      }
+      cueFresh = false
+    }
+    time = nextTime
     const transform = clipTransform(framing?.[animation.name], baseScale, size)
     const root = pose.local[0]
     // Keep the same world scale and floor even when a prop needs a wider viewport.

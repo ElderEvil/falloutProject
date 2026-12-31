@@ -284,8 +284,25 @@ const mainAction = computed<RoomMainAction | null>(() => {
   return hasCrew.value && !choosing && workerCount.value < dwellerCapacity.value ? add : null
 })
 
-const { playSound, playAmbience, stopAmbience, playThemedRoomMusic, stopThemedRoomMusic } =
-  useSound()
+const {
+  playSound,
+  playMusic,
+  playAmbience,
+  stopAmbience,
+  playThemedRoomMusic,
+  stopThemedRoomMusic,
+} = useSound()
+let radioMusicActive = false
+
+function updateRadioMusic(radioOpen: boolean): void {
+  if (radioOpen && has('radioControls')) {
+    playMusic('radio')
+    radioMusicActive = true
+  } else if (radioMusicActive) {
+    playMusic('vaultAmbient')
+    radioMusicActive = false
+  }
+}
 
 // Clear error when modal closes; start ambience on open and when the room changes.
 watch(
@@ -300,6 +317,7 @@ watch(
       actionError.value = null
       stopAmbience()
       stopThemedRoomMusic()
+      updateRadioMusic(false)
       return
     }
     if (open !== oldValues?.[0]) {
@@ -319,6 +337,7 @@ watch(
       if (ambience) playAmbience(ambience)
       else stopAmbience()
     }
+    updateRadioMusic(open)
   },
   { immediate: true }
 )
@@ -326,6 +345,7 @@ watch(
 onUnmounted(() => {
   stopAmbience()
   stopThemedRoomMusic()
+  updateRadioMusic(false)
 })
 </script>
 

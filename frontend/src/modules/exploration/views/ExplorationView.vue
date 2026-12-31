@@ -51,7 +51,7 @@ const { filter: dwellerStore } = useDwellerStore()
 const explorationStore = useExplorationStore()
 const questStore = useQuestStore()
 
-const { playMusic } = useSound()
+const { playMusic, playAmbience, stopAmbience } = useSound()
 
 const vaultId = computed(() => route.params.id as string)
 const selectedExplorerId = ref<string | null>(null)
@@ -248,6 +248,7 @@ const loadData = async () => {
 
 onMounted(async () => {
   playMusic('exploration')
+  playAmbience('wasteland')
   await loadData()
   if (
     !tabChosen &&
@@ -268,6 +269,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   playMusic('vaultAmbient')
+  stopAmbience()
   explorationStore.stopSseSubscription()
 })
 

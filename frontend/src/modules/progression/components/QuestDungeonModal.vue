@@ -6,10 +6,12 @@ import { getErrorMessage } from '@/core/utils/errorHandler'
 import SiteCombatScene from '@/modules/exploration/components/SiteCombatScene.vue'
 import ExpeditionRoomStepper from '@/modules/exploration/components/ExpeditionRoomStepper.vue'
 import { fetchCurrentRoom, playRoom } from '../api/quest'
+import { useSound } from '@/core/composables/useSound'
 import type { DungeonAction, DungeonRoom, VaultQuest } from '../models/quest'
 
 const props = defineProps<{ quest: VaultQuest; vaultId: string }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
+const { playAmbience, stopAmbience } = useSound()
 const room = ref<DungeonRoom | null>(null)
 const busy = ref(false)
 const playing = ref(false)
@@ -18,6 +20,7 @@ const error = ref('')
 let disposed = false
 onBeforeUnmount(() => {
   disposed = true
+  stopAmbience()
 })
 const locked = computed(() => busy.value || playing.value)
 const combat = computed(() => room.value?.combat_state)
@@ -73,7 +76,10 @@ async function sync(action?: DungeonAction['action'], fighter_id?: string, choic
     busy.value = false
   }
 }
-onMounted(() => sync())
+onMounted(() => {
+  playAmbience('quest_dungeon')
+  void sync()
+})
 </script>
 
 <template>

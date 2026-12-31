@@ -4,12 +4,16 @@ import { describe, expect, it } from 'vite-plus/test'
 import {
   AMBIENCE_MANIFEST,
   ROOM_AMBIENCE_MANIFEST,
+  SCENE_AMBIENCE,
   craftStartSound,
   explorationMusicForScene,
   getAmbienceSrc,
   getRoomAmbienceKey,
+  getSceneAmbienceKey,
   petCarrierSound,
+  rushMusicForRoomCategory,
 } from '@/core/audio/soundManifest'
+import { WASTELAND_SCENES } from '@/modules/exploration/models/wastelandScenes'
 
 describe('getRoomAmbienceKey', () => {
   it('prefers the per-room loop over the category loop', () => {
@@ -91,5 +95,36 @@ describe('interface cue helpers', () => {
     expect(petCarrierSound('macaw')).toBe('petCarrierMacaw')
     expect(petCarrierSound('drone')).toBe('petCarrierGeneric')
     expect(petCarrierSound(undefined)).toBe('petCarrierGeneric')
+  })
+})
+
+describe('getSceneAmbienceKey', () => {
+  it('gives every authored wasteland scene an ambience bed', () => {
+    for (const sceneId of Object.keys(WASTELAND_SCENES)) {
+      expect(getSceneAmbienceKey(sceneId)).toBe(sceneId)
+      expect(SCENE_AMBIENCE[sceneId as keyof typeof SCENE_AMBIENCE]).toBeDefined()
+    }
+  })
+
+  it('uses the travel bed when no scene is selected and silence for unknown ids', () => {
+    expect(getSceneAmbienceKey(undefined)).toBe('wasteland')
+    expect(getSceneAmbienceKey('')).toBe('wasteland')
+    expect(getSceneAmbienceKey(' Red_Rocket ')).toBe('red_rocket')
+    expect(getSceneAmbienceKey('unknown_scene')).toBeUndefined()
+  })
+
+  it('maps the quest dungeon bed and resolves scene urls', () => {
+    expect(getSceneAmbienceKey('quest_dungeon')).toBe('quest_dungeon')
+    expect(getAmbienceSrc('red_rocket')).toBe(SCENE_AMBIENCE.red_rocket)
+    expect(getAmbienceSrc('quest_dungeon')).toBe(SCENE_AMBIENCE.quest_dungeon)
+  })
+})
+
+describe('rushMusicForRoomCategory', () => {
+  it('matches crafting and training rooms to their Nuka Rush variants', () => {
+    expect(rushMusicForRoomCategory('CRAFTING')).toBe('rushNukaCrafting')
+    expect(rushMusicForRoomCategory('training')).toBe('rushNukaTraining')
+    expect(rushMusicForRoomCategory('PRODUCTION')).toBe('rushNuka')
+    expect(rushMusicForRoomCategory(undefined)).toBe('rushNuka')
   })
 })

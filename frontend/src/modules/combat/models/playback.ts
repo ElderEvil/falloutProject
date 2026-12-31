@@ -1,7 +1,18 @@
 import type { petStrike } from '@/modules/pets/models/pet'
 import type { CombatBeat } from '@fallout/rigby2d/renderer'
 import type { InjectionKey } from 'vue'
-import { meleeAttackClip, meleeReactionClip } from '@fallout/rigby2d/motion'
+import {
+  equipmentClip,
+  isSourceClip,
+  isSpecialistAttack,
+  meleeAttackClip,
+  meleeReactionClip,
+  specialistContact,
+  sourceEvents,
+  volleyFrames,
+  type SourceSex,
+  type SpecialistFamily,
+} from '@fallout/rigby2d/motion'
 import { isMeleeWeapon, meleeFamilies, type StudyWeapon } from '@fallout/rigby2d/weapons'
 import type { CreatureRigKey, RAIDER_WEAPONS } from '@/core/utils/creatureAssets'
 import type { SoundKey } from '@/core/audio/soundManifest'
@@ -46,6 +57,15 @@ export interface PlayingCombatAction extends CombatPlaybackEvent {
 }
 
 export type { CombatBeat }
+export interface CombatSoundCue {
+  /** Delay in ms from the start of the played action (prepare included). */
+  atMs: number
+  sound: SoundKey
+}
+export interface CombatPlaybackSound {
+  cues: (event: PlayingCombatAction) => readonly CombatSoundCue[]
+  play: (sound: SoundKey) => void
+}
 export const combatBeat: InjectionKey<() => CombatBeat | undefined> = Symbol('combatBeat')
 export const isMeleeEffect = (effect: CombatEffect) =>
   ['strike', 'thrust', 'punch', 'sweep', 'chop', 'ripper'].includes(effect)
@@ -59,10 +79,49 @@ export const windupMs = (event: PlayingCombatAction) =>
 export const impactMs = (event: PlayingCombatAction) =>
   event.petAttack ? 400 : event.action.skill ? 300 : 200
 
-/** Pick the impact sound for a resolved combat action from its visual effect. */
-export function combatImpactSound(action: CombatAction): SoundKey {
-  if (action.skill) return 'arenaSkill'
-  switch (action.effect) {
+const meleeWeaponSounds: Partial<Record<string, SoundKey>> = {
+  Bat: 'combatBat',
+  Cleaver: 'combatKnife',
+  Knife: 'combatKnife',
+  Sword: 'combatSwing',
+  Pipe: 'combatPipe',
+  Pickaxe: 'combatPickaxe',
+  Hydrant: 'combatStick',
+}
+
+const firearmSounds: Partial<Record<StudyWeapon, SoundKey>> = {
+  pistol: 'combatPistol',
+  revolver: 'combatPistol',
+  scopedRevolver: 'combatSniper',
+  laserPistol: 'combatLaserPistol',
+  institutePistol: 'combatLaserPistol',
+  alienBlaster: 'combatPlasma',
+  rifle: 'combatRifle',
+  assaultRifle: 'combatRifle',
+  sniperRifle: 'combatSniper',
+  shotgun: 'combatShotgun',
+  combatShotgun: 'combatShotgun',
+  leverAction: 'combatRifle',
+  laserRifle: 'combatLaser',
+  minigun: 'combatMinigun',
+  gatlingLaser: 'combatGatling',
+  missile: 'combatExplosion',
+  fatMan: 'combatExplosion',
+  flamer: 'combatFlamer',
+  junkJet: 'combatJunkJet',
+}
+
+const creatureSounds: Partial<Record<CreatureRigKey, SoundKey>> = {
+  deathclaw: 'creatureDeathclaw',
+  'feral-ghoul': 'creatureFeralGhoul',
+  'mole-rat': 'creatureMoleRat',
+  radscorpion: 'creatureRadscorpion',
+  radroach: 'creatureRadroach',
+  'mr-handy': 'creatureMrHandy',
+}
+
+function effectSound(effect: CombatEffect): SoundKey {
+  switch (effect) {
     case 'punch':
       return 'combatPunch'
     case 'shot':
@@ -91,6 +150,94 @@ export function combatImpactSound(action: CombatAction): SoundKey {
     default:
       return 'incidentHit'
   }
+}
+
+/** Pick the impact sound for a resolved combat action from its effect and weapon. */
+export function combatImpactSound(action: CombatAction, weapon?: StudyWeapon | null): SoundKey {
+  if (action.skill) return 'arenaSkill'
+  if (weapon && weapon !== 'none') {
+    if (isMeleeWeapon(weapon)) {
+      if (isMeleeEffect(action.effect) && action.effect !== 'punch')
+        return meleeWeaponSounds[meleeFamilies[weapon]] ?? 'incidentHit'
+    } else if (!isMeleeEffect(action.effect)) {
+      return firearmSounds[weapon] ?? effectSound(action.effect)
+    }
+  }
+  return effectSound(action.effect)
+}
+
+/** Pick a species attack cue when the attacker is an extracted creature rig. */
+export function combatCreatureSound(creature?: CreatureRigKey | null): SoundKey | undefined {
+  return creature ? creatureSounds[creature] : undefined
+}
+
+/**
+ * Pick the cue for a resolved combat action, preferring the species bank for
+ * creature attackers, then the equipped weapon, then the effect fallback.
+ */
+export function combatActorSound(
+  action: CombatAction,
+  options: { weapon?: StudyWeapon | null; creature?: CreatureRigKey | null } = {}
+): SoundKey {
+  if (action.skill) return 'arenaSkill'
+  return combatCreatureSound(options.creature) ?? combatImpactSound(action, options.weapon)
+}
+
+/** Normalize a schema gender onto the extracted controller sex key. */
+export const combatSex = (gender?: string | null): SourceSex =>
+  gender?.trim().toLowerCase() === 'female' ? 'w' : 'm'
+
+// Keep in sync with the heavy-weapon families mapped in vaultRenderer.
+const heavyFamilies: Partial<Record<StudyWeapon, SpecialistFamily>> = {
+  minigun: 'Minigun',
+  gatlingLaser: 'Gatlin',
+  missile: 'Missile',
+  fatMan: 'FatMan',
+  flamer: 'Flamer',
+  junkJet: 'JunkJet',
+}
+
+/** Shorter gaps restart the shared audio element before a shot can be heard. */
+const minShotGapMs = 60
+
+export interface CombatSoundOptions {
+  weapon?: StudyWeapon | null
+  creature?: CreatureRigKey | null
+  sex?: SourceSex
+  /** Pre-resolved humanoid attack clip (used by actors with custom clip routing). */
+  clip?: string
+}
+
+/**
+ * Every attack sounds on its impact. Specialist weapons, whose volley the
+ * renderer fits into the action, add the authored follow-up shots.
+ */
+export function combatSoundCues(
+  event: PlayingCombatAction,
+  options: CombatSoundOptions = {}
+): CombatSoundCue[] {
+  const { action } = event
+  const { weapon, sex = 'm' } = options
+  const windup = windupMs(event)
+  const sound = combatActorSound(action, options)
+  const cues: CombatSoundCue[] = [{ atMs: windup, sound }]
+  if (action.skill || event.petAttack || options.creature || !weapon || weapon === 'none')
+    return cues
+  const baseClip = options.clip ?? combatActorClip(event, 'prepare', action.actor_id, false, weapon)
+  if (action.effect === 'punch' || !isSourceClip(baseClip)) return cues
+  const clip = equipmentClip(baseClip, weapon, heavyFamilies[weapon])
+  if (!isSpecialistAttack(clip)) return cues
+  const contact = specialistContact(sex, clip)
+  const tail = volleyFrames / 30 - contact
+  let last = windup
+  for (const { function: name, time } of sourceEvents(sex, clip)) {
+    if (name !== 'OnWeaponShootAnimationEvent' || time <= contact) continue
+    const atMs = windup + ((time - contact) / tail) * impactMs(event)
+    if (atMs > windup + impactMs(event) || atMs - last < minShotGapMs) continue
+    cues.push({ atMs, sound })
+    last = atMs
+  }
+  return cues
 }
 
 // The sheet has fewer silhouettes than the item catalog. Prefer the equipped

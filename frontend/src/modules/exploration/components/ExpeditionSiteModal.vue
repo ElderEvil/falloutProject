@@ -2,7 +2,7 @@
 import type { RigAppearance } from '@/modules/dwellers/models/dwellerRig'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useSound } from '@/core/composables/useSound'
-import { explorationMusicForScene } from '@/core/audio/soundManifest'
+import { explorationMusicForScene, getSceneAmbienceKey } from '@/core/audio/soundManifest'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { Progress } from '@/core/components/ui/progress'
@@ -80,7 +80,7 @@ const emit = defineEmits<{
 }>()
 
 const store = useExpeditionSiteStore()
-const { playMusic } = useSound()
+const { playMusic, playAmbience, stopAmbience } = useSound()
 const confirmingRetreat = ref(false)
 const closing = ref(false)
 const fighting = ref(false)
@@ -249,12 +249,19 @@ watch(
   { immediate: true }
 )
 
-// Follow the entered site's scene track; closing returns to the exploration rotation.
+// Follow the entered site's scene track and bed; closing returns to the exploration rotation.
 watch(
   [() => props.show, () => room.value?.scene_id],
   ([visible, sceneId]) => {
-    if (visible) playMusic(explorationMusicForScene(sceneId))
-    else playMusic('exploration')
+    if (visible) {
+      playMusic(explorationMusicForScene(sceneId))
+      const ambience = getSceneAmbienceKey(sceneId)
+      if (ambience) playAmbience(ambience)
+      else stopAmbience()
+    } else {
+      playMusic('exploration')
+      playAmbience('wasteland')
+    }
   },
   { immediate: true }
 )
@@ -262,6 +269,7 @@ watch(
 onUnmounted(() => {
   clearTimeout(damageFlashTimer)
   if (props.show) playMusic('exploration')
+  stopAmbience()
 })
 
 watch(

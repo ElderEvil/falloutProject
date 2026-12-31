@@ -54,6 +54,8 @@ const soundMock = vi.hoisted(() => ({
   playMusic: vi.fn(),
   playSound: vi.fn(),
   stopMusic: vi.fn(),
+  playAmbience: vi.fn(),
+  stopAmbience: vi.fn(),
 }))
 
 vi.mock('@/core/composables/useSound', () => ({
@@ -321,14 +323,18 @@ describe('ExplorationDetailView', () => {
       wrapper.unmount()
     })
 
-    it('plays exploration music on mount and restores the vault loop on unmount', async () => {
+    it('plays exploration music and wasteland ambience on mount and clears them on unmount', async () => {
       soundMock.playMusic.mockClear()
+      soundMock.playAmbience.mockClear()
+      soundMock.stopAmbience.mockClear()
       await mountView()
 
       expect(soundMock.playMusic).toHaveBeenCalledWith('exploration')
+      expect(soundMock.playAmbience).toHaveBeenCalledWith('wasteland')
 
       wrapper.unmount()
       expect(soundMock.playMusic).toHaveBeenCalledWith('vaultAmbient')
+      expect(soundMock.stopAmbience).toHaveBeenCalled()
     })
 
     it('renders the navbar with the explorer counter', async () => {

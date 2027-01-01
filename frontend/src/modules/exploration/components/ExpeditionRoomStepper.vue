@@ -19,14 +19,11 @@ const isCurrent = (index: number) => index === props.current && props.status !==
 const stepClass = (index: number) => {
   if (isComplete(index)) return 'border-theme-primary/40 bg-theme-primary/15 text-theme-primary'
   if (isCurrent(index)) return 'border-theme-primary bg-theme-primary text-surface-sunken'
-  return 'border-theme-primary/25 text-theme-primary/50'
+  return 'border-theme-primary/50 text-theme-primary/80'
 }
 
-const labelClass = (index: number) => {
-  if (isCurrent(index)) return 'text-theme-primary'
-  if (isComplete(index)) return 'text-theme-primary/60'
-  return 'text-theme-primary/40'
-}
+const labelClass = (index: number) =>
+  isCurrent(index) ? 'text-theme-primary' : 'text-theme-primary/80'
 </script>
 
 <template>
@@ -42,7 +39,7 @@ const labelClass = (index: number) => {
         <span v-else>{{ index + 1 }}</span>
       </span>
       <span
-        class="hidden max-w-28 truncate text-xs font-semibold sm:inline"
+        class="hidden max-w-56 truncate text-sm font-semibold sm:inline"
         :class="labelClass(index)"
       >
         {{ room }}

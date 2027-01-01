@@ -181,7 +181,10 @@ onMounted(() => {
               <strong>{{ m.name }}</strong
               ><span>{{ m.health ? m.health + '/' + m.max_health + ' HP' : 'Knocked out' }}</span>
             </div>
-            <div v-if="m.health" class="mt-1 flex flex-wrap gap-1 short-landscape:mt-0">
+            <div
+              v-if="m.health"
+              class="mt-1 flex flex-wrap gap-1 *:text-sm *:disabled:border-dashed *:disabled:bg-transparent *:disabled:text-theme-primary/80 *:disabled:opacity-100 short-landscape:mt-0"
+            >
               <Button
                 v-if="m.skill"
                 size="xs"

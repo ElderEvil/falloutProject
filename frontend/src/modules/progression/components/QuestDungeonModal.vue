@@ -238,13 +238,14 @@ onMounted(() => {
           <Button
             v-for="option in room.node.options"
             :key="option.id"
-            class="hover:bg-surface-hover hover:text-theme-primary short-landscape:h-auto short-landscape:min-h-10 short-landscape:min-w-40 short-landscape:flex-1 short-landscape:flex-wrap short-landscape:gap-y-0 short-landscape:py-1.5 short-landscape:leading-tight short-landscape:whitespace-normal"
+            class="hover:bg-surface-hover hover:text-theme-primary short-landscape:h-auto short-landscape:min-h-10 short-landscape:min-w-40 short-landscape:flex-1 short-landscape:flex-col short-landscape:gap-0 short-landscape:py-1.5 short-landscape:leading-tight short-landscape:whitespace-normal"
             :disabled="locked"
             @click="sync('resolve', undefined, option.id)"
           >
             {{ option.label }}
             <span v-if="option.success_odds != null" class="font-normal capitalize"
-              >· {{ option.stat }} {{ Math.round(option.success_odds * 100) }}%</span
+              ><span class="short-landscape:hidden">· </span>{{ option.stat }}
+              {{ Math.round(option.success_odds * 100) }}%</span
             >
           </Button>
         </div>

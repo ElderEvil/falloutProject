@@ -39,9 +39,8 @@ The original five sites' `rooms` trees are frozen compatibility data for saved r
 text is migration debt; edit `encounter` for new visits and preserve legacy room identifiers/cursors.
 New sites author only `encounter`.
 
-`WastelandScene` reserves a 16:9 landscape or 50:37 encounter frame before images load. The explorer
-occupies 44% of that frame's height, with a 1:2 portrait frame. The landscape image is contained in
-the 16:9 frame and cropped with `object-cover` in the 50:37 encounter frame. Captions sit on an opaque
+`WastelandScene` reserves a 16:9 frame before images load, so the landscape art always shows whole.
+The explorer occupies 59% of that frame's height, with a 1:2 portrait frame. Captions sit on an opaque
 semantic surface, and failed images preserve the frame, caption, and explorer. Each scene ships one
 640px and one 1280px landscape WebP; browsers choose through `srcset`. Content-addressed WebPs receive
 immutable cache headers.

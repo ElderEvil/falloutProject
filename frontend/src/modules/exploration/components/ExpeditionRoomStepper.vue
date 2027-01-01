@@ -22,10 +22,8 @@ const stepClass = (index: number) => {
   return 'border-theme-primary/50 text-theme-primary/80'
 }
 
-const labelClass = (index: number) => {
-  if (isCurrent(index)) return 'max-w-56 text-theme-primary'
-  return 'max-w-28 text-theme-primary/80'
-}
+const labelClass = (index: number) =>
+  isCurrent(index) ? 'text-theme-primary' : 'text-theme-primary/80'
 </script>
 
 <template>
@@ -40,7 +38,10 @@ const labelClass = (index: number) => {
         <Icon v-if="isComplete(index)" icon="mdi:check" class="h-3.5 w-3.5" />
         <span v-else>{{ index + 1 }}</span>
       </span>
-      <span class="hidden truncate text-sm font-semibold sm:inline" :class="labelClass(index)">
+      <span
+        class="hidden max-w-56 truncate text-sm font-semibold sm:inline"
+        :class="labelClass(index)"
+      >
         {{ room }}
       </span>
       <span

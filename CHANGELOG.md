@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.245.0 (2027-01-01)
+
+### Features
+
+* make quest dungeons a real challenge and easy to find ([#2195](https://github.com/ElderEvil/falloutProject/issues/2195)) c036f35
+
 ## 3.244.1 (2026-12-31)
 
 ### Bug Fixes

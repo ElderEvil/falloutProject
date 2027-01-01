@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.246.0 (2027-01-01)
+
+### Features
+
+* extract and wire APK quest room scenes and dialogue ([#2196](https://github.com/ElderEvil/falloutProject/issues/2196)) db07679
+
 ## 3.245.0 (2027-01-01)
 
 ### Features

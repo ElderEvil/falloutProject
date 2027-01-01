@@ -268,20 +268,20 @@ const handleAction = () => {
 
 <template>
   <ProgressionCard
-    class="quest-card flex h-full flex-col gap-2 [&_.progression-divider]:my-0"
+    class="quest-card flex h-full flex-col gap-4 [&_.progression-divider]:my-0 [&_.progression-header]:mb-0! [&_.progression-title]:text-xl!"
     :title="quest.title"
     :completed="status === 'completed'"
     :border-color="cardBorderColor"
   >
     <template #badges>
-      <Badge variant="outline" class="shrink-0 gap-1 text-xs" :class="typeColor.badge">
+      <Badge variant="outline" class="shrink-0 gap-1 text-sm" :class="typeColor.badge">
         {{ questTypeLabel(quest.quest_type) }}
       </Badge>
-      <Badge v-if="quest.danger" variant="outline" class="shrink-0 gap-1 text-xs text-theme-accent">
+      <Badge v-if="quest.danger" variant="outline" class="shrink-0 gap-1 text-sm text-theme-accent">
         <Icon icon="mdi:skull-crossbones" ariaHidden="true" />
         <span class="sr-only">Danger </span>{{ quest.danger }}/5
       </Badge>
-      <Badge v-if="chainProgress" variant="outline" class="shrink-0 gap-1 text-xs">
+      <Badge v-if="chainProgress" variant="outline" class="shrink-0 gap-1 text-sm">
         <Icon icon="mdi:link-variant" ariaHidden="true" />
         <span class="sr-only">Quest </span>{{ chainProgress }}
         <span class="sr-only"> in chain</span>
@@ -289,10 +289,10 @@ const handleAction = () => {
     </template>
 
     <template #media>
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-4">
         <!-- Same tile on every card, so quests without a place plate line up with the rest. -->
         <span
-          class="quest-tile flex h-14 w-20 shrink-0 items-center justify-center rounded bg-theme-glow/40 text-theme-primary"
+          class="quest-tile flex h-28 w-44 shrink-0 items-center justify-center rounded bg-theme-glow/40 text-theme-primary"
           role="img"
           :aria-label="questPlace?.alt ?? iconLabel"
           :title="iconLabel"
@@ -304,21 +304,18 @@ const handleAction = () => {
             :width="questPlace.width"
             :height="questPlace.height"
             v-bind="{ 'data-quest-place': questPlace.id }"
-            class="pointer-events-none size-full object-contain p-1"
+            class="pointer-events-none size-full object-contain p-2"
             decoding="async"
           />
-          <Icon v-else :icon="questIcon" class="text-3xl" ariaHidden="true" />
+          <Icon v-else :icon="questIcon" class="text-6xl" ariaHidden="true" />
         </span>
-        <p
-          class="line-clamp-3 text-sm leading-5 text-theme-primary"
-          :title="quest.short_description"
-        >
+        <p class="text-lg leading-7 text-theme-primary">
           {{ quest.short_description }}
         </p>
       </div>
     </template>
 
-    <div class="flex-1 space-y-1.5">
+    <div class="flex-1 space-y-3">
       <QuestDetailRow v-if="lockMessage" label="Locked">
         <span class="locked-message text-quest-locked">{{ lockMessage }}</span>
       </QuestDetailRow>
@@ -332,7 +329,7 @@ const handleAction = () => {
       <QuestRewardList :rewards="quest.quest_rewards ?? []" :fallback-text="quest.rewards" />
 
       <QuestDetailRow v-if="status !== 'completed' && (hasParty || canTrack)" label="Party">
-        <div class="flex min-w-0 flex-wrap gap-x-3 text-theme-primary">
+        <div class="flex min-w-0 flex-wrap gap-x-5 gap-y-1 text-theme-primary">
           <span v-if="hasParty" class="party-members">{{ partyLabel }}</span>
           <RouterLink
             v-if="canTrack"
@@ -350,8 +347,8 @@ const handleAction = () => {
     </div>
 
     <!-- Timed quest progress stays visible until its reward is claimed -->
-    <div v-if="travelling || (status === 'ready' && !isStateQuest)" class="quest-timer space-y-1">
-      <div class="flex items-baseline justify-between gap-2 text-sm text-theme-primary">
+    <div v-if="travelling || (status === 'ready' && !isStateQuest)" class="quest-timer space-y-2">
+      <div class="flex items-baseline justify-between gap-2 text-base text-theme-primary">
         <span>{{ status === 'ready' ? 'Complete' : travelLabel }}</span>
         <span v-if="remainingMs" class="timer-value font-bold text-theme-accent">{{
           timeRemaining
@@ -359,23 +356,24 @@ const handleAction = () => {
       </div>
       <Progress
         :model-value="displayedQuestProgress"
-        class="quest-progress-bar h-1.5"
+        class="quest-progress-bar h-3"
         :aria-label="questProgressLabel"
       />
     </div>
 
     <template #action>
-      <div v-if="action || rushPrice !== null" class="flex flex-wrap items-center gap-3">
+      <div v-if="action || rushPrice !== null" class="flex flex-wrap items-center gap-4">
         <span
           v-if="status === 'available' && quest.duration_minutes && !isStateQuest"
-          class="quest-duration inline-flex items-center gap-1 text-sm text-theme-primary"
+          class="quest-duration inline-flex items-center gap-2 text-base text-theme-primary"
         >
           <Icon icon="mdi:clock-outline" ariaHidden="true" />
           <span class="sr-only">Duration: </span>{{ quest.duration_minutes }} min
         </span>
         <Button
           v-if="action"
-          class="quest-action-btn flex-1"
+          size="lg"
+          class="quest-action-btn flex-1 text-base"
           :disabled="timedQuestLimitReached && !atDungeon"
           @click="handleAction"
         >
@@ -384,7 +382,8 @@ const handleAction = () => {
         </Button>
         <Button
           v-if="rushPrice !== null"
-          class="quest-rush-btn flex-1"
+          size="lg"
+          class="quest-rush-btn flex-1 text-base"
           variant="secondary"
           :disabled="!canAffordRush"
           :title="rushTooltip"

@@ -4,8 +4,8 @@ defineProps<{ label: string }>()
 </script>
 
 <template>
-  <div class="flex items-start gap-2 text-sm leading-5">
-    <span class="w-18 shrink-0 text-xs leading-5 font-bold uppercase text-theme-accent">{{
+  <div class="flex items-start gap-3 text-base leading-6">
+    <span class="w-20 shrink-0 text-sm leading-6 font-bold uppercase text-theme-accent">{{
       label
     }}</span>
     <slot />

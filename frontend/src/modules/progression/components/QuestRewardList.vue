@@ -9,15 +9,15 @@ withDefaults(defineProps<{ rewards: QuestReward[]; fallbackText?: string }>(), {
 
 <template>
   <QuestDetailRow label="Rewards">
-    <div class="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-theme-primary">
+    <div class="flex min-w-0 flex-wrap gap-x-5 gap-y-1.5 text-theme-primary">
       <span
         v-for="reward in rewards"
         :key="reward.id"
-        class="reward-item inline-flex items-center gap-1 wrap-anywhere"
+        class="reward-item inline-flex items-center gap-2 wrap-anywhere"
       >
-        <Icon :icon="questRewardIcon(reward)" class="shrink-0 text-theme-accent" />
+        <Icon :icon="questRewardIcon(reward)" class="shrink-0 text-xl text-theme-accent" />
         <span class="reward-text">{{ formatQuestReward(reward) }}</span>
-        <span v-if="reward.reward_chance < 1" class="reward-chance text-xs opacity-70">
+        <span v-if="reward.reward_chance < 1" class="reward-chance text-sm">
           ({{ Math.round(reward.reward_chance * 100) }}%)
         </span>
       </span>

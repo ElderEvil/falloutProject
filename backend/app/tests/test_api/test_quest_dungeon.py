@@ -113,6 +113,7 @@ async def test_dungeon_round_trip(
         if current["status"] != "playing":
             break
         node = current["node"]
+        assert current["room_flavor"]
         if node["kind"] == "trivia":
             assert "correct_option_id" not in node
         option = node["options"][0]["id"] if node["options"] else None

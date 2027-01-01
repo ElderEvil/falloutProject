@@ -12513,6 +12513,8 @@ export interface components {
             turn: number;
             /** Room Name */
             room_name?: string | null;
+            /** Room Flavor */
+            room_flavor?: string | null;
             node?: components["schemas"]["SiteNodeView"] | null;
             combat_state?: components["schemas"]["SiteCombatView"] | null;
             /** Supplies */

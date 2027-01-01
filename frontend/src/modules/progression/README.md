@@ -52,6 +52,6 @@ waiting/non-combat preview and as the `SiteCombatScene` battlefield backdrop.
 `scripts/extract_quest_dialogues.py` reads the APK's `QuestLoc_*` localization table and writes
 the six interactive dungeon quests' conversation beats into `models/questDialogues.json` (about
 8 KB). Each beat keeps sequential NPC start lines and the alternative party/NPC reply pairs
-separate; `QuestDialogue.vue` renders one reply pair. `models/questRooms.ts` also maps each beat
+separate; `QuestDialogue.vue` lets the player pick which question to ask. `models/questRooms.ts` also maps each beat
 to the room where it belongs, and `QuestDungeonModal.vue` shows it after the room options and
 hides it during combat to keep the phone landscape layout compact.

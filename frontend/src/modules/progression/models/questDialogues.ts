@@ -1,8 +1,8 @@
 import dialogueIndex from './questDialogues.json'
 
 export interface QuestDialogueReply {
-  party?: string
-  npc?: string
+  party: string
+  npc: string
 }
 
 export interface QuestDialogueConversation {

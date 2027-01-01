@@ -221,7 +221,7 @@ it('shows the APK room scene while waiting, with Enter first room in the footer'
   wrapper.unmount()
 })
 
-it('shows dialogue only in its mapped room, one reply pair at a time, below options', async () => {
+it('voices dialogue in its mapped room and lets the player pick what to ask', async () => {
   const base = {
     run_id: 'run-1',
     room_index: 0,
@@ -234,6 +234,7 @@ it('shows dialogue only in its mapped room, one reply pair at a time, below opti
   vi.mocked(fetchCurrentRoom).mockResolvedValueOnce({
     ...base,
     room_name: 'Ravine',
+    room_flavor: 'A cracked ledge crosses the ravine.',
     node: { kind: 'trap', prompt: 'Cross the ravine.', options: [] },
   } as never)
   const ravine = mount(QuestDungeonModal, {
@@ -246,6 +247,8 @@ it('shows dialogue only in its mapped room, one reply pair at a time, below opti
   })
   await flushPromises()
   expect(ravine.find('.quest-dialogue').exists()).toBe(false)
+  expect(ravine.text()).toContain('A cracked ledge crosses the ravine.')
+  expect(soundMock.playSound).not.toHaveBeenCalledWith('questDialogue', 'ui')
   ravine.unmount()
 
   vi.mocked(fetchCurrentRoom).mockResolvedValueOnce({
@@ -264,6 +267,7 @@ it('shows dialogue only in its mapped room, one reply pair at a time, below opti
   })
   await flushPromises()
   expect(camp.get('.quest-dialogue').text()).toContain('Thank you for saving me!')
+  expect(soundMock.playSound).toHaveBeenCalledWith('questDialogue', 'ui')
   camp.unmount()
 
   vi.mocked(fetchCurrentRoom).mockResolvedValueOnce({
@@ -287,10 +291,20 @@ it('shows dialogue only in its mapped room, one reply pair at a time, below opti
     },
   })
   await flushPromises()
-  const dialogue = debuggers.get('.quest-dialogue').text()
-  expect(dialogue).toContain("What's your game about?")
-  expect(dialogue).toContain("It's a Vault simulator.")
-  expect(dialogue).not.toContain('Can I try your game?')
+  const dialogue = debuggers.get('.quest-dialogue')
+  const questions = dialogue.findAll('button')
+  expect(questions.map((question) => question.text())).toEqual([
+    "What's your game about?",
+    'Why are you guys wasting your time on a silly game?',
+    'Can I try your game?',
+  ])
+  expect(dialogue.text()).not.toContain('your Pip-Boy is too old')
+  await questions[2]!.trigger('click')
+  expect(soundMock.playSound).toHaveBeenLastCalledWith('questDialogueChoice', 'ui')
+  expect(dialogue.text()).toContain('your Pip-Boy is too old')
+  expect(dialogue.text()).not.toContain("It's a Vault simulator.")
+  expect(dialogue.findAll('button')).toHaveLength(2)
+  expect(playRoom).not.toHaveBeenCalled()
   const optionButton = debuggers
     .findAll('button')
     .find((button) => button.text().includes('Look around'))

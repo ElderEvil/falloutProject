@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.249.1 (2027-01-01)
+
+### Bug Fixes
+
+* make quest cards larger and easier to read ([#2201](https://github.com/ElderEvil/falloutProject/issues/2201)) 7be42ce
+
 ## 3.249.0 (2027-01-01)
 
 ### Features

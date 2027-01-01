@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.249.2 (2027-01-01)
+
+### Bug Fixes
+
+* polish quest dungeon rooms, dialogue and sound ([#2202](https://github.com/ElderEvil/falloutProject/issues/2202)) d3f3cf3
+
 ## 3.249.1 (2027-01-01)
 
 ### Bug Fixes

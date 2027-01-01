@@ -15,7 +15,7 @@ from app.core.game_config import game_config
 from app.crud.collectible import collectible_crud
 from app.crud.exploration import exploration as exploration_crud
 from app.models.dweller import Dweller
-from app.models.exploration import Exploration
+from app.models.exploration import RETURN_LEG_FRACTION, Exploration
 from app.models.notification import Notification
 from app.models.storage import Storage
 from app.models.team import Team
@@ -269,8 +269,11 @@ async def test_dispatch_follows_a_found_road_there_and_back(
     await async_session.refresh(run)
     assert run.is_returning()
     assert run.route[-1] == pytest.approx([*origin, road_hours])
-    assert (run.return_completes_at - run.return_started_at).total_seconds() == pytest.approx(road_hours * 3600)
-    run = await exploration_service.advance(async_session, run.id, now=run.return_started_at + shift / 2)
+    assert (run.return_completes_at - run.return_started_at).total_seconds() == pytest.approx(
+        road_hours * RETURN_LEG_FRACTION * 3600
+    )
+    # Twice as fast home: the midpoint comes after a quarter of the outbound time.
+    run = await exploration_service.advance(async_session, run.id, now=run.return_started_at + shift / 4)
     assert (run.pos_x, run.pos_y) == pytest.approx(midpoint)
     assert run.journey_distance() == round(2 * math.dist(origin, target))
 

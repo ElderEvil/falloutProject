@@ -279,7 +279,9 @@ Steer a solo explorer under way (issue 1840). Body: exactly one of `{"location_i
   `POST /api/v1/explorations/{id}/tollbooth?vault_id=…` with `{"booth_id": …, "choice": "pay" | "fight" | "detour"}`, and a
   stopped run reads `pending_toll`.
 - **Return rule:** the dweller walks straight home from wherever the run turns back, instead of retracing the
-  doglegs. `journey_distance()` measures the walked path for redirected runs.
+  doglegs. `journey_distance()` measures the walked path for redirected runs. Every trip home takes half the time
+  of the same way outward (`RETURN_LEG_FRACTION`), so a 4-hour roam is home after 3 hours. The marker follows the
+  run's own return timestamps, which keeps runs saved with a longer leg moving smoothly.
 
 ### GET /api/v1/explorations/route-preview
 `?vault_id=…&location_id=…[&exploration_id=…]`: how a dispatch from the vault, or with `exploration_id` a

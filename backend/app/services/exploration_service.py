@@ -1004,14 +1004,6 @@ class ExplorationService:
         return heading
 
     @staticmethod
-    def _return_started_at(exploration: Exploration) -> datetime:
-        """When the return leg started; returning spatial runs always carry one."""
-        return_started_at = exploration.return_started_at
-        if return_started_at is None:
-            raise ValidationException("Spatial run is missing a return start")
-        return return_started_at
-
-    @staticmethod
     def _leg_start(exploration: Exploration) -> tuple[tuple[float, float], datetime] | None:
         """Where and when a redirected run's current leg began; None for a straight run."""
         for step in reversed(exploration.trail):
@@ -1036,7 +1028,7 @@ class ExplorationService:
 
     @staticmethod
     def _begin_spatial_return(exploration: Exploration, return_started_at: datetime) -> None:
-        """Start the physical return leg: retrace the traveled path at the same speed."""
+        """Start the physical return leg: retrace the traveled path at twice the speed."""
         exploration.aim_home()
         exploration.return_started_at = return_started_at
         exploration.return_completes_at = return_started_at + timedelta(hours=exploration.return_hours())
@@ -1239,10 +1231,12 @@ class ExplorationService:
             }
 
     def _advance_return(self, exploration: Exploration, now: datetime) -> None:
-        """Move the dweller back along the traveled path at the same speed."""
+        """Move the dweller back along the traveled path, arriving exactly when the return leg ends."""
+        progress = exploration.return_progress(now)
         if exploration.route:
-            elapsed = (now - self._return_started_at(exploration)).total_seconds() / 3600
-            exploration.pos_x, exploration.pos_y = road_routes.position(exploration.route, elapsed)
+            exploration.pos_x, exploration.pos_y = road_routes.position(
+                exploration.route, exploration.route[-1][2] * progress
+            )
             return
         origin = self._origin(exploration)
         heading = math.radians(self._heading(exploration))
@@ -1252,10 +1246,8 @@ class ExplorationService:
             max_x, max_y = float(last["x"]), float(last["y"])
         else:
             max_x, max_y = origin
-        forward_distance = math.dist(origin, (max_x, max_y))
-        return_elapsed_hours = (now - self._return_started_at(exploration)).total_seconds() / 3600
-        retraced = self._speed() * return_elapsed_hours
-        if retraced >= forward_distance:
+        retraced = math.dist(origin, (max_x, max_y)) * progress
+        if progress >= 1:
             exploration.pos_x, exploration.pos_y = origin
         else:
             exploration.pos_x = max_x - dx * retraced
@@ -1333,7 +1325,7 @@ class ExplorationService:
     ) -> Exploration:
         """Advance a spatial exploration by elapsed time; legacy runs (heading NULL) are untouched.
 
-        Speed 1/travel_hours_per_unit; forward phase is half the duration, then retraces home at the same speed.
+        Speed 1/travel_hours_per_unit; forward phase is half the duration, then retraces home twice as fast.
         Water/bounds force early return; position_as_of makes reprocessed intervals a no-op; tick owns the commit.
         """
         if exploration is None:

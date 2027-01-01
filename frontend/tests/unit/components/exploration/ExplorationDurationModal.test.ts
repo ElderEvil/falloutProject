@@ -54,6 +54,13 @@ const pickDirection = async (wrapper: VueWrapper, label: string) => {
 }
 
 describe('ExplorationDurationModal', () => {
+  it('says when a map trip gets home', async () => {
+    const wrapper = mountModal(HEADING_PROPS)
+    expect(wrapper.text()).toContain('home in 3h 0m')
+    await pickDuration(wrapper, 1)
+    expect(wrapper.text()).toContain('home in 45m')
+  })
+
   it('does not pack RadAway when the explorer cannot use it', async () => {
     const wrapper = mountModal({ dwellerName: 'Synth', allowRadaway: false })
 

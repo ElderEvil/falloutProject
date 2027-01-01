@@ -19,7 +19,11 @@ Dweller progression module covering training queues, quest management, and vault
 - `stores/objectives.ts` — objectives state management
 - `components/ObjectiveCard.vue` — objective display card
 - `components/QuestCard.vue` — quest summary card (shows an authored place plate when mapped)
+- `components/QuestDungeonModal.vue` — interactive dungeon rooms, APK room scene backdrop and dialogue beats
+- `components/QuestRoomScene.vue` — renders an extracted APK quest room scene
 - `models/questPlaces.ts` — explicit APK quest-place catalog and quest mapping
+- `models/questRooms.ts` — APK quest room scene lookup and explicit dungeon-room mapping
+- `models/questDialogues.ts` — APK conversation lookup for catalog quests
 - `views/QuestPlacesPreview.vue` — dev preview for the six original quest-place plates
 - `components/QuestRewardsModal.vue` — quest reward claim dialog
 - `components/PartySelectionModal.vue` — quest party selection dialog
@@ -35,3 +39,18 @@ from the APK into `frontend/public/assets/quest-places/` as lossless WebP and re
 when its text names one of the six places. Unmapped
 quests keep the existing category icon and card layout; matching never infers a place from a
 quest title or description.
+
+## Quest room scenes and dialogue
+
+`scripts/extract_quest_rooms.py` renders 89 APK quest room prefabs into
+`frontend/public/assets/quest-rooms/` and writes `models/questRoomScenes.json`.
+`models/questRooms.ts` maps each authored interactive dungeon room (keyed by quest title and
+backend room label) to one of those scenes; `QuestDungeonModal.vue` uses the scene as the
+waiting/non-combat preview and as the `SiteCombatScene` battlefield backdrop.
+
+`scripts/extract_quest_dialogues.py` reads the APK's `QuestLoc_*` localization table and writes
+the six interactive dungeon quests' conversation beats into `models/questDialogues.json` (about
+8 KB). Each beat keeps sequential NPC start lines and the alternative party/NPC reply pairs
+separate; `QuestDialogue.vue` renders one reply pair. `models/questRooms.ts` also maps each beat
+to the room where it belongs, and `QuestDungeonModal.vue` shows it after the room options and
+hides it during combat to keep the phone landscape layout compact.

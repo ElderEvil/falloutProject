@@ -15,6 +15,7 @@ const props = defineProps<{
     (Pick<SiteRoomView, 'exploration_id' | 'site_id'> | { run_id: string; party_ids: string[] })
   running: boolean
   loading: boolean
+  sceneImage?: { src: string; alt: string } | null
 }>()
 const emit = defineEmits<{ playing: [value: boolean]; skill: [] }>()
 const combat = computed(() => props.room.combat_state!)
@@ -60,11 +61,15 @@ onUnmounted(() => {
   if (combatMusic) playMusic(sceneMusic())
 })
 const artwork = computed(() =>
-  props.room.scene_id ? WASTELAND_SCENES[props.room.scene_id].landscape : null
+  props.room.scene_id && !props.sceneImage ? WASTELAND_SCENES[props.room.scene_id].landscape : null
 )
-const sceneUrl = computed(() => widestSceneImage(artwork.value?.variants ?? [])?.src)
+const sceneUrl = computed(
+  () => props.sceneImage?.src ?? widestSceneImage(artwork.value?.variants ?? [])?.src
+)
 const sceneSrcset = computed(() =>
-  artwork.value?.variants.map((image) => `${image.src} ${image.width}w`).join(', ')
+  props.sceneImage
+    ? undefined
+    : artwork.value?.variants.map((image) => `${image.src} ${image.width}w`).join(', ')
 )
 const fighters = computed(() =>
   combat.value.fighters.map((fighter) => ({
@@ -101,7 +106,7 @@ const ring = computed(() => ({
         :wide-scene-srcset="sceneSrcset"
         encounter
         contained
-        :heading="room.site_name"
+        :heading="room.site_name || sceneImage?.alt"
         :team-a-label="partySize > 1 ? 'PARTY' : 'DWELLER'"
         team-b-label="HOSTILES"
         :status-label="

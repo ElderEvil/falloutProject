@@ -1,0 +1,139 @@
+{
+  "source": "Fallout Shelter 2.8.0 Android APK resources.assets QuestLoc localization table",
+  "quests": {
+    "wonders of science": {
+      "apk_id": "WondersofScience",
+      "title": "Wonders of Science",
+      "conversations": [
+        {
+          "step": 1,
+          "npc_start": [
+            "Ah, hello there! I am Dr. Hurfburg. Do you like my disguise?",
+            "For years, I have searched for something to prolong life, always without results.",
+            "But now, I have found the secret!",
+            "Nuka-Cola Quantum!"
+          ],
+          "replies": []
+        }
+      ]
+    },
+    "wonders of nature": {
+      "apk_id": "WondersofNature",
+      "title": "Wonders of Nature",
+      "conversations": [
+        {
+          "step": 1,
+          "npc_start": [
+            "Ah, hello there! I am Dr. Hurfburg. Do you like my disguise?",
+            "I have seen things... Horrors which no man should see.",
+            "The pincers, and the eggs... Gah!",
+            "Thank you for saving me!"
+          ],
+          "replies": []
+        }
+      ]
+    },
+    "wonders of technology": {
+      "apk_id": "WondersofTechnology",
+      "title": "Wonders of Technology",
+      "conversations": [
+        {
+          "step": 1,
+          "npc_start": [
+            "Ah, hello there! I am Dr. Hurfburg. Do you like my disguise?",
+            "This project has been a disaster! The robots do nothing but explode!",
+            "And all that noise has attracted some very unsavory creatures!",
+            "Here, please take these leftover parts. They're of no use to me!"
+          ],
+          "replies": []
+        }
+      ]
+    },
+    "can't stop the signal": {
+      "apk_id": "CantStopTheSignal",
+      "title": "Can't Stop the Signal",
+      "conversations": [
+        {
+          "step": 1,
+          "npc_start": [
+            "Do you know how long it took me to set this up?",
+            "I was going to have an army of Radroaches at my disposal.",
+            "And now, you've ruined everything!",
+            "You're going to pay!"
+          ],
+          "replies": []
+        }
+      ]
+    },
+    "the de-buggers": {
+      "apk_id": "TheDeBuggers",
+      "title": "The De-Buggers",
+      "conversations": [
+        {
+          "step": 1,
+          "npc_start": [
+            "Look, it's the De-Buggers! Are we happy to see you! ",
+            "Radroaches keep frying the mainframe's circuits...",
+            "As a result, my list of objectives keeps resetting for no reason!",
+            "How annoying is that?!"
+          ],
+          "replies": [
+            {
+              "party": "What's your game about?",
+              "npc": "It's a Vault simulator. We're calling it “Nuclear Bunker.”"
+            },
+            {
+              "party": "Why are you guys wasting your time on a silly game?",
+              "npc": "We set out to do a spreadsheet, but we got sidetracked..."
+            },
+            {
+              "party": "Can I try your game?",
+              "npc": "Nah, your Pip-Boy is too old. Maybe you can try adding this expansion card..."
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "npc_start": [
+            "Thank you for helping us meet our milestone.",
+            "That's a word we invented to gauge our progress.",
+            "When we meet an objective, we carve “Good Job!” on a slab of rock.",
+            "We then crush the least productive team member under it."
+          ],
+          "replies": [
+            {
+              "party": "Will this game drain my Pip-Boy battery?",
+              "npc": "Don't worry, you should be able to get a solid three minutes of play before that happens."
+            },
+            {
+              "party": "Shouldn't you be making useful stuff, like weapons?",
+              "npc": "As crazy as it sounds, some people will pay Caps to play games."
+            },
+            {
+              "party": "So, what's your role?",
+              "npc": "I'm a producer: I make sure we have fresh produce daily, so the team stays healthy."
+            }
+          ]
+        }
+      ]
+    },
+    "vault 789": {
+      "apk_id": "Vault789",
+      "title": "Vault 789",
+      "conversations": [
+        {
+          "step": 1,
+          "npc_start": [
+            "Thanks for helping us! Those Raiders were the worst. How'd you ever find us?"
+          ],
+          "replies": [
+            {
+              "party": "I found an old advertisement while out and about.",
+              "npc": "I remember those! We survived the blast, but the radiation still got us. When you're this old, who cares about wrinkles, right?"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

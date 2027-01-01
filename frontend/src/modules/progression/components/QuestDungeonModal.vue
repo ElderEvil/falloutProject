@@ -8,7 +8,11 @@ import ExpeditionRoomStepper from '@/modules/exploration/components/ExpeditionRo
 import { fetchCurrentRoom, playRoom } from '../api/quest'
 import { useToast } from '@/core/composables/useToast'
 import { useSound } from '@/core/composables/useSound'
+import { getQuestConversation } from '../models/questDialogues'
+import { getQuestRoomPlan, getQuestRoomScene } from '../models/questRooms'
 import type { DungeonAction, DungeonRoom, VaultQuest } from '../models/quest'
+import QuestDialogue from './QuestDialogue.vue'
+import QuestRoomScene from './QuestRoomScene.vue'
 
 const props = defineProps<{ quest: VaultQuest; vaultId: string }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
@@ -37,6 +41,14 @@ const advanceLabel = computed(() => {
   if (!room.value?.node || result.value || error.value) return ''
   if (combat.value) return combat.value.next_attack_team === 'A' ? 'Attack' : 'Enemy turn'
   return room.value.node.kind === 'finale' ? 'Complete and return' : ''
+})
+const roomPlan = computed(() => getQuestRoomPlan(props.quest.title, room.value?.room_name))
+const roomScene = computed(() =>
+  getQuestRoomScene(props.quest.title, room.value?.room_name ?? null)
+)
+const roomDialogue = computed(() => {
+  const step = roomPlan.value?.dialogueStep
+  return step ? getQuestConversation(props.quest.title, step) : null
 })
 const result = computed(() => {
   switch (room.value?.status) {
@@ -117,15 +129,21 @@ onMounted(() => {
       <p v-else-if="!room" role="status">Checking party position…</p>
       <p v-else-if="result" role="status">{{ result }}</p>
       <template v-else-if="room.status === 'waiting'">
+        <QuestRoomScene :scene="roomScene" :heading="quest.title" />
         <p>
           Your party has arrived. Explore {{ room.room_total }} rooms, then return home to claim
           rewards.
         </p>
-        <Button :disabled="busy" @click="sync('enter')">Enter first room</Button>
       </template>
       <template v-else-if="room.node">
+        <QuestRoomScene
+          v-if="!combat"
+          :scene="roomScene"
+          :heading="room.room_name || quest.title"
+          :class="room.node.options?.length && 'short-landscape:hidden'"
+        />
         <ExpeditionRoomStepper
-          :class="combat && 'short-landscape:hidden'"
+          class="short-landscape:hidden"
           :rooms="
             Array.from({ length: room.room_total }, (_, i) =>
               i === room!.room_index ? room!.room_name || 'Current room' : 'Room ' + (i + 1)
@@ -180,6 +198,7 @@ onMounted(() => {
         >
           <SiteCombatScene
             :room="{ ...room, site_name: room.room_name || quest.title, status: 'in_room' }"
+            :scene-image="roomScene ? { src: roomScene.file, alt: roomScene.label } : null"
             :running="true"
             :loading="busy"
             @playing="playing = $event"
@@ -188,7 +207,7 @@ onMounted(() => {
         <p v-if="room.outcome" role="status" class="text-sm text-theme-primary/80">
           {{ room.outcome }}
         </p>
-        <h3 class="font-bold" :class="combat && 'short-landscape:sr-only'">
+        <h3 class="font-bold short-landscape:text-sm" :class="combat && 'short-landscape:sr-only'">
           {{ room.node.question || room.node.prompt }}
         </h3>
         <div v-if="room.node.options?.length" class="flex flex-wrap gap-2">
@@ -205,6 +224,7 @@ onMounted(() => {
             >
           </Button>
         </div>
+        <QuestDialogue v-if="roomDialogue && !combat" :conversation="roomDialogue" />
       </template>
     </div>
     <template #footer>
@@ -224,6 +244,9 @@ onMounted(() => {
         <Button variant="outline" :disabled="busy" @click="emit('close')">{{
           result || error ? 'Back to quests' : 'Close and resume later'
         }}</Button>
+        <Button v-if="room?.status === 'waiting'" :disabled="busy" @click="sync('enter')"
+          >Enter first room</Button
+        >
         <Button v-if="advanceLabel" :disabled="locked" @click="sync('resolve')">{{
           advanceLabel
         }}</Button>

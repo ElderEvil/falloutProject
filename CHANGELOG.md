@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.249.3 (2027-01-01)
+
+### Bug Fixes
+
+* make faint dungeon labels readable ([#2203](https://github.com/ElderEvil/falloutProject/issues/2203)) 3d92e8a
+
 ## 3.249.2 (2027-01-01)
 
 ### Bug Fixes

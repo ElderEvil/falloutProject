@@ -373,6 +373,14 @@ minimum-level solo run can be lost, while three dwellers at the required level
 survive the worst luck but come home hurt. `test_quest_dungeon_balance.py`
 guards both ends. Runs without a saved level keep the old flat numbers.
 
+**Audio.** The dungeon modal picks a per-quest location ambience bed from the APK ambience bank
+(`quest_standard`, `quest_industrial`, `quest_cave` or `quest_vault`, with the elevator bed as
+fallback for other quests). Opening the dungeon plays the APK dialogue cue, entering the first
+room or advancing without an option plays the room-selection cue, choosing a room option plays the
+dialogue-choice cue, clearing the finale plays the objective-update cue, and claiming returned
+quest rewards plays the loot cue only when the claim actually succeeds. Room cues replace each
+other and stop on modal close; the dialogue cue stops when the dungeon closes.
+
 **Board.** Dungeons queue apart from ordinary side quests and offer one card at
 a time, lowest level first. A locked dungeon keeps its card and lists what the
 party still needs. With the flag off they return to the ordinary queue.

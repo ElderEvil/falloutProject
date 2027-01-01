@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.247.0 (2027-01-01)
+
+### Features
+
+* add quest dungeon ambience and interface cues ([#2197](https://github.com/ElderEvil/falloutProject/issues/2197)) c518bcd
+
 ## 3.246.0 (2027-01-01)
 
 ### Features

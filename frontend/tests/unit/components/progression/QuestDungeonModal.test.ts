@@ -8,6 +8,7 @@ const soundMock = vi.hoisted(() => ({
   playAmbience: vi.fn(),
   stopAmbience: vi.fn(),
   playSound: vi.fn(),
+  stopSound: vi.fn(),
 }))
 vi.mock('@/core/composables/useSound', () => ({ useSound: () => soundMock }))
 vi.mock('@/modules/progression/api/quest', () => ({
@@ -47,6 +48,31 @@ it('plays the matching quest location ambience bed', async () => {
   })
   await flushPromises()
   expect(soundMock.playAmbience).toHaveBeenCalledWith('quest_cave')
+  wrapper.unmount()
+})
+
+it('does not play the room cue when opening a run already in progress', async () => {
+  vi.mocked(fetchCurrentRoom).mockResolvedValueOnce({
+    run_id: 'run-1',
+    room_index: 1,
+    room_total: 2,
+    turn: 0,
+    supplies: {},
+    members: [],
+    status: 'playing',
+    room_name: 'Research wing',
+    node: { kind: 'finale', prompt: 'Finish.', options: [] },
+  } as never)
+  const wrapper = mount(QuestDungeonModal, {
+    props: { quest: { id: 'quest-1', title: 'Wonders of Science' } as never, vaultId: 'vault-1' },
+    global: {
+      stubs: {
+        TerminalModal: { template: '<div><slot /><slot name="footer" /></div>' },
+      },
+    },
+  })
+  await flushPromises()
+  expect(soundMock.playSound).not.toHaveBeenCalledWith('questRoomSelect', 'ui')
   wrapper.unmount()
 })
 
@@ -121,6 +147,7 @@ it('plays room, dialogue-choice and objective cues while guiding the party', asy
   await flushPromises()
   expect(soundMock.playSound).toHaveBeenCalledWith('questObjectiveUpdate', 'ui')
   wrapper.unmount()
+  expect(soundMock.stopSound).toHaveBeenCalledWith('questObjectiveUpdate')
 })
 
 it('clears the arrival notice on entry and keeps the next action in the footer', async () => {

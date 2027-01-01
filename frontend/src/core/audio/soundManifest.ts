@@ -167,7 +167,9 @@ export const SOUND_MANIFEST = {
   inventoryCancel: '/audio/ui/inventory-cancel.wav',
   objectiveCollect: '/audio/ui/objective-collect.wav',
   questStart: '/audio/ui/quest-start.mp3',
-  // Dungeon room, dialogue, objective and loot cues from the APK interface bank.
+  // Dungeon room, dialogue, objective and loot cues from the APK interface bank:
+  // Quest_RoomSelection, Quest_Dialogue_Event, Quest_Dialogue_Choice,
+  // Quest_Objective_Update and Quest_Loot_Vfx (trailing silence trimmed).
   questRoomSelect: '/audio/ui/quest-room-select.mp3',
   questDialogue: '/audio/ui/quest-dialogue.mp3',
   questDialogueChoice: '/audio/ui/quest-dialogue-choice.mp3',
@@ -325,11 +327,14 @@ export const SCENE_AMBIENCE = {
   red_rocket: '/audio/ambience/scenes/wasteland-day.mp3',
   raider_tollbooth: '/audio/ambience/scenes/wasteland-dusk.mp3',
   campsite: '/audio/ambience/scenes/wasteland-dusk.mp3',
+  // Dungeon beds from the APK ambience bank: Quest_Elevator_RoomTone,
+  // Standard_RoomTone_01, Industrial_RoomTone_02, Cave_Room_Tone_02 and the
+  // existing steady other-vault bed for vault-themed quests.
   quest_dungeon: '/audio/ambience/scenes/quest-elevator.mp3',
   quest_standard: '/audio/ambience/scenes/quest-standard.mp3',
   quest_industrial: '/audio/ambience/scenes/quest-industrial.mp3',
   quest_cave: '/audio/ambience/scenes/quest-cave.mp3',
-  quest_vault: '/audio/ambience/scenes/quest-vault.mp3',
+  quest_vault: '/audio/ambience/scenes/other-vault.mp3',
 } as const
 
 /** Pick the scene bed for an expedition scene, or the default travel bed when none is set. */

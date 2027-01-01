@@ -13,7 +13,7 @@ import type { DungeonAction, DungeonRoom, VaultQuest } from '../models/quest'
 
 const props = defineProps<{ quest: VaultQuest; vaultId: string }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
-const { playAmbience, stopAmbience, playSound } = useSound()
+const { playAmbience, stopAmbience, playSound, stopSound } = useSound()
 const { toasts, remove } = useToast()
 const room = ref<DungeonRoom | null>(null)
 const busy = ref(false)
@@ -21,9 +21,15 @@ const playing = ref(false)
 const confirming = ref(false)
 const error = ref('')
 let disposed = false
+const DUNGEON_CUES = ['questRoomSelect', 'questDialogueChoice', 'questObjectiveUpdate'] as const
+function playCue(key: (typeof DUNGEON_CUES)[number]) {
+  for (const cue of DUNGEON_CUES) stopSound(cue)
+  playSound(key, 'ui')
+}
 onBeforeUnmount(() => {
   disposed = true
   stopAmbience()
+  for (const cue of DUNGEON_CUES) stopSound(cue)
 })
 const locked = computed(() => busy.value || playing.value)
 const combat = computed(() => room.value?.combat_state)
@@ -82,12 +88,13 @@ async function sync(action?: DungeonAction['action'], fighter_id?: string, choic
     if (!next) error.value = 'This attempt has ended. Return to the quest board.'
     if (next) {
       const enteredRoom =
+        !!current &&
         next.status === 'playing' &&
-        (current?.status === 'waiting' || next.room_index !== current?.room_index)
-      if (action === 'resolve' && choice_id) playSound('questDialogueChoice', 'ui')
-      else if (enteredRoom) playSound('questRoomSelect', 'ui')
+        (current.status === 'waiting' || next.room_index !== current.room_index)
+      if (action === 'resolve' && choice_id) playCue('questDialogueChoice')
+      else if (enteredRoom) playCue('questRoomSelect')
       if (next.status === 'cleared' && current?.status !== 'cleared')
-        playSound('questObjectiveUpdate', 'ui')
+        playCue('questObjectiveUpdate')
     }
     if ((next?.status !== current?.status && action) || !next) emit('changed')
     if (!next?.combat_state) playing.value = false

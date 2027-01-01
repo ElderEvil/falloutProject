@@ -129,6 +129,7 @@ describe('getSceneAmbienceKey', () => {
     expect(getQuestDungeonAmbience('Vault 789')).toBe('quest_vault')
     expect(getQuestDungeonAmbience('Unknown quest')).toBe('quest_dungeon')
     expect(getQuestDungeonAmbience(undefined)).toBe('quest_dungeon')
+    expect(getAmbienceSrc('quest_vault')).toBe('/audio/ambience/scenes/other-vault.mp3')
     for (const key of [
       'quest_standard',
       'quest_industrial',
@@ -136,6 +137,14 @@ describe('getSceneAmbienceKey', () => {
       'quest_vault',
     ] as const) {
       expect(existsSync(`public${getAmbienceSrc(key)}`)).toBe(true)
+    }
+  })
+
+  it('gives every authored dungeon quest in the backend catalog a dedicated bed', () => {
+    const path = resolve('..', 'backend', 'app', 'data', 'exploration', 'quest_dungeons.json')
+    const titles = Object.keys(JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>)
+    for (const title of titles) {
+      expect(getQuestDungeonAmbience(title)).not.toBe('quest_dungeon')
     }
   })
 })

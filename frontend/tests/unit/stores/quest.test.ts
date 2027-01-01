@@ -393,7 +393,7 @@ describe('Quest Store', () => {
       const collecting = store.collectAllQuestRewards('v')
       expect(axios.post).toHaveBeenCalledOnce()
       first.resolve(receipt('a'))
-      await collecting
+      expect(await collecting).toBe(true)
       expect(vi.mocked(axios.post).mock.calls.map(([path]) => path)).toEqual(
         ['a', 'b', 'c'].map((id) => `/api/v1/quests/v/${id}/claim-rewards`)
       )
@@ -401,6 +401,14 @@ describe('Quest Store', () => {
       expect(axios.get).toHaveBeenCalledOnce()
       await vi.waitFor(() => expect(store.vaultQuests.map((q) => q.id)).toEqual(['b', 'unlocked']))
       expect(store.questCategories.readyToClaim.map((q) => q.id)).toEqual(['b'])
+    })
+
+    it('returns false when every collected claim fails', async () => {
+      vi.mocked(axios.post).mockRejectedValueOnce(new Error('locked'))
+      const store = useQuestStore()
+      store.vaultQuests = [ready('a')]
+      expect(await store.collectAllQuestRewards('v')).toBe(false)
+      expect(invalidateVaultProjections).not.toHaveBeenCalled()
     })
 
     it.each(['session', 'vault'])('stops collecting after a %s switch', async (change) => {

@@ -299,16 +299,18 @@ export const useQuestStore = defineStore('quest', () => {
     return result
   }
 
-  async function collectAllQuestRewards(vaultId: string) {
+  async function collectAllQuestRewards(vaultId: string): Promise<boolean> {
     const current = captureBoard(vaultId)
+    if (!current()) return false
     let changed = false
     // Claims share a balance. Keep writes serial and leave rejected claims available.
     for (const { id } of questCategories.value.readyToClaim) {
-      if (!current()) return
+      if (!current()) return false
       const receipt = await claimOne(vaultId, id, current).catch(() => null)
       if (receipt) changed = true
     }
     if (changed && current()) refreshAfterClaims(vaultId, current)
+    return changed
   }
 
   async function getParty(vaultId: string, questId: string): Promise<QuestPartyMember[]> {

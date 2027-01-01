@@ -19,13 +19,12 @@ const isCurrent = (index: number) => index === props.current && props.status !==
 const stepClass = (index: number) => {
   if (isComplete(index)) return 'border-theme-primary/40 bg-theme-primary/15 text-theme-primary'
   if (isCurrent(index)) return 'border-theme-primary bg-theme-primary text-surface-sunken'
-  return 'border-theme-primary/25 text-theme-primary/50'
+  return 'border-theme-primary/50 text-theme-primary/80'
 }
 
 const labelClass = (index: number) => {
-  if (isCurrent(index)) return 'text-theme-primary'
-  if (isComplete(index)) return 'text-theme-primary/60'
-  return 'text-theme-primary/40'
+  if (isCurrent(index)) return 'max-w-56 text-theme-primary'
+  return 'max-w-28 text-theme-primary/80'
 }
 </script>
 
@@ -41,10 +40,7 @@ const labelClass = (index: number) => {
         <Icon v-if="isComplete(index)" icon="mdi:check" class="h-3.5 w-3.5" />
         <span v-else>{{ index + 1 }}</span>
       </span>
-      <span
-        class="hidden max-w-28 truncate text-xs font-semibold sm:inline"
-        :class="labelClass(index)"
-      >
+      <span class="hidden truncate text-sm font-semibold sm:inline" :class="labelClass(index)">
         {{ room }}
       </span>
       <span

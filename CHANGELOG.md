@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.248.0 (2027-01-01)
+
+### Features
+
+* make quest cards compact and consistent ([#2199](https://github.com/ElderEvil/falloutProject/issues/2199)) f50096d
+
 ## 3.247.0 (2027-01-01)
 
 ### Features

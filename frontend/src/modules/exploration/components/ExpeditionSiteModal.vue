@@ -107,16 +107,17 @@ const roomNames = computed(() => {
     ? current.room_names
     : Array.from({ length: current.room_total }, (_, index) => `Room ${index + 1}`)
 })
+const isChoosing = computed(() => !!room.value?.node.options?.length && !isDefeated.value)
 const optionGridClass = computed(() => {
   if (!hasStatCheckOptions.value) return 'flex flex-col gap-2'
   return (room.value?.node.options?.length ?? 0) >= 3
-    ? 'grid gap-2 sm:grid-cols-2 xl:grid-cols-3'
+    ? 'grid gap-2 sm:grid-cols-2 short-landscape:grid-cols-3 xl:grid-cols-3'
     : 'grid gap-2 sm:grid-cols-2'
 })
 const optionButtonClass = (option: { stat?: string | null }) => [
   'border-theme-primary/40 bg-surface-sunken text-left text-theme-primary hover:border-theme-primary hover:bg-surface-hover',
   option.stat
-    ? 'h-full flex-col items-start justify-between gap-3 py-3'
+    ? 'h-full flex-col items-start justify-between gap-3 py-3 short-landscape:gap-1 short-landscape:py-1.5'
     : 'h-auto min-h-11 flex-wrap justify-between gap-3',
   'whitespace-normal',
 ]
@@ -482,11 +483,14 @@ const terminalBanner = computed(() => {
     <div
       v-if="room && !expandedCombat && !isTerminalRun && !isRecovery"
       aria-label="Encounter status"
-      class="grid shrink-0 grid-cols-2 items-center gap-x-5 gap-y-3 border-b border-theme-primary/25 bg-surface-sunken/40 px-5 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]"
+      class="grid shrink-0 grid-cols-2 items-center gap-x-5 gap-y-3 border-b border-theme-primary/25 bg-surface-sunken/40 px-5 py-3 short-landscape:py-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]"
     >
-      <div v-if="showHealthBar" class="flex min-w-0 flex-col gap-1.5">
+      <div
+        v-if="showHealthBar"
+        class="flex min-w-0 flex-col gap-1.5 short-landscape:flex-row short-landscape:items-center short-landscape:gap-3"
+      >
         <span class="truncate text-xs text-theme-primary/70">{{ dwellerName || 'Dweller' }}</span>
-        <div class="flex items-center gap-2">
+        <div class="flex min-w-0 flex-1 items-center gap-2">
           <span
             class="shrink-0 whitespace-nowrap text-[0.6875rem] font-semibold"
             :class="healthToneText"
@@ -533,7 +537,7 @@ const terminalBanner = computed(() => {
           ? 'overflow-hidden'
           : expandedCombat
             ? 'overflow-hidden px-5 pt-5 pb-5'
-            : 'overflow-y-auto px-5 pt-5 pb-5'
+            : 'overflow-y-auto px-5 pt-5 pb-5 short-landscape:py-2'
       "
     >
       <!-- PICKER: no active run -->
@@ -720,7 +724,7 @@ const terminalBanner = computed(() => {
             :rooms="roomNames"
             :current="room.room_index"
             :status="room.status"
-            class="mb-3"
+            class="mb-3 short-landscape:mb-1"
           />
           <WastelandScene
             v-if="multiRoom && !expandedCombat"
@@ -736,6 +740,7 @@ const terminalBanner = computed(() => {
             :clip="sceneClip"
             compact
             class="mb-4 [&>div]:aspect-auto [&>div]:h-[min(24dvh,10rem)] [&>figcaption]:hidden [&_img]:object-cover"
+            :class="isChoosing && 'short-landscape:hidden'"
           />
           <p
             v-if="room.node.kind === 'trivia' && room.outcome && room.combat_state?.round === 0"
@@ -791,7 +796,11 @@ const terminalBanner = computed(() => {
           >
             {{ room.lore }}
           </p>
-          <div v-if="room.room_total > 1" class="mb-3">
+          <div
+            v-if="room.room_total > 1"
+            class="mb-3"
+            :class="isChoosing && 'short-landscape:hidden'"
+          >
             <span class="text-lg font-bold text-theme-primary">{{ room.room_name }}</span>
           </div>
 
@@ -807,7 +816,7 @@ const terminalBanner = computed(() => {
           <!-- Outcome readout (the defeat banner carries its own copy) -->
           <div
             v-if="hasOutcome && !isDefeated && !combatPlaying && (!hasArenaCombat || isTerminalRun)"
-            class="mb-4 rounded-md border border-theme-primary/30 bg-surface-sunken p-4 text-sm leading-relaxed text-theme-primary/90"
+            class="mb-4 rounded-md border border-theme-primary/30 bg-surface-sunken p-4 text-sm leading-relaxed text-theme-primary/90 short-landscape:mb-1.5 short-landscape:flex short-landscape:flex-wrap short-landscape:items-center short-landscape:gap-x-3 short-landscape:px-3 short-landscape:py-1.5"
           >
             <p>{{ room.outcome?.text }}</p>
             <ExpeditionOutcomeLines :lines="outcomeLines" />
@@ -882,7 +891,10 @@ const terminalBanner = computed(() => {
               <ExpeditionOutcomeLines :lines="outcomeLines" subdued />
             </div>
 
-            <p v-if="!hasArenaCombat" class="mb-4 text-base font-semibold text-theme-primary">
+            <p
+              v-if="!hasArenaCombat"
+              class="mb-4 text-base font-semibold text-theme-primary short-landscape:mb-2"
+            >
               {{ room.node.prompt }}
             </p>
             <p
@@ -891,7 +903,10 @@ const terminalBanner = computed(() => {
             >
               {{ room.node.question }}
             </p>
-            <p v-else-if="!expandedCombat" class="mb-4 text-sm text-theme-primary/70">
+            <p
+              v-else-if="isCombatRoom && !expandedCombat"
+              class="mb-4 text-sm text-theme-primary/70"
+            >
               {{
                 fighting
                   ? 'Combat is underway. Activate your weapon skill when its meter fills.'
@@ -913,7 +928,7 @@ const terminalBanner = computed(() => {
             <template v-if="!isDefeated">
               <div
                 v-if="hasStatCheckOptions"
-                class="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.6875rem] font-semibold uppercase tracking-widest text-theme-primary/60"
+                class="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.6875rem] font-semibold uppercase tracking-widest text-theme-primary/60 short-landscape:hidden"
               >
                 <Icon icon="mdi:dice-multiple-outline" class="h-4 w-4 shrink-0" />
                 <span>Stat check</span>
@@ -922,7 +937,7 @@ const terminalBanner = computed(() => {
                 >
               </div>
               <div
-                v-if="room.node.options && room.node.options.length > 0"
+                v-if="room.node.options?.length"
                 :class="optionGridClass"
                 @pointerover="hoveredStat = statOf($event)"
                 @pointerleave="hoveredStat = undefined"

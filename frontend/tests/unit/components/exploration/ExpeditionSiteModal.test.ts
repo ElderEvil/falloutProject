@@ -635,6 +635,17 @@ describe('ExpeditionSiteModal', () => {
     expect(option.attributes('aria-label')).toContain('Perception check')
   })
 
+  it('only offers combat in rooms that have a fight', async () => {
+    const wrapper = await mountRoom(choiceRoom)
+    expect(wrapper.text()).not.toContain('Start combat when ready')
+    useExpeditionSiteStore().room = {
+      ...choiceRoom,
+      node: { kind: 'combat', prompt: 'Secure the supplies.' },
+    }
+    await flushPromises()
+    expect(wrapper.text()).toContain('Start combat when ready')
+  })
+
   it('uses the full-width room card and stepper for multi-room stat checks', async () => {
     const wrapper = await mountRoom({
       ...choiceRoom,

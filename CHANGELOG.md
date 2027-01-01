@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.249.4 (2027-01-01)
+
+### Bug Fixes
+
+* show expedition pictures whole and keep choices in view ([#2204](https://github.com/ElderEvil/falloutProject/issues/2204)) 2158362
+
 ## 3.249.3 (2027-01-01)
 
 ### Bug Fixes

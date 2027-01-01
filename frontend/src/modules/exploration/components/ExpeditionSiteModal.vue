@@ -108,16 +108,13 @@ const roomNames = computed(() => {
     : Array.from({ length: current.room_total }, (_, index) => `Room ${index + 1}`)
 })
 const isChoosing = computed(() => !!room.value?.node.options?.length && !isDefeated.value)
-const optionGridClass = computed(() => {
-  if (!hasStatCheckOptions.value) return 'flex flex-col gap-2'
-  return (room.value?.node.options?.length ?? 0) >= 3
-    ? 'grid gap-2 sm:grid-cols-2 short-landscape:grid-cols-3 xl:grid-cols-3'
-    : 'grid gap-2 sm:grid-cols-2'
-})
+const optionGridClass = computed(() =>
+  hasStatCheckOptions.value ? 'flex flex-wrap gap-2' : 'flex flex-col gap-2'
+)
 const optionButtonClass = (option: { stat?: string | null }) => [
   'border-theme-primary/40 bg-surface-sunken text-left text-theme-primary hover:border-theme-primary hover:bg-surface-hover',
   option.stat
-    ? 'h-full flex-col items-start justify-between gap-3 py-3 short-landscape:gap-1 short-landscape:py-1.5'
+    ? 'h-auto min-w-40 max-w-xs flex-col items-start justify-between gap-3 py-3 short-landscape:gap-1 short-landscape:py-1.5'
     : 'h-auto min-h-11 flex-wrap justify-between gap-3',
   'whitespace-normal',
 ]

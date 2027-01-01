@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 # ruff: noqa: BLE001
-r"""Extract English quest conversation lines from the APK localization table.
+r"""Extract English quest conversation lines for interactive dungeon quests.
 
 The APK's ``resources.assets`` carries one large localization MonoBehaviour with
-``QuestLoc_*`` keys in six languages. Quest definitions in
-``backend/app/data/quests`` already use those names, descriptions and objectives;
-this script collects the per-quest conversation and raider lines for every
-catalog quest whose title matches an APK quest name and writes:
+``QuestLoc_*`` keys in six languages. This script reads the authored interactive
+dungeon quest titles from ``backend/app/data/exploration/quest_dungeons.json``,
+matches them to APK quest names and writes their conversation beats to:
 
 - ``frontend/src/modules/progression/models/questDialogues.json``
+
+Conversations contain sequential NPC start lines and alternative party/NPC reply
+pairs, preserving the APK authoring so the UI can render one reply pair per beat.
 
 Requires UnityPy and Pillow/NumPy (through ``extract_room_art``)::
 
@@ -34,15 +36,13 @@ if str(SCRIPT_DIR) not in sys.path:
 import extract_room_art as room_art
 
 ROOT = SCRIPT_DIR.parent
+DEFAULT_DUNGEONS = ROOT / "backend/app/data/exploration/quest_dungeons.json"
 DEFAULT_OUT = ROOT / "frontend/src/modules/progression/models/questDialogues.json"
-DEFAULT_QUEST_ROOT = ROOT / "backend/app/data/quests"
 SOURCE = (
     "Fallout Shelter 2.8.0 Android APK resources.assets QuestLoc localization table"
 )
 KEY_RE = re.compile(rb"QuestLoc_[A-Za-z0-9_]+")
 CONVERSATION_RE = re.compile(r"^Conversation_(\d+)_(NPCStart|Team|NPCEnd)_(\d+)$")
-RAIDER_RE = re.compile(r"^RaiderLine_(\d+)$")
-PHASES = ("NPCStart", "Team", "NPCEnd")
 
 
 def find_localization_raw(bundle: room_art.ApkBundle) -> bytes:
@@ -90,30 +90,11 @@ def parse_english_strings(raw: bytes) -> dict[str, str]:
     return result
 
 
-def load_catalog_titles(quest_root: Path) -> list[str]:
-    """Collect distinct quest titles from the backend quest JSON catalog."""
-    titles: set[str] = set()
-    for path in sorted(quest_root.rglob("*.json")):
-        data: Any = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(data, dict) and "quests" in data:
-            entries = data["quests"]
-        elif isinstance(data, list):
-            entries = data
-        elif isinstance(data, dict) and "quest_name" in data:
-            entries = [data]
-        else:
-            entries = []
-        for entry in entries:
-            if isinstance(entry, dict) and isinstance(entry.get("quest_name"), str):
-                titles.add(entry["quest_name"])
-    return sorted(titles, key=str.lower)
-
-
 def build_dialogues(
     strings: dict[str, str],
-    catalog_titles: list[str],
+    dungeon_titles: list[str],
 ) -> dict[str, dict[str, Any]]:
-    """Group APK conversation/raider lines under matching catalog quest titles."""
+    """Group APK conversation beats under matching interactive dungeon titles."""
     names_by_title: dict[str, str] = {}
     for key, value in strings.items():
         if key.endswith("_QuestName"):
@@ -121,68 +102,69 @@ def build_dialogues(
             names_by_title.setdefault(value.strip().lower(), prefix)
 
     dialogues: dict[str, dict[str, Any]] = {}
-    for title in catalog_titles:
+    for title in dungeon_titles:
         prefix = names_by_title.get(title.strip().lower())
         if prefix is None:
             continue
         prefix_key = f"QuestLoc_{prefix}_"
-        conversations: dict[int, list[tuple[int, str, str]]] = {}
-        raider_lines: list[tuple[int, str]] = []
+        steps: dict[int, dict[str, dict[int, str]]] = {}
         for key, value in strings.items():
             if not key.startswith(prefix_key):
                 continue
-            suffix = key[len(prefix_key) :]
-            conversation = CONVERSATION_RE.search(suffix)
-            if conversation:
-                step = int(conversation.group(1))
-                phase_index = PHASES.index(conversation.group(2))
-                line_index = int(conversation.group(3))
-                speaker = "party" if conversation.group(2) == "Team" else "npc"
-                conversations.setdefault(step, []).append(
-                    (phase_index, line_index, speaker, value)
-                )
+            match = CONVERSATION_RE.search(key[len(prefix_key) :])
+            if match is None:
                 continue
-            raider = RAIDER_RE.search(suffix)
-            if raider:
-                raider_lines.append((int(raider.group(1)), value))
-        if not conversations and not raider_lines:
-            continue
-        entry: dict[str, Any] = {
-            "apk_id": prefix,
-            "title": title,
-            "conversations": [
-                {
-                    "step": step,
-                    "lines": [
-                        {"speaker": speaker, "text": text}
-                        for _, _, speaker, text in sorted(lines)
-                    ],
-                }
-                for step, lines in sorted(conversations.items())
-            ],
-        }
-        if raider_lines:
-            entry["raider_lines"] = [
-                text for _, text in sorted(raider_lines, key=lambda item: item[0])
-            ]
-        dialogues[title.strip().lower()] = entry
+            step = int(match.group(1))
+            phase, index = match.group(2), int(match.group(3))
+            bucket = steps.setdefault(
+                step, {"npc_start": {}, "party": {}, "npc_end": {}}
+            )
+            bucket[
+                "npc_start"
+                if phase == "NPCStart"
+                else "party"
+                if phase == "Team"
+                else "npc_end"
+            ][index] = value
+        conversations = []
+        for step, buckets in sorted(steps.items()):
+            npc_start = [text for _, text in sorted(buckets["npc_start"].items())]
+            reply_indexes = sorted(set(buckets["party"]) | set(buckets["npc_end"]))
+            replies = []
+            for index in reply_indexes:
+                reply: dict[str, str] = {}
+                if index in buckets["party"]:
+                    reply["party"] = buckets["party"][index]
+                if index in buckets["npc_end"]:
+                    reply["npc"] = buckets["npc_end"][index]
+                replies.append(reply)
+            if npc_start or replies:
+                conversations.append(
+                    {"step": step, "npc_start": npc_start, "replies": replies}
+                )
+        if conversations:
+            dialogues[title.strip().lower()] = {
+                "apk_id": prefix,
+                "title": title,
+                "conversations": conversations,
+            }
     return dialogues
 
 
 def main() -> None:
-    """Extract and write the quest dialogue catalog."""
+    """Extract and write the interactive dungeon dialogue catalog."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", type=Path, default=room_art.DEFAULT_BUNDLE)
-    parser.add_argument("--quest-root", type=Path, default=DEFAULT_QUEST_ROOT)
+    parser.add_argument("--dungeons", type=Path, default=DEFAULT_DUNGEONS)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args()
 
     bundle = room_art.ApkBundle(args.bundle)
     strings = parse_english_strings(find_localization_raw(bundle))
-    titles = load_catalog_titles(args.quest_root)
-    dialogues = build_dialogues(strings, titles)
+    dungeon_titles = list(json.loads(args.dungeons.read_text(encoding="utf-8")))
+    dialogues = build_dialogues(strings, dungeon_titles)
     lines = sum(
-        len(conversation["lines"])
+        len(conversation["npc_start"]) + len(conversation["replies"])
         for entry in dialogues.values()
         for conversation in entry["conversations"]
     )
@@ -197,7 +179,7 @@ def main() -> None:
         encoding="utf-8",
     )
     print(
-        f"{len(dialogues)} quests, {lines} conversation lines -> {args.out.relative_to(ROOT)}"
+        f"{len(dialogues)} quests, {lines} dialogue beats -> {args.out.relative_to(ROOT)}"
     )
 
 

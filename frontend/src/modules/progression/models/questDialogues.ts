@@ -1,27 +1,23 @@
 import dialogueIndex from './questDialogues.json'
 
-export type QuestDialogueSpeaker = 'npc' | 'party'
-
-export interface QuestDialogueLine {
-  speaker: QuestDialogueSpeaker
-  text: string
+export interface QuestDialogueReply {
+  party?: string
+  npc?: string
 }
 
 export interface QuestDialogueConversation {
   step: number
-  lines: QuestDialogueLine[]
+  npc_start: string[]
+  replies: QuestDialogueReply[]
 }
 
 export interface QuestDialogueEntry {
   apk_id: string
   title: string
   conversations: QuestDialogueConversation[]
-  raider_lines?: string[]
 }
 
-type DialogueIndex = { source: string; quests: Record<string, QuestDialogueEntry> }
-
-const index = dialogueIndex as DialogueIndex
+const index: { source: string; quests: Record<string, QuestDialogueEntry> } = dialogueIndex
 
 /** Authored APK conversation data for a catalog quest title, when the APK has one. */
 export function getQuestDialogue(title?: string | null): QuestDialogueEntry | null {

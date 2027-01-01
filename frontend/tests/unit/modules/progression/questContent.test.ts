@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { QUEST_ROOM_SCENES, getQuestRoomScene } from '@/modules/progression/models/questRooms'
+import {
+  QUEST_ROOM_SCENES,
+  getQuestDialogueStep,
+  getQuestRoomPlan,
+  getQuestRoomScene,
+} from '@/modules/progression/models/questRooms'
 import { getQuestConversation, getQuestDialogue } from '@/modules/progression/models/questDialogues'
 
 describe('quest room scenes', () => {
@@ -9,7 +14,7 @@ describe('quest room scenes', () => {
     const manifest = JSON.parse(
       readFileSync('public/assets/quest-rooms/manifest.json', 'utf8')
     ) as { rooms: Record<string, { file: string; width: number; height: number }> }
-    expect(Object.keys(QUEST_ROOM_SCENES).length).toBeGreaterThanOrEqual(80)
+    expect(Object.keys(QUEST_ROOM_SCENES)).toHaveLength(89)
     for (const [id, scene] of Object.entries(QUEST_ROOM_SCENES)) {
       expect(scene.id).toBe(id)
       expect(scene.file).toBe(`/assets/quest-rooms/${id}.webp`)
@@ -24,6 +29,7 @@ describe('quest room scenes', () => {
       expect(bytes.toString('ascii', 0, 4)).toBe('RIFF')
       expect(bytes.toString('ascii', 8, 12)).toBe('WEBP')
     }
+    expect(manifest.rooms['mausoleum-l1-r2']?.floor_shift_y).toBeDefined()
   })
 
   it('covers every authored interactive quest dungeon room and rejects unknown rooms', () => {
@@ -32,6 +38,7 @@ describe('quest room scenes', () => {
     const catalog = JSON.parse(readFileSync(path, 'utf8')) as Record<string, { name: string }[]>
     for (const [title, rooms] of Object.entries(catalog)) {
       expect(getQuestRoomScene(title)).not.toBeNull()
+      expect(getQuestRoomPlan(title, null)).not.toBeNull()
       for (const room of rooms) {
         expect(getQuestRoomScene(title, room.name)).not.toBeNull()
       }
@@ -40,43 +47,70 @@ describe('quest room scenes', () => {
     expect(getQuestRoomScene('Wonders of Science', 'Unknown room')).toBeNull()
     expect(getQuestRoomScene(null)).toBeNull()
   })
+
+  it('maps each conversation beat to the room where it belongs', () => {
+    expect(getQuestDialogueStep('Wonders of Nature', 'Ravine')).toBeNull()
+    expect(getQuestDialogueStep('Wonders of Nature', 'Field camp')).toBe(1)
+    expect(getQuestDialogueStep('Wonders of Science', 'Laboratory')).toBeNull()
+    expect(getQuestDialogueStep('Wonders of Science', 'Research wing')).toBe(1)
+    expect(getQuestDialogueStep('The De-Buggers', 'Cooling duct')).toBeNull()
+    expect(getQuestDialogueStep('The De-Buggers', 'Test bench')).toBe(2)
+    expect(getQuestDialogueStep('Vault 789', 'Sales desk')).toBe(1)
+  })
 })
 
 describe('quest dialogue catalog', () => {
-  it('extracts the APK conversations for the authored dungeon quests', () => {
-    const lines = getQuestConversation('Wonders of Science', 1)?.lines ?? []
-    expect(lines.map((line) => line.speaker)).toEqual(['npc', 'npc', 'npc', 'npc'])
-    expect(lines[0]?.text).toContain('Dr. Hurfburg')
-    expect(lines.at(-1)?.text).toBe('Nuka-Cola Quantum!')
-
-    const vault789 = getQuestConversation('Vault 789', 1)?.lines ?? []
-    expect(vault789.some((line) => line.speaker === 'party')).toBe(true)
-    expect(getQuestDialogue('The De-Buggers')?.raider_lines).toHaveLength(3)
-    expect(getQuestConversation('Wonders of Science', 99)).toBeNull()
-    expect(getQuestDialogue('Unknown quest')).toBeNull()
-  })
-
-  it('stores non-empty conversations for every matched quest', () => {
-    const data = JSON.parse(
-      readFileSync('src/modules/progression/models/questDialogues.json', 'utf8')
-    ) as {
+  it('extracts beats for only the six authored dungeon quests', () => {
+    const raw = readFileSync('src/modules/progression/models/questDialogues.json')
+    expect(raw.length).toBeLessThan(50_000)
+    const data = JSON.parse(raw.toString('utf8')) as {
       quests: Record<
         string,
         {
           title: string
-          conversations: { step: number; lines: unknown[] }[]
-          raider_lines?: string[]
+          conversations: {
+            step: number
+            npc_start: string[]
+            replies: { party?: string; npc?: string }[]
+          }[]
         }
       >
     }
-    const entries = Object.values(data.quests)
-    expect(entries.length).toBeGreaterThan(200)
-    for (const entry of entries) {
-      expect(entry.conversations.length > 0 || (entry.raider_lines?.length ?? 0) > 0).toBe(true)
+    expect(Object.keys(data.quests)).toHaveLength(6)
+    for (const entry of Object.values(data.quests)) {
+      expect(entry.conversations.length).toBeGreaterThan(0)
       for (const conversation of entry.conversations) {
         expect(conversation.step).toBeGreaterThan(0)
-        expect(conversation.lines.length).toBeGreaterThan(0)
+        expect(conversation.npc_start.length + conversation.replies.length).toBeGreaterThan(0)
       }
     }
+  })
+
+  it('keeps sequential NPC lines and reply pairs separate', () => {
+    const wonders = getQuestConversation('Wonders of Science', 1)
+    expect(wonders?.npc_start).toHaveLength(4)
+    expect(wonders?.npc_start[0]).toContain('Dr. Hurfburg')
+    expect(wonders?.npc_start.at(-1)).toBe('Nuka-Cola Quantum!')
+    expect(wonders?.replies).toEqual([])
+
+    const vault789 = getQuestConversation('Vault 789', 1)
+    expect(vault789?.replies).toEqual([
+      {
+        party: 'I found an old advertisement while out and about.',
+        npc: expect.stringContaining('I remember those!'),
+      },
+    ])
+
+    const debuggers = getQuestConversation('The De-Buggers', 1)
+    expect(debuggers?.npc_start).toHaveLength(4)
+    expect(debuggers?.replies).toHaveLength(3)
+    expect(debuggers?.replies[0]).toEqual({
+      party: "What's your game about?",
+      npc: "It's a Vault simulator. We're calling it “Nuclear Bunker.”",
+    })
+    expect(debuggers?.replies[1]?.party).toContain('silly game')
+    expect(getQuestDialogue('The De-Buggers')?.conversations).toHaveLength(2)
+    expect(getQuestConversation('Wonders of Science', 99)).toBeNull()
+    expect(getQuestDialogue('Unknown quest')).toBeNull()
   })
 })

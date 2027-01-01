@@ -40,6 +40,8 @@ ASSET_PREFIX = "/assets/quest-rooms"
 SOURCE = "Fallout Shelter 2.8.0 Android APK quest room prefabs"
 
 ROOT_RE = re.compile(r"^MSH_(Quest\w+?)_L(\d+)_R(\d+)_optimized$", re.IGNORECASE)
+# The APK's QuestUFO_L4_R2 prefab has no loadable mesh renderables (sprite-only root).
+SKIP_SCENES = {"ufo-l4-r2"}
 FAMILIES: dict[str, tuple[str, str]] = {
     "queststandard": ("standard", "Standard interior"),
     "questindustrial": ("industrial", "Industrial"),
@@ -58,8 +60,10 @@ FAMILIES: dict[str, tuple[str, str]] = {
 }
 
 
-def find_quest_roots(bundle: room_art.ApkBundle) -> list[dict[str, Any]]:
-    """Find every shared-asset file holding a renderable quest room root."""
+def find_quest_roots(
+    bundle: room_art.ApkBundle,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Load every shared-asset candidate and keep renderable quest room roots."""
     candidates: dict[str, list[tuple[str, str, int, int, str]]] = {}
     files = sorted(
         (
@@ -91,7 +95,9 @@ def find_quest_roots(bundle: room_art.ApkBundle) -> list[dict[str, Any]]:
                 (fname, name, level, bays, label)
             )
     roots: list[dict[str, Any]] = []
+    failures: list[str] = []
     for scene_id in sorted(candidates):
+        loaded = False
         for fname, root_name, level, bays, label in candidates[scene_id]:
             try:
                 renderables = bundle.load_room(
@@ -116,8 +122,23 @@ def find_quest_roots(bundle: room_art.ApkBundle) -> list[dict[str, Any]]:
                     "renderables": renderables,
                 }
             )
+            loaded = True
             break
-    return roots
+        if not loaded and scene_id not in SKIP_SCENES:
+            failures.append(scene_id)
+    return roots, failures
+
+
+def normalize_floor_y(renderables: list[dict[str, Any]]) -> float:
+    """Shift a prefab whose root is authored above the cutaway floor into place."""
+    min_y = min(float(renderable["verts"][:, 1].min()) for renderable in renderables)
+    if abs(min_y) <= 1.0:
+        return 0.0
+    delta = -0.15 - min_y
+    for renderable in renderables:
+        renderable["verts"] = renderable["verts"].copy()
+        renderable["verts"][:, 1] += delta
+    return delta
 
 
 def main() -> None:
@@ -129,15 +150,30 @@ def main() -> None:
     args = parser.parse_args()
 
     bundle = room_art.ApkBundle(args.bundle)
-    roots = find_quest_roots(bundle)
+    roots, failures = find_quest_roots(bundle)
+    if failures:
+        print(f"Could not load renderables for: {', '.join(failures)}", file=sys.stderr)
+        raise SystemExit(1)
     args.out.mkdir(parents=True, exist_ok=True)
     args.index.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path = args.out / "manifest.json"
+    previous: dict[str, Any] = {}
+    if manifest_path.exists():
+        try:
+            previous = json.loads(manifest_path.read_text(encoding="utf-8")).get(
+                "rooms", {}
+            )
+        except Exception:
+            previous = {}
     manifest_rooms: dict[str, dict[str, Any]] = {}
     index_rooms: dict[str, dict[str, Any]] = {}
+    rendered: list[str] = []
     for entry in roots:
-        width = room_art.SCENE_WIDTH_PER_BAY * entry["bays"]
-        renderables = room_art.clean_renderables(entry["family"], entry["renderables"])
+        renderables = entry["renderables"]
+        shift = normalize_floor_y(renderables)
+        renderables = room_art.clean_renderables(entry["family"], renderables)
         room_art.apply_lightmap_shading(renderables)
+        width = room_art.SCENE_WIDTH_PER_BAY * entry["bays"]
         image = room_art.render_scene(
             renderables,
             width,
@@ -146,11 +182,16 @@ def main() -> None:
             room_art.CAMERA_PITCH_DEG,
             room_art.CAMERA_VFOV_DEG,
         )
+        if image.getbbox() is None:
+            print(f"Empty render for quest room {entry['id']}", file=sys.stderr)
+            raise SystemExit(1)
         image.save(args.out / f"{entry['id']}.webp", "WEBP", quality=90, method=6)
+        rendered.append(entry["id"])
         manifest_rooms[entry["id"]] = {
             **{key: value for key, value in entry.items() if key != "renderables"},
             "width": width,
             "height": room_art.SCENE_HEIGHT,
+            **({"floor_shift_y": round(shift, 3)} if shift else {}),
         }
         index_rooms[entry["id"]] = {
             "id": entry["id"],
@@ -173,16 +214,15 @@ def main() -> None:
         "generated_by": "scripts/extract_quest_rooms.py",
         "rooms": manifest_rooms,
     }
-    (args.out / "manifest.json").write_text(
-        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
-    )
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     args.index.write_text(
         json.dumps({"source": SOURCE, "rooms": index_rooms}, indent=2) + "\n",
         encoding="utf-8",
     )
-    live = {f"{scene_id}.webp" for scene_id in manifest_rooms}
-    for stale in args.out.glob("*.webp"):
-        if stale.name not in live:
+    live = {f"{scene_id}.webp" for scene_id in rendered}
+    for scene_id in previous:
+        stale = args.out / f"{scene_id}.webp"
+        if stale.name not in live and stale.exists():
             stale.unlink()
     print(f"{len(manifest_rooms)} quest room scenes -> {args.out} and {args.index}")
 

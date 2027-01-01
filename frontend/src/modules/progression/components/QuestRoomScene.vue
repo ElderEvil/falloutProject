@@ -20,11 +20,13 @@ defineProps<{
         :alt="`${scene.label} — ${heading}`"
         :width="scene.width"
         :height="scene.height"
-        class="block max-h-64 w-full object-contain"
+        class="block max-h-64 w-full object-contain short-landscape:max-h-16"
         decoding="async"
       />
     </div>
-    <figcaption class="border-t border-theme-primary/20 px-3 py-1.5 text-xs text-theme-primary/80">
+    <figcaption
+      class="border-t border-theme-primary/20 px-3 py-1.5 text-xs text-theme-primary/80 short-landscape:hidden"
+    >
       <span class="font-semibold text-theme-primary">{{ heading }}</span>
       <template v-if="description"> · {{ description }}</template>
       · {{ scene.label }}

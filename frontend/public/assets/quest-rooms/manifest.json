@@ -105,7 +105,8 @@
       "source_prefab": "sharedassets343.assets",
       "source_root": "MSH_QuestCave_L3_R2_optimized",
       "width": 1224,
-      "height": 400
+      "height": 400,
+      "floor_shift_y": 1.42
     },
     "cave-l4-r2": {
       "id": "cave-l4-r2",
@@ -573,7 +574,8 @@
       "source_prefab": "sharedassets371.assets",
       "source_root": "MSH_QuestMausoleum_L1_R2_optimized",
       "width": 1224,
-      "height": 400
+      "height": 400,
+      "floor_shift_y": -48.879
     },
     "mausoleum-l1-r3": {
       "id": "mausoleum-l1-r3",

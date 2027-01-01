@@ -330,11 +330,13 @@ sequence with an explicit decision before the finale.
 **Room art and dialogue.** `scripts/extract_quest_rooms.py` renders 89 APK quest room prefabs
 (Standard, Industrial, Vault, Cave, RobCo and the themed quest families) into
 `frontend/public/assets/quest-rooms/`; `models/questRooms.ts` maps each pilot dungeon room to
-one scene. The waiting room and non-combat rooms show the scene, and combat passes it to
-`SiteCombatScene` as the battlefield backdrop. `scripts/extract_quest_dialogues.py` extracts the
-APK's `QuestLoc_*` English conversation and raider lines for matched catalog quests;
-`QuestDungeonModal.vue` displays the conversation matching the current room step. Missing
-mappings leave the plain terminal backdrop.
+one scene. The waiting room and non-combat rooms show the scene (compact in short landscape),
+and combat passes it to `SiteCombatScene` as the battlefield backdrop.
+`scripts/extract_quest_dialogues.py` extracts the six pilot quests' `QuestLoc_*` English
+conversation beats into a small catalog, keeping NPC start lines and alternative reply pairs
+separate; `models/questRooms.ts` maps each beat to its authored finale or intro room.
+`QuestDungeonModal.vue` shows the mapped beat below the room options, with Enter first room in
+the footer while waiting. Missing mappings leave the plain terminal backdrop.
 
 **Dispatch and arrival.** From Quests, choose one to three eligible dwellers.
 The quest service locks the vault and reserves the party through the existing

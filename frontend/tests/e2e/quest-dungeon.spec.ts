@@ -154,7 +154,7 @@ test('dispatch once, resume a saved room after reload and send the party home', 
   await button('Complete and return').click()
   await expect(modal).toContainText('Area secured')
   await button('Back to quests').click()
-  await expect(button('Travelling Home')).toBeVisible()
+  await expect(page.getByText('Travelling home')).toBeVisible()
   expect(starts).toBe(1)
   expect(posted).toEqual(['enter', 'proton', 'scout', 'resolve'])
 })

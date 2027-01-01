@@ -18,7 +18,8 @@ Dweller progression module covering training queues, quest management, and vault
 - `stores/quest.ts` — quest state management
 - `stores/objectives.ts` — objectives state management
 - `components/ObjectiveCard.vue` — objective display card
-- `components/QuestCard.vue` — quest summary card (shows an authored place plate when mapped)
+- `components/QuestCard.vue` — compact quest card; every card has the same tile (place plate or category icon) and shows a button only when there is something to press
+- `components/QuestDetailRow.vue` — labelled row shared by needs, rewards and party
 - `components/QuestDungeonModal.vue` — interactive dungeon rooms, APK room scene backdrop and dialogue beats
 - `components/QuestRoomScene.vue` — renders an extracted APK quest room scene
 - `models/questPlaces.ts` — explicit APK quest-place catalog and quest mapping
@@ -37,7 +38,7 @@ from the APK into `frontend/public/assets/quest-places/` as lossless WebP and re
 `models/questPlacePlates.json`. `models/questPlaces.ts` owns the explicit place mapping:
 `chain_id:chain_order` steps and exact single-stage titles. Map a quest only
 when its text names one of the six places. Unmapped
-quests keep the existing category icon and card layout; matching never infers a place from a
+quests show their category icon in the same tile; matching never infers a place from a
 quest title or description.
 
 ## Quest room scenes and dialogue

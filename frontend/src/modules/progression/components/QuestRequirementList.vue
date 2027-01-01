@@ -3,6 +3,7 @@ import { Icon } from '@iconify/vue/offline'
 import { useQuestStore } from '@/modules/progression/stores/quest'
 import { humanizeSlug } from '../models/quest'
 import type { QuestRequirement } from '../models/quest'
+import QuestDetailRow from './QuestDetailRow.vue'
 
 const props = defineProps<{
   requirements: QuestRequirement[]
@@ -47,28 +48,23 @@ function requirementIcon(req: QuestRequirement): string {
 </script>
 
 <template>
-  <div class="quest-section">
-    <div class="section-label">
-      <Icon icon="mdi:clipboard-check" class="inline-icon" />
-      REQUIREMENTS
-    </div>
-    <ul class="prerequisites-list">
+  <QuestDetailRow label="Needs">
+    <ul class="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
       <li
         v-for="req in requirements"
         :key="req.id"
-        class="prerequisite-item"
-        :class="{ met: isMet(req), unmet: !isMet(req) }"
+        class="prerequisite-item inline-flex items-center gap-1 wrap-anywhere"
+        :class="isMet(req) ? 'met text-theme-primary' : 'unmet text-quest-locked'"
       >
-        <Icon :icon="requirementIcon(req)" class="prerequisite-icon" />
-        <span class="prerequisite-text">
+        <Icon :icon="requirementIcon(req)" class="shrink-0" />
+        <span>
           <template v-if="req.requirement_type === 'level' && req.requirement_data">
-            Requires Level {{ req.requirement_data.level || 1 }}+ dweller
+            Level {{ req.requirement_data.level || 1 }}+ dweller
             <span v-if="getRequirementCount(req.requirement_data) > 1">
               (x{{ getRequirementCount(req.requirement_data) }})
             </span>
           </template>
           <template v-else-if="req.requirement_type === 'item' && req.requirement_data">
-            Requires
             {{
               req.requirement_data.item_name ||
               req.requirement_data.name ||
@@ -79,13 +75,13 @@ function requirementIcon(req: QuestRequirement): string {
             </span>
           </template>
           <template v-else-if="req.requirement_type === 'attack' && req.requirement_data">
-            Requires {{ req.requirement_data.attack || 1 }}+ Attack
+            {{ req.requirement_data.attack || 1 }}+ Attack
             <span v-if="getRequirementCount(req.requirement_data) > 1">
               (x{{ getRequirementCount(req.requirement_data) }})
             </span>
           </template>
           <template v-else-if="req.requirement_type === 'stat' && req.requirement_data">
-            Requires {{ req.requirement_data.value || 1 }}+
+            {{ req.requirement_data.value || 1 }}+
             {{ humanizeSlug(req.requirement_data.stat) }}
             <span v-if="getRequirementCount(req.requirement_data) > 1">
               (x{{ getRequirementCount(req.requirement_data) }})
@@ -107,62 +103,5 @@ function requirementIcon(req: QuestRequirement): string {
         </span>
       </li>
     </ul>
-  </div>
+  </QuestDetailRow>
 </template>
-
-<style scoped>
-.quest-section {
-  margin-bottom: 12px;
-}
-
-.section-label {
-  font-size: 0.75rem;
-  font-weight: bold;
-  color: var(--color-theme-accent);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 8px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.prerequisites-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.prerequisite-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 0;
-  font-size: 0.9rem;
-}
-
-.prerequisite-item.met {
-  color: var(--color-theme-primary);
-}
-
-.prerequisite-item.unmet {
-  color: var(--color-quest-muted);
-}
-
-.prerequisite-icon {
-  font-size: 1rem;
-}
-
-.prerequisite-item.met .prerequisite-icon {
-  color: var(--color-theme-primary);
-}
-
-.prerequisite-item.unmet .prerequisite-icon {
-  color: var(--color-quest-locked);
-}
-
-.inline-icon {
-  display: inline;
-  vertical-align: middle;
-}
-</style>

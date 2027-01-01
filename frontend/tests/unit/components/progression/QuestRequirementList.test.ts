@@ -23,7 +23,7 @@ describe('QuestRequirementList', () => {
   it('renders humanized requirement rows with met styling', () => {
     const wrapper = mountList(() => true)
 
-    expect(wrapper.text()).toContain('Requires Level 5+ dweller')
+    expect(wrapper.text()).toContain('Level 5+ dweller')
     expect(wrapper.text()).toContain('Reach 10 dwellers')
     expect(wrapper.text()).not.toContain('dweller_count')
     expect(wrapper.find('.prerequisite-item.met').exists()).toBe(true)

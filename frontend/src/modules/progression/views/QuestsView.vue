@@ -969,7 +969,7 @@ watch(vaultId, async (id) => {
 /* Quest Grid */
 .quest-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(350px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: 16px;
 }
 

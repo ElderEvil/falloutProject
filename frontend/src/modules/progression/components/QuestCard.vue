@@ -25,6 +25,7 @@ import {
 import { questDestinations } from '@/modules/map/utils/questTracks'
 import { getQuestPlace } from '../models/questPlaces'
 import type { QuestPartyMember, QuestRequirement, VaultQuest } from '../models/quest'
+import QuestDetailRow from './QuestDetailRow.vue'
 import QuestRewardList from './QuestRewardList.vue'
 import QuestRequirementList from './QuestRequirementList.vue'
 
@@ -96,14 +97,26 @@ const displayedQuestProgress = computed(() => {
   if (status === 'returning') return returnProgress.value
   return questProgress.value
 })
-const questProgressLabel = computed(() => {
-  if (status === 'returning') return `${Math.round(displayedQuestProgress.value)}% home`
-  return `${Math.round(displayedQuestProgress.value)}% complete`
-})
+const questProgressLabel = computed(
+  () =>
+    `${Math.round(displayedQuestProgress.value)}% ${status === 'returning' ? 'home' : 'complete'}`
+)
 
 const hasParty = computed(() => partyMembers && partyMembers.length > 0)
 const isStateQuest = computed(() => isStateQuestCategory(quest.quest_category))
 const questPlace = computed(() => getQuestPlace(quest))
+
+const canTrack = computed(
+  () =>
+    (status === 'active' || status === 'returning') &&
+    questDestinations.has(quest.title) &&
+    !!(quest.dungeon_status || quest.return_started_at)
+)
+const partyLabel = computed(() =>
+  (partyMembers ?? [])
+    .map((member) => `${getDwellerDisplayName(member)} (${member.level || 1})`)
+    .join(', ')
+)
 
 const typeColor = computed(() => {
   return QUEST_TYPE_COLORS[quest.quest_type] || QUEST_TYPE_COLORS.side
@@ -181,19 +194,34 @@ const timedQuestLimitReached = computed(
 const atDungeon = computed(
   () => quest.dungeon_status === 'waiting' || quest.dungeon_status === 'playing'
 )
-const actionButtonText = computed(() => {
+const travelling = computed(
+  () => (status === 'active' || status === 'returning') && !atDungeon.value
+)
+const travelLabel = computed(() => {
+  if (status === 'returning')
+    return remainingMs.value === 0 ? 'Confirming arrival' : 'Travelling home'
+  return remainingMs.value === 0 ? 'Waiting for return trip' : 'In progress'
+})
+const lockMessage = computed(() => {
+  if (!isLocked && status !== 'locked') return null
+  if (quest.lock_reason) return quest.lock_reason
+  return previousQuestName.value
+    ? `Complete "${previousQuestName.value}" to unlock`
+    : 'Requirements not met'
+})
+// Null when the player has nothing to press: the timer or lock line already says why.
+const action = computed(() => {
   if (atDungeon.value)
-    return quest.dungeon_status === 'waiting' ? 'Enter dungeon' : 'Resume dungeon'
-  if (timedQuestLimitReached.value) return 'Quest limit reached'
-  if (isLocked) return 'Locked'
-  if (status === 'completed') return ''
-  return {
-    available: isStateQuest.value ? 'Check Objective' : 'Start Quest',
-    active: remainingMs.value === 0 ? 'Waiting for return trip' : 'In Progress',
-    returning: remainingMs.value === 0 ? 'Confirming arrival' : 'Travelling Home',
-    ready: 'Claim Rewards',
-    locked: 'Locked',
-  }[status]
+    return {
+      label: quest.dungeon_status === 'waiting' ? 'Enter dungeon' : 'Resume dungeon',
+      icon: 'mdi:door-open',
+    }
+  if (lockMessage.value) return null
+  if (timedQuestLimitReached.value) return { label: 'Quest limit reached', icon: 'mdi:lock' }
+  if (status === 'ready') return { label: 'Claim Rewards', icon: 'mdi:treasure-chest' }
+  if (status !== 'available') return null
+  if (isStateQuest.value) return { label: 'Check Objective', icon: 'mdi:clipboard-check' }
+  return { label: 'Start Quest', icon: hasParty.value ? 'mdi:play' : 'mdi:account-plus' }
 })
 
 const cardBorderColor = computed(() => {
@@ -206,11 +234,6 @@ const cardBorderColor = computed(() => {
     completed: 'var(--color-quest-muted)',
     locked: 'var(--color-quest-locked)',
   }[status]
-})
-
-const isButtonDisabled = computed(() => {
-  if (atDungeon.value) return false
-  return isLocked || timedQuestLimitReached.value || status === 'active' || status === 'returning'
 })
 
 // Rush is offered only when the server quoted a price on this quest: the quote is the
@@ -237,43 +260,19 @@ const rushTooltip = computed(() =>
 
 const handleAction = () => {
   if (atDungeon.value) return emit('dungeon', quest.id)
-  if (isButtonDisabled.value) return
-  switch (status) {
-    case 'available':
-      if (isStateQuest.value || hasParty.value) {
-        emit('start', quest.id)
-      } else {
-        emit('assignParty', quest.id)
-      }
-      break
-    case 'active':
-    case 'returning':
-      break
-    case 'ready':
-      emit('claim', quest.id)
-      break
-  }
+  if (status === 'ready') return emit('claim', quest.id)
+  if (isStateQuest.value || hasParty.value) return emit('start', quest.id)
+  emit('assignParty', quest.id)
 }
 </script>
 
 <template>
   <ProgressionCard
-    class="quest-card flex h-full flex-col"
+    class="quest-card flex h-full flex-col gap-2 [&_.progression-divider]:my-0"
     :title="quest.title"
-    :description="quest.short_description"
     :completed="status === 'completed'"
     :border-color="cardBorderColor"
   >
-    <template #leading>
-      <span
-        class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-theme-glow text-theme-primary"
-        role="img"
-        :aria-label="iconLabel"
-        :title="iconLabel"
-      >
-        <Icon :icon="questIcon" class="text-lg" ariaHidden="true" />
-      </span>
-    </template>
     <template #badges>
       <Badge variant="outline" class="shrink-0 gap-1 text-xs" :class="typeColor.badge">
         {{ questTypeLabel(quest.quest_type) }}
@@ -290,325 +289,111 @@ const handleAction = () => {
     </template>
 
     <template #media>
-      <img
-        v-if="questPlace"
-        :src="questPlace.image"
-        :alt="questPlace.alt"
-        :width="questPlace.width"
-        :height="questPlace.height"
-        v-bind="{ 'data-quest-place': questPlace.id }"
-        class="pointer-events-none mx-auto w-48"
-        decoding="async"
-      />
+      <div class="flex items-center gap-3">
+        <!-- Same tile on every card, so quests without a place plate line up with the rest. -->
+        <span
+          class="quest-tile flex h-14 w-20 shrink-0 items-center justify-center rounded bg-theme-glow/40 text-theme-primary"
+          role="img"
+          :aria-label="questPlace?.alt ?? iconLabel"
+          :title="iconLabel"
+        >
+          <img
+            v-if="questPlace"
+            :src="questPlace.image"
+            alt=""
+            :width="questPlace.width"
+            :height="questPlace.height"
+            v-bind="{ 'data-quest-place': questPlace.id }"
+            class="pointer-events-none size-full object-contain p-1"
+            decoding="async"
+          />
+          <Icon v-else :icon="questIcon" class="text-3xl" ariaHidden="true" />
+        </span>
+        <p
+          class="line-clamp-3 text-sm leading-5 text-theme-primary"
+          :title="quest.short_description"
+        >
+          {{ quest.short_description }}
+        </p>
+      </div>
     </template>
 
-    <div class="quest-card-content flex-1">
-      <!-- Lock Reason (backend-owned, e.g. Overseer's Office / chain / requirements) -->
-      <div
-        v-if="isLocked && (quest.lock_reason || previousQuestName)"
-        class="quest-section locked-info"
-      >
-        <div class="section-label">
-          <Icon icon="mdi:lock-alert" class="inline-icon" />
-          LOCKED
-        </div>
-        <div v-if="quest.lock_reason" class="locked-message">
-          <Icon icon="mdi:lock" class="locked-icon" />
-          {{ quest.lock_reason }}
-        </div>
-        <div v-if="previousQuestName && !quest.lock_reason" class="locked-message">
-          <Icon icon="mdi:arrow-left" class="locked-icon" />
-          Complete "{{ previousQuestName }}" to unlock
-        </div>
-      </div>
+    <div class="flex-1 space-y-1.5">
+      <QuestDetailRow v-if="lockMessage" label="Locked">
+        <span class="locked-message text-quest-locked">{{ lockMessage }}</span>
+      </QuestDetailRow>
 
       <QuestRequirementList
-        v-if="hasPrerequisites"
+        v-if="hasPrerequisites && (status === 'available' || status === 'locked')"
         :requirements="quest.quest_requirements ?? []"
         :is-met="isRequirementMet"
       />
 
       <QuestRewardList :rewards="quest.quest_rewards ?? []" :fallback-text="quest.rewards" />
 
-      <RouterLink
-        v-if="
-          (status === 'active' || status === 'returning') &&
-          questDestinations.has(quest.title) &&
-          (quest.dungeon_status || quest.return_started_at)
-        "
-        class="mb-3 inline-flex items-center gap-1 text-sm text-theme-primary hover:underline"
-        :to="{ name: 'vault-map', params: { id: vaultId }, query: { track: `quest-${quest.id}` } }"
-      >
-        <Icon icon="mdi:map-marker" /> Track party
-      </RouterLink>
+      <QuestDetailRow v-if="status !== 'completed' && (hasParty || canTrack)" label="Party">
+        <div class="flex min-w-0 flex-wrap gap-x-3 text-theme-primary">
+          <span v-if="hasParty" class="party-members">{{ partyLabel }}</span>
+          <RouterLink
+            v-if="canTrack"
+            class="inline-flex items-center gap-1 underline"
+            :to="{
+              name: 'vault-map',
+              params: { id: vaultId },
+              query: { track: `quest-${quest.id}` },
+            }"
+          >
+            <Icon icon="mdi:map-marker" ariaHidden="true" /> Track party
+          </RouterLink>
+        </div>
+      </QuestDetailRow>
+    </div>
 
-      <!-- Party Members (for active/available quests) -->
-      <div v-if="status !== 'completed' && (partyMembers?.length ?? 0) > 0" class="quest-section">
-        <div class="section-label">
-          <Icon icon="mdi:account-group" class="inline-icon" />
-          PARTY
-        </div>
-        <div class="party-members">
-          <div v-for="member in partyMembers ?? []" :key="member.id" class="party-member">
-            <Icon icon="mdi:account" class="member-icon" />
-            <span class="member-name">{{ getDwellerDisplayName(member) }}</span>
-            <span class="member-level">Lv.{{ member.level || 1 }}</span>
-          </div>
-        </div>
+    <!-- Timed quest progress stays visible until its reward is claimed -->
+    <div v-if="travelling || (status === 'ready' && !isStateQuest)" class="quest-timer space-y-1">
+      <div class="flex items-baseline justify-between gap-2 text-sm text-theme-primary">
+        <span>{{ status === 'ready' ? 'Complete' : travelLabel }}</span>
+        <span v-if="remainingMs" class="timer-value font-bold text-theme-accent">{{
+          timeRemaining
+        }}</span>
       </div>
-
-      <!-- Timed quest progress stays visible until its reward is claimed -->
-      <div
-        v-if="
-          (status === 'active' && !atDungeon && timeRemaining) ||
-          (status === 'returning' && timeRemaining) ||
-          (status === 'ready' && !isStateQuest)
-        "
-        class="quest-timer"
-      >
-        <div class="timer-header">
-          <div class="timer-status">
-            <Icon icon="mdi:clock-outline" class="timer-icon" />
-            <span class="timer-label">
-              {{
-                status === 'ready'
-                  ? 'Complete'
-                  : status === 'returning'
-                    ? 'Travelling Home'
-                    : 'Time Remaining'
-              }}
-            </span>
-          </div>
-          <span class="timer-value">{{
-            status === 'ready' ? 'Ready to claim' : timeRemaining
-          }}</span>
-        </div>
-        <Progress :model-value="displayedQuestProgress" class="quest-progress-bar h-2" />
-        <span class="timer-progress">{{ questProgressLabel }}</span>
-      </div>
+      <Progress
+        :model-value="displayedQuestProgress"
+        class="quest-progress-bar h-1.5"
+        :aria-label="questProgressLabel"
+      />
     </div>
 
     <template #action>
-      <div
-        v-if="status === 'available' && quest.duration_minutes && !isStateQuest"
-        class="quest-duration"
-      >
-        <Icon icon="mdi:clock-outline" class="duration-icon" />
-        <span>Duration: {{ quest.duration_minutes }} min</span>
-        <span v-if="!hasParty && !isStateQuest" class="duration-hint">(Assign party to start)</span>
+      <div v-if="action || rushPrice !== null" class="flex flex-wrap items-center gap-3">
+        <span
+          v-if="status === 'available' && quest.duration_minutes && !isStateQuest"
+          class="quest-duration inline-flex items-center gap-1 text-sm text-theme-primary"
+        >
+          <Icon icon="mdi:clock-outline" ariaHidden="true" />
+          <span class="sr-only">Duration: </span>{{ quest.duration_minutes }} min
+        </span>
+        <Button
+          v-if="action"
+          class="quest-action-btn flex-1"
+          :disabled="timedQuestLimitReached && !atDungeon"
+          @click="handleAction"
+        >
+          <Icon :icon="action.icon" class="mr-2" ariaHidden="true" />
+          {{ action.label }}
+        </Button>
+        <Button
+          v-if="rushPrice !== null"
+          class="quest-rush-btn flex-1"
+          variant="secondary"
+          :disabled="!canAffordRush"
+          :title="rushTooltip"
+          @click="emit('rush', quest.id)"
+        >
+          <Icon icon="mdi:bottle-tonic-outline" class="mr-2" ariaHidden="true" />
+          {{ rushButtonText }}
+        </Button>
       </div>
-      <Button
-        class="quest-action-btn"
-        variant="default"
-        :disabled="isButtonDisabled"
-        @click="handleAction"
-      >
-        <Icon
-          :icon="
-            status === 'ready'
-              ? 'mdi:treasure-chest'
-              : status === 'returning'
-                ? 'mdi:home-import-outline'
-                : status === 'active'
-                  ? 'mdi:progress-clock'
-                  : isStateQuest
-                    ? 'mdi:clipboard-check'
-                    : hasParty
-                      ? 'mdi:play'
-                      : 'mdi:account-plus'
-          "
-          class="btn-icon"
-        />
-        {{ actionButtonText }}
-      </Button>
-      <Button
-        v-if="rushPrice !== null"
-        class="quest-rush-btn"
-        variant="secondary"
-        :disabled="!canAffordRush"
-        :title="rushTooltip"
-        @click="emit('rush', quest.id)"
-      >
-        <Icon icon="mdi:bottle-tonic-outline" class="btn-icon" />
-        {{ rushButtonText }}
-      </Button>
     </template>
   </ProgressionCard>
 </template>
-
-<style scoped>
-.quest-section {
-  margin-bottom: 12px;
-}
-
-.section-label {
-  font-size: 0.75rem;
-  font-weight: bold;
-  color: var(--color-theme-accent);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 8px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.quest-action-btn {
-  width: 100%;
-}
-
-.quest-rush-btn {
-  width: 100%;
-  margin-top: 8px;
-}
-
-.inline-icon {
-  display: inline;
-  vertical-align: middle;
-}
-
-.btn-icon {
-  margin-right: 8px;
-}
-
-.party-members {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.party-member {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px;
-  background: rgba(0, 0, 0, 0.3);
-  border-radius: 4px;
-  font-size: 0.85rem;
-}
-
-.member-icon {
-  color: var(--color-theme-accent);
-}
-
-.member-name {
-  flex: 1;
-  color: var(--color-theme-primary);
-  font-weight: bold;
-}
-
-.member-level {
-  color: var(--color-theme-accent);
-  font-size: 0.8rem;
-}
-
-.quest-timer {
-  display: grid;
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid color-mix(in srgb, var(--color-theme-primary) 25%, transparent);
-  margin-top: 12px;
-}
-
-.timer-header,
-.timer-status {
-  display: flex;
-  align-items: center;
-}
-
-.timer-header {
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.timer-status {
-  gap: 8px;
-}
-
-.quest-progress-bar {
-  width: 100%;
-}
-
-.timer-progress {
-  justify-self: end;
-  color: var(--color-theme-primary);
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  opacity: 0.75;
-  text-transform: uppercase;
-}
-
-.timer-icon {
-  font-size: 1.2rem;
-  color: var(--color-theme-accent);
-}
-
-.timer-label {
-  color: var(--color-theme-primary);
-  font-size: 0.85rem;
-}
-
-.timer-value {
-  font-weight: bold;
-  font-size: 1.1rem;
-  color: var(--color-theme-accent);
-  font-family: 'Courier New', monospace;
-}
-
-.quest-duration {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px;
-  background: rgba(0, 0, 0, 0.3);
-  border-radius: 4px;
-  margin-top: 12px;
-  font-size: 0.85rem;
-  color: var(--color-theme-primary);
-}
-
-.duration-icon {
-  color: var(--color-theme-accent);
-}
-
-.duration-hint {
-  color: var(--color-theme-primary);
-  opacity: 0.6;
-  font-size: 0.8rem;
-  margin-left: auto;
-}
-
-/* Locked quest info styling */
-.locked-info {
-  background: rgba(255, 102, 0, 0.1);
-  border: 1px solid var(--color-quest-locked);
-  border-radius: 6px;
-  padding: 12px;
-  margin: 12px 0;
-}
-
-.locked-info .section-label {
-  color: var(--color-quest-locked);
-  font-size: 0.75rem;
-  font-weight: bold;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 8px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.locked-message {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--color-theme-primary);
-  font-size: 0.9rem;
-}
-
-.locked-icon {
-  color: var(--color-quest-locked);
-  font-size: 1.1rem;
-}
-</style>

@@ -111,7 +111,7 @@ describe('QuestCard', () => {
     expect(wrapper.emitted('view')).toBeUndefined()
   })
 
-  it('renders an authored place plate and leaves unmapped quests on the icon fallback', () => {
+  it('gives every card the same tile: an authored place plate or the category icon', () => {
     const mapped = mountCard({
       title: 'The Red Rocket Reveal!',
       chain_id: 'journey_to_vaultopolis',
@@ -119,14 +119,16 @@ describe('QuestCard', () => {
     })
     const image = mapped.get('img[data-quest-place="red-rocket"]')
     expect(image.attributes('src')).toBe('/assets/quest-places/red-rocket.webp')
-    expect(image.attributes('alt')).toBe('Red Rocket truck stop sign and rocket')
+    expect(mapped.get('.quest-tile').attributes('aria-label')).toBe(
+      'Red Rocket truck stop sign and rocket'
+    )
     expect(image.attributes('width')).toBe('283')
     expect(image.attributes('height')).toBe('160')
-    expect(mapped.get('.progression-header').findComponent(Icon).exists()).toBe(true)
+    expect(mapped.get('.quest-tile').findComponent(Icon).exists()).toBe(false)
 
     const fallback = mountCard({ title: 'Red Rocket Mystery' })
     expect(fallback.find('img[data-quest-place]').exists()).toBe(false)
-    expect(fallback.get('.progression-header').findComponent(Icon).exists()).toBe(true)
+    expect(fallback.get('.quest-tile').findComponent(Icon).exists()).toBe(true)
   })
 
   it('labels the primary action on an available quest', () => {
@@ -178,7 +180,7 @@ describe('QuestCard', () => {
 
     expect(wrapper.findComponent(Progress).props('modelValue')).toBeGreaterThan(0)
     expect(wrapper.find('.quest-progress-bar').exists()).toBe(true)
-    expect(wrapper.find('.timer-progress').text()).toMatch(/% complete/)
+    expect(wrapper.get('.quest-progress-bar').attributes('aria-label')).toMatch(/% complete/)
   })
 
   it('keeps completed progress visible while rewards await a claim', () => {
@@ -213,12 +215,12 @@ describe('QuestCard', () => {
       { status }
     )
 
-    expect(wrapper.get('.quest-action-btn').text()).toContain(message)
-    expect(wrapper.get('.quest-action-btn').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('.quest-timer').text()).toContain(message)
+    expect(wrapper.find('.quest-action-btn').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Claim Rewards')
   })
 
-  it('renders a travelling quest disabled with a return ETA', () => {
+  it('renders a travelling quest with a return ETA and no dead button', () => {
     const wrapper = mountCard(
       {
         started_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
@@ -229,10 +231,21 @@ describe('QuestCard', () => {
       { status: 'returning' }
     )
 
-    expect(wrapper.get('button').attributes('disabled')).toBeDefined()
-    expect(wrapper.text()).toContain('Travelling Home')
+    expect(wrapper.find('button').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Travelling home')
     expect(wrapper.find('.timer-value').text()).toMatch(/^\d{2}:\d{2}:\d{2}$/)
   })
+
+  it.each(['waiting', null] as const)(
+    'links a mapped party to the map only once it is underway (dungeon: %s)',
+    (dungeon_status) => {
+      const wrapper = mountCard(
+        { title: 'The De-Buggers', started_at: new Date().toISOString(), dungeon_status },
+        { status: 'active' }
+      )
+      expect(wrapper.text().includes('Track party')).toBe(dungeon_status === 'waiting')
+    }
+  )
 
   it('shows a room requirement by display name instead of slug', () => {
     const wrapper = mountCard({
@@ -252,7 +265,7 @@ describe('QuestCard', () => {
     expect(icons(wrapper)).not.toContain('mdi:lock')
     expect(wrapper.find('.prerequisite-item.met').exists()).toBe(true)
     expect(wrapper.find('.prerequisite-item.unmet').exists()).toBe(false)
-    expect(wrapper.text()).toContain('Requires Vault 33 suit')
+    expect(wrapper.text()).toContain('Vault 33 suit')
   })
 
   it('paints per-row gate verdicts from the backend read, not the lock verdict', () => {
@@ -280,8 +293,8 @@ describe('QuestCard', () => {
       { isLocked: true }
     )
 
-    expect(wrapper.find('.prerequisite-item.met').text()).toContain('Requires Vault 33 suit')
-    expect(wrapper.find('.prerequisite-item.unmet').text()).toContain('Requires 6+ Attack')
+    expect(wrapper.find('.prerequisite-item.met').text()).toContain('Vault 33 suit')
+    expect(wrapper.find('.prerequisite-item.unmet').text()).toContain('6+ Attack')
   })
 
   it.each([
@@ -359,7 +372,7 @@ describe('QuestCard', () => {
 
     expect(wrapper.text()).toContain("Requires Overseer's Office")
     expect(wrapper.text()).toContain('Locked')
-    expect(wrapper.get('button').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('button').exists()).toBe(false)
   })
 
   it('renders the lock reason only once when the backend already names the prerequisite', () => {
@@ -419,9 +432,10 @@ describe('QuestCard', () => {
 
     const header = wrapper.get('.progression-header')
     const label = ['Side quest', category].filter(Boolean).join(' · ')
-    expect(header.get('[role="img"]').attributes('aria-label')).toBe(label)
-    expect(header.get('[role="img"]').attributes('title')).toBe(label)
-    expect(header.findComponent(Icon).props('icon')).toBe(icon)
+    const tile = wrapper.get('.quest-tile')
+    expect(tile.attributes('aria-label')).toBe(label)
+    expect(tile.attributes('title')).toBe(label)
+    expect(tile.findComponent(Icon).props('icon')).toBe(icon)
     expect(header.text()).toContain(quest.title)
     const typeBadge = header.get('[data-slot="badge"]')
     expect(typeBadge.text()).toBe('Side')
@@ -446,10 +460,9 @@ describe('QuestCard', () => {
     )
 
     const header = wrapper.get('.progression-header')
-    expect(header.get('[role="img"]').attributes('aria-label')).toBe('Main quest · combat')
+    expect(wrapper.get('.quest-tile').attributes('aria-label')).toBe('Main quest · combat')
     expect(header.text()).toContain('2/3')
     expect(header.findAllComponents(Icon).map((icon) => icon.props('icon'))).toEqual([
-      'mdi:sword-cross',
       'mdi:link-variant',
     ])
     expect(header.text()).toContain('Main') // The type badge precedes the chain badge.

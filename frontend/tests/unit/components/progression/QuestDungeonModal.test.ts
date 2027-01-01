@@ -180,7 +180,11 @@ it('clears the arrival notice on entry and keeps the next action in the footer',
     },
   })
   await flushPromises()
-  await wrapper.get('button').trigger('click')
+  const enter = wrapper
+    .findAll('button')
+    .find((button) => button.text().includes('Enter first room'))
+  expect(enter).toBeDefined()
+  await enter!.trigger('click')
   await flushPromises()
 
   expect(toasts.value.map((toast) => toast.message)).toEqual(['Storage is full'])
@@ -188,4 +192,168 @@ it('clears the arrival notice on entry and keeps the next action in the footer',
   // Only the irradiated dweller is offered RadAway.
   expect(wrapper.text().match(/RadAway/g)).toHaveLength(1)
   wrapper.unmount()
+})
+
+it('shows the APK room scene while waiting, with Enter first room in the footer', async () => {
+  const room = {
+    run_id: 'run-1',
+    room_index: 0,
+    room_total: 2,
+    turn: 0,
+    supplies: {},
+    members: [],
+    status: 'waiting',
+  }
+  vi.mocked(fetchCurrentRoom).mockResolvedValueOnce(room as never)
+  const wrapper = mount(QuestDungeonModal, {
+    props: { quest: { id: 'quest-1', title: 'Wonders of Nature' } as never, vaultId: 'vault-1' },
+    global: {
+      stubs: {
+        TerminalModal: { template: '<div><slot /><footer><slot name="footer" /></footer></div>' },
+      },
+    },
+  })
+  await flushPromises()
+
+  expect(wrapper.get('figure img').attributes('src')).toBe('/assets/quest-rooms/cave-l1-r3.webp')
+  expect(wrapper.find('.quest-dialogue').exists()).toBe(false)
+  expect(wrapper.get('footer').text()).toContain('Enter first room')
+  wrapper.unmount()
+})
+
+it('shows dialogue only in its mapped room, one reply pair at a time, below options', async () => {
+  const base = {
+    run_id: 'run-1',
+    room_index: 0,
+    room_total: 3,
+    turn: 0,
+    supplies: {},
+    members: [],
+    status: 'playing',
+  }
+  vi.mocked(fetchCurrentRoom).mockResolvedValueOnce({
+    ...base,
+    room_name: 'Ravine',
+    node: { kind: 'trap', prompt: 'Cross the ravine.', options: [] },
+  } as never)
+  const ravine = mount(QuestDungeonModal, {
+    props: { quest: { id: 'quest-1', title: 'Wonders of Nature' } as never, vaultId: 'vault-1' },
+    global: {
+      stubs: {
+        TerminalModal: { template: '<div><slot /><slot name="footer" /></div>' },
+      },
+    },
+  })
+  await flushPromises()
+  expect(ravine.find('.quest-dialogue').exists()).toBe(false)
+  ravine.unmount()
+
+  vi.mocked(fetchCurrentRoom).mockResolvedValueOnce({
+    ...base,
+    room_index: 2,
+    room_name: 'Field camp',
+    node: { kind: 'finale', prompt: 'Reach the scientist.', options: [] },
+  } as never)
+  const camp = mount(QuestDungeonModal, {
+    props: { quest: { id: 'quest-1', title: 'Wonders of Nature' } as never, vaultId: 'vault-1' },
+    global: {
+      stubs: {
+        TerminalModal: { template: '<div><slot /><slot name="footer" /></div>' },
+      },
+    },
+  })
+  await flushPromises()
+  expect(camp.get('.quest-dialogue').text()).toContain('Thank you for saving me!')
+  camp.unmount()
+
+  vi.mocked(fetchCurrentRoom).mockResolvedValueOnce({
+    ...base,
+    room_name: 'Vault 505 playtest lab',
+    node: {
+      kind: 'choice',
+      prompt: 'Meet the developers.',
+      options: [{ id: 'look', label: 'Look around' }],
+    },
+  } as never)
+  const debuggers = mount(QuestDungeonModal, {
+    props: {
+      quest: { id: 'quest-1', title: 'The De-Buggers' } as never,
+      vaultId: 'vault-1',
+    },
+    global: {
+      stubs: {
+        TerminalModal: { template: '<div><slot /><slot name="footer" /></div>' },
+      },
+    },
+  })
+  await flushPromises()
+  const dialogue = debuggers.get('.quest-dialogue').text()
+  expect(dialogue).toContain("What's your game about?")
+  expect(dialogue).toContain("It's a Vault simulator.")
+  expect(dialogue).not.toContain('Can I try your game?')
+  const optionButton = debuggers
+    .findAll('button')
+    .find((button) => button.text().includes('Look around'))
+  expect(optionButton).toBeDefined()
+  const dialogueElement = debuggers.get('.quest-dialogue').element
+  expect(
+    optionButton!.element.compareDocumentPosition(dialogueElement) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy()
+  debuggers.unmount()
+})
+
+it('shows the current room scene for non-combat rooms and passes it into combat', async () => {
+  const base = {
+    run_id: 'run-1',
+    room_index: 0,
+    room_total: 2,
+    turn: 0,
+    supplies: {},
+    members: [],
+    status: 'playing',
+    room_name: 'Laboratory',
+    node: { kind: 'choice', prompt: 'Check the terminal.', options: [] },
+  }
+  vi.mocked(fetchCurrentRoom).mockResolvedValueOnce(base as never)
+  const exploration = mount(QuestDungeonModal, {
+    props: { quest: { id: 'quest-1', title: 'Wonders of Science' } as never, vaultId: 'vault-1' },
+    global: {
+      stubs: {
+        TerminalModal: { template: '<div><slot /><slot name="footer" /></div>' },
+      },
+    },
+  })
+  await flushPromises()
+  expect(exploration.get('figure img').attributes('src')).toBe(
+    '/assets/quest-rooms/vault-l1-r2.webp'
+  )
+  expect(exploration.find('.quest-dialogue').exists()).toBe(false)
+  expect(exploration.get('figure figcaption').text()).not.toContain('Check the terminal.')
+  exploration.unmount()
+
+  const combatStub = {
+    props: ['room', 'sceneImage', 'running', 'loading'],
+    template: '<div class="combat-scene" :data-src="sceneImage?.src" />',
+  }
+  vi.mocked(fetchCurrentRoom).mockResolvedValueOnce({
+    ...base,
+    node: { kind: 'combat', prompt: 'Defeat the guard.', options: [] },
+    combat_state: { round: 0, next_attack_team: 'A', fighters: [], events: [] },
+  } as never)
+  const combat = mount(QuestDungeonModal, {
+    props: { quest: { id: 'quest-1', title: 'Wonders of Science' } as never, vaultId: 'vault-1' },
+    global: {
+      stubs: {
+        TerminalModal: { template: '<div><slot /><slot name="footer" /></div>' },
+        SiteCombatScene: combatStub,
+      },
+    },
+  })
+  await flushPromises()
+  expect(combat.get('.combat-scene').attributes('data-src')).toBe(
+    '/assets/quest-rooms/vault-l1-r2.webp'
+  )
+  expect(combat.find('.quest-dialogue').exists()).toBe(false)
+  combat.unmount()
 })

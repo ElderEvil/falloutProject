@@ -521,7 +521,9 @@ class ApkBundle:
                 return file_id, path_id
         return None
 
-    def load_room_scene(self, fname: str, root_go_name: str) -> RoomScene:
+    def load_room_scene(
+        self, fname: str, root_go_name: str, *, include_inactive_root: bool = False
+    ) -> RoomScene:
         """Load a room prefab together with its legacy animation channels."""
         sf = self.files[fname]
         children: dict[int, list[int]] = {}
@@ -576,7 +578,11 @@ class ApkBundle:
 
         def visit(tid: int, parent_tid: int | None) -> None:
             go = go_of_t[tid]
-            if go is not None and not bool(getattr(go, "m_IsActive", True)):
+            if (
+                not (include_inactive_root and tid == root_t)
+                and go is not None
+                and not bool(getattr(go, "m_IsActive", True))
+            ):
                 return
             gname = go.m_Name if go is not None else ""
             parents[tid] = parent_tid
@@ -758,9 +764,13 @@ class ApkBundle:
                 )
         return clips
 
-    def load_room(self, fname: str, root_go_name: str) -> list[dict[str, Any]]:
+    def load_room(
+        self, fname: str, root_go_name: str, *, include_inactive_root: bool = False
+    ) -> list[dict[str, Any]]:
         """Load all mesh renderables under a room root game object."""
-        return self.load_room_scene(fname, root_go_name).renderables_at(None)
+        return self.load_room_scene(
+            fname, root_go_name, include_inactive_root=include_inactive_root
+        ).renderables_at(None)
 
     def find_texture(self, name: str) -> Image.Image:
         """Find and decode a named Texture2D in the bundle."""

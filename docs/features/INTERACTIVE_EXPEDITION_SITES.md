@@ -327,6 +327,18 @@ sequence with an explicit decision before the finale.
 | Wonders of Nature | Cross a trap, fight the radscorpions, then reach the scientist |
 | Wonders of Technology | Choose an approach, bypass a trap, fight the guards, then secure the prototype |
 
+**Room art and dialogue.** `scripts/extract_quest_rooms.py` renders 89 APK quest room prefabs
+(Standard, Industrial, Vault, Cave, RobCo and the themed quest families) into
+`frontend/public/assets/quest-rooms/`; `models/questRooms.ts` maps each pilot dungeon room to
+one scene. The waiting room and non-combat rooms show the scene (compact in short landscape,
+hidden there when the room has options so they stay in view),
+and combat passes it to `SiteCombatScene` as the battlefield backdrop.
+`scripts/extract_quest_dialogues.py` extracts the six pilot quests' `QuestLoc_*` English
+conversation beats into a small catalog, keeping NPC start lines and alternative reply pairs
+separate; `models/questRooms.ts` maps each beat to its authored finale or intro room.
+`QuestDungeonModal.vue` shows the mapped beat below the room options, with Enter first room in
+the footer while waiting. Missing mappings leave the plain terminal backdrop.
+
 **Dispatch and arrival.** From Quests, choose one to three eligible dwellers.
 The quest service locks the vault and reserves the party through the existing
 team flow. Pin the authored room sequence on dispatch. Replace the automatic

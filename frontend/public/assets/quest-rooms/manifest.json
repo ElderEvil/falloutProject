@@ -105,8 +105,7 @@
       "source_prefab": "sharedassets343.assets",
       "source_root": "MSH_QuestCave_L3_R2_optimized",
       "width": 1224,
-      "height": 400,
-      "floor_shift_y": 1.42
+      "height": 400
     },
     "cave-l4-r2": {
       "id": "cave-l4-r2",

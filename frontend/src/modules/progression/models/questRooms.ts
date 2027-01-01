@@ -80,11 +80,3 @@ export function getQuestRoomScene(
   const plan = getQuestRoomPlan(questTitle, roomName)
   return plan ? (QUEST_ROOM_SCENES[plan.scene] ?? null) : null
 }
-
-/** Conversation step shown in a dungeon room, when that room owns a dialogue beat. */
-export function getQuestDialogueStep(
-  questTitle: string | null | undefined,
-  roomName?: string | null
-): number | null {
-  return getQuestRoomPlan(questTitle, roomName)?.dialogueStep ?? null
-}

@@ -140,6 +140,7 @@ onMounted(() => {
           v-if="!combat"
           :scene="roomScene"
           :heading="room.room_name || quest.title"
+          :class="room.node.options?.length && 'short-landscape:hidden'"
         />
         <ExpeditionRoomStepper
           class="short-landscape:hidden"
@@ -206,7 +207,7 @@ onMounted(() => {
         <p v-if="room.outcome" role="status" class="text-sm text-theme-primary/80">
           {{ room.outcome }}
         </p>
-        <h3 class="font-bold" :class="combat && 'short-landscape:sr-only'">
+        <h3 class="font-bold short-landscape:text-sm" :class="combat && 'short-landscape:sr-only'">
           {{ room.node.question || room.node.prompt }}
         </h3>
         <div v-if="room.node.options?.length" class="flex flex-wrap gap-2">

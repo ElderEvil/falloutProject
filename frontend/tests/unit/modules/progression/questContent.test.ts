@@ -3,7 +3,6 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   QUEST_ROOM_SCENES,
-  getQuestDialogueStep,
   getQuestRoomPlan,
   getQuestRoomScene,
 } from '@/modules/progression/models/questRooms'
@@ -13,7 +12,9 @@ describe('quest room scenes', () => {
   it('ships an original WebP and matching manifest entry for every quest room', () => {
     const manifest = JSON.parse(
       readFileSync('public/assets/quest-rooms/manifest.json', 'utf8')
-    ) as { rooms: Record<string, { file: string; width: number; height: number }> }
+    ) as {
+      rooms: Record<string, { file: string; width: number; height: number; floor_shift_y?: number }>
+    }
     expect(Object.keys(QUEST_ROOM_SCENES)).toHaveLength(89)
     for (const [id, scene] of Object.entries(QUEST_ROOM_SCENES)) {
       expect(scene.id).toBe(id)
@@ -29,7 +30,12 @@ describe('quest room scenes', () => {
       expect(bytes.toString('ascii', 0, 4)).toBe('RIFF')
       expect(bytes.toString('ascii', 8, 12)).toBe('WEBP')
     }
-    expect(manifest.rooms['mausoleum-l1-r2']?.floor_shift_y).toBeDefined()
+    // Only the prefab authored above the floor is moved; a shifted room loses its ceiling.
+    expect(
+      Object.entries(manifest.rooms)
+        .filter(([, room]) => room.floor_shift_y)
+        .map(([id]) => id)
+    ).toEqual(['mausoleum-l1-r2'])
   })
 
   it('covers every authored interactive quest dungeon room and rejects unknown rooms', () => {
@@ -49,13 +55,13 @@ describe('quest room scenes', () => {
   })
 
   it('maps each conversation beat to the room where it belongs', () => {
-    expect(getQuestDialogueStep('Wonders of Nature', 'Ravine')).toBeNull()
-    expect(getQuestDialogueStep('Wonders of Nature', 'Field camp')).toBe(1)
-    expect(getQuestDialogueStep('Wonders of Science', 'Laboratory')).toBeNull()
-    expect(getQuestDialogueStep('Wonders of Science', 'Research wing')).toBe(1)
-    expect(getQuestDialogueStep('The De-Buggers', 'Cooling duct')).toBeNull()
-    expect(getQuestDialogueStep('The De-Buggers', 'Test bench')).toBe(2)
-    expect(getQuestDialogueStep('Vault 789', 'Sales desk')).toBe(1)
+    expect(getQuestRoomPlan('Wonders of Nature', 'Ravine')?.dialogueStep).toBeUndefined()
+    expect(getQuestRoomPlan('Wonders of Nature', 'Field camp')?.dialogueStep).toBe(1)
+    expect(getQuestRoomPlan('Wonders of Science', 'Laboratory')?.dialogueStep).toBeUndefined()
+    expect(getQuestRoomPlan('Wonders of Science', 'Research wing')?.dialogueStep).toBe(1)
+    expect(getQuestRoomPlan('The De-Buggers', 'Cooling duct')?.dialogueStep).toBeUndefined()
+    expect(getQuestRoomPlan('The De-Buggers', 'Test bench')?.dialogueStep).toBe(2)
+    expect(getQuestRoomPlan('Vault 789', 'Sales desk')?.dialogueStep).toBe(1)
   })
 })
 

@@ -130,9 +130,13 @@ def find_quest_roots(
 
 
 def normalize_floor_y(renderables: list[dict[str, Any]]) -> float:
-    """Shift a prefab whose root is authored above the cutaway floor into place."""
+    """Drop a prefab authored above the cutaway floor into place.
+
+    Geometry below the floor is left alone: a cave's backdrop dips under it, and
+    lifting the whole room to fit would crop the ceiling.
+    """
     min_y = min(float(renderable["verts"][:, 1].min()) for renderable in renderables)
-    if abs(min_y) <= 1.0:
+    if min_y <= 1.0:
         return 0.0
     delta = -0.15 - min_y
     for renderable in renderables:

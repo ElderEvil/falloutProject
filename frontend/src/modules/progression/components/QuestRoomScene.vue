@@ -4,7 +4,6 @@ import type { QuestRoomScene } from '../models/questRooms'
 defineProps<{
   scene: QuestRoomScene | null
   heading: string
-  description?: string
 }>()
 </script>
 
@@ -28,7 +27,6 @@ defineProps<{
       class="border-t border-theme-primary/20 px-3 py-1.5 text-xs text-theme-primary/80 short-landscape:hidden"
     >
       <span class="font-semibold text-theme-primary">{{ heading }}</span>
-      <template v-if="description"> · {{ description }}</template>
       · {{ scene.label }}
     </figcaption>
   </figure>

@@ -8,7 +8,10 @@ import ExpeditionRoomStepper from '@/modules/exploration/components/ExpeditionRo
 import { fetchCurrentRoom, playRoom } from '../api/quest'
 import { useToast } from '@/core/composables/useToast'
 import { useSound } from '@/core/composables/useSound'
+import { getQuestConversation } from '../models/questDialogues'
+import { getQuestRoomScene } from '../models/questRooms'
 import type { DungeonAction, DungeonRoom, VaultQuest } from '../models/quest'
+import QuestRoomScene from './QuestRoomScene.vue'
 
 const props = defineProps<{ quest: VaultQuest; vaultId: string }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
@@ -37,6 +40,14 @@ const advanceLabel = computed(() => {
   if (!room.value?.node || result.value || error.value) return ''
   if (combat.value) return combat.value.next_attack_team === 'A' ? 'Attack' : 'Enemy turn'
   return room.value.node.kind === 'finale' ? 'Complete and return' : ''
+})
+const roomScene = computed(() =>
+  getQuestRoomScene(props.quest.title, room.value?.room_name ?? null)
+)
+const roomDialogue = computed(() => {
+  if (!room.value) return null
+  const step = room.value.status === 'waiting' ? 1 : room.value.room_index + 1
+  return getQuestConversation(props.quest.title, step)
 })
 const result = computed(() => {
   switch (room.value?.status) {
@@ -117,6 +128,18 @@ onMounted(() => {
       <p v-else-if="!room" role="status">Checking party position…</p>
       <p v-else-if="result" role="status">{{ result }}</p>
       <template v-else-if="room.status === 'waiting'">
+        <QuestRoomScene :scene="roomScene" :heading="quest.title" class="short-landscape:hidden" />
+        <div
+          v-if="roomDialogue"
+          class="quest-dialogue rounded border border-theme-primary/25 bg-theme-primary/5 p-2 text-sm"
+        >
+          <p v-for="(line, index) in roomDialogue.lines" :key="index" class="flex gap-2">
+            <span class="shrink-0 font-bold uppercase text-theme-primary/70">{{
+              line.speaker === 'party' ? 'Party' : 'Contact'
+            }}</span>
+            <span>{{ line.text }}</span>
+          </p>
+        </div>
         <p>
           Your party has arrived. Explore {{ room.room_total }} rooms, then return home to claim
           rewards.
@@ -124,6 +147,13 @@ onMounted(() => {
         <Button :disabled="busy" @click="sync('enter')">Enter first room</Button>
       </template>
       <template v-else-if="room.node">
+        <QuestRoomScene
+          v-if="!combat"
+          :scene="roomScene"
+          :heading="room.room_name || quest.title"
+          :description="room.node.prompt"
+          class="short-landscape:hidden"
+        />
         <ExpeditionRoomStepper
           :class="combat && 'short-landscape:hidden'"
           :rooms="
@@ -180,10 +210,22 @@ onMounted(() => {
         >
           <SiteCombatScene
             :room="{ ...room, site_name: room.room_name || quest.title, status: 'in_room' }"
+            :scene-image="roomScene ? { src: roomScene.file, alt: roomScene.label } : null"
             :running="true"
             :loading="busy"
             @playing="playing = $event"
           />
+        </div>
+        <div
+          v-if="roomDialogue && !combat"
+          class="quest-dialogue rounded border border-theme-primary/25 bg-theme-primary/5 p-2 text-sm"
+        >
+          <p v-for="(line, index) in roomDialogue.lines" :key="index" class="flex gap-2">
+            <span class="shrink-0 font-bold uppercase text-theme-primary/70">{{
+              line.speaker === 'party' ? 'Party' : 'Contact'
+            }}</span>
+            <span>{{ line.text }}</span>
+          </p>
         </div>
         <p v-if="room.outcome" role="status" class="text-sm text-theme-primary/80">
           {{ room.outcome }}

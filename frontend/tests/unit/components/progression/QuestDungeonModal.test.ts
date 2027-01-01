@@ -68,3 +68,84 @@ it('clears the arrival notice on entry and keeps the next action in the footer',
   expect(wrapper.text().match(/RadAway/g)).toHaveLength(1)
   wrapper.unmount()
 })
+
+it('shows the APK room scene and quest dialogue while waiting', async () => {
+  const room = {
+    run_id: 'run-1',
+    room_index: 0,
+    room_total: 2,
+    turn: 0,
+    supplies: {},
+    members: [],
+    status: 'waiting',
+  }
+  vi.mocked(fetchCurrentRoom).mockResolvedValueOnce(room as never)
+  const wrapper = mount(QuestDungeonModal, {
+    props: { quest: { id: 'quest-1', title: 'Wonders of Science' } as never, vaultId: 'vault-1' },
+    global: {
+      stubs: {
+        TerminalModal: { template: '<div><slot /><slot name="footer" /></div>' },
+      },
+    },
+  })
+  await flushPromises()
+
+  expect(wrapper.get('figure img').attributes('src')).toBe('/assets/quest-rooms/vault-l1-r2.webp')
+  expect(wrapper.get('.quest-dialogue').text()).toContain('Contact')
+  expect(wrapper.get('.quest-dialogue').text()).toContain('Dr. Hurfburg')
+  wrapper.unmount()
+})
+
+it('passes the current room scene into combat and shows it for non-combat rooms', async () => {
+  const base = {
+    run_id: 'run-1',
+    room_index: 0,
+    room_total: 2,
+    turn: 0,
+    supplies: {},
+    members: [],
+    status: 'playing',
+    room_name: 'Laboratory',
+    node: { kind: 'choice', prompt: 'Check the terminal.', options: [] },
+  }
+  vi.mocked(fetchCurrentRoom).mockResolvedValueOnce(base as never)
+  const exploration = mount(QuestDungeonModal, {
+    props: { quest: { id: 'quest-1', title: 'Wonders of Science' } as never, vaultId: 'vault-1' },
+    global: {
+      stubs: {
+        TerminalModal: { template: '<div><slot /><slot name="footer" /></div>' },
+      },
+    },
+  })
+  await flushPromises()
+  expect(exploration.get('figure img').attributes('src')).toBe(
+    '/assets/quest-rooms/vault-l1-r2.webp'
+  )
+  expect(exploration.get('.quest-dialogue').text()).toContain('Nuka-Cola Quantum!')
+  exploration.unmount()
+
+  const combatStub = {
+    props: ['room', 'sceneImage', 'running', 'loading'],
+    template: '<div class="combat-scene" :data-src="sceneImage?.src" />',
+  }
+  vi.mocked(fetchCurrentRoom).mockResolvedValueOnce({
+    ...base,
+    node: { kind: 'combat', prompt: 'Defeat the guard.', options: [] },
+    combat_state: { round: 0, next_attack_team: 'A', fighters: [], events: [] },
+  } as never)
+  const combat = mount(QuestDungeonModal, {
+    props: { quest: { id: 'quest-1', title: 'Wonders of Science' } as never, vaultId: 'vault-1' },
+    global: {
+      stubs: {
+        TerminalModal: { template: '<div><slot /><slot name="footer" /></div>' },
+        SiteCombatScene: combatStub,
+      },
+    },
+  })
+  await flushPromises()
+  expect(combat.get('.combat-scene').attributes('data-src')).toBe(
+    '/assets/quest-rooms/vault-l1-r2.webp'
+  )
+  expect(combat.find('.quest-dialogue').exists()).toBe(false)
+  combat.unmount()
+})

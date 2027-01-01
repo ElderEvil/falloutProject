@@ -5,7 +5,10 @@ defineProps<{ lines: string[]; subdued?: boolean }>()
 </script>
 
 <template>
-  <ul v-if="lines.length > 0" class="mt-2 flex flex-col gap-1">
+  <ul
+    v-if="lines.length > 0"
+    class="mt-2 flex flex-col gap-1 short-landscape:mt-0 short-landscape:flex-row short-landscape:flex-wrap short-landscape:gap-x-3"
+  >
     <li
       v-for="(line, index) in lines"
       :key="index"

@@ -396,7 +396,6 @@ describe('ExpeditionSiteModal', () => {
     const store = useExpeditionSiteStore()
     const scene = wrapper.getComponent(WastelandScene)
 
-    expect(scene.props('frame')).toBe('encounter')
     expect(scene.props('scene')).toBe('supermarket_interior')
     const initialSceneProps = { ...scene.props() }
     expect(wrapper.text()).not.toContain('Room 1 /')
@@ -633,6 +632,22 @@ describe('ExpeditionSiteModal', () => {
     const option = buttonByText(wrapper, 'Disarm the wires')!
     expect(option.attributes('title')).toBe('Perception check · Difficulty 1 · 95% success')
     expect(option.attributes('aria-label')).toContain('Perception check')
+  })
+
+  it('describes each room of a multi-room site', async () => {
+    const wrapper = await mountRoom(choiceRoom)
+    expect(wrapper.text()).toContain('The forecourt is quiet.')
+  })
+
+  it('only offers combat in rooms that have a fight', async () => {
+    const wrapper = await mountRoom(choiceRoom)
+    expect(wrapper.text()).not.toContain('Start combat when ready')
+    useExpeditionSiteStore().room = {
+      ...choiceRoom,
+      node: { kind: 'combat', prompt: 'Secure the supplies.' },
+    }
+    await flushPromises()
+    expect(wrapper.text()).toContain('Start combat when ready')
   })
 
   it('uses the full-width room card and stepper for multi-room stat checks', async () => {

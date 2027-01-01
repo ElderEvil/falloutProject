@@ -11,13 +11,11 @@ import {
   WASTELAND_SCENES,
   widestSceneImage,
   type WastelandSceneId,
-  type WastelandSceneFrame,
 } from '../models/wastelandScenes'
 
 const props = withDefaults(
   defineProps<{
     scene?: WastelandSceneId | null
-    frame?: WastelandSceneFrame
     heading: string
     description?: string
     dwellerName?: string
@@ -31,7 +29,6 @@ const props = withDefaults(
     pet?: components['schemas']['CombatPet'] | null
   }>(),
   {
-    frame: 'wide',
     description: '',
     dwellerName: '',
     dwellerModel: undefined,
@@ -58,10 +55,7 @@ const { url: sceneImage, onError: imageFailed } = useFallbackImage(() => [fullIm
     class="overflow-hidden rounded-lg border border-theme-primary/30 bg-surface-sunken"
     :aria-label="heading"
   >
-    <div
-      class="relative overflow-hidden bg-surface-sunken"
-      :class="frame === 'encounter' ? 'aspect-[50/37]' : 'aspect-video'"
-    >
+    <div class="relative aspect-video overflow-hidden bg-surface-sunken">
       <img
         v-if="fullImage && sceneImage"
         :src="sceneImage"
@@ -75,9 +69,8 @@ const { url: sceneImage, onError: imageFailed } = useFallbackImage(() => [fullIm
         :height="fullImage.height"
         :alt="artwork?.label ?? heading"
         :class="[
-          'absolute inset-0 h-full w-full',
+          'absolute inset-0 h-full w-full object-contain',
           dwellerName && 'saturate-[.68] brightness-[.89] sepia-[.16]',
-          frame === 'encounter' ? 'object-cover' : 'object-contain',
         ]"
         decoding="async"
         @error="imageFailed"

@@ -233,7 +233,7 @@ for (const width of [390, 1280]) {
     const backdrop = journey.getByAltText('Desert highway')
     const before = await backdrop.boundingBox()
     expect(before).not.toBeNull()
-    expect(before!.width / before!.height).toBeCloseTo(50 / 37, 2)
+    expect(before!.width / before!.height).toBeCloseTo(16 / 9, 2)
     releaseImage()
     await expect
       .poll(() => backdrop.evaluate((image: HTMLImageElement) => image.naturalWidth))

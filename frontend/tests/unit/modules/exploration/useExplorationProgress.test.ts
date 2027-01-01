@@ -70,6 +70,13 @@ describe('getTimeRemaining', () => {
     expect(getTimeRemaining(returning, at('13:00'))).toBe('Returning — 30m remaining')
   })
 
+  it('counts a map roam down to its faster return, and a dispatch to its arrival', () => {
+    const roam = { ...exploration, pos_x: 10 } as Exploration
+    expect(getTimeRemaining(roam, at('13:00'))).toBe('2h 0m remaining')
+    const dispatched = { ...roam, target_location_id: 'red-rocket' } as Exploration
+    expect(getTimeRemaining(dispatched, at('13:00'))).toBe('3h 0m remaining')
+  })
+
   it('freezes remaining time while an encounter is paused', () => {
     const paused = { ...exploration, paused_at: '2026-08-21T13:00:00Z' } as Exploration
     expect(getTimeRemaining(paused, at('20:00'))).toBe(getTimeRemaining(exploration, at('13:00')))

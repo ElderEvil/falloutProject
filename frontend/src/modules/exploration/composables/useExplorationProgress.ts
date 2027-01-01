@@ -19,6 +19,14 @@ function effectiveNow(exploration: Exploration, nowMs: number): number {
   return exploration.paused_at ? parseStartTimeMs(exploration.paused_at) : nowMs
 }
 
+/** A roam on the map walks out for half its planned hours and home twice as fast. */
+export const roamHours = (duration: number) => duration * 0.75
+
+function plannedMs({ duration, pos_x, target_location_id }: Exploration): number {
+  const roams = pos_x != null && !target_location_id
+  return (roams ? roamHours(duration) : duration) * 3600 * 1000
+}
+
 export function getProgressPercentage(exploration: Exploration, nowMs = Date.now()): number {
   const currentMs = effectiveNow(exploration, nowMs)
   if (exploration.status === 'returning') {
@@ -28,7 +36,7 @@ export function getProgressPercentage(exploration: Exploration, nowMs = Date.now
   }
   if (exploration.status !== 'active') return 100
   const start = parseStartTimeMs(exploration.start_time)
-  return linearProgress(start, start + exploration.duration * 3600 * 1000, currentMs)
+  return linearProgress(start, start + plannedMs(exploration), currentMs)
 }
 
 export function getTimeRemaining(exploration: Exploration, nowMs = Date.now()): string {
@@ -40,7 +48,7 @@ export function getTimeRemaining(exploration: Exploration, nowMs = Date.now()): 
     return `Returning — ${formatRemaining(remaining)}`
   }
   const progress = getProgressPercentage(exploration, nowMs)
-  const remaining = exploration.duration * 3600 * (1 - progress / 100)
+  const remaining = (plannedMs(exploration) / 1000) * (1 - progress / 100)
   if (remaining <= 0) return 'Complete!'
   return formatRemaining(remaining)
 }

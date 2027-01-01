@@ -169,10 +169,31 @@ class TestSpatialMovement:
         forward_end = exploration.start_time + timedelta(hours=2)
         mid = await exploration_service.advance(async_session, exploration.id, now=forward_end + timedelta(seconds=1))
         assert (mid.status, mid.pos_y) == (ExplorationStatus.RETURNING, pytest.approx(origin[1] - SPEED * 2, abs=1e-6))
-        arrived = await exploration_service.advance(async_session, exploration.id, now=forward_end + timedelta(hours=2))
+        # Two hours out, one hour home: halfway back after thirty minutes.
+        halfway = await exploration_service.advance(
+            async_session, exploration.id, now=forward_end + timedelta(minutes=30)
+        )
+        assert halfway.pos_y == pytest.approx(origin[1] - SPEED, abs=1e-6)
+        arrived = await exploration_service.advance(async_session, exploration.id, now=forward_end + timedelta(hours=1))
         assert (arrived.status, arrived.pos_x, arrived.pos_y) == (
             ExplorationStatus.RETURNING,
             pytest.approx(origin[0], abs=1e-6),
             pytest.approx(origin[1], abs=1e-6),
         )
-        assert arrived.return_completes_at == pytest.approx(forward_end + timedelta(hours=2), abs=timedelta(seconds=1))
+        assert arrived.return_completes_at == pytest.approx(forward_end + timedelta(hours=1), abs=timedelta(seconds=1))
+
+    async def test_a_run_already_walking_home_keeps_its_arrival_time_without_jumping(
+        self, async_session: AsyncSession, vault: Vault, dweller: Dweller
+    ) -> None:
+        exploration, origin = await _depart(async_session, vault, dweller, heading=0)
+        forward_end = exploration.start_time + timedelta(hours=2)
+        returning = await exploration_service.advance(
+            async_session, exploration.id, now=forward_end + timedelta(seconds=1)
+        )
+        # Saved before the trip home got faster: two hours out, two hours back.
+        returning.return_completes_at = forward_end + timedelta(hours=2)
+        await async_session.commit()
+
+        halfway = await exploration_service.advance(async_session, exploration.id, now=forward_end + timedelta(hours=1))
+
+        assert halfway.pos_y == pytest.approx(origin[1] - SPEED, abs=1e-6)

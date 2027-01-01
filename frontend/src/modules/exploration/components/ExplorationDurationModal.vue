@@ -6,6 +6,8 @@ import { Button } from '@/core/components/ui/button'
 import { Slider } from '@/core/components/ui/slider'
 import TerminalModal from '@/core/components/common/TerminalModal.vue'
 import TerminalModalActions from '@/core/components/common/TerminalModalActions.vue'
+import { formatDuration } from '@/core/utils/time'
+import { roamHours } from '@/modules/exploration/composables/useExplorationProgress'
 import { COMPASS_LABELS, compassLabel, formatHeading } from '@/modules/map/utils/bearing'
 
 // Clockwise from north, around the dial's central needle.
@@ -62,6 +64,11 @@ const DURATION_DEFAULT = 4
 const DEFAULT_STIMPAKS = 5
 const DEFAULT_RADAWAYS = 5
 const DWELLER_MAX_SUPPLIES = 15
+
+// The walk home is twice as fast, so a map trip ends before its full duration.
+const homeIn = computed(() =>
+  formatDuration(roamHours(selectedDuration.value) * 3600, { omitZeroHours: true })
+)
 
 const bearing = computed(() => selectedHeading.value ?? props.headingDegrees)
 const activeDialLabel = computed(() =>
@@ -142,7 +149,9 @@ const sliderClass =
         <div class="flex items-center justify-between font-bold">
           <span class="flex items-center gap-2"
             ><Icon icon="mdi:clock-outline" /> Duration
-            <span class="text-xs font-normal text-theme-primary/75">1–24h</span></span
+            <span class="text-xs font-normal text-theme-primary/75">{{
+              canReroll ? `home in ${homeIn}` : '1–24h'
+            }}</span></span
           >
           <output class="rounded-sm bg-theme-primary px-2 text-primary-foreground tabular-nums"
             >{{ selectedDuration }}h</output

@@ -17,7 +17,7 @@ from app.utils.serialize import serialize_naive_utc_datetime
 from app.utils.time import utcnow
 from app.utils.types import UTCDateTime
 
-# The trip home takes half the time the dweller spent exploring.
+# The trip home takes half the time the same way took outward.
 RETURN_LEG_FRACTION = 0.5
 
 
@@ -244,12 +244,21 @@ class Exploration(BaseUUIDModel, ExplorationBase, TimeStampMixin, table=True):
             self.route = road_routes.back(self.route, road_routes.hours_at(self.route, (pos_x, pos_y)))
 
     def return_hours(self) -> float:
-        """How long the walk home takes from where the run stands (call after aim_home)."""
+        """How long the trip home takes from where the run stands (call after aim_home)."""
         from app.core.game_config import game_config
 
         if self.route:
-            return self.route[-1][2]
-        return self._spatial_traveled() * game_config.exploration.dispatch.travel_hours_per_unit
+            return self.route[-1][2] * RETURN_LEG_FRACTION
+        return self._spatial_traveled() * game_config.exploration.dispatch.travel_hours_per_unit * RETURN_LEG_FRACTION
+
+    def return_progress(self, now: datetime) -> float:
+        """Share of the way home covered by *now*, from the leg's own timestamps (0-1)."""
+        if self.return_started_at is None or self.return_completes_at is None:
+            return 0.0
+        leg = (self.return_completes_at - self.return_started_at).total_seconds()
+        if leg <= 0:
+            return 1.0
+        return min(1.0, max(0.0, (now - self.return_started_at).total_seconds() / leg))
 
     def start_return(self, *, recalled: bool = False) -> None:
         """Begin the trip home, lasting half the time spent exploring."""
@@ -258,8 +267,6 @@ class Exploration(BaseUUIDModel, ExplorationBase, TimeStampMixin, table=True):
         self.return_started_at = now
         if self.heading_degrees is not None:
             self.aim_home()
-            # Spatial runs retrace the traveled path at the same speed: the return leg lasts as long as the outbound
-            # phase, not the old half rule.
             self.return_completes_at = now + timedelta(hours=self.return_hours())
         else:
             self.return_completes_at = now + timedelta(seconds=int(exploring_seconds * RETURN_LEG_FRACTION))

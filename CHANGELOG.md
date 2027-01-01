@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.249.0 (2027-01-01)
+
+### Features
+
+* bring dwellers home from the map twice as fast ([#2200](https://github.com/ElderEvil/falloutProject/issues/2200)) fee6725
+
 ## 3.248.0 (2027-01-01)
 
 ### Features

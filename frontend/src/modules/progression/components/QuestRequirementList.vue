@@ -49,14 +49,14 @@ function requirementIcon(req: QuestRequirement): string {
 
 <template>
   <QuestDetailRow label="Needs">
-    <ul class="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+    <ul class="flex min-w-0 flex-wrap gap-x-5 gap-y-1.5">
       <li
         v-for="req in requirements"
         :key="req.id"
-        class="prerequisite-item inline-flex items-center gap-1 wrap-anywhere"
+        class="prerequisite-item inline-flex items-center gap-2 wrap-anywhere"
         :class="isMet(req) ? 'met text-theme-primary' : 'unmet text-quest-locked'"
       >
-        <Icon :icon="requirementIcon(req)" class="shrink-0" />
+        <Icon :icon="requirementIcon(req)" class="shrink-0 text-xl" />
         <span>
           <template v-if="req.requirement_type === 'level' && req.requirement_data">
             Level {{ req.requirement_data.level || 1 }}+ dweller

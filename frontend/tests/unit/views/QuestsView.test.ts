@@ -415,6 +415,21 @@ describe('QuestsView', () => {
       expect(wrapper.text()).not.toContain('Hidden Daily')
     })
 
+    it('keeps a locked dungeon on the board with what the party still needs', async () => {
+      await mountWithQuests([
+        quest({
+          title: 'Vault 789',
+          can_pack_supplies: true,
+          is_locked: true,
+          lock_reason: 'Need a dweller at level 20 or higher',
+        }),
+      ])
+      await selectTab(1)
+
+      expect(wrapper.text()).toContain('Dungeons (1)')
+      expect(wrapper.text()).toContain('Need a dweller at level 20 or higher')
+    })
+
     it('shows the empty state when no active quests', async () => {
       await mountWithQuests([])
       await selectTab(0)

@@ -56,20 +56,20 @@
             "id": "climb",
             "label": "Climb down",
             "stat": "strength",
-            "difficulty": 2,
+            "difficulty": 5,
             "failure": {
-              "trap_damage_min": 4,
-              "trap_damage_max": 8
+              "trap_damage_min": 10,
+              "trap_damage_max": 16
             }
           },
           {
             "id": "jump",
             "label": "Leap the gap",
             "stat": "agility",
-            "difficulty": 2,
+            "difficulty": 4,
             "failure": {
-              "trap_damage_min": 4,
-              "trap_damage_max": 8
+              "trap_damage_min": 16,
+              "trap_damage_max": 26
             }
           }
         ]
@@ -117,20 +117,20 @@
             "id": "hack",
             "label": "Hack the panel",
             "stat": "intelligence",
-            "difficulty": 3,
+            "difficulty": 5,
             "failure": {
-              "trap_damage_min": 3,
-              "trap_damage_max": 6
+              "trap_damage_min": 10,
+              "trap_damage_max": 16
             }
           },
           {
             "id": "sneak",
             "label": "Slip past",
             "stat": "agility",
-            "difficulty": 3,
+            "difficulty": 4,
             "failure": {
-              "trap_damage_min": 3,
-              "trap_damage_max": 6
+              "trap_damage_min": 16,
+              "trap_damage_max": 26
             }
           }
         ]
@@ -148,10 +148,10 @@
             "id": "cut",
             "label": "Cut the right wire",
             "stat": "perception",
-            "difficulty": 2,
+            "difficulty": 4,
             "failure": {
-              "trap_damage_min": 5,
-              "trap_damage_max": 10
+              "trap_damage_min": 12,
+              "trap_damage_max": 20
             }
           }
         ]
@@ -232,20 +232,20 @@
             "id": "ground",
             "label": "Ground the cable",
             "stat": "intelligence",
-            "difficulty": 1,
+            "difficulty": 3,
             "failure": {
-              "trap_damage_min": 2,
-              "trap_damage_max": 4
+              "trap_damage_min": 8,
+              "trap_damage_max": 14
             }
           },
           {
             "id": "swing",
             "label": "Swing around it",
             "stat": "agility",
-            "difficulty": 1,
+            "difficulty": 2,
             "failure": {
-              "trap_damage_min": 2,
-              "trap_damage_max": 4
+              "trap_damage_min": 12,
+              "trap_damage_max": 20
             }
           }
         ]
@@ -274,20 +274,20 @@
             "id": "fans",
             "label": "Reverse the cooling fans",
             "stat": "intelligence",
-            "difficulty": 2,
+            "difficulty": 3,
             "failure": {
-              "trap_damage_min": 2,
-              "trap_damage_max": 6
+              "trap_damage_min": 8,
+              "trap_damage_max": 14
             }
           },
           {
             "id": "bait",
             "label": "Lay a trail of crumbs",
             "stat": "perception",
-            "difficulty": 1,
+            "difficulty": 2,
             "failure": {
-              "trap_damage_min": 2,
-              "trap_damage_max": 5
+              "trap_damage_min": 12,
+              "trap_damage_max": 20
             }
           }
         ]
@@ -364,20 +364,20 @@
             "id": "brake",
             "label": "Hold the brake",
             "stat": "strength",
-            "difficulty": 2,
+            "difficulty": 4,
             "failure": {
-              "trap_damage_min": 2,
-              "trap_damage_max": 7
+              "trap_damage_min": 10,
+              "trap_damage_max": 16
             }
           },
           {
             "id": "climb",
             "label": "Climb the service rail",
             "stat": "agility",
-            "difficulty": 2,
+            "difficulty": 3,
             "failure": {
-              "trap_damage_min": 2,
-              "trap_damage_max": 7
+              "trap_damage_min": 15,
+              "trap_damage_max": 25
             }
           }
         ]

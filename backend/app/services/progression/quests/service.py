@@ -318,7 +318,14 @@ class QuestService:
             dweller.status = DwellerStatusEnum.QUESTING
             dweller.room_id = None
 
-        interactive = dungeon.dispatch(db_session, quest, vault_id, [m.dweller_id for m in members], packed)
+        interactive = dungeon.dispatch(
+            db_session,
+            quest,
+            vault_id,
+            [m.dweller_id for m in members],
+            packed,
+            level=availability.highest_mandatory_level_requirement(quest),
+        )
         link.encounter_snapshot = (
             None if interactive else self._roll_mishap(quest, self._danger_snapshot(quest, party_dwellers))
         )

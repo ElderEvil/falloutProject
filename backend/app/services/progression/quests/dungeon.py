@@ -18,16 +18,23 @@ from app.models.quest import Quest
 from app.models.vault_quest import QuestDungeonRun, VaultQuestCompletionLink
 from app.options.identity_modifiers import effective_stat
 from app.options.races import can_use_radaway
-from app.schemas.expedition import NodeOptionView, SiteNodeView, SiteRoom
+from app.schemas.expedition import NodeBranch, NodeOptionView, SiteNodeView, SiteRoom
 from app.schemas.quest import DungeonAction, DungeonMember, QuestDungeonView, QuestRead, QuestSupplies
 from app.services.catalog_service import EXPLORATION_DIR
 from app.services.exploration.checks import roll_check, success_odds
-from app.services.exploration.site_combat_service import combat_view, resolve_turn, room_combat
+from app.services.exploration.site_combat_service import combat_view, damage_per_turn, resolve_turn, room_combat
 from app.services.notification_service import notification_service
+from app.utils.dwellers import level_progress
 from app.utils.exceptions import ResourceConflictException, ValidationException, ensure_found
 from app.utils.quest_duration import quest_return_leg_minutes
 from app.utils.radiation import apply_health_gain, radiation_removal_amount, stimpack_heal_amount
 from app.utils.time import utcnow
+
+# An encounter's total strength follows the quest's required level, whichever enemies share it: a minimum-level solo run is
+# a gamble while a prepared party usually wins. Runs dispatched before levels were saved keep the old flat numbers.
+ENEMY_HEALTH_PER_LEVEL = 6
+ENEMY_DAMAGE_PER_TURN = 0.18  # Share of a minimum-level dweller's full health.
+LEGACY_ENEMY_SCALES = (0.3, 0.12)
 
 
 @cache
@@ -35,7 +42,7 @@ def _catalog() -> dict[str, list[SiteRoom]]:
     return TypeAdapter(dict[str, list[SiteRoom]]).validate_json((EXPLORATION_DIR / "quest_dungeons.json").read_bytes())
 
 
-def _pilot(quest: Quest | QuestRead) -> bool:
+def is_dungeon(quest: Quest | QuestRead) -> bool:
     return game_config.features.quest_dungeons and quest.quest_type == QuestType.SIDE and quest.title in _catalog()
 
 
@@ -43,7 +50,7 @@ async def annotate_board(db: AsyncSession, vault_id: UUID, reads: Sequence[Quest
     active = [q for q in reads if q.started_at and not q.return_started_at and not q.is_completed]
     statuses = await crud.quest_crud.dungeon_statuses(db, vault_id) if active else {}
     for quest in reads:
-        quest.can_pack_supplies = not quest.started_at and _pilot(quest)
+        quest.can_pack_supplies = not quest.started_at and is_dungeon(quest)
         quest.dungeon_status = statuses.get(quest.id)
         if quest.dungeon_status in (Status.WAITING, Status.PLAYING):
             quest.rush_price_bottles = None
@@ -52,7 +59,7 @@ async def annotate_board(db: AsyncSession, vault_id: UUID, reads: Sequence[Quest
 async def pack(db: AsyncSession, vault_id: UUID, quest: Quest, supplies: QuestSupplies | None) -> dict[str, int]:
     if not supplies or not (supplies.stimpaks or supplies.radaways):
         return {}
-    if not _pilot(quest):
+    if not is_dungeon(quest):
         raise ValidationException("This quest does not accept supplies")
     stock = await storage_crud.get_by_vault_for_update(db, vault_id)
     if not stock or stock.stimpack < supplies.stimpaks or stock.radaway < supplies.radaways:
@@ -86,8 +93,10 @@ def _treat(run: QuestDungeonRun, party: list[Dweller], action: DungeonAction) ->
     run.flags = {**run.flags, "outcome": f"{member.first_name} used one {action.action}."}
 
 
-def dispatch(db: AsyncSession, quest: Quest, vault_id: UUID, party_ids: list[UUID], packed: dict[str, int]) -> bool:
-    if not _pilot(quest):
+def dispatch(
+    db: AsyncSession, quest: Quest, vault_id: UUID, party_ids: list[UUID], packed: dict[str, int], *, level: int
+) -> bool:
+    if not is_dungeon(quest):
         return False
     rooms = _catalog()[quest.title]
     db.add(
@@ -98,6 +107,7 @@ def dispatch(db: AsyncSession, quest: Quest, vault_id: UUID, party_ids: list[UUI
             rooms=[room.model_dump(mode="json", exclude_defaults=True) for room in rooms],
             content_version=1,
             supplies=packed,
+            flags={"level": level},
         )
     )
     return True
@@ -203,8 +213,33 @@ async def current_view(db: AsyncSession, vault_id: UUID, quest_id: UUID) -> Ques
     return _view(run, await _party(db, run, lock=False) if run.status == Status.PLAYING else [])
 
 
+def _level_health(run: QuestDungeonRun) -> int | None:
+    """Full health of an ordinary dweller at the quest's required level; None for a run saved without one."""
+    level = run.flags.get("level")
+    return level_progress(level)[0] if level else None
+
+
+def _enemy_scales(run: QuestDungeonRun, room: SiteRoom) -> tuple[float, float]:
+    health = _level_health(run)
+    if health is None:
+        return LEGACY_ENEMY_SCALES
+    enemies = room_combat(room, None, 1, 1)["opponents"]
+    # Three fighters also share the damage, so a bigger party meets tougher enemies.
+    crowd = (len(run.party_ids) + 1) / 2
+    return (
+        ENEMY_HEALTH_PER_LEVEL * run.flags["level"] * crowd / sum(enemy["max_hp"] for enemy in enemies),
+        ENEMY_DAMAGE_PER_TURN * health / damage_per_turn(sum(enemy["power"] for enemy in enemies)),
+    )
+
+
+def _trap_damage(run: QuestDungeonRun, branch: NodeBranch) -> int:
+    """Authored trap damage is a percentage of full health at the quest's level."""
+    damage = random.randint(branch.trap_damage_min or 0, branch.trap_damage_max or 0)
+    return round(damage * (_level_health(run) or 100) / 100)
+
+
 def _start_combat(run: QuestDungeonRun, room: SiteRoom, party: list[Dweller]) -> None:
-    combat = room_combat(room, party, 0.3, 0.12)
+    combat = room_combat(room, party, *_enemy_scales(run, room))
     combat["downed"] = run.flags.get("downed", [])
     run.flags = {**run.flags, "combat": combat}
 
@@ -244,7 +279,7 @@ def _resolve(run: QuestDungeonRun, party: list[Dweller], action: DungeonAction) 
         actor = _leader(living, option.stat)
         passed = roll_check(effective_stat(actor, option.stat), option.difficulty)
         branch = option.success if passed else option.failure
-        damage = random.randint(branch.trap_damage_min or 0, branch.trap_damage_max or 0)
+        damage = _trap_damage(run, branch)
         flags["outcome"] = f"{actor.first_name} succeeded." if passed else f"{actor.first_name} took {damage} damage."
         if damage >= actor.health:
             flags["downed"] = [*flags.get("downed", []), str(actor.id)]

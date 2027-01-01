@@ -252,7 +252,8 @@ function processNotification(
         useEnvoyStore().announceRaid(vaultId, raidId, message)
         return
       }
-      showAnimation()
+      // An arrived dungeon party still has its rooms ahead: nothing to celebrate yet.
+      if (meta?.event !== 'quest_waiting') showAnimation()
       if (action) {
         const answer = action === 'Answer'
         const show = answer ? toast.warning : toast.info

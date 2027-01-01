@@ -258,13 +258,15 @@ export function questTypeLabel(questType: string | null | undefined): string {
   return capitalize(normalized)
 }
 
-const QUEST_TYPE_GROUP_ORDER = ['daily', 'repeatable', 'event', 'other'] as const
+const QUEST_TYPE_GROUP_ORDER = ['dungeon', 'daily', 'repeatable', 'event', 'other'] as const
 
-/** Rotating pools first, followed by one group for the remaining quests. */
+/** Playable dungeons first, then rotating pools, followed by one group for the remaining quests. */
 export function groupQuestsByType(quests: VaultQuest[]) {
   const buckets = new Map<(typeof QUEST_TYPE_GROUP_ORDER)[number], VaultQuest[]>()
   for (const quest of quests) {
-    const type = QUEST_TYPE_GROUP_ORDER.find((group) => group === quest.quest_type) ?? 'other'
+    const type = quest.can_pack_supplies
+      ? 'dungeon'
+      : (QUEST_TYPE_GROUP_ORDER.find((group) => group === quest.quest_type) ?? 'other')
     const bucket = buckets.get(type) ?? []
     bucket.push(quest)
     buckets.set(type, bucket)
@@ -272,7 +274,12 @@ export function groupQuestsByType(quests: VaultQuest[]) {
   return QUEST_TYPE_GROUP_ORDER.flatMap((type) => {
     const entries = buckets.get(type)
     if (!entries) return []
-    const label = type === 'other' ? 'Other quests' : `${questTypeLabel(type)} quests`
+    const label =
+      type === 'dungeon'
+        ? 'Dungeons'
+        : type === 'other'
+          ? 'Other quests'
+          : `${questTypeLabel(type)} quests`
     return [{ type, label, quests: entries }]
   })
 }

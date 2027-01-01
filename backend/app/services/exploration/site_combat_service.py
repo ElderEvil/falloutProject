@@ -23,6 +23,11 @@ SITE_DAMAGE_CAP_PER_TURN = 0.25
 SITE_DAMAGE_CAP_PER_SECOND = SITE_DAMAGE_CAP_PER_TURN / TURN_SECONDS
 
 
+def damage_per_turn(power: float) -> float:
+    """Uncapped damage one basic attack deals at this combat power."""
+    return power / 5 * TURN_SECONDS
+
+
 def initial_combat(site: SiteDefinition, party: list[Dweller] | None = None) -> dict:
     if site.encounter is None:
         raise ValidationException(f"Missing encounter in {site.id}")
@@ -99,13 +104,13 @@ def encounter_threat(site: SiteDefinition, dweller: Dweller) -> Literal["low", "
     """Estimate health pressure from actual equipment/current HP, using the site damage cap."""
     player = participant_from_dweller(dweller)
     enemies = _opponents(initial_combat(site))
-    player_damage = player.power / 5 * TURN_SECONDS
+    player_damage = damage_per_turn(player.power)
     incoming_cap = player.max_health * SITE_DAMAGE_CAP_PER_SECOND * TURN_SECONDS
     expected = 0.0
     for index, enemy in enumerate(enemies):
         enemy_cap = enemy.max_health * SITE_DAMAGE_CAP_PER_SECOND * TURN_SECONDS
         turns = enemy.health / max(0.1, min(player_damage, enemy_cap))
-        expected += turns * sum(min(other.power / 5 * TURN_SECONDS, incoming_cap) for other in enemies[index:])
+        expected += turns * sum(min(damage_per_turn(other.power), incoming_cap) for other in enemies[index:])
     ratio = expected / max(1, player.health)
     return "low" if ratio < 0.5 else "moderate" if ratio < 0.9 else "high"
 

@@ -10,6 +10,13 @@
     }
 }
 
+/* A phone held sideways: room to spare across, almost none down. */
+@custom-variant short-landscape {
+    @media (width >= 40rem) and (height <= 32rem) {
+        @slot;
+    }
+}
+
 @theme {
     /* Fixed Barbershop dye pigments, independent of terminal theme. */
     --color-dye-violet: #440769;

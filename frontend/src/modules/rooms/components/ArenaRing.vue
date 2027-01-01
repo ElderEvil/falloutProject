@@ -234,7 +234,7 @@ const actionFor = (fighter: ArenaFighter) => {
       :class="{
         'arena-ring--fixed': fixedControls,
         'arena-ring--encounter': encounter,
-        'arena-ring--wide': encounter && wideSceneImageUrl,
+        'arena-ring--wide': encounter && (contained || wideSceneImageUrl),
         'relative w-full': !contained,
         absolute: contained,
       }"
@@ -243,7 +243,7 @@ const actionFor = (fighter: ArenaFighter) => {
       <picture v-if="scene">
         <source
           v-if="wideSceneImageUrl"
-          media="(min-width: 1024px)"
+          media="(min-width: 1024px), (min-width: 40rem) and (max-height: 32rem)"
           :srcset="wideSceneSrcset ?? wideSceneImageUrl"
           sizes="calc(100vw - 24rem)"
         />
@@ -752,7 +752,8 @@ const actionFor = (fighter: ArenaFighter) => {
   min-height: 0;
   aspect-ratio: 50 / 37;
 }
-@media (min-width: 1024px) {
+/* Phones held sideways get the wide arena too: width is the room they have. */
+@media (min-width: 1024px), (min-width: 40rem) and (max-height: 32rem) {
   .arena-ring--wide {
     aspect-ratio: 16 / 9;
   }

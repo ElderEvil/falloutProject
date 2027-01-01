@@ -77,7 +77,7 @@ const attrs = useAttrs()
 
 const labelClasses = computed(() =>
   cn(
-    'mt-1 text-[0.65rem] font-bold uppercase leading-tight tracking-[0.1em] text-theme-primary/55',
+    'page-header-metric-label mt-1 text-[0.65rem] font-bold uppercase leading-tight tracking-[0.1em] text-theme-primary/55',
     props.compact && 'sr-only'
   )
 )

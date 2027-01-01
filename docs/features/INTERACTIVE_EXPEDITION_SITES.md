@@ -353,6 +353,18 @@ last knockout ends the run. Spending a packed supply and applying its effect
 must succeed together. Retreat and defeat retain damage and supply use, discard
 pending rewards and release the team on arrival without quest credit.
 
+**Difficulty.** Dispatch saves the quest's highest mandatory level requirement
+on the run. Each encounter has one strength budget for that level, split across
+its enemies, and enemy health also grows with party size. Authored trap damage
+is a percentage of full health at that level. The target: an unprepared
+minimum-level solo run can be lost, while three dwellers at the required level
+survive the worst luck but come home hurt. `test_quest_dungeon_balance.py`
+guards both ends. Runs without a saved level keep the old flat numbers.
+
+**Board.** Dungeons queue apart from ordinary side quests and offer one card at
+a time, lowest level first. A locked dungeon keeps its card and lists what the
+party still needs. With the flag off they return to the ordinary queue.
+
 **Settlement.** Room outcomes are previews. Only a cleared party that has
 returned can claim. The existing quest service's `claim_quest_rewards` owns
 the transaction for quest rewards, pending loot and completion. Stage all

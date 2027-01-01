@@ -6,12 +6,14 @@ import { getErrorMessage } from '@/core/utils/errorHandler'
 import SiteCombatScene from '@/modules/exploration/components/SiteCombatScene.vue'
 import ExpeditionRoomStepper from '@/modules/exploration/components/ExpeditionRoomStepper.vue'
 import { fetchCurrentRoom, playRoom } from '../api/quest'
+import { useToast } from '@/core/composables/useToast'
 import { useSound } from '@/core/composables/useSound'
 import type { DungeonAction, DungeonRoom, VaultQuest } from '../models/quest'
 
 const props = defineProps<{ quest: VaultQuest; vaultId: string }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
 const { playAmbience, stopAmbience } = useSound()
+const { toasts, remove } = useToast()
 const room = ref<DungeonRoom | null>(null)
 const busy = ref(false)
 const playing = ref(false)
@@ -30,6 +32,12 @@ const members = computed(() =>
     skill: combat.value?.fighters[i]?.active_skill,
   }))
 )
+// In the footer, so a small screen never has to scroll to act.
+const advanceLabel = computed(() => {
+  if (!room.value?.node || result.value || error.value) return ''
+  if (combat.value) return combat.value.next_attack_team === 'A' ? 'Attack' : 'Enemy turn'
+  return room.value.node.kind === 'finale' ? 'Complete and return' : ''
+})
 const result = computed(() => {
   switch (room.value?.status) {
     case 'cleared':
@@ -51,6 +59,11 @@ async function sync(action?: DungeonAction['action'], fighter_id?: string, choic
   error.value = ''
   confirming.value = false
   const current = room.value
+  // The arrival notice has done its job and would cover the room.
+  if (action === 'enter')
+    toasts.value
+      .filter((toast) => toast.action && toast.message.includes(props.quest.title))
+      .forEach((toast) => remove(toast.id))
   try {
     const next =
       action && current
@@ -91,7 +104,11 @@ onMounted(() => {
     @update:open="!$event && !busy && emit('close')"
   >
     <div
-      class="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-4 font-mono sm:p-5 text-theme-primary"
+      class="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-4 font-mono sm:p-5 text-theme-primary short-landscape:space-y-2 short-landscape:px-3 short-landscape:py-2"
+      :class="
+        combat &&
+        'short-landscape:grid short-landscape:grid-cols-[2fr_3fr] short-landscape:content-start short-landscape:gap-2 short-landscape:space-y-0'
+      "
       :aria-busy="busy"
     >
       <div v-if="error" role="alert">
@@ -108,6 +125,7 @@ onMounted(() => {
       </template>
       <template v-else-if="room.node">
         <ExpeditionRoomStepper
+          :class="combat && 'short-landscape:hidden'"
           :rooms="
             Array.from({ length: room.room_total }, (_, i) =>
               i === room!.room_index ? room!.room_name || 'Current room' : 'Room ' + (i + 1)
@@ -115,17 +133,20 @@ onMounted(() => {
           "
           :current="room.room_index"
         />
-        <div class="flex flex-wrap gap-2">
+        <div
+          class="flex flex-wrap gap-2"
+          :class="combat && 'short-landscape:col-start-1 short-landscape:gap-1'"
+        >
           <div
             v-for="m in members"
             :key="m.id"
-            class="min-w-40 flex-1 rounded border border-theme-primary/35 bg-theme-primary/5 p-2 text-sm"
+            class="min-w-40 flex-1 rounded border border-theme-primary/35 bg-theme-primary/5 p-2 text-sm short-landscape:px-1.5 short-landscape:py-1"
           >
             <div class="flex flex-wrap justify-between gap-1">
               <strong>{{ m.name }}</strong
               ><span>{{ m.health ? m.health + '/' + m.max_health + ' HP' : 'Knocked out' }}</span>
             </div>
-            <div v-if="m.health" class="mt-1 flex flex-wrap gap-1">
+            <div v-if="m.health" class="mt-1 flex flex-wrap gap-1 short-landscape:mt-0">
               <Button
                 v-if="m.skill"
                 size="xs"
@@ -143,17 +164,20 @@ onMounted(() => {
                 >Stimpak ×{{ room.supplies.stimpaks }}</Button
               >
               <Button
-                v-if="room.supplies.radaways && m.accepts_radaway"
+                v-if="room.supplies.radaways && m.accepts_radaway && m.radiation"
                 size="xs"
                 variant="outline"
-                :disabled="locked || !m.radiation"
+                :disabled="locked"
                 @click="sync('radaway', m.id)"
                 >RadAway ×{{ room.supplies.radaways }}</Button
               >
             </div>
           </div>
         </div>
-        <div v-if="combat" class="h-[32dvh] min-h-44">
+        <div
+          v-if="combat"
+          class="h-[32dvh] min-h-44 short-landscape:sticky short-landscape:top-0 short-landscape:col-start-2 short-landscape:row-span-4 short-landscape:row-start-1 short-landscape:h-[calc(100dvh-10.5rem)]"
+        >
           <SiteCombatScene
             :room="{ ...room, site_name: room.room_name || quest.title, status: 'in_room' }"
             :running="true"
@@ -164,8 +188,10 @@ onMounted(() => {
         <p v-if="room.outcome" role="status" class="text-sm text-theme-primary/80">
           {{ room.outcome }}
         </p>
-        <h3 class="font-bold">{{ room.node.question || room.node.prompt }}</h3>
-        <div class="flex flex-wrap gap-2">
+        <h3 class="font-bold" :class="combat && 'short-landscape:sr-only'">
+          {{ room.node.question || room.node.prompt }}
+        </h3>
+        <div v-if="room.node.options?.length" class="flex flex-wrap gap-2">
           <Button
             v-for="option in room.node.options"
             :key="option.id"
@@ -174,22 +200,9 @@ onMounted(() => {
             @click="sync('resolve', undefined, option.id)"
           >
             {{ option.label }}
-            <span v-if="option.success_odds != null"
-              >{{ option.stat }} · {{ Math.round(option.success_odds * 100) }}%</span
+            <span v-if="option.success_odds != null" class="font-normal capitalize"
+              >· {{ option.stat }} {{ Math.round(option.success_odds * 100) }}%</span
             >
-          </Button>
-          <Button
-            v-if="combat || room.node.kind === 'finale'"
-            :disabled="locked"
-            @click="sync('resolve')"
-          >
-            {{
-              combat
-                ? combat.next_attack_team === 'A'
-                  ? 'Attack'
-                  : 'Enemy turn'
-                : 'Complete and return'
-            }}
           </Button>
         </div>
       </template>
@@ -210,6 +223,9 @@ onMounted(() => {
         >
         <Button variant="outline" :disabled="busy" @click="emit('close')">{{
           result || error ? 'Back to quests' : 'Close and resume later'
+        }}</Button>
+        <Button v-if="advanceLabel" :disabled="locked" @click="sync('resolve')">{{
+          advanceLabel
         }}</Button>
       </template>
     </template>

@@ -630,6 +630,8 @@ describe('NotificationBell SSE watcher null-safety', () => {
     const reports = toastsWith(payload.message)
     expect(reports.map((toast) => toast.count)).toEqual([1])
     expect(reports[0].action?.label).toBe('View quest')
+    // The rooms are still ahead, so arrival is not celebrated as a finished quest.
+    expect(useVaultBoyFeedback().current.value).toBeNull()
     reports[0].action?.run()
     expect(mockPush).toHaveBeenCalledWith('/vault/vault-1/quests')
   })

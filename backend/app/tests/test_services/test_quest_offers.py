@@ -6,6 +6,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import crud
 from app.core.enums import QuestType, RequirementType
+from app.core.game_config import game_config
 from app.crud.quest import SCHEDULED_QUEST_TYPES
 from app.models.quest import Quest
 from app.models.quest_requirement import QuestRequirement
@@ -322,3 +323,20 @@ async def _visibility_snapshot(session: AsyncSession, vault_id) -> dict:
         .execution_options(populate_existing=True)
     )
     return {link.quest_id: link.is_visible for link in result.scalars().all()}
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_a_playable_dungeon_does_not_wait_behind_ordinary_side_quests(
+    async_session: AsyncSession, vault, monkeypatch, enabled: bool
+) -> None:
+    monkeypatch.setattr(game_config.features, "quest_dungeons", enabled)
+    await _add_office(async_session, vault.id)
+    await _quest(async_session, "A ordinary errand")
+    await _quest(async_session, "B ordinary errand")
+    await _quest(async_session, "Vault 789")
+    await _quest(async_session, "Wonders of Nature")
+
+    offered = {read.title for read in _single_cards(await _reads(async_session, vault.id))}
+
+    # Turned off, a dungeon is an ordinary timed quest and takes its turn in the one queue.
+    assert offered == ({"A ordinary errand", "Vault 789"} if enabled else {"A ordinary errand"})

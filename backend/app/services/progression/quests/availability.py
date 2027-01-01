@@ -15,6 +15,7 @@ from app import crud
 from app.core.enums import RequirementType
 from app.models.quest import Quest
 from app.schemas.quest import QuestRead
+from app.services.progression.quests import dungeon
 from app.services.progression.quests.offers import select_visible_quests
 from app.services.progression.quests.requirements import (
     VaultFacts,
@@ -168,6 +169,7 @@ async def get_quests_for_vault(
         office_tier,
         highest_mandatory_level_requirement,
         reveal_threshold if has_office else None,
+        dungeon_ids={quest_read.id for quest_read in quest_reads if dungeon.is_dungeon(quest_read)},
     )
     changed = {quest_id: value for quest_id, value in desired.items() if links[quest_id].is_visible != value}
     if changed:

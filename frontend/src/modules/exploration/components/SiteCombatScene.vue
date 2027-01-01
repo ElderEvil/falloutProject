@@ -92,7 +92,7 @@ const ring = computed(() => ({
   <div class="flex h-full min-h-0 flex-col">
     <div class="relative min-h-0 flex-1 [container-type:size]" aria-label="Battlefield space">
       <ArenaRing
-        class="absolute top-1/2 left-1/2 w-[min(100cqw,calc(100cqh*50/37))] -translate-x-1/2 -translate-y-1/2 lg:w-[min(100cqw,calc(100cqh*16/9))]"
+        class="absolute top-1/2 left-1/2 w-[min(100cqw,calc(100cqh*50/37))] -translate-x-1/2 -translate-y-1/2 lg:w-[min(100cqw,calc(100cqh*16/9))] short-landscape:w-[min(100cqw,calc(100cqh*16/9))]"
         :state="ring"
         :appearances="appearances"
         :scene-image-url="sceneUrl"

@@ -39,6 +39,8 @@ interface Props {
   centered?: boolean
   /** Enable glow effect on the title (default: true) */
   glow?: boolean
+  /** Squeeze the header into one row on phones held sideways (default: false) */
+  compactLandscape?: boolean
 }
 
 withDefaults(defineProps<Props>(), {
@@ -46,6 +48,7 @@ withDefaults(defineProps<Props>(), {
   centered: false,
   vaultNumber: null,
   showVaultNumber: false,
+  compactLandscape: false,
 })
 
 defineSlots<{
@@ -63,7 +66,12 @@ const { glowClass } = useVisualEffects()
 </script>
 
 <template>
-  <div :class="['page-header mb-6', { 'text-center': centered }]">
+  <div
+    :class="[
+      'page-header mb-6',
+      { 'text-center': centered, 'short-landscape:mb-2': compactLandscape },
+    ]"
+  >
     <!-- Back slot -->
     <div v-if="$slots.back" class="mb-4">
       <slot name="back" />
@@ -75,6 +83,8 @@ const { glowClass } = useVisualEffects()
         centered
           ? 'flex-col items-center'
           : 'flex-col items-start gap-4 lg:flex-row lg:justify-between',
+        compactLandscape &&
+          'short-landscape:flex-row short-landscape:items-center short-landscape:justify-between',
       ]"
     >
       <!-- Left: icon + text -->
@@ -83,13 +93,20 @@ const { glowClass } = useVisualEffects()
           v-if="icon"
           :icon="icon"
           class="text-theme-primary shrink-0"
-          :class="centered ? 'w-12 h-12 mb-2' : 'mt-1 w-10 h-10 md:w-12 md:h-12'"
+          :class="
+            centered
+              ? 'w-12 h-12 mb-2'
+              : [
+                  'mt-1 w-10 h-10 md:w-12 md:h-12',
+                  compactLandscape && 'short-landscape:mt-0 short-landscape:size-7',
+                ]
+          "
         />
         <div :class="centered ? 'text-center' : ''">
           <div class="flex flex-wrap items-center gap-2" :class="centered ? 'justify-center' : ''">
             <h1
               class="text-3xl md:text-4xl font-bold font-mono tracking-wider leading-tight text-theme-primary"
-              :class="glow ? glowClass : ''"
+              :class="[glow && glowClass, compactLandscape && 'short-landscape:text-2xl']"
             >
               <template v-if="showVaultNumber && vaultNumber">
                 <span class="text-theme-accent">Vault {{ vaultNumber }}</span>
@@ -102,6 +119,7 @@ const { glowClass } = useVisualEffects()
           <p
             v-if="subtitle"
             class="mt-1 max-w-2xl text-sm leading-relaxed text-pretty text-theme-primary/60"
+            :class="compactLandscape && 'short-landscape:hidden'"
           >
             {{ subtitle }}
           </p>
@@ -114,6 +132,8 @@ const { glowClass } = useVisualEffects()
         :class="[
           'flex flex-wrap items-center gap-2',
           centered ? 'mt-4 justify-center' : 'w-full lg:w-auto lg:justify-end',
+          compactLandscape &&
+            'short-landscape:w-auto short-landscape:flex-nowrap short-landscape:[&_[data-slot=card]]:min-w-0 short-landscape:[&_.page-header-metric-label]:sr-only',
         ]"
       >
         <slot name="actions" />

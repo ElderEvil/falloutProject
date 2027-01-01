@@ -12,7 +12,7 @@ keep full control of their visibility.
 
 import operator
 from collections import defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from uuid import UUID
 
 from app.crud.quest import SCHEDULED_QUEST_TYPES
@@ -21,7 +21,8 @@ from app.utils.quest_duration import STATE_QUEST_CATEGORIES
 
 # Two next steps at the first office tier, growing with the same 1/2/3 capacity as timed slots.
 STORY_OFFER_SLOTS_BY_OFFICE_TIER = {1: 2, 2: 3, 3: 4}
-# The original's blue-quest queue: one card, never a list.
+# The original's blue-quest queue: one card, never a list. Playable dungeons queue separately with the same budget, or
+# they would wait behind dozens of ordinary quests.
 SINGLE_OFFER_SLOTS = 1
 
 
@@ -68,6 +69,7 @@ def select_visible_quests(
     office_tier: int | None,
     level_bar: Callable[[QuestRead], int],
     reveal_threshold: int | None = None,
+    dungeon_ids: Collection[UUID] = (),
 ) -> dict[UUID, bool]:
     """Desired ``is_visible`` per budgeted quest, deterministic for a given vault state.
 
@@ -117,12 +119,17 @@ def select_visible_quests(
     for _, _, current in offered:
         visible[current.id] = True
 
-    # The blue queue advances only through unfinished quests; an in-flight one holds the slot.
-    if singles and not any(_in_flight(links.get(quest.id)) for quest in singles):
+    # A blue queue advances only through unfinished quests; an in-flight one holds its queue's slot.
+    for queue in (
+        [quest for quest in singles if quest.id not in dungeon_ids],
+        [quest for quest in singles if quest.id in dungeon_ids],
+    ):
+        if any(_in_flight(links.get(quest.id)) for quest in queue):
+            continue
         ordered = sorted(
             (
                 quest
-                for quest in singles
+                for quest in queue
                 if quest.id not in completed_quest_ids and _revealed(quest, level_bar, reveal_threshold)
             ),
             key=lambda quest: (level_bar(quest), quest.title, str(quest.id)),

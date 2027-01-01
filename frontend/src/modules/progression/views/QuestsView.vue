@@ -103,7 +103,11 @@ const filteredAvailableQuests = computed(() => {
         (quest.is_visible || !SCHEDULER_OWNED_QUEST_TYPES.has(quest.quest_type))
     )
   }
-  return availableQuests.value
+  // A dungeon keeps its card while locked, so the player can see what the party still needs.
+  return questStore.vaultQuests.filter(
+    (quest) =>
+      quest.is_visible && isUnstartedQuest(quest) && (!quest.is_locked || quest.can_pack_supplies)
+  )
 })
 
 // Grouping replaced the Type sort; a saved 'type' preference falls back to level.
@@ -535,6 +539,7 @@ watch(vaultId, async (id) => {
               title="Quests"
               icon="mdi:book-open-page-variant"
               subtitle="Deploy teams, track missions & collect rewards."
+              compact-landscape
             >
               <template #help>
                 <section>
@@ -617,7 +622,7 @@ watch(vaultId, async (id) => {
                             <Icon
                               v-if="tab.icon"
                               :icon="tab.icon"
-                              class="mr-2 hidden sm:inline"
+                              class="mr-2 hidden sm:inline short-landscape:hidden"
                               :ariaHidden="true"
                             />
                             {{ tab.label }}

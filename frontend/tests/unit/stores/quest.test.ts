@@ -724,6 +724,14 @@ describe('groupQuestsByType', () => {
     expect(groups[3].quests.map((entry) => entry.id)).toEqual(['side-1', 'main-1'])
   })
 
+  it('puts playable dungeons first, out of the ordinary side quests', () => {
+    const dungeon = { ...quest('dungeon-1', 'side'), can_pack_supplies: true }
+    const groups = groupQuestsByType([quest('daily-1', 'daily'), quest('side-1', 'side'), dungeon])
+
+    expect(groups.map((group) => group.label)).toEqual(['Dungeons', 'Daily quests', 'Other quests'])
+    expect(groups[0].quests.map((entry) => entry.id)).toEqual(['dungeon-1'])
+  })
+
   it('labels repeatable as Weekly and omits empty groups', () => {
     const groups = groupQuestsByType([quest('weekly-1', 'repeatable')])
     expect(groups).toHaveLength(1)

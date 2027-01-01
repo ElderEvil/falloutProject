@@ -605,50 +605,58 @@ const terminalBanner = computed(() => {
           <div
             v-for="site in store.availableSites"
             :key="site.id"
-            class="rounded-md border-2 border-theme-primary/30 bg-surface-sunken p-4 transition-colors duration-200 hover:border-theme-primary/60"
-            :class="{ 'ring-2 ring-theme-primary': site.id === reportedSiteId }"
+            class="flex gap-4 rounded-md border-2 border-theme-primary/30 bg-surface-sunken p-4 transition-colors duration-200 hover:border-theme-primary/60"
+            :class="[
+              store.availableSites.length > 1 && 'flex-col short-landscape:flex-row',
+              site.id === reportedSiteId && 'ring-2 ring-theme-primary',
+            ]"
           >
             <WastelandScene
               v-if="site.scene_id"
-              class="mb-3 [&>div]:aspect-auto [&>div]:h-[min(22dvh,12rem)] [&>figcaption]:hidden [&_img]:object-cover"
+              class="shrink-0 self-start short-landscape:w-2/5 [&>figcaption]:hidden"
+              :class="store.availableSites.length > 1 ? 'w-full' : 'w-2/5'"
               :scene="site.scene_id"
-              frame="encounter"
               :heading="site.name"
               compact
             />
-            <div class="mb-2 flex items-start justify-between gap-3">
-              <h4 class="text-base font-bold text-theme-primary">
-                {{ site.name }}
-              </h4>
-              <Button
-                size="sm"
-                :disabled="store.isLoading || !explorationActive"
-                @click="handleEnter(site.id)"
+            <div class="min-w-0 flex-1">
+              <div
+                class="mb-2 flex items-start justify-between gap-3"
+                :class="store.availableSites.length > 1 && 'short-landscape:flex-col'"
               >
-                <Icon icon="mdi:login" class="h-4 w-4" />
-                Enter
-              </Button>
-            </div>
-            <p class="mb-3 text-sm leading-relaxed text-theme-primary/80">{{ site.flavor }}</p>
-            <p v-if="site.enemy_names?.length" class="mb-2 text-xs text-warning">
-              Hostiles: {{ site.enemy_names.join(', ') }}
-            </p>
-            <p v-if="site.threat" class="mb-3 text-xs text-theme-primary/70">
-              Estimated threat: {{ site.threat }}
-            </p>
-            <div class="flex flex-wrap gap-2">
-              <span
-                class="inline-flex items-center gap-1 rounded-[3px] border border-theme-primary/40 bg-theme-primary/10 px-1.5 py-0.5 text-[0.75rem] font-semibold text-theme-primary"
-              >
-                <Icon icon="mdi:account-star" class="h-3.5 w-3.5" />
-                Lv {{ site.min_dweller_level }}
-              </span>
-              <span
-                class="inline-flex items-center gap-1 rounded-[3px] border border-theme-primary/40 bg-theme-primary/10 px-1.5 py-0.5 text-[0.75rem] font-semibold text-theme-primary"
-              >
-                <Icon icon="mdi:door" class="h-3.5 w-3.5" />
-                {{ site.room_total === 1 ? 'One encounter' : `${site.room_total} rooms` }}
-              </span>
+                <h4 class="text-base font-bold text-theme-primary">
+                  {{ site.name }}
+                </h4>
+                <Button
+                  size="sm"
+                  :disabled="store.isLoading || !explorationActive"
+                  @click="handleEnter(site.id)"
+                >
+                  <Icon icon="mdi:login" class="h-4 w-4" />
+                  Enter
+                </Button>
+              </div>
+              <p class="mb-3 text-sm leading-relaxed text-theme-primary/80">{{ site.flavor }}</p>
+              <p v-if="site.enemy_names?.length" class="mb-2 text-xs text-warning">
+                Hostiles: {{ site.enemy_names.join(', ') }}
+              </p>
+              <p v-if="site.threat" class="mb-3 text-xs text-theme-primary/70">
+                Estimated threat: {{ site.threat }}
+              </p>
+              <div class="flex flex-wrap gap-2">
+                <span
+                  class="inline-flex items-center gap-1 rounded-[3px] border border-theme-primary/40 bg-theme-primary/10 px-1.5 py-0.5 text-[0.75rem] font-semibold text-theme-primary"
+                >
+                  <Icon icon="mdi:account-star" class="h-3.5 w-3.5" />
+                  Lv {{ site.min_dweller_level }}
+                </span>
+                <span
+                  class="inline-flex items-center gap-1 rounded-[3px] border border-theme-primary/40 bg-theme-primary/10 px-1.5 py-0.5 text-[0.75rem] font-semibold text-theme-primary"
+                >
+                  <Icon icon="mdi:door" class="h-3.5 w-3.5" />
+                  {{ site.room_total === 1 ? 'One encounter' : `${site.room_total} rooms` }}
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -673,15 +681,28 @@ const terminalBanner = computed(() => {
         :class="
           expandedCombat
             ? 'h-full min-h-0 grid-rows-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem] md:grid-rows-1'
-            : multiRoom
-              ? 'gap-4'
-              : 'items-start md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]'
+            : [
+                'items-start md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] short-landscape:gap-x-4 short-landscape:gap-y-1',
+                isChoosing
+                  ? 'short-landscape:grid-cols-1'
+                  : 'short-landscape:grid-cols-[13rem_minmax(0,1fr)]',
+              ]
         "
       >
+        <ExpeditionRoomStepper
+          v-if="multiRoom && !expandedCombat"
+          :rooms="roomNames"
+          :current="room.room_index"
+          :status="room.status"
+          class="col-span-full"
+        />
         <div
-          v-if="!multiRoom || expandedCombat"
           class="min-w-0"
-          :class="expandedCombat ? 'h-full min-h-0' : 'lg:sticky lg:top-0'"
+          :class="
+            expandedCombat
+              ? 'h-full min-h-0'
+              : ['lg:sticky lg:top-0', isChoosing && 'short-landscape:hidden']
+          "
         >
           <SiteCombatScene
             :dweller-appearance="dwellerAppearance"
@@ -695,8 +716,7 @@ const terminalBanner = computed(() => {
           <WastelandScene
             v-else
             :scene="room.scene_id"
-            frame="encounter"
-            :heading="room.site_name"
+            :heading="room.room_name || room.site_name"
             :description="hasArenaCombat ? undefined : room.flavor"
             :dweller-name="dwellerName"
             :dweller-model="dwellerModel"
@@ -717,27 +737,11 @@ const terminalBanner = computed(() => {
           "
         >
           <ExpeditionRoomStepper
-            v-if="multiRoom"
+            v-if="multiRoom && expandedCombat"
             :rooms="roomNames"
             :current="room.room_index"
             :status="room.status"
-            class="mb-3 short-landscape:mb-1"
-          />
-          <WastelandScene
-            v-if="multiRoom && !expandedCombat"
-            :scene="room.scene_id"
-            frame="encounter"
-            :heading="room.site_name"
-            :dweller-name="dwellerName"
-            :dweller-model="dwellerModel"
-            :dweller-appearance="dwellerAppearance"
-            :dweller-outfit-name="dwellerOutfitName"
-            :image-url="dwellerImageUrl"
-            :thumbnail-url="dwellerThumbnailUrl"
-            :clip="sceneClip"
-            compact
-            class="mb-4 [&>div]:aspect-auto [&>div]:h-[min(24dvh,10rem)] [&>figcaption]:hidden [&_img]:object-cover"
-            :class="isChoosing && 'short-landscape:hidden'"
+            class="mb-3"
           />
           <p
             v-if="room.node.kind === 'trivia' && room.outcome && room.combat_state?.round === 0"
@@ -793,13 +797,6 @@ const terminalBanner = computed(() => {
           >
             {{ room.lore }}
           </p>
-          <div
-            v-if="room.room_total > 1"
-            class="mb-3"
-            :class="isChoosing && 'short-landscape:hidden'"
-          >
-            <span class="text-lg font-bold text-theme-primary">{{ room.room_name }}</span>
-          </div>
 
           <!-- RECOVERY: run open on a non-active exploration (Gap 1.6) -->
           <div

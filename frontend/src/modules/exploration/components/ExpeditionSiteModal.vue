@@ -109,12 +109,14 @@ const roomNames = computed(() => {
 })
 const isChoosing = computed(() => !!room.value?.node.options?.length && !isDefeated.value)
 const optionGridClass = computed(() =>
-  hasStatCheckOptions.value ? 'flex flex-wrap gap-2' : 'flex flex-col gap-2'
+  hasStatCheckOptions.value
+    ? 'flex flex-wrap gap-2 short-landscape:flex-nowrap'
+    : 'flex flex-col gap-2'
 )
 const optionButtonClass = (option: { stat?: string | null }) => [
   'border-theme-primary/40 bg-surface-sunken text-left text-theme-primary hover:border-theme-primary hover:bg-surface-hover',
   option.stat
-    ? 'h-auto min-w-40 max-w-xs flex-col items-start justify-between gap-3 py-3 short-landscape:gap-1 short-landscape:py-1.5'
+    ? 'h-auto min-w-40 max-w-xs short-landscape:shrink flex-col items-start justify-between gap-3 py-3 short-landscape:gap-1 short-landscape:py-1.5'
     : 'h-auto min-h-11 flex-wrap justify-between gap-3',
   'whitespace-normal',
 ]
@@ -793,7 +795,7 @@ const terminalBanner = computed(() => {
           </section>
           <p
             v-if="room.lore && !expandedCombat"
-            class="mb-4 border-l-2 border-theme-primary/25 pl-3 text-sm italic leading-relaxed text-theme-primary/70"
+            class="mb-4 border-l-2 border-theme-primary/25 pl-3 text-sm italic short-landscape:mb-1 leading-relaxed text-theme-primary/70"
           >
             {{ room.lore }}
           </p>

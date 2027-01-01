@@ -186,7 +186,8 @@ describe('QuestsView', () => {
     })
     await mountWithQuests([travelling({ dungeon_status: 'outbound' })], { QuestDungeonModal: true })
     expect(wrapper.findComponent({ name: 'QuestDungeonModal' }).exists()).toBe(true)
-    expect(soundMock.playSound).toHaveBeenCalledWith('questDialogue', 'ui')
+    // The dialogue cue belongs to the room where somebody speaks, not to opening the window.
+    expect(soundMock.playSound).not.toHaveBeenCalledWith('questDialogue', 'ui')
     expect(routerReplaceMock).toHaveBeenCalledWith({
       query: { quest: undefined, claimQuest: undefined },
     })

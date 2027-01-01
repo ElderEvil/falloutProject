@@ -44,7 +44,9 @@ const playback = useCombatPlayback(
     },
   }
 )
-const sceneMusic = () => explorationMusicForScene(props.room.scene_id)
+// A quest fight runs on the quest board, inside the vault: no wasteland track to return to.
+const sceneMusic = () =>
+  'run_id' in props.room ? 'vaultAmbient' : explorationMusicForScene(props.room.scene_id)
 let combatMusic = false
 // Swap to the source quest-combat loops for the fight, then hand the music bus
 // back to the site's own exploration track once playback settles.

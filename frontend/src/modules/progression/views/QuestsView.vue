@@ -177,7 +177,6 @@ const loadFailed = ref(false)
 let latestLoad = 0
 onBeforeUnmount(() => {
   latestLoad++
-  stopSound('questDialogue')
   stopSound('questLoot')
 })
 
@@ -303,12 +302,10 @@ const handleAssignAndStart = async (dwellerIds: string[], supplies?: QuestSuppli
 function openDungeon(questId: string) {
   const quest = questStore.vaultQuests.find((entry) => entry.id === questId)
   if (!quest) return
-  playSound('questDialogue', 'ui')
   dungeonQuest.value = quest
 }
 
 function closeDungeon() {
-  stopSound('questDialogue')
   dungeonQuest.value = null
 }
 

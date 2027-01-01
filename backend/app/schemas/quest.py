@@ -375,6 +375,7 @@ class QuestDungeonView(BaseModel):
     room_total: int
     turn: int
     room_name: str | None = None
+    room_flavor: str | None = None
     node: SiteNodeView | None = None
     combat_state: SiteCombatView | None = None
     supplies: dict[str, int]

@@ -157,7 +157,7 @@ onMounted(() => {
           v-if="!combat"
           :scene="roomScene"
           :heading="room.room_name || quest.title"
-          :class="room.node.options?.length && 'short-landscape:hidden'"
+          :class="(room.node.options?.length || roomDialogue) && 'short-landscape:hidden'"
         />
         <ExpeditionRoomStepper
           class="short-landscape:hidden"
@@ -221,6 +221,13 @@ onMounted(() => {
             @playing="playing = $event"
           />
         </div>
+        <p
+          v-if="room.room_flavor"
+          class="text-base text-theme-primary"
+          :class="combat && 'short-landscape:hidden'"
+        >
+          {{ room.room_flavor }}
+        </p>
         <p v-if="room.outcome" role="status" class="text-sm text-theme-primary/80">
           {{ room.outcome }}
         </p>
@@ -231,7 +238,7 @@ onMounted(() => {
           <Button
             v-for="option in room.node.options"
             :key="option.id"
-            class="hover:bg-surface-hover hover:text-theme-primary"
+            class="hover:bg-surface-hover hover:text-theme-primary short-landscape:h-auto short-landscape:min-h-10 short-landscape:min-w-40 short-landscape:flex-1 short-landscape:flex-wrap short-landscape:gap-y-0 short-landscape:py-1.5 short-landscape:leading-tight short-landscape:whitespace-normal"
             :disabled="locked"
             @click="sync('resolve', undefined, option.id)"
           >
@@ -241,7 +248,11 @@ onMounted(() => {
             >
           </Button>
         </div>
-        <QuestDialogue v-if="roomDialogue && !combat" :conversation="roomDialogue" />
+        <QuestDialogue
+          v-if="roomDialogue && !combat"
+          :key="room.room_index"
+          :conversation="roomDialogue"
+        />
       </template>
     </div>
     <template #footer>

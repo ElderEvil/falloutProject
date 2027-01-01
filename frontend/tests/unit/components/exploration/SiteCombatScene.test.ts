@@ -120,4 +120,16 @@ it('switches to quest combat music while a fight plays and restores the site tra
   await vi.advanceTimersByTimeAsync(350)
   expect(playMusic).toHaveBeenLastCalledWith('explorationRedRocket')
   wrapper.unmount()
+
+  const { exploration_id: _e, site_id: _s, scene_id: _c, ...dungeon } = initial
+  mount(SiteCombatScene, {
+    props: {
+      room: { ...dungeon, scene_id: null, run_id: 'run-1', party_ids: [] },
+      running: true,
+      loading: false,
+    },
+    global: { stubs: { ArenaRing: true } },
+  }).unmount()
+  // The quest board has no travel music of its own to replace a wasteland track.
+  expect(playMusic).toHaveBeenLastCalledWith('vaultAmbient')
 })

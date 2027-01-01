@@ -179,6 +179,7 @@ def _view(run: QuestDungeonRun, party: list[Dweller]) -> QuestDungeonView:
     room = SiteRoom.model_validate(run.rooms[run.room_cursor])
     node = room.node
     view.room_name = room.name
+    view.room_flavor = room.flavor
     view.node = SiteNodeView(kind=node.kind, prompt=node.prompt)
     if combat := run.flags.get("combat"):
         view.combat_state = combat_view(combat, party)

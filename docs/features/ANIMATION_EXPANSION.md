@@ -356,8 +356,11 @@ Priority order for extending wiring beyond the current seven surfaces:
    Focused room rigs play authored work cues from the controller event table
    (`sourceCuesBetween` + `rigCues.ts`). Music also follows the source banks for category-specific
    room rush themes, the Radio Studio playlist, the Objectives report playlist and quest
-   discovery/failure notifications. The APK still holds 1,217 `AudioClip` objects; any further
-   extracted audio needs an approved curated subset rather than bundling everything.
+   discovery/failure notifications. Quest dungeons now use per-quest location ambience beds
+   (`quest_standard`, `quest_industrial`, `quest_cave`, `quest_vault` with the elevator fallback)
+   plus APK room-selection, dialogue, dialogue-choice, objective-update and loot cues. The APK
+   still holds 1,217 `AudioClip` objects; any further extracted audio needs an approved curated
+   subset rather than bundling everything.
 
 ## Suggested sequencing and acceptance
 

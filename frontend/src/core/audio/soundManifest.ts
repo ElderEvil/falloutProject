@@ -167,6 +167,12 @@ export const SOUND_MANIFEST = {
   inventoryCancel: '/audio/ui/inventory-cancel.wav',
   objectiveCollect: '/audio/ui/objective-collect.wav',
   questStart: '/audio/ui/quest-start.mp3',
+  // Dungeon room, dialogue, objective and loot cues from the APK interface bank.
+  questRoomSelect: '/audio/ui/quest-room-select.mp3',
+  questDialogue: '/audio/ui/quest-dialogue.mp3',
+  questDialogueChoice: '/audio/ui/quest-dialogue-choice.mp3',
+  questObjectiveUpdate: '/audio/ui/quest-objective-update.mp3',
+  questLoot: '/audio/ui/quest-loot.mp3',
   petCarrierCat: '/audio/ui/pet-carrier-cat.mp3',
   petCarrierDog: '/audio/ui/pet-carrier-dog.mp3',
   petCarrierMacaw: '/audio/ui/pet-carrier-macaw.mp3',
@@ -320,6 +326,10 @@ export const SCENE_AMBIENCE = {
   raider_tollbooth: '/audio/ambience/scenes/wasteland-dusk.mp3',
   campsite: '/audio/ambience/scenes/wasteland-dusk.mp3',
   quest_dungeon: '/audio/ambience/scenes/quest-elevator.mp3',
+  quest_standard: '/audio/ambience/scenes/quest-standard.mp3',
+  quest_industrial: '/audio/ambience/scenes/quest-industrial.mp3',
+  quest_cave: '/audio/ambience/scenes/quest-cave.mp3',
+  quest_vault: '/audio/ambience/scenes/quest-vault.mp3',
 } as const
 
 /** Pick the scene bed for an expedition scene, or the default travel bed when none is set. */
@@ -327,6 +337,22 @@ export function getSceneAmbienceKey(sceneId?: string | null): AmbienceKey | unde
   const key = sceneId?.trim().toLowerCase()
   if (!key) return 'wasteland'
   return key in SCENE_AMBIENCE ? (key as keyof typeof SCENE_AMBIENCE) : undefined
+}
+
+/** Dungeon quest titles mapped to their authored location ambience bed. */
+const QUEST_DUNGEON_AMBIENCE: Record<string, AmbienceKey> = {
+  'wonders of science': 'quest_standard',
+  'wonders of nature': 'quest_cave',
+  'wonders of technology': 'quest_industrial',
+  "can't stop the signal": 'quest_industrial',
+  'the de-buggers': 'quest_vault',
+  'vault 789': 'quest_vault',
+}
+
+/** Pick the quest dungeon ambience bed, falling back to the elevator bed for other quests. */
+export function getQuestDungeonAmbience(questTitle?: string | null): AmbienceKey {
+  const key = questTitle?.trim().toLowerCase() ?? ''
+  return QUEST_DUNGEON_AMBIENCE[key] ?? 'quest_dungeon'
 }
 
 /**

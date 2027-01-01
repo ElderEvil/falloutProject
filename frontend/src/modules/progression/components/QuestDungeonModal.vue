@@ -8,11 +8,12 @@ import ExpeditionRoomStepper from '@/modules/exploration/components/ExpeditionRo
 import { fetchCurrentRoom, playRoom } from '../api/quest'
 import { useToast } from '@/core/composables/useToast'
 import { useSound } from '@/core/composables/useSound'
+import { getQuestDungeonAmbience } from '@/core/audio/soundManifest'
 import type { DungeonAction, DungeonRoom, VaultQuest } from '../models/quest'
 
 const props = defineProps<{ quest: VaultQuest; vaultId: string }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
-const { playAmbience, stopAmbience } = useSound()
+const { playAmbience, stopAmbience, playSound } = useSound()
 const { toasts, remove } = useToast()
 const room = ref<DungeonRoom | null>(null)
 const busy = ref(false)
@@ -79,6 +80,15 @@ async function sync(action?: DungeonAction['action'], fighter_id?: string, choic
     if (disposed) return
     room.value = next
     if (!next) error.value = 'This attempt has ended. Return to the quest board.'
+    if (next) {
+      const enteredRoom =
+        next.status === 'playing' &&
+        (current?.status === 'waiting' || next.room_index !== current?.room_index)
+      if (action === 'resolve' && choice_id) playSound('questDialogueChoice', 'ui')
+      else if (enteredRoom) playSound('questRoomSelect', 'ui')
+      if (next.status === 'cleared' && current?.status !== 'cleared')
+        playSound('questObjectiveUpdate', 'ui')
+    }
     if ((next?.status !== current?.status && action) || !next) emit('changed')
     if (!next?.combat_state) playing.value = false
   } catch (cause) {
@@ -90,7 +100,7 @@ async function sync(action?: DungeonAction['action'], fighter_id?: string, choic
   }
 }
 onMounted(() => {
-  playAmbience('quest_dungeon')
+  playAmbience(getQuestDungeonAmbience(props.quest.title))
   void sync()
 })
 </script>

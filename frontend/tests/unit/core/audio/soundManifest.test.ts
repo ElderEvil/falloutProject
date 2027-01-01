@@ -8,6 +8,7 @@ import {
   craftStartSound,
   explorationMusicForScene,
   getAmbienceSrc,
+  getQuestDungeonAmbience,
   getRoomAmbienceKey,
   getSceneAmbienceKey,
   petCarrierSound,
@@ -118,6 +119,25 @@ describe('getSceneAmbienceKey', () => {
     expect(getAmbienceSrc('red_rocket')).toBe(SCENE_AMBIENCE.red_rocket)
     expect(getAmbienceSrc('quest_dungeon')).toBe(SCENE_AMBIENCE.quest_dungeon)
   })
+
+  it('gives each authored quest dungeon its location ambience bed', () => {
+    expect(getQuestDungeonAmbience('Wonders of Science')).toBe('quest_standard')
+    expect(getQuestDungeonAmbience('Wonders of Nature')).toBe('quest_cave')
+    expect(getQuestDungeonAmbience('Wonders of Technology')).toBe('quest_industrial')
+    expect(getQuestDungeonAmbience("Can't Stop the Signal")).toBe('quest_industrial')
+    expect(getQuestDungeonAmbience('The De-Buggers')).toBe('quest_vault')
+    expect(getQuestDungeonAmbience('Vault 789')).toBe('quest_vault')
+    expect(getQuestDungeonAmbience('Unknown quest')).toBe('quest_dungeon')
+    expect(getQuestDungeonAmbience(undefined)).toBe('quest_dungeon')
+    for (const key of [
+      'quest_standard',
+      'quest_industrial',
+      'quest_cave',
+      'quest_vault',
+    ] as const) {
+      expect(existsSync(`public${getAmbienceSrc(key)}`)).toBe(true)
+    }
+  })
 })
 
 describe('rushMusicForRoomCategory', () => {
@@ -127,4 +147,16 @@ describe('rushMusicForRoomCategory', () => {
     expect(rushMusicForRoomCategory('PRODUCTION')).toBe('rushNuka')
     expect(rushMusicForRoomCategory(undefined)).toBe('rushNuka')
   })
+})
+
+it('ships the quest dungeon cue assets listed in the manifest', () => {
+  for (const file of [
+    '/audio/ui/quest-room-select.mp3',
+    '/audio/ui/quest-dialogue.mp3',
+    '/audio/ui/quest-dialogue-choice.mp3',
+    '/audio/ui/quest-objective-update.mp3',
+    '/audio/ui/quest-loot.mp3',
+  ]) {
+    expect(existsSync(`public${file}`)).toBe(true)
+  }
 })

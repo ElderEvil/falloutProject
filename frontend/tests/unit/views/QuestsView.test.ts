@@ -13,6 +13,9 @@ import { useAuthStore } from '@/modules/auth/stores/auth'
 const routerReplaceMock = vi.hoisted(() => vi.fn())
 const routerPushMock = vi.hoisted(() => vi.fn())
 
+const soundMock = vi.hoisted(() => ({ playSound: vi.fn() }))
+vi.mock('@/core/composables/useSound', () => ({ useSound: () => soundMock }))
+
 // Reactive query for claim reward links.
 const routeQuery = reactive<Record<string, string | undefined>>({})
 // Reactive params so a test can switch vaults on the same mounted view.
@@ -183,6 +186,7 @@ describe('QuestsView', () => {
     })
     await mountWithQuests([travelling({ dungeon_status: 'outbound' })], { QuestDungeonModal: true })
     expect(wrapper.findComponent({ name: 'QuestDungeonModal' }).exists()).toBe(true)
+    expect(soundMock.playSound).toHaveBeenCalledWith('questDialogue', 'ui')
     expect(routerReplaceMock).toHaveBeenCalledWith({
       query: { quest: undefined, claimQuest: undefined },
     })
@@ -526,6 +530,7 @@ describe('QuestsView', () => {
       expect(claimSpy).not.toHaveBeenCalled()
       await wrapper.find('.confirm-claim-btn').trigger('click')
       expect(claimSpy).toHaveBeenCalledWith('vault-123', 'quest-1')
+      expect(soundMock.playSound).toHaveBeenCalledWith('questLoot', 'ui')
     })
 
     it('opens a returned quest reward dialog from the claimQuest query param', async () => {

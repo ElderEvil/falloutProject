@@ -298,6 +298,13 @@ const handleAssignAndStart = async (dwellerIds: string[], supplies?: QuestSuppli
   }
 }
 
+function openDungeon(questId: string) {
+  const quest = questStore.vaultQuests.find((entry) => entry.id === questId)
+  if (!quest) return
+  playSound('questDialogue', 'ui')
+  dungeonQuest.value = quest
+}
+
 const handleClaimRewards = (questId: string, openedFromQuery = false) => {
   claimQuest.value = readyToClaimQuests.value.find((quest) => quest.id === questId) ?? null
   showClaimModal.value = claimQuest.value !== null
@@ -372,6 +379,7 @@ const confirmClaimRewards = async () => {
   isClaiming.value = true
   try {
     await questStore.claimQuestRewards(vaultId.value, claim.id)
+    playSound('questLoot', 'ui')
     // Cancelling can open another claim dialog while this one is pending.
     if (claimQuest.value === claim) closeClaimModal()
   } catch {
@@ -387,6 +395,7 @@ async function collectAllQuestRewards(): Promise<void> {
   isClaiming.value = true
   try {
     await questStore.collectAllQuestRewards(id)
+    playSound('questLoot', 'ui')
   } finally {
     isClaiming.value = false
   }
@@ -426,7 +435,7 @@ function openMapQuest() {
     if (!quest) return
     if (quest.is_reward_ready) handleClaimRewards(target)
     else if (quest.dungeon_status === 'waiting' || quest.dungeon_status === 'playing') {
-      dungeonQuest.value = quest
+      openDungeon(quest.id)
     } else if (!quest.started_at && !quest.is_locked && quest.can_pack_supplies) {
       activeTab.value = 'available'
       if (!questStore.timedQuestLimitReached) handleAssignParty(target)
@@ -695,7 +704,7 @@ watch(vaultId, async (id) => {
                       :nuka-cola-count="nukaColaCount"
                       @claim="handleClaimRewards"
                       @rush="handleRush"
-                      @dungeon="dungeonQuest = entry.quest"
+                      @dungeon="openDungeon"
                       @assign-party="handleAssignParty"
                     />
                   </div>

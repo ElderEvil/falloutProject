@@ -233,7 +233,7 @@ export const useRoomStore = defineStore('room', () => {
     await refreshVaultSafely(vaultId, 'Failed to refresh vault after building room')
     const roomsReady = fetchRooms(vaultId)
     await Promise.all([roomsReady, refreshDwellerAssignments(vaultId, roomsReady)])
-    audioManager.play('vaultBuild', 'sfx')
+    audioManager.play(result === 'extended' ? 'roomMerge' : 'vaultBuild', 'sfx')
     return result
   }
 
@@ -252,6 +252,7 @@ export const useRoomStore = defineStore('room', () => {
       refreshVaultSafely(vaultId, 'Failed to refresh vault after destroying room'),
       refreshDwellerAssignments(vaultId),
     ])
+    audioManager.play('roomDestroy', 'sfx')
   }
 
   async function upgradeRoom(roomId: string, vaultId: string): Promise<void> {
@@ -305,7 +306,7 @@ export const useRoomStore = defineStore('room', () => {
     const vaultId = useVaultStore().activeVaultId
     if (vaultId) await refreshDwellerAssignments(vaultId)
     if (otherRoomId) flashMergedRoom(replacements[0].id)
-    audioManager.play('vaultBuild', 'sfx')
+    audioManager.play(otherRoomId ? 'roomMerge' : 'vaultBuild', 'sfx')
   }
 
   async function applyRoomStyle(roomId: string, style: RoomStyleValue): Promise<Room> {

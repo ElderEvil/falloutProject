@@ -6,6 +6,7 @@ import RoomPreviewSection from './RoomPreviewSection.vue'
 import { Icon } from '@iconify/vue/offline'
 import { Button } from '@/core/components/ui/button'
 import { useToast } from '@/core/composables/useToast'
+import { useSound } from '@/core/composables/useSound'
 import { getErrorMessage, handleStoreError } from '@/core/utils/errorHandler'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 import DwellerAgeBadge from '@/modules/dwellers/components/DwellerAgeBadge.vue'
@@ -48,6 +49,7 @@ const authStore = useAuthStore()
 const { filter: filterStore, generation } = useDwellerStore()
 const roomStore = useRoomStore()
 const toast = useToast()
+const { playSound } = useSound()
 
 const token = computed(() => (typeof authStore.token === 'string' ? authStore.token : ''))
 
@@ -404,6 +406,9 @@ async function handleSave(): Promise<void> {
     status.value = { ...current, vault_caps: response.remaining_caps }
     emit('changed')
     toast.success(`${getDwellerDisplayName(dweller)} has a new look.`)
+    if (vaultStore.currentSessionGeneration() === generation) {
+      playSound('barbershopConfirm', 'ui')
+    }
     if (!response.portrait_updated) {
       toast.info('Custom portrait kept. Only skin tone and hair color changed.')
     }

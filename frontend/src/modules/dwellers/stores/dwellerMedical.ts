@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import type { DwellerShort } from '../models/dweller'
 import { notifyErrorOnce, getErrorMessage, handleStoreError } from '@/core/utils/errorHandler'
 import { useToast } from '@/core/composables/useToast'
+import { audioManager } from '@/core/audio/audioManager'
 import { useDwellerFilterStore } from './dwellerFilter'
 import { invalidateVaultProjections, useVaultStore } from '@/modules/vault/stores/vault'
 import * as medicalApi from '../api/medical'
@@ -46,6 +47,7 @@ export const useDwellerMedicalStore = defineStore('dwellerMedical', () => {
           ? 'Stimpack used! Dweller healed.'
           : 'RadAway used! Radiation reduced.'
       )
+      audioManager.play(supply === 'stimpack' ? 'medicalStimpack' : 'medicalRadaway', 'sfx')
       return updated
     } catch (error: unknown) {
       const errorMessage = getErrorMessage(error, `Failed to use ${label}`)

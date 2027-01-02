@@ -21,6 +21,7 @@ import { decodeExploredMask } from '../utils/fog'
 import { serverIconName } from '@/core/icons/server-icons'
 import { handleStoreError } from '@/core/utils/errorHandler'
 import { useToast } from '@/core/composables/useToast'
+import { audioManager } from '@/core/audio/audioManager'
 import { useAuthStore } from '@/modules/auth/stores/auth'
 
 export const VIEWED_LOCATIONS_STORAGE_KEY = 'map:viewed-location-keys'
@@ -180,6 +181,7 @@ export const useMapStore = defineStore('map', () => {
     if (prev === undefined) return
     const fresh = current.filter((id) => !prev.includes(id))
     if (fresh.length === 0) return
+    audioManager.play('mapDiscovery', 'ui')
     if (fresh.length === 1) {
       const name = data.locations.find((l) => l.id === fresh[0])?.name ?? 'a new location'
       toast.success(`New discovery: ${name}`)

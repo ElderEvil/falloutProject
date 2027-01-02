@@ -175,6 +175,16 @@ export const SOUND_MANIFEST = {
   questDialogueChoice: '/audio/ui/quest-dialogue-choice.mp3',
   questObjectiveUpdate: '/audio/ui/quest-objective-update.mp3',
   questLoot: '/audio/ui/quest-loot.mp3',
+  // Curated interface cues for healing, revival, barbershop, room work and map discovery.
+  // Sources: Stimpack_Icon_Quick, Radaway_Icon_Quick, Revive (leading silence trimmed),
+  // General_BarbershopMenu_Confirm_01, DestroyRoom, Merge_Room and VaultBoyPopup_Unlock.
+  medicalStimpack: '/audio/ui/medical-stimpack.mp3',
+  medicalRadaway: '/audio/ui/medical-radaway.mp3',
+  dwellerRevive: '/audio/ui/dweller-revive.mp3',
+  barbershopConfirm: '/audio/ui/barbershop-confirm.mp3',
+  roomDestroy: '/audio/ui/room-destroy.mp3',
+  roomMerge: '/audio/ui/room-merge.mp3',
+  mapDiscovery: '/audio/ui/map-discovery.mp3',
   petCarrierCat: '/audio/ui/pet-carrier-cat.mp3',
   petCarrierDog: '/audio/ui/pet-carrier-dog.mp3',
   petCarrierMacaw: '/audio/ui/pet-carrier-macaw.mp3',

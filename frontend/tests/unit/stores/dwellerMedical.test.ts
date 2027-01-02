@@ -3,10 +3,13 @@ import { createAxiosMock, createToastMock } from '../helpers/mocks'
 import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import axios from '@/core/plugins/axios'
+import { audioManager } from '@/core/audio/audioManager'
 import { useDwellerFilterStore } from '@/modules/dwellers/stores/dwellerFilter'
 import { useDwellerMedicalStore } from '@/modules/dwellers/stores/dwellerMedical'
 
 const toastMock = createToastMock()
+
+vi.mock('@/core/audio/audioManager', () => ({ audioManager: { play: vi.fn() } }))
 
 const invalidateVaultProjections = vi.hoisted(() => vi.fn())
 
@@ -62,11 +65,11 @@ describe('useDwellerMedicalStore', () => {
   })
 
   it.each([
-    ['stimpack', 'useStimpack', { health: 100, stimpack: 0 }],
-    ['radaway', 'useRadaway', { radiation: 0, radaway: 0 }],
+    ['stimpack', 'useStimpack', { health: 100, stimpack: 0 }, 'medicalStimpack'],
+    ['radaway', 'useRadaway', { radiation: 0, radaway: 0 }, 'medicalRadaway'],
   ] as const)(
     'patches the roster and detail cache after using a %s',
-    async (supply, action, change) => {
+    async (supply, action, change, sound) => {
       const filter = useDwellerFilterStore()
       const medical = useDwellerMedicalStore()
       filter.dwellers = [
@@ -83,6 +86,7 @@ describe('useDwellerMedicalStore', () => {
       expect(filter.dwellers[0]).toMatchObject(change)
       expect(filter.dwellers[1]).toMatchObject({ id: 'd2', health: 10, radiation: 90 })
       expect(filter.detailedDwellers.d1).toMatchObject({ ...change, name: 'Ann' })
+      expect(audioManager.play).toHaveBeenCalledWith(sound, 'sfx')
     }
   )
 
@@ -100,7 +104,7 @@ describe('useDwellerMedicalStore', () => {
   it('refreshes recovery results even when a pre-treatment roster is still loading', async () => {
     const filter = useDwellerFilterStore()
     const medical = useDwellerMedicalStore()
-    const oldResponse = deferred<unknown>()
+    const oldResponse = deferred()
     vi.mocked(axios.get)
       // The pre-treatment roster read, still in flight.
       .mockReturnValueOnce(oldResponse.promise as never)
@@ -160,5 +164,6 @@ describe('useDwellerMedicalStore', () => {
     expect(result).toBeNull()
     expect(toastMock.error).toHaveBeenCalledTimes(1)
     expect(toastMock.error).toHaveBeenCalledWith('No stimpacks available')
+    expect(audioManager.play).not.toHaveBeenCalled()
   })
 })

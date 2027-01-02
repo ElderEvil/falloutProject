@@ -5,8 +5,10 @@ import { flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { useMapStore, VIEWED_LOCATIONS_STORAGE_KEY } from '@/modules/map/stores/map'
 import { useAuthStore } from '@/modules/auth/stores/auth'
+import { audioManager } from '@/core/audio/audioManager'
 
 // Mock the map service module
+vi.mock('@/core/audio/audioManager', () => ({ audioManager: { play: vi.fn() } }))
 vi.mock('@/modules/map/services/mapService', () => ({
   getVaultMap: vi.fn(),
   getLocationDetail: vi.fn(),
@@ -416,6 +418,7 @@ describe('Map Store unlock toasts', () => {
   it('stays silent on baseline initial load', async () => {
     await load('vault-1', [loc('a', 'Alpha', true)])
     expect(mockToast.success).not.toHaveBeenCalled()
+    expect(audioManager.play).not.toHaveBeenCalled()
   })
 
   it('names a single newly unlocked location on refresh', async () => {
@@ -424,6 +427,8 @@ describe('Map Store unlock toasts', () => {
     await refresh('vault-1', [a, loc('b', 'Beta', true)])
     expect(mockToast.success).toHaveBeenCalledTimes(1)
     expect(mockToast.success).toHaveBeenCalledWith('New discovery: Beta')
+    expect(audioManager.play).toHaveBeenCalledTimes(1)
+    expect(audioManager.play).toHaveBeenCalledWith('mapDiscovery', 'ui')
   })
 
   it('counts multiple newly unlocked locations in one toast', async () => {
@@ -432,6 +437,8 @@ describe('Map Store unlock toasts', () => {
     await refresh('vault-1', [a, loc('b', 'Beta', true), loc('c', 'Gamma', true)])
     expect(mockToast.success).toHaveBeenCalledTimes(1)
     expect(mockToast.success).toHaveBeenCalledWith('2 new discoveries on the map')
+    expect(audioManager.play).toHaveBeenCalledTimes(1)
+    expect(audioManager.play).toHaveBeenCalledWith('mapDiscovery', 'ui')
   })
 
   it('does not re-toast on unchanged refresh', async () => {
@@ -439,6 +446,7 @@ describe('Map Store unlock toasts', () => {
     await load('vault-1', locs)
     await refresh('vault-1', locs)
     expect(mockToast.success).not.toHaveBeenCalled()
+    expect(audioManager.play).not.toHaveBeenCalled()
   })
 
   it('toasts locked-to-unlocked transitions', async () => {
@@ -446,6 +454,7 @@ describe('Map Store unlock toasts', () => {
     await refresh('vault-1', [loc('c', 'Gamma', true)])
     expect(mockToast.success).toHaveBeenCalledTimes(1)
     expect(mockToast.success).toHaveBeenCalledWith('New discovery: Gamma')
+    expect(audioManager.play).toHaveBeenCalledWith('mapDiscovery', 'ui')
   })
 
   it('isolates snapshots per vault', async () => {

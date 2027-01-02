@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { isOverlayBlocking } from '@/core/composables/useBlockingOverlay'
+import { useAwayPause } from '@/core/composables/useAwayPause'
 import { notifyErrorOnce } from '@/core/utils/errorHandler'
 
 import {
@@ -84,6 +85,9 @@ const incidentStore = useIncidentStore()
 // Living vault prototype: a dweller who changes rooms walks there (off unless enabled in Preferences).
 const { livingVault, livingVaultPace } = useVisualEffects()
 const vaultPaused = computed(() => vaultStore.gameState?.is_paused ?? false)
+const { away } = useAwayPause()
+// Incidents keep moving for a player who only glances over.
+const resting = computed(() => away.value && !incidents?.length)
 const { grantedExitId, requests: exitRequests } = storeToRefs(useExitRequestStore())
 const leavingIds = computed(() => new Set(exitRequests.value.map((request) => request.dweller_id)))
 const waiting = computed(
@@ -96,7 +100,7 @@ const doorHold = useDoorHold(() => doorRaid.value)
 useDwellerTravel(roster, livingVault, {
   waitingIds,
   speed: livingVaultPace,
-  paused: vaultPaused,
+  paused: computed(() => vaultPaused.value || resting.value),
   grantedExitId,
   leavingIds,
   revertedMoves: dwellerManagementStore.revertedMoves,
@@ -504,7 +508,8 @@ const closeDetailModal = () => {
       <div
         class="room-grid"
         :class="{
-          'room-grid--covered': isOverlayBlocking,
+          'room-grid--covered': isOverlayBlocking || resting,
+          'room-grid--resting': resting,
           'critical-power': isPowerOutage,
           'touch-assign-active': !!selectedDweller,
         }"

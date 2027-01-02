@@ -254,6 +254,13 @@ describe('PreferencesView', () => {
     expect(pressed(wrapper, 'Set glow to Normal')).toBe('false')
   })
 
+  it('remembers turning off the pause for an unused window', async () => {
+    const wrapper = await mountView()
+    await switchByLabel(wrapper, 'Disable pause when not in use').trigger('click')
+    expect(switchByLabel(wrapper, 'Enable pause when not in use').exists()).toBe(true)
+    expect(localStorage.getItem('visual-effects:pause-when-away')).toBe('false')
+  })
+
   it('slows the living vault through the pace toggle and remembers the choice', async () => {
     useProfileStore().profile = mockProfile
     const wrapper = await mountView()

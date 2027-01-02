@@ -771,6 +771,31 @@ describe('RoomGrid', () => {
       await wrapper.vm.$nextTick()
       expect(avatar()).toContain('--play: running')
     })
+
+    it('rests while the player is away, unless an incident is running', async () => {
+      vi.useFakeTimers()
+      try {
+        useRoomStore().rooms = [mockRoom]
+        useDwellerFilterStore().dwellers = [makeDweller({ room_id: 'room-123' })]
+        const wrapper = render()
+        const avatar = () => wrapper.get('.dweller-avatar').attributes('style') ?? ''
+
+        window.dispatchEvent(new Event('blur'))
+        await vi.advanceTimersByTimeAsync(30_000)
+        expect(avatar()).toContain('--play: paused')
+
+        await wrapper.setProps({ incidents: [{ id: 'i1', room_id: 'elsewhere' } as never] })
+        expect(avatar()).toContain('--play: running')
+
+        await wrapper.setProps({ incidents: [] })
+        expect(avatar()).toContain('--play: paused')
+        window.dispatchEvent(new Event('focus'))
+        await wrapper.vm.$nextTick()
+        expect(avatar()).toContain('--play: running')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
   })
 
   describe('Room overlay requests', () => {

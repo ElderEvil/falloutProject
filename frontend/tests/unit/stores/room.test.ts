@@ -372,6 +372,7 @@ describe('Room Store', () => {
         expect(roomIds()).toEqual([survivor.id])
         expect(dwellerRefresh.allDwellers[0]?.room_id).toBe(survivor.id)
         expect(dwellerRefresh.dwellers[0]?.room_id).toBe(survivor.id)
+        expect(audioManager.play).toHaveBeenCalledWith('roomMerge', 'sfx')
       }
     )
 
@@ -439,6 +440,7 @@ describe('Room Store', () => {
       await store.destroyRoom('room-1', 'vault-1')
       expect(http.delete).toHaveBeenCalledWith('/api/v1/rooms/destroy/room-1')
       expect(store.rooms).toEqual([expect.objectContaining({ id: 'room-2' })])
+      expect(audioManager.play).toHaveBeenCalledWith('roomDestroy', 'sfx')
     })
 
     it('should handle errors', async () => {
@@ -446,6 +448,7 @@ describe('Room Store', () => {
       store.rooms = [{ id: 'room-1' } as any]
       await expect(store.destroyRoom('room-1', 'vault-1')).rejects.toThrow('Failed')
       expect(store.rooms).toHaveLength(1) // Room not removed on error
+      expect(audioManager.play).not.toHaveBeenCalled()
     })
   })
 
@@ -499,6 +502,7 @@ describe('Room Store', () => {
       expect(store.rooms).toEqual([survivor])
       expect(store.mergedRoomId).toBe('room-9')
       expect(dwellerRefresh.fetchWithCurrentFilters).toHaveBeenCalledWith('vault-1')
+      expect(audioManager.play).toHaveBeenCalledWith('roomMerge', 'sfx')
     })
 
     it('reconciles cached dweller details with the survivor room after a merge', async () => {
@@ -545,6 +549,7 @@ describe('Room Store', () => {
       await store.remodelRoom(source.id)
       expect(http.post).toHaveBeenCalledWith(`/api/v1/rooms/split/${source.id}`, {})
       expect(store.rooms.map((room) => room.id)).toEqual(['other', 'room-1', 'piece-2'])
+      expect(audioManager.play).toHaveBeenCalledWith('vaultBuild', 'sfx')
     })
 
     it('removes both merge inputs, accepts the survivor id, and keeps state on failure', async () => {
@@ -553,6 +558,7 @@ describe('Room Store', () => {
 
       await expect(store.remodelRoom('room-1', 'right')).rejects.toThrow('Incident active')
       expect(store.rooms).toHaveLength(2)
+      expect(audioManager.play).not.toHaveBeenCalled()
       http.post.mockResolvedValueOnce({ data: makeRoom({ size: 6 }) })
       await store.remodelRoom('right', 'room-1')
       expect(http.post).toHaveBeenLastCalledWith('/api/v1/rooms/merge/right', {
@@ -560,6 +566,7 @@ describe('Room Store', () => {
       })
       expect(store.rooms).toHaveLength(1)
       expect(store.rooms[0]?.size).toBe(6)
+      expect(audioManager.play).toHaveBeenCalledWith('roomMerge', 'sfx')
     })
   })
 

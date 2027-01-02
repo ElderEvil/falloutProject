@@ -8,12 +8,15 @@ import type { Room } from '@/modules/rooms/models/room'
 import type { RoomMainAction } from '@/modules/rooms/models/roomParts'
 import type { Dweller, DwellerShort } from '@/modules/dwellers/models/dweller'
 import { useVaultStore } from '@/modules/vault/stores/vault'
+import { audioManager } from '@/core/audio/audioManager'
 
 enableAutoUnmount(afterEach)
 
 vi.mock('@/modules/rooms/api/barbershop', () => ({
   barbershopApi: { getStatus: vi.fn(), changeAppearance: vi.fn() },
 }))
+
+vi.mock('@/core/audio/audioManager', () => ({ audioManager: { play: vi.fn() } }))
 
 vi.mock('@/modules/auth/stores/auth', () => ({
   useAuthStore: () => ({ token: 'test-token' }),
@@ -318,6 +321,7 @@ describe('BarbershopPanel', () => {
     expect(feeText(wrapper)).toBe('0 caps')
     expect(mainAction(wrapper).disabled).toBe(true)
     expect(wrapper.emitted('changed')).toHaveLength(1)
+    expect(audioManager.play).toHaveBeenCalledWith('barbershopConfirm', 'ui')
   })
 
   it('does not apply caps when the session changed while saving', async () => {
@@ -340,6 +344,7 @@ describe('BarbershopPanel', () => {
     await flushPromises()
 
     expect(applyCaps).not.toHaveBeenCalled()
+    expect(audioManager.play).not.toHaveBeenCalled()
   })
 
   it.each([

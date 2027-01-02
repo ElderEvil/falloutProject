@@ -2,8 +2,10 @@ import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
 import { createToastMock } from '../helpers/mocks'
 import { setActivePinia, createPinia } from 'pinia'
 import axios from '@/core/plugins/axios'
+import { audioManager } from '@/core/audio/audioManager'
 
 vi.mock('@/core/plugins/axios')
+vi.mock('@/core/audio/audioManager', () => ({ audioManager: { play: vi.fn() } }))
 const mockToast = createToastMock()
 vi.mock('@/core/composables/useToast', () => ({
   useToast: () => mockToast,
@@ -179,6 +181,7 @@ describe('DwellerDeath Store', () => {
       expect(result).toEqual(mockResponse)
       expect(store.deadDwellers).toHaveLength(1)
       expect(store.deadDwellers[0].id).toBe('d2')
+      expect(audioManager.play).toHaveBeenCalledWith('dwellerRevive', 'sfx')
     })
 
     it('should return null on error', async () => {
@@ -191,6 +194,7 @@ describe('DwellerDeath Store', () => {
       expect(result).toBeNull()
       expect(mockToast.error).toHaveBeenCalledTimes(1)
       expect(mockToast.error).toHaveBeenCalledWith('Failed to revive dweller d1: Not enough caps')
+      expect(audioManager.play).not.toHaveBeenCalled()
     })
 
     it('ignores caps from a response after the session changed', async () => {
@@ -214,6 +218,7 @@ describe('DwellerDeath Store', () => {
       })
       await call
       expect(applyCaps).not.toHaveBeenCalled()
+      expect(audioManager.play).not.toHaveBeenCalled()
     })
 
     it('still succeeds when only the vault refresh fails afterwards', async () => {

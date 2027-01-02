@@ -4,6 +4,7 @@ import * as deathApi from '../api/death'
 import type { DwellerDead, DwellerReviveResponse, RevivalCostResponse } from '../models/dweller'
 import { handleStoreError } from '@/core/utils/errorHandler'
 import { useToast } from '@/core/composables/useToast'
+import { audioManager } from '@/core/audio/audioManager'
 import { useDwellerFilterStore } from './dwellerFilter'
 import { useVaultStore } from '@/modules/vault/stores/vault'
 
@@ -114,6 +115,7 @@ export const useDwellerDeathStore = defineStore('dwellerDeath', () => {
       }
 
       toast.success(`${revivedDweller.first_name} has been revived! Caps spent: ${data.caps_spent}`)
+      audioManager.play('dwellerRevive', 'sfx')
       return data
     } catch (error: unknown) {
       handleStoreError(error, `Failed to revive dweller ${dwellerId}`)

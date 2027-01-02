@@ -180,8 +180,9 @@ Options:
    assembled and wired in production. Random adult humanoids use the 20 generic presets by
    sex/skin/id hash; named rare, legendary and quest-reward templates resolve to their matching
    assembled characters (including the Colonel Autumn, Dr. Li and Elder Lyons aliases and Snip
-   Snip); and all 27 quest presets resolve by name through the renderer. Regression tests guard
-   every assembled roster name and every backend dweller template. Each recipe resolves through
+   Snip); and all 27 quest presets resolve by name through the renderer (only Victoria Watts is
+   currently used by a dweller template). Regression tests guard every assembled roster name and
+   every backend dweller template. Each recipe resolves through
    the same `build_dweller_assets.py` pipeline; the local extraction catalog already resolves
    every preset’s outfit, hair, body, face mask, hands, skin/hair color, SPECIAL and card weights.
 2. **Complete piece coverage (complete):** the local piece catalog has **767 unique pieces from
@@ -376,7 +377,8 @@ Priority order for extending wiring beyond the current seven surfaces:
    visual QA fixes for facing/sizing/fallback sprites, and reduced-motion/WebGL fallback tests.
 3. **Batch C (complete):** all 105 presets are in the dev lab and wired in production: random
    adult dwellers use the generic presets, named rare/legendary/quest-reward templates resolve to
-   their assembled characters, and all 27 quest presets resolve by name.
+   their assembled characters, and all 27 quest presets resolve by name (only Victoria Watts is
+   currently used by a template).
 4. **Batch D:** complete piece classes (tools/helmet masks/coloring masks, complete),
    customization overlays, child/teen rigs and weapon-aware combat.
 5. **Batch E:** deeper clip mappings (work/locomotion/incident/death), creature rigs and optional

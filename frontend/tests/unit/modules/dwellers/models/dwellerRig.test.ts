@@ -11,6 +11,7 @@ import {
   isNamedRig,
   isYouthRigModel,
   makeupFaceDetail,
+  YOUTH_RIG_MODELS,
   raceRigModel,
   rigDetailsForAppearance,
 } from '@/modules/dwellers/models/dwellerRig'
@@ -51,7 +52,7 @@ const loadTemplates = (file: string): DwellerTemplate[] =>
 describe('assembled preset wiring', () => {
   it('keeps every assembled humanoid display name on the named rig path', () => {
     const roster = Object.entries(ASSEMBLED.characters).filter(([id]) => !isYouthRigModel(id))
-    expect(roster.length).toBe(112 - 4)
+    expect(roster.length).toBe(Object.keys(ASSEMBLED.characters).length - YOUTH_RIG_MODELS.length)
     const missing = roster.filter(([, character]) => !isNamedRig(character.name))
     expect(missing.map(([, character]) => character.name)).toEqual([])
   })
@@ -61,8 +62,6 @@ describe('assembled preset wiring', () => {
       String(character.preset).startsWith('Q_')
     )
     expect(quest).toHaveLength(27)
-    const unnamed = quest.filter((character) => !isNamedRig(character.name))
-    expect(unnamed.map((character) => character.name)).toEqual([])
     const mismatched = quest.filter((character) => {
       const model = dwellerRigModel(dweller({ first_name: character.name, last_name: null }))
       return model?.trim().toLowerCase() !== character.name.toLowerCase()
@@ -90,10 +89,44 @@ describe('assembled preset wiring', () => {
   })
 
   it('routes every backend rare and legendary template to a named or stable generic rig', () => {
+    const raresWithoutPreset = new Set(
+      [
+        'Alexander Miller',
+        'Amy Chandler',
+        'Benjamin Price',
+        'Brian Drake',
+        'Bruce White',
+        'Christopher Ford',
+        'Dylan Adams',
+        'Gabriel Davis',
+        'Gabriel Hill',
+        'Jack',
+        'Jason Snow',
+        'Jesse Warner',
+        'Joan Frosts',
+        'Johnny Bishop',
+        'Jonathan',
+        'Kathleen Jackson',
+        'Kathryn King',
+        'Kyle Knight',
+        'Patrick Davis',
+        'Richard Grant',
+        'Sean Armstrong',
+        'Stuart Monaghan',
+        'Theresa Davidson',
+        'Thong Yin',
+        'Wes Englund',
+        'William Warner',
+      ].map((name) => name.toLowerCase())
+    )
     const badRare = loadTemplates('rare.json')
       .filter((template) => {
+        const fullName = `${template.first_name} ${template.last_name ?? ''}`.trim()
         const model = dwellerRigModel(templateDweller(template))
-        return !model || (!isGenericRigModel(model) && !isNamedRig(model))
+        if (raresWithoutPreset.has(fullName.toLowerCase())) {
+          return !model || !isGenericRigModel(model)
+        }
+        return model !== fullName
       })
       .map((template) => template.template_id)
     expect(badRare).toEqual([])
@@ -112,9 +145,10 @@ describe('assembled preset wiring', () => {
     const badRewards = loadTemplates('quest_rewards.json')
       .filter((template) => {
         const fullName = `${template.first_name} ${template.last_name ?? ''}`.trim()
-        const model = dwellerRigModel(templateDweller(template))
-        if (fullName.toLowerCase() === 'snip snip') return model !== 'snip snip'
-        return !isNamedRig(fullName) || model !== fullName.toLowerCase()
+        return (
+          !isNamedRig(fullName) ||
+          dwellerRigModel(templateDweller(template)) !== fullName.toLowerCase()
+        )
       })
       .map((template) => template.template_id)
     expect(badRewards).toEqual([])

@@ -62,6 +62,7 @@ describe('useDwellerMedicalStore', () => {
     expect(toastMock.success).toHaveBeenCalledWith(
       'Treated 3 dwellers with 3 RadAway and 3 Stimpack'
     )
+    expect(audioManager.play).toHaveBeenCalledWith('medicalStimpack', 'sfx')
   })
 
   it.each([
@@ -139,6 +140,7 @@ describe('useDwellerMedicalStore', () => {
 
     await medicalStore.distributeRecoverySupplies('vault-1')
     expect(toastMock.info).toHaveBeenCalledWith('No irradiated dwellers needed treatment')
+    expect(audioManager.play).not.toHaveBeenCalled()
   })
 
   it('surfaces the failure and returns null when the request fails', async () => {
@@ -152,6 +154,7 @@ describe('useDwellerMedicalStore', () => {
     expect(axios.get).not.toHaveBeenCalled()
     expect(invalidateVaultProjections).not.toHaveBeenCalled()
     expect(filterStore.dwellers).toEqual([{ id: 'd1', radiation: 50 }])
+    expect(audioManager.play).not.toHaveBeenCalled()
   })
 
   it('emits one detail-only toast when using a stimpack fails', async () => {

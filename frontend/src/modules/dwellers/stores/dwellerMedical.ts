@@ -89,6 +89,7 @@ export const useDwellerMedicalStore = defineStore('dwellerMedical', () => {
         toast.success(
           `Treated ${treated} dwellers with ${radaways} RadAway and ${stimpaks} Stimpack`
         )
+        audioManager.play(stimpaks > 0 ? 'medicalStimpack' : 'medicalRadaway', 'sfx')
       } else {
         toast.info('No irradiated dwellers needed treatment')
       }

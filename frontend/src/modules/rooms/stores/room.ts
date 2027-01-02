@@ -248,14 +248,15 @@ export const useRoomStore = defineStore('room', () => {
       }
       throw error
     }
+    audioManager.play('roomDestroy', 'sfx')
     await Promise.all([
       refreshVaultSafely(vaultId, 'Failed to refresh vault after destroying room'),
       refreshDwellerAssignments(vaultId),
     ])
-    audioManager.play('roomDestroy', 'sfx')
   }
 
   async function upgradeRoom(roomId: string, vaultId: string): Promise<void> {
+    let merged = false
     try {
       const survivor = await roomApi.upgrade(roomId)
 
@@ -264,9 +265,8 @@ export const useRoomStore = defineStore('room', () => {
       const previousSize = rooms.value.find((room) => room.id === roomId)?.size ?? 0
       const roomsReady = fetchRooms(vaultId)
       await Promise.all([roomsReady, refreshDwellerAssignments(vaultId, roomsReady)])
-      if (survivor.id !== roomId || (survivor.size ?? 0) > previousSize) {
-        flashMergedRoom(survivor.id)
-      }
+      merged = survivor.id !== roomId || (survivor.size ?? 0) > previousSize
+      if (merged) flashMergedRoom(survivor.id)
     } catch (error) {
       handleStoreError(error, 'Failed to upgrade room')
       if (error instanceof ApiError && typeof error.detail === 'string') {
@@ -274,7 +274,7 @@ export const useRoomStore = defineStore('room', () => {
       }
       throw error
     }
-    audioManager.play('upgrade', 'sfx')
+    audioManager.play(merged ? 'roomMerge' : 'upgrade', 'sfx')
     // Refresh vault to update caps (non-throwing)
     await refreshVaultSafely(vaultId, 'Failed to refresh vault after upgrading room')
   }

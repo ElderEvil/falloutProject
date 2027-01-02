@@ -502,6 +502,7 @@ describe('Room Store', () => {
       expect(store.rooms).toEqual([survivor])
       expect(store.mergedRoomId).toBe('room-9')
       expect(dwellerRefresh.fetchWithCurrentFilters).toHaveBeenCalledWith('vault-1')
+      expect(audioManager.play).toHaveBeenCalledWith('roomMerge', 'sfx')
     })
 
     it('reconciles cached dweller details with the survivor room after a merge', async () => {

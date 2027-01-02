@@ -3,7 +3,7 @@ import { vaultPet } from '@/modules/pets/models/pet'
 import { Pose, type Skeleton } from '@fallout/rigby2d'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { drawGesture } from '../../../../../packages/rigby2d/src/gestures'
-import { ASSEMBLED, REGIONS, atlasPage } from '@fallout/rigby2d/dwellers'
+import { ASSEMBLED, ASSEMBLED_IDS, REGIONS, atlasPage } from '@fallout/rigby2d/dwellers'
 import { creatureFraming, creatureHeight, creatureTextureUrl } from '@fallout/rigby2d/creatures'
 
 const animateRig = vi.hoisted(() => vi.fn(() => vi.fn()))
@@ -328,10 +328,21 @@ it.each([
   ['Rex Chessman', 'cleric-male'],
   ['Frank Blitzer', 'sports-fan-male'],
   ['Victoria Watts', 'quest-victoria-watts'],
+  ['Colonel Autumn', 'augustus-autumn'],
+  ['Dr. Li', 'madison-li'],
+  ['Elder Lyons', 'owyn-lyons'],
 ] as const)('wires the extracted preset %s into the modular rig', (name, id) => {
   animateVaultActor(canvas(), name, () => ({ clip: 'idle', speed: 1 }))
   expect(animateRig).toHaveBeenCalledTimes(1)
   expect(animateRig.mock.lastCall?.[1].skeleton.skin).toBe(id)
+})
+
+it('resolves every assembled preset, recipe and youth roster name to its own rig', () => {
+  for (const id of ASSEMBLED_IDS) {
+    const { name } = ASSEMBLED.characters[id]
+    animateVaultActor(canvas(), name, () => ({ clip: 'idle', speed: 1 }))
+    expect(animateRig.mock.lastCall?.[1].skeleton.skin).toBe(id)
+  }
 })
 
 it.each([

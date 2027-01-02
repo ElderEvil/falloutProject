@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import { ASSEMBLED, isAssembledBody } from '@fallout/rigby2d/dwellers'
 import {
@@ -6,6 +8,8 @@ import {
   dwellerRigModel,
   genericRigModel,
   isGenericRigModel,
+  isNamedRig,
+  isYouthRigModel,
   makeupFaceDetail,
   raceRigModel,
   rigDetailsForAppearance,
@@ -23,6 +27,99 @@ const dweller = (overrides: Partial<DwellerShort> = {}): DwellerShort =>
     visual_attributes: { race: 'human' },
     ...overrides,
   }) as DwellerShort
+
+interface DwellerTemplate {
+  template_id: string
+  first_name: string
+  last_name?: string | null
+  gender?: string | null
+  rarity: string
+}
+
+const templateDweller = (template: DwellerTemplate): DwellerShort =>
+  dweller({
+    id: template.template_id,
+    first_name: template.first_name,
+    last_name: template.last_name ?? null,
+    gender: template.gender ?? 'male',
+    rarity: template.rarity.toLowerCase() as DwellerShort['rarity'],
+  })
+
+const loadTemplates = (file: string): DwellerTemplate[] =>
+  JSON.parse(readFileSync(resolve('..', 'backend', 'app', 'data', 'dwellers', file), 'utf8'))
+
+describe('assembled preset wiring', () => {
+  it('keeps every assembled humanoid display name on the named rig path', () => {
+    const roster = Object.entries(ASSEMBLED.characters).filter(([id]) => !isYouthRigModel(id))
+    expect(roster.length).toBe(112 - 4)
+    const missing = roster.filter(([, character]) => !isNamedRig(character.name))
+    expect(missing.map(([, character]) => character.name)).toEqual([])
+  })
+
+  it('maps all 27 quest presets and legacy aliases by name', () => {
+    const quest = Object.values(ASSEMBLED.characters).filter((character) =>
+      String(character.preset).startsWith('Q_')
+    )
+    expect(quest).toHaveLength(27)
+    const unnamed = quest.filter((character) => !isNamedRig(character.name))
+    expect(unnamed.map((character) => character.name)).toEqual([])
+    const mismatched = quest.filter((character) => {
+      const model = dwellerRigModel(dweller({ first_name: character.name, last_name: null }))
+      return model?.trim().toLowerCase() !== character.name.toLowerCase()
+    })
+    expect(mismatched.map((character) => character.name)).toEqual([])
+    const rosterNames = new Set(
+      Object.values(ASSEMBLED.characters).map((character) => character.name.toLowerCase())
+    )
+    for (const [alias, target] of [
+      ['Colonel Autumn', 'Augustus Autumn'],
+      ['Dr. Li', 'Madison Li'],
+      ['Elder Lyons', 'Owyn Lyons'],
+    ]) {
+      expect(isNamedRig(alias)).toBe(true)
+      expect(rosterNames.has(target.toLowerCase())).toBe(true)
+      const [first, ...rest] = alias.split(' ')
+      const model = dwellerRigModel(
+        dweller({ rarity: 'legendary', first_name: first, last_name: rest.join(' ') })
+      )
+      expect(model).toBe(alias.toLowerCase())
+    }
+    expect(
+      dwellerRigModel(dweller({ rarity: 'legendary', first_name: 'Snip', last_name: 'Snip' }))
+    ).toBe('snip snip')
+  })
+
+  it('routes every backend rare and legendary template to a named or stable generic rig', () => {
+    const badRare = loadTemplates('rare.json')
+      .filter((template) => {
+        const model = dwellerRigModel(templateDweller(template))
+        return !model || (!isGenericRigModel(model) && !isNamedRig(model))
+      })
+      .map((template) => template.template_id)
+    expect(badRare).toEqual([])
+
+    const badLegendary = loadTemplates('legendary.json')
+      .filter((template) => {
+        const fullName = `${template.first_name} ${template.last_name ?? ''}`.trim()
+        return (
+          !isNamedRig(fullName) ||
+          dwellerRigModel(templateDweller(template)) !== fullName.toLowerCase()
+        )
+      })
+      .map((template) => template.template_id)
+    expect(badLegendary).toEqual([])
+
+    const badRewards = loadTemplates('quest_rewards.json')
+      .filter((template) => {
+        const fullName = `${template.first_name} ${template.last_name ?? ''}`.trim()
+        const model = dwellerRigModel(templateDweller(template))
+        if (fullName.toLowerCase() === 'snip snip') return model !== 'snip snip'
+        return !isNamedRig(fullName) || model !== fullName.toLowerCase()
+      })
+      .map((template) => template.template_id)
+    expect(badRewards).toEqual([])
+  })
+})
 
 describe('generic dweller rigs', () => {
   it('keeps all twenty extracted presets wired to the assembled atlas', () => {

@@ -176,10 +176,14 @@ hair), and the Retiree Woman preset has no outfit reference so it uses the stand
 
 Options:
 
-1. **Complete preset roster:** all 105 APK presets (legendary, generic and quest) are assembled.
-   Remaining work is mapping random/quest dwellers to their presets in production. Each recipe resolves through the
-   same `build_dweller_assets.py` pipeline; the local extraction catalog already resolves every
-   preset’s outfit, hair, body, face mask, hands, skin/hair color, SPECIAL and card weights.
+1. **Complete preset roster (complete):** all 105 APK presets (legendary, generic and quest) are
+   assembled and wired in production. Random adult humanoids use the 20 generic presets by
+   sex/skin/id hash; named rare, legendary and quest-reward templates resolve to their matching
+   assembled characters (including the Colonel Autumn, Dr. Li and Elder Lyons aliases and Snip
+   Snip); and all 27 quest presets resolve by name through the renderer. Regression tests guard
+   every assembled roster name and every backend dweller template. Each recipe resolves through
+   the same `build_dweller_assets.py` pipeline; the local extraction catalog already resolves
+   every preset’s outfit, hair, body, face mask, hands, skin/hair color, SPECIAL and card weights.
 2. **Complete piece coverage (complete):** the local piece catalog has **767 unique pieces from
    831 records** across all 12 classes, and `build_dweller_assets.py` now consumes all of them.
    - 90 `DwellerTool` pieces pack into `tools.webp` and the `tools` manifest, while
@@ -370,8 +374,9 @@ Priority order for extending wiring beyond the current seven surfaces:
 2. **Batch B (complete):** six raider variants, equipped reference weapons, `Raider_Special`
    entrance/alternate-pose beat, combat wiring across incident, living-vault raid, arena and trivia,
    visual QA fixes for facing/sizing/fallback sprites, and reduced-motion/WebGL fallback tests.
-3. **Batch C:** all 105 presets (complete) are in the dev lab; wiring production random/quest
-   dwellers to generic and quest presets remains.
+3. **Batch C (complete):** all 105 presets are in the dev lab and wired in production: random
+   adult dwellers use the generic presets, named rare/legendary/quest-reward templates resolve to
+   their assembled characters, and all 27 quest presets resolve by name.
 4. **Batch D:** complete piece classes (tools/helmet masks/coloring masks, complete),
    customization overlays, child/teen rigs and weapon-aware combat.
 5. **Batch E:** deeper clip mappings (work/locomotion/incident/death), creature rigs and optional

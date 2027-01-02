@@ -1610,6 +1610,14 @@ it('maps every extracted breed label to its own species and coat', () => {
   }
 })
 
+it('dresses Brick in the clean-shaven auburn cut of his raid card', () => {
+  const rig = raiderRig(raiderLookFor('brick'))
+  const image = (name: string) => rig.slots.findIndex((slot) => slot.name === name)
+  expect(new Pose(rig).slotAttachment(rig, image('headwear'))?.image).toBe('harkness-dye-brown')
+  expect(image('features')).toBe(-1)
+  expect(raiderAtlasPages(raiderLookFor('brick'))).toContain('brown.webp')
+})
+
 it('uses the pink mohawk for Jinx', () => {
   const rig = raiderRig(raiderLookFor('jinx'))
   const hair = rig.slots.findIndex((slot) => slot.name === 'hair')

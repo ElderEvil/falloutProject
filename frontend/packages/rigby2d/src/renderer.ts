@@ -40,7 +40,7 @@ export type PlaybackState = {
 }
 export type AtlasPage = keyof typeof ATLAS_IMAGES | keyof typeof wardrobeImages
 
-type Tick = (now: number, group: number) => (() => void) | undefined
+type Tick = (now: number, group: number, busy: boolean) => (() => void) | undefined
 
 const size = 160
 export const dwellerPadding = 8
@@ -85,7 +85,7 @@ function createStage() {
   function update(now: number) {
     // CSS timeline reads can force layout. Sample every due actor before changing any canvas.
     for (const tick of ticks) {
-      const draw = tick(now, ticks.size > 16 ? group : -1)
+      const draw = tick(now, group, ticks.size > 16)
       if (draw) draws.push(draw)
     }
     for (const draw of draws) draw()
@@ -290,7 +290,7 @@ export function animateRig(
     humanoid?: boolean
     height: number
     displayScale?: number
-    cadence?: () => 'paused' | 'ambient' | 'normal'
+    cadence?: () => 'paused' | 'light' | 'ambient' | 'normal'
     resolution?: 1 | 2
     sex: SourceSex
     images?: Record<string, string>
@@ -347,17 +347,18 @@ export function animateRig(
     return null
   }
   // Spread busy grids over successive frames. Dialogs and combat keep the
-  // regular 20 Hz cadence, independent of how many rooms are visible.
+  // regular 20 Hz cadence, independent of how many rooms are visible. Light actors
+  // (small vault pets) always take the spread, batched cadence.
   let last = 0
   const cohort = nextCohort++ % 6
-  const stop = shared.subscribe((now, group) => {
+  const stop = shared.subscribe((now, group, busy) => {
     if (!lookup) return undefined
     const cadence = rig.cadence?.()
     if (cadence === 'paused') {
       last = now
       return undefined
     }
-    const ambient = group >= 0 && cadence === 'ambient'
+    const ambient = cadence === 'light' || (busy && cadence === 'ambient')
     const elapsed = now - last
     if (ambient ? group !== cohort || elapsed < 75 : elapsed < 50) return undefined
     const dt = Math.min(elapsed, ambient ? 250 : 100) / 1000

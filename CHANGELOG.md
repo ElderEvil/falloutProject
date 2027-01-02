@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.250.0 (2027-01-02)
+
+### Features
+
+* **frontend:** cheaper vault pets and raiders closer to their cards ([#2206](https://github.com/ElderEvil/falloutProject/issues/2206)) 9df7be0
+
 ## 3.249.4 (2027-01-01)
 
 ### Bug Fixes

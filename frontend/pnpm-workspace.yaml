@@ -39,16 +39,15 @@ overrides:
   # Security fixes: keep these at or above the Dependabot patched versions.
   form-data: 4.0.6
   follow-redirects: 1.16.2
-  js-yaml: 4.3.2
+  js-yaml: 4.3.3
   undici: 7.30.1
   postcss: 8.5.23
   brace-expansion: 2.1.7
   source-map-js: 1.2.2
   minimatch: 5.1.8
-  # GHSA-c6wh-w8c3-cv3g: absolute `ignore` patterns are bypassed when the root/cwd contains
-  # braces. Reached only through @vue/test-utils -> js-beautify, but 14.0.6 is the first
-  # patched release and satisfies minimumReleaseAge.
-  glob: 14.0.6
+  # GHSA-c6wh-w8c3-cv3g and later advisories. Reached only through @vue/test-utils -> js-beautify;
+  # 15.0.14 is the first release with every fix.
+  glob: 15.0.14
   defu: 6.1.5
   fast-uri: 3.1.2
   dompurify@<=3.4.12: 3.4.13

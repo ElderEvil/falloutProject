@@ -3,6 +3,7 @@ import { computed, inject, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue/offline'
 import { useSidePanel } from '@/core/composables/useSidePanel'
+import { useAwayPause } from '@/core/composables/useAwayPause'
 import { useVisualEffects, type EffectIntensity } from '@/core/composables/useVisualEffects'
 import { useTheme, type ThemeName } from '@/core/composables/useTheme'
 import { useRoomRendering } from '@/core/composables/useRoomRendering'
@@ -67,6 +68,7 @@ const {
   disableAllEffects,
   resetToDefaults,
 } = useVisualEffects()
+const { pauseWhenAway } = useAwayPause()
 
 const { currentTheme, setTheme } = useTheme()
 const { showRoomImages, toggleRoomImages } = useRoomRendering()
@@ -410,6 +412,29 @@ const handleGlowSelect = (value: unknown) => {
                           >
                         </ToggleGroup>
                       </div>
+
+                      <!-- Pause when not in use -->
+                      <Label class="setting-row cursor-pointer">
+                        <div class="setting-info">
+                          <div class="flex items-center gap-2">
+                            <Icon icon="mdi:pause" class="text-xl text-theme-primary" />
+                            <h4 class="setting-label">Pause when not in use</h4>
+                          </div>
+                          <p class="setting-description">
+                            Vault animations rest after 30 seconds away; incidents keep moving
+                          </p>
+                        </div>
+                        <Switch
+                          :checked="pauseWhenAway"
+                          :disabled="!livingVault"
+                          :aria-label="
+                            pauseWhenAway
+                              ? 'Disable pause when not in use'
+                              : 'Enable pause when not in use'
+                          "
+                          @update:checked="(on) => (pauseWhenAway = on)"
+                        />
+                      </Label>
 
                       <!-- Glow Intensity -->
                       <div class="setting-row">

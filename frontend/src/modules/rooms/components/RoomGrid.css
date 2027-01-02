@@ -243,3 +243,16 @@
 .room-grid--covered :deep(.dweller-avatar) {
   animation-play-state: paused;
 }
+
+/* Animated images cannot pause, so the still scene underneath shows instead. The Build button
+   sits outside the grid, and its pulse alone keeps the whole page repainting. */
+.room-grid--resting :deep(.room-scene-motion) {
+  visibility: hidden;
+}
+
+:global(body:has(.room-grid--resting) .build-control),
+.room-grid--resting :deep(*),
+.room-grid--resting :deep(*)::before,
+.room-grid--resting :deep(*)::after {
+  animation-play-state: paused !important;
+}

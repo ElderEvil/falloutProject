@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.252.0 (2027-01-02)
+
+### Features
+
+* **frontend:** rest vault animations while the player is away ([#2209](https://github.com/ElderEvil/falloutProject/issues/2209)) 3461dcd
+
 ## 3.251.0 (2027-01-02)
 
 ### Features

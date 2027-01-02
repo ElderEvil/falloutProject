@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.251.0 (2027-01-02)
+
+### Features
+
+* **audio:** add curated interface cues for healing, rooms and map ([#2207](https://github.com/ElderEvil/falloutProject/issues/2207)) 68e8e99
+
 ## 3.250.0 (2027-01-02)
 
 ### Features

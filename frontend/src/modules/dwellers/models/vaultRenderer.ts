@@ -280,12 +280,14 @@ export function animateVaultActor(
   // The enclosed power helmet sits lower than the hair on the standard rig.
   const displayScale =
     arena && armored && (!look || headwear === 'original') ? 1.1 : (race?.build?.height ?? 1)
+  const isPet = typeof model !== 'string' && !raider
   const grid = canvas.closest('.room-grid')
   const room = grid && canvas.closest('.room-dwellers')
   const cadence = grid
     ? () => {
         if (grid.classList.contains('room-grid--covered')) return 'paused' as const
-        return room?.hasAttribute('data-scene') ? ('normal' as const) : ('ambient' as const)
+        if (room?.hasAttribute('data-scene')) return 'normal' as const
+        return isPet ? ('light' as const) : ('ambient' as const)
       }
     : undefined
   return animateRig(

@@ -1,4 +1,5 @@
 import { portraitDye } from '@fallout/rigby2d/hair'
+import { vaultPet } from '@/modules/pets/models/pet'
 import { Pose, type Skeleton } from '@fallout/rigby2d'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { drawGesture } from '../../../../../packages/rigby2d/src/gestures'
@@ -457,6 +458,18 @@ it('pauses covered grid actors and keeps incident playback at full speed', () =>
   expect(timing()).toBe('normal')
   grid.className = 'room-grid room-grid--covered'
   expect(timing()).toBe('paused')
+})
+
+it('keeps vault pets on the cheap cadence however few actors are visible', () => {
+  const grid = document.createElement('div')
+  grid.className = 'room-grid'
+  grid.innerHTML = '<div class="room-dwellers"><canvas></canvas></div>'
+  const pet = vaultPet({ name: 'Mr. Pebbles', image_url: null })!
+  animateVaultActor(grid.querySelector('canvas')!, pet, () => ({ clip: 'Stand', speed: 1 }))
+  const timing = animateRig.mock.lastCall![1].cadence
+  expect(timing()).toBe('light')
+  grid.firstElementChild!.setAttribute('data-scene', 'fight')
+  expect(timing()).toBe('normal')
 })
 
 function renderResident(

@@ -6,9 +6,9 @@ import { isRaceBody, racePage, type RaceBody } from '@fallout/rigby2d/races'
 const raiderBodies: Record<RaiderVariant, AssembledBody | RaceBody> = {
   sable: 'red',
   rook: 'moldaver',
-  jinx: 'bittercup',
+  jinx: 'desdemona',
   gristle: 'eulogy-jones',
-  brick: 'quest-wyatt',
+  brick: 'survivor-male',
   cutter: 'chet',
   'synth-pistol': 'synth-raider',
   'synth-rifle': 'synth-raider',
@@ -31,9 +31,11 @@ export function raiderRig(look: RaiderLook) {
           expression: 'angry',
           headwear: 'none',
           hair: look.variant === 'jinx' ? 'mohawk' : undefined,
+          ...(look.variant === 'brick' && { hairSource: 'harkness', facialHair: null }),
         },
     undefined,
-    'live'
+    'live',
+    look.variant === 'brick' ? 'brown' : undefined
   )
   const slot = skeleton.slots.find((candidate) => candidate.name === 'weapon')
   if (slot) slot.attachment = RAIDER_WEAPONS[look.variant]
@@ -49,5 +51,6 @@ export function raiderAtlasPages(look: RaiderLook): AtlasPage[] {
     'weapons.png',
   ]
   if (look.variant === 'jinx') pages.push('raider-hair.webp')
+  if (look.variant === 'brick') pages.push('brown.webp')
   return pages
 }

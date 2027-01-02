@@ -104,8 +104,9 @@ Remaining pet polish options:
    owner’s authoritative damaging `action.actor_id` across Arena, incidents and expedition sites,
    and keeps hits on the owner out of the pet’s attack state. No species ships a hit-reaction clip,
    and actual pet damage/targeting still requires server-authored combat events.
-4. **Pet inventory/animation budget:** evaluate one shared stage cost with several pets in a crowd;
-   cap offscreen/invisible pet ticks and consider a lower update rate for tiny pet canvases.
+4. **Pet animation budget (complete):** pets in the vault grid always use the spread, batched ~10 Hz
+   cadence (`'light'` in `renderer.ts`), even when few actors are visible. Fights keep the regular
+   20 Hz cadence; offscreen and covered pets do not draw.
 
 ## Follow-up option 2 — raiders (complete)
 
@@ -136,13 +137,13 @@ Implemented:
 
 Remaining raider polish:
 
-1. **Exact card-art variants:** the rigs use assembled raider-outfit bodies with seeded variants; if
-   exact hand-drawn card matching is required, extract the six raider art sheets into `StudyLook`
-   form rather than recolouring.
+1. **Exact card-art variants:** Jinx and Brick use the assembled skin and hair closest to their cards.
+   An exact match for all six (Rook's fringe, Cutter's spikes, Gristle's stubble, the rusty armour)
+   needs new rig part sheets drawn from the card art.
 2. **Per-variant recolor:** add tint/colour masks if distinct variant outfits are needed beyond the
    assembled bodies.
-3. **Room melee grooves:** melee raiders use the shared unarmed `attack` clip while holding their
-   weapon sprite; dedicated melee weapon attack clips can follow in Batch D/E.
+3. **Room melee grooves (complete):** rooms pass each raider's weapon, so bat, sword, pipe and cleaver
+   raiders use their own attack clips.
 
 ## Follow-up option 3 — more dwellers and presets
 
